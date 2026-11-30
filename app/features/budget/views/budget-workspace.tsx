@@ -380,7 +380,7 @@ function CompanyBudgetWorkspace({
   if (!canRead)
     return (
       <section className={`${budgetPanel} p-6`}>
-        <h1 className="text-xl font-semibold">Budget access required</h1>
+        <h1 className="text-page leading-tight font-semibold">Budget access required</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Your administrator must grant company-scoped Budget access.
         </p>
@@ -390,7 +390,7 @@ function CompanyBudgetWorkspace({
     <div className="grid min-w-0 gap-4" aria-busy={busy || loading} data-budget-page={page}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{profile.title}</h1>
+          <h1 className="tracking-tight text-page leading-tight font-semibold">{profile.title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{profile.description}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {activeCompany?.name} · {options?.currency ?? "Company currency"} ·{" "}
@@ -725,7 +725,7 @@ function CompanyBudgetWorkspace({
               )}
               {detail && (
                 <section className={`${budgetPanel} p-4`}>
-                  <h2 className="font-semibold">
+                  <h2 className="text-section leading-tight font-semibold">
                     {detail.record.kind === (page === "scenarios" ? "scenario" : "forecast")
                       ? "Selected " + (page === "scenarios" ? "scenario" : "forecast")
                       : "Source budget"}{" "}
@@ -792,7 +792,9 @@ function CompanyBudgetWorkspace({
                 </Button>
               </div>
               <section className={`${budgetPanel} overflow-x-auto`}>
-                <h2 className="border-b border-border px-4 py-3 font-semibold">Reusable allocation models</h2>
+                <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">
+                  Reusable allocation models
+                </h2>
                 <WorkTable tableId="budget-models" paging={false} tools={false} className="w-full">
                   <thead>
                     <tr>
@@ -874,7 +876,7 @@ function CompanyBudgetWorkspace({
           {page === "budget-import" && (
             <section className={`${budgetPanel} grid gap-4 p-4`}>
               <div>
-                <h2 className="font-semibold">Validate, preview, commit</h2>
+                <h2 className="text-section leading-tight font-semibold">Validate, preview, commit</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Imports replace the selected draft’s allocations atomically. Use account and dimension codes from this
                   company. Excel formulas are rejected.
@@ -1047,7 +1049,7 @@ function CompanyBudgetWorkspace({
                 empty="No versions await review in this selection. Submit an allocation workbook to start its approval history."
               />
               <section className={`${budgetPanel} grid gap-3 p-4`}>
-                <h2 className="font-semibold">Selected version decision</h2>
+                <h2 className="text-section leading-tight font-semibold">Selected version decision</h2>
                 {detail ? (
                   <>
                     <p className="text-sm">
@@ -1107,7 +1109,9 @@ function CompanyBudgetWorkspace({
                 )}
               </section>
               <section className={`${budgetPanel} overflow-x-auto`}>
-                <h2 className="p-4 font-semibold">Transfers, exceptions & commitment closure</h2>
+                <h2 className="p-4 text-section leading-tight font-semibold">
+                  Transfers, exceptions & commitment closure
+                </h2>
                 <WorkTable tableId="budget-requests" tools={false} paging={false} className="w-full">
                   <thead>
                     <tr>
@@ -1166,7 +1170,7 @@ function CompanyBudgetWorkspace({
           )}
           {page === "commitment-control" && (
             <>
-              <h2 className="text-base font-semibold">Purchase reservation ledger</h2>
+              <h2 className="text-section leading-tight font-semibold">Purchase reservation ledger</h2>
               <div className="flex flex-wrap items-end gap-2">
                 <Button
                   size="sm"
@@ -1327,7 +1331,7 @@ function CompanyBudgetWorkspace({
           {page === "budget-actual" &&
             (report ? (
               <>
-                <h2 className="text-base font-semibold">Account variance analysis</h2>
+                <h2 className="text-section leading-tight font-semibold">Account variance analysis</h2>
                 <BudgetAnalysis
                   report={report}
                   scale={options.decimal_places}
@@ -1349,7 +1353,7 @@ function CompanyBudgetWorkspace({
               <BudgetReportCatalogue onNavigate={(target) => onNavigate("budget", target, selected || undefined)} />
               <section className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 <div>
-                  <h2 className="font-semibold">Export the current analysis</h2>
+                  <h2 className="text-section leading-tight font-semibold">Export the current analysis</h2>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Exports use the selected company, budget version, period and dimensions.
                   </p>
@@ -1578,7 +1582,7 @@ function BudgetVersions({
 }) {
   return (
     <section className={`${budgetPanel} overflow-x-auto`}>
-      <h2 className="border-b border-border px-4 py-3 font-semibold">{title}</h2>
+      <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">{title}</h2>
       <WorkTable tableId="budget-version-directory" tools={false} paging={false} className="w-full">
         <thead>
           <tr>

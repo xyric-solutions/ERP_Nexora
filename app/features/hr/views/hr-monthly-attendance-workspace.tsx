@@ -546,7 +546,7 @@ export function HrMonthlyAttendanceWorkspace({
           overlayClassName="z-[1300]! backdrop-blur-sm!"
         >
           <div className="border-b border-border px-5 py-3 pr-14 sm:px-6">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
               Monthly Attendance
             </span>
             <DialogTitle className="m-0! mt-0.5 truncate text-lg font-semibold leading-snug">

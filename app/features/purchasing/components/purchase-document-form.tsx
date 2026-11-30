@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 import { ProductUnitSelect } from "@/features/inventory/components/product-unit-select";
 
@@ -1092,7 +1095,7 @@ export function PurchaseDocumentForm({
               />
             </LabeledField>
             <LabeledField label="Currency *">
-              <select
+              <NativeSelect
                 className={purchaseSelectClass}
                 value={input.currency}
                 onChange={(event) =>
@@ -1116,7 +1119,7 @@ export function PurchaseDocumentForm({
                 {input.currency && !options.currencies.some((item) => item.code === input.currency) ? (
                   <option value={input.currency}>{input.currency} · saved currency</option>
                 ) : null}
-              </select>
+              </NativeSelect>
             </LabeledField>
             <LabeledField label="External reference">
               <Input
@@ -1127,7 +1130,7 @@ export function PurchaseDocumentForm({
             </LabeledField>
             {["order", "receipt", "bill"].includes(kind) ? (
               <LabeledField label="Supplier *" className="lg:col-span-2">
-                <select
+                <NativeSelect
                   className={purchaseSelectClass}
                   required
                   disabled={sourceLocked || !!sourceSupplier}
@@ -1153,7 +1156,7 @@ export function PurchaseDocumentForm({
                   {input.supplier_id && !suppliers.some((item) => item.id === input.supplier_id) && !currentSupplier ? (
                     <option value={input.supplier_id}>{source?.supplier_name ?? "Selected supplier"}</option>
                   ) : null}
-                </select>
+                </NativeSelect>
               </LabeledField>
             ) : null}
             {kind === "rfq" ? (
@@ -1229,7 +1232,7 @@ export function PurchaseDocumentForm({
             ) : null}
             {kind !== "request" && kind !== "rfq" && !payment ? (
               <LabeledField label="Approved source *" className="sm:col-span-2 lg:col-span-2">
-                <select
+                <NativeSelect
                   className={purchaseSelectClass}
                   value={input.source_id ?? ""}
                   onChange={(event) => {
@@ -1250,7 +1253,7 @@ export function PurchaseDocumentForm({
                         {item.code} · {(item.supplier_name ?? item.reference) || item.document_date}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
             ) : null}
             {kind !== "rfq" && (onMoreSuppliers || Object.values(sourceCursors).some(Boolean)) ? (
@@ -1283,7 +1286,7 @@ export function PurchaseDocumentForm({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
             <div className="grid gap-1">
-              <h2 className="m-0 text-base font-semibold">Supplier bills</h2>
+              <h2 className="m-0 text-section leading-tight font-semibold">Supplier bills</h2>
               <p className="m-0 text-xs text-muted-foreground">Select open bills to allocate this payment.</p>
             </div>
             <Badge variant="outline" aria-live="polite">
@@ -1299,7 +1302,7 @@ export function PurchaseDocumentForm({
           >
             {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
             <fieldset disabled={!canSave || busy} className="m-0 min-w-0 border-0 p-0">
-              <table className="w-full min-w-[1100px] border-collapse text-sm">
+              <NativeTable className="w-full min-w-[1100px] border-collapse text-sm">
                 <thead className="bg-muted text-left">
                   <tr>
                     {[
@@ -1479,7 +1482,7 @@ export function PurchaseDocumentForm({
                     ))}
                   </tr>
                 </tfoot>
-              </table>
+              </NativeTable>
             </fieldset>
           </div>
           {Object.values(sourceCursors).some(Boolean) ? (
@@ -1507,7 +1510,7 @@ export function PurchaseDocumentForm({
           aria-label="Purchase lines"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-            <h2 className="m-0 text-sm font-semibold">Products and services</h2>
+            <h2 className="m-0 text-section leading-tight font-semibold">Products and services</h2>
             {kind === "request" ? (
               <Button
                 type="button"
@@ -1529,7 +1532,7 @@ export function PurchaseDocumentForm({
           >
             {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
             <fieldset disabled={!editable || busy} className="m-0 min-w-0 border-0 p-0">
-              <table
+              <NativeTable
                 data-print-lines
                 className="w-full min-w-[940px] table-fixed border-collapse text-sm print:min-w-0 print:table-auto"
               >
@@ -1694,7 +1697,7 @@ export function PurchaseDocumentForm({
                           onChange={(event) => updateLine(index, { description: event.target.value })}
                         />
                         {options.asset_categories?.length || line.asset_category_id ? (
-                          <select
+                          <NativeSelect
                             className={`${purchaseSelectClass} mt-2`}
                             aria-label={`Line ${index + 1} asset category`}
                             value={line.asset_category_id ?? ""}
@@ -1728,10 +1731,10 @@ export function PurchaseDocumentForm({
                                 Fixed asset · {category.code} · {category.name}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         ) : null}
                         {["request", "rfq", "order", "bill"].includes(kind) && options.nominals?.length ? (
-                          <select
+                          <NativeSelect
                             className={`${purchaseSelectClass} mt-2`}
                             aria-label={`Line ${index + 1} nominal account`}
                             value={line.nominal_account_id ?? ""}
@@ -1759,7 +1762,7 @@ export function PurchaseDocumentForm({
                                 {nominal.fixed_asset ? " · Fixed Asset" : ""}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         ) : null}
                         <PurchaseBudgetFields
                           line={line}
@@ -1921,7 +1924,7 @@ export function PurchaseDocumentForm({
                           />
                         )}
                         {session?.user.permissions.includes("finance.tax.read") && (
-                          <select
+                          <NativeSelect
                             aria-label={`Line ${index + 1} tax definition`}
                             className={purchaseSelectClass}
                             disabled={sourceLocked}
@@ -1948,7 +1951,7 @@ export function PurchaseDocumentForm({
                                   {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
                                 </option>
                               ))}
-                          </select>
+                          </NativeSelect>
                         )}
                       </td>
                       <td className="p-2 print:hidden">
@@ -1966,7 +1969,7 @@ export function PurchaseDocumentForm({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </fieldset>
           </div>
           {!input.lines.length ? (
@@ -2006,7 +2009,7 @@ export function PurchaseDocumentForm({
                   className="grid min-w-0 gap-3 rounded-md border border-border p-3 sm:grid-cols-2 lg:grid-cols-3"
                 >
                   <LabeledField label="Charge type">
-                    <select
+                    <NativeSelect
                       aria-label={`Charge ${index + 1} type`}
                       className={purchaseSelectClass}
                       value={charge.type}
@@ -2014,7 +2017,7 @@ export function PurchaseDocumentForm({
                     >
                       <option value="freight">Freight</option>
                       <option value="other">Other expense</option>
-                    </select>
+                    </NativeSelect>
                   </LabeledField>
                   <LabeledField label="Description *">
                     <Input
@@ -2034,7 +2037,7 @@ export function PurchaseDocumentForm({
                     />
                   </LabeledField>
                   <LabeledField label="Expense account">
-                    <select
+                    <NativeSelect
                       aria-label={`Charge ${index + 1} account`}
                       className={purchaseSelectClass}
                       value={charge.nominal_account_id ?? ""}
@@ -2048,7 +2051,7 @@ export function PurchaseDocumentForm({
                             {nominal.code} · {nominal.name}
                           </option>
                         ))}
-                    </select>
+                    </NativeSelect>
                   </LabeledField>
                   <LabeledField label="Tax %">
                     <Input
@@ -2061,7 +2064,7 @@ export function PurchaseDocumentForm({
                   </LabeledField>
                   {session?.user.permissions.includes("finance.tax.read") && (
                     <LabeledField label="Tax definition">
-                      <select
+                      <NativeSelect
                         aria-label={`Charge ${index + 1} tax definition`}
                         className={purchaseSelectClass}
                         value={charge.tax_definition_id ?? ""}
@@ -2085,7 +2088,7 @@ export function PurchaseDocumentForm({
                         {charge.tax_definition_id && !taxChoices.some((tax) => tax.id === charge.tax_definition_id) && (
                           <option value={charge.tax_definition_id}>Saved tax · {charge.tax_percent}%</option>
                         )}
-                      </select>
+                      </NativeSelect>
                     </LabeledField>
                   )}
                   <Button
@@ -2138,7 +2141,7 @@ export function PurchaseDocumentForm({
           className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]"
         >
           <div>
-            <h2 className="m-0 text-base font-semibold">Total Purchase Amount</h2>
+            <h2 className="m-0 text-section leading-tight font-semibold">Total Purchase Amount</h2>
             <p className="m-0 mt-1 text-sm text-muted-foreground">
               {input.lines.length} product / service line(s) · {input.currency}
             </p>

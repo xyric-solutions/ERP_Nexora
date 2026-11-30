@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -376,8 +378,8 @@ export default function UserManagementPanel({
               placeholder="Search name, username, or email"
             />
           </div>
-          <select
-            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          <NativeSelect
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={status}
             onChange={(event) => setStatus(event.target.value as typeof status)}
             aria-label="Filter by account status"
@@ -386,9 +388,9 @@ export default function UserManagementPanel({
             <option value="active">Active</option>
             <option value="locked">Locked</option>
             <option value="inactive">Inactive</option>
-          </select>
-          <select
-            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          </NativeSelect>
+          <NativeSelect
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={employeeLink}
             onChange={(event) => setEmployeeLink(event.target.value as typeof employeeLink)}
             aria-label="Filter by employee link"
@@ -396,9 +398,9 @@ export default function UserManagementPanel({
             <option value="">All employee links</option>
             <option value="true">Employee linked</option>
             <option value="false">Not linked</option>
-          </select>
-          <select
-            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+          </NativeSelect>
+          <NativeSelect
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
             value={archived}
             aria-label="Filter deleted users"
             disabled={busy || !!pendingAction}
@@ -410,7 +412,7 @@ export default function UserManagementPanel({
             <option value="false">Current users</option>
             <option value="true">Deleted / archived users</option>
             <option value="">All including deleted</option>
-          </select>
+          </NativeSelect>
           <Button type="submit" variant="outline" disabled={loading}>
             Search
           </Button>

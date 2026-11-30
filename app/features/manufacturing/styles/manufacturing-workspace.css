@@ -1,3 +1,4 @@
+@layer components {
 .nx-mfg {
   display: grid;
   gap: 16px;
@@ -21,7 +22,7 @@
 }
 .nx-mfg-page-head > div > span {
   color: var(--nx-accent);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -30,7 +31,7 @@
   margin: 4px 0 3px;
   color: var(--nx-text-strong);
   font-family: var(--nx-font-display);
-  font-size: clamp(25px, 2.7vw, 34px);
+  font-size: var(--nx-size-page);
   line-height: 1.08;
 }
 .nx-mfg-page-head p {
@@ -49,7 +50,7 @@
 }
 .nx-mfg-kpis article {
   min-width: 0;
-  padding: 15px 17px;
+  padding: 16px 17px;
   display: grid;
   gap: 3px;
   border-right: 1px solid var(--nx-border);
@@ -60,7 +61,7 @@
 .nx-mfg-kpis span,
 .nx-mfg-kpis small {
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-kpis strong {
   color: var(--nx-text-strong);
@@ -71,7 +72,7 @@
   padding: 12px;
   display: grid;
   grid-template-columns: minmax(280px, 1.7fr) repeat(2, minmax(160px, 0.6fr)) auto;
-  gap: 10px;
+  gap: 8px;
   align-items: end;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-md);
@@ -81,9 +82,9 @@
 .nx-mfg-fields label,
 .nx-mfg-explanation label {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   color: var(--nx-text);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 750;
 }
 .nx-mfg-toolbar input,
@@ -95,8 +96,8 @@
 .nx-mfg-explanation select,
 .nx-mfg-explanation input {
   min-width: 0;
-  height: 38px;
-  padding: 0 10px;
+  height: var(--nx-control-height);
+  padding: 0 8px;
   border: 1px solid var(--nx-border-strong);
   border-radius: var(--nx-radius-sm);
   color: var(--nx-text);
@@ -109,13 +110,13 @@
 }
 .nx-mfg-toolbar > button,
 .nx-mfg-lines > header > button {
-  min-height: 38px;
-  padding: 0 13px;
+  min-height: var(--nx-control-height);
+  padding: 0 12px;
   border: 1px solid var(--nx-secondary);
   border-radius: var(--nx-radius-sm);
-  color: var(--nx-secondary);
+  color: var(--nx-brand-strong);
   background: var(--nx-surface);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 800;
 }
 .nx-mfg-table-card {
@@ -123,7 +124,7 @@
 }
 .nx-mfg-table-card > header,
 .nx-mfg-lines > header {
-  padding: 14px 16px;
+  padding: 16px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -135,7 +136,7 @@
 .nx-mfg-table-card > header span,
 .nx-mfg-lines > header span {
   color: var(--nx-accent);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -144,11 +145,11 @@
 .nx-mfg-lines > header h2 {
   margin: 2px 0 0;
   color: var(--nx-text-strong);
-  font-size: var(--nx-size-h3);
+  font-size: var(--nx-size-subhead);
 }
 .nx-mfg-table-card > header small {
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-table-scroll {
   overflow-x: auto;
@@ -159,16 +160,16 @@
   border-collapse: collapse;
 }
 .nx-mfg th {
-  padding: 9px 11px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--nx-border);
   color: var(--nx-text-inverse);
   background: var(--nx-secondary);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   text-align: left;
   white-space: nowrap;
 }
 .nx-mfg td {
-  padding: 10px 11px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--nx-border);
   color: var(--nx-text);
   font-size: var(--nx-size-small);
@@ -184,7 +185,7 @@
   margin-top: 3px;
   display: block;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg td > button {
   padding: 0;
@@ -199,16 +200,16 @@
 }
 .nx-mfg-row-open {
   color: var(--nx-accent);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-status {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-sm);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -232,8 +233,8 @@
   min-width: 76px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: var(--nx-size-micro);
+  gap: 8px;
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-progress::before {
   content: "";
@@ -270,7 +271,7 @@
   align-items: center;
   gap: 8px;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 750;
 }
 .nx-mfg-lifecycle li:not(:last-child)::after {
@@ -294,7 +295,7 @@
   border-radius: 50%;
   color: var(--nx-text-muted);
   background: var(--nx-surface);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-style: normal;
 }
 .nx-mfg-lifecycle .is-done i {
@@ -309,7 +310,7 @@
   box-shadow: 0 0 0 3px var(--nx-brand-soft);
 }
 .nx-mfg-lifecycle .is-current span {
-  color: var(--nx-secondary);
+  color: var(--nx-brand-strong);
 }
 .nx-mfg-policy,
 .nx-mfg-order-context {
@@ -322,7 +323,7 @@
 .nx-mfg-policy > div,
 .nx-mfg-order-context > div {
   min-width: 0;
-  padding: 13px 15px;
+  padding: 12px 16px;
   display: grid;
   gap: 3px;
   border-right: 1px solid var(--nx-brand-line);
@@ -336,7 +337,7 @@
 .nx-mfg-order-context span,
 .nx-mfg-order-context small {
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-policy strong,
 .nx-mfg-order-context strong,
@@ -376,13 +377,13 @@
 .nx-mfg-order-layout > aside {
   min-width: 0;
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 .nx-mfg-form-section {
   overflow: hidden;
 }
 .nx-mfg-form-section > header {
-  padding: 13px 16px;
+  padding: 12px 16px;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 12px;
@@ -399,25 +400,25 @@
   border-radius: var(--nx-radius-sm);
   color: var(--nx-action-text);
   background: var(--nx-secondary);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 850;
 }
 .nx-mfg-form-section h2 {
   margin: 0;
   color: var(--nx-text-strong);
-  font-size: var(--nx-size-h3);
+  font-size: var(--nx-size-subhead);
 }
 .nx-mfg-form-section p,
 .nx-mfg-lines > header p {
   margin: 2px 0 0;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-fields {
   padding: 16px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 13px;
+  gap: 12px;
 }
 .nx-mfg-fields .wide {
   grid-column: span 2;
@@ -429,19 +430,19 @@
   border-bottom: 1px solid var(--nx-border);
 }
 .nx-mfg-tabs button {
-  min-height: 38px;
-  padding: 0 13px;
+  min-height: var(--nx-control-height);
+  padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
   color: var(--nx-text-muted);
   background: transparent;
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 800;
   white-space: nowrap;
 }
 .nx-mfg-tabs button.is-active {
   border-bottom-color: var(--nx-accent);
-  color: var(--nx-secondary);
+  color: var(--nx-brand-strong);
 }
 .nx-mfg-lines {
   overflow: hidden;
@@ -452,13 +453,13 @@
 }
 .nx-mfg-lines td select {
   min-width: 118px;
-  height: 34px;
+  height: var(--nx-control-height);
   padding: 0 8px;
   border: 1px solid var(--nx-border-strong);
   border-radius: var(--nx-radius-sm);
   color: var(--nx-text);
   background: var(--nx-surface);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-lines .nx-mfg-tolerance-input {
   border-color: var(--nx-accent);
@@ -470,7 +471,7 @@
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 7px;
+  gap: 8px;
   text-align: center;
 }
 .nx-mfg-placeholder strong {
@@ -485,13 +486,13 @@
   overflow: hidden;
 }
 .nx-mfg-side > header {
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--nx-border);
   background: var(--nx-brand-soft);
 }
 .nx-mfg-side > header span {
   color: var(--nx-accent);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -499,7 +500,7 @@
 .nx-mfg-side > header h3 {
   margin: 2px 0 0;
   color: var(--nx-text-strong);
-  font-size: var(--nx-size-small);
+  font-size: var(--nx-size-body);
 }
 .nx-mfg-side ul,
 .nx-mfg-side ol {
@@ -509,9 +510,9 @@
   list-style: none;
 }
 .nx-mfg-side li {
-  padding: 9px 0;
+  padding: 8px 0;
   display: flex;
-  gap: 9px;
+  gap: 8px;
   border-bottom: 1px solid var(--nx-border);
 }
 .nx-mfg-side li:last-child {
@@ -526,7 +527,7 @@
   border-radius: var(--nx-radius-sm);
   color: var(--nx-text-muted);
   background: var(--nx-neutral-soft);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-side li.pass > b,
 .nx-mfg-side li.done > b {
@@ -549,15 +550,15 @@
 }
 .nx-mfg-side li strong {
   color: var(--nx-text-strong);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-side li small {
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-side dl {
   margin: 0;
-  padding: 8px 13px;
+  padding: 8px 12px;
 }
 .nx-mfg-side dl div {
   padding: 8px 0;
@@ -570,7 +571,7 @@
 .nx-mfg-side dd {
   margin: 0;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-side dd {
   color: var(--nx-text-strong);
@@ -581,11 +582,11 @@
   color: var(--nx-danger);
 }
 .nx-mfg-variance-banner {
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   border: 1px solid var(--nx-border);
   border-left: 4px solid var(--nx-success);
   border-radius: var(--nx-radius-md);
@@ -602,7 +603,7 @@
 .nx-mfg-variance-banner > div {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .nx-mfg-variance-banner > div > b {
   width: 30px;
@@ -628,7 +629,7 @@
 }
 .nx-mfg-variance-banner small {
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-variance-banner button {
   flex: 0 0 auto;
@@ -636,7 +637,7 @@
   border: 0;
   color: var(--nx-accent);
   background: transparent;
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 850;
 }
 .nx-mfg-variance-table tbody tr.is-warning {
@@ -656,7 +657,7 @@
   color: var(--nx-danger);
 }
 .nx-mfg-explanation {
-  padding: 15px;
+  padding: 16px;
   display: grid;
   gap: 12px;
 }
@@ -677,7 +678,7 @@
 }
 .nx-mfg-control-grid {
   min-height: 250px;
-  padding: 14px;
+  padding: 16px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -685,7 +686,7 @@
 }
 .nx-mfg-control-grid article {
   min-width: 0;
-  padding: 15px;
+  padding: 16px;
   display: grid;
   align-content: start;
   gap: 6px;
@@ -696,7 +697,7 @@
 }
 .nx-mfg-control-grid article > span {
   color: var(--nx-accent);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -706,9 +707,9 @@
   font-size: var(--nx-size-small);
 }
 .nx-mfg-control-grid article > small {
-  min-height: 32px;
+  min-height: var(--nx-control-height);
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-control-grid article > .nx-mfg-status {
   justify-self: start;
@@ -719,7 +720,7 @@
   border: 0;
   color: var(--nx-accent);
   background: transparent;
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 800;
 }
 .nx-mfg-cost-layout {
@@ -732,7 +733,7 @@
 }
 .nx-mfg-cost-bars {
   display: grid;
-  gap: 13px;
+  gap: 12px;
   align-content: start;
 }
 .nx-mfg-cost-bars > div {
@@ -741,7 +742,7 @@
   align-items: center;
   gap: 12px;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-cost-bars > div::before {
   content: "";
@@ -767,11 +768,11 @@
 }
 .nx-mfg-cost-layout dl {
   margin: 0;
-  padding: 4px 14px;
+  padding: 4px 16px;
   border-left: 1px solid var(--nx-border);
 }
 .nx-mfg-cost-layout dl div {
-  padding: 10px 0;
+  padding: 8px 0;
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -781,7 +782,7 @@
 .nx-mfg-cost-layout dd {
   margin: 0;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 .nx-mfg-cost-layout dd {
   color: var(--nx-text-strong);
@@ -803,12 +804,12 @@
   display: grid;
   gap: 6px;
   color: var(--nx-text);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 800;
 }
 .nx-mfg-notes-grid textarea {
   width: 100%;
-  padding: 10px;
+  padding: 8px;
   border: 1px solid var(--nx-border-strong);
   border-radius: var(--nx-radius-sm);
   color: var(--nx-text);
@@ -816,10 +817,10 @@
   resize: vertical;
 }
 .nx-mfg-notes-grid section {
-  padding: 14px;
+  padding: 16px;
   display: grid;
   align-content: start;
-  gap: 9px;
+  gap: 8px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-md);
   background: var(--nx-brand-soft);
@@ -829,17 +830,17 @@
   font-size: var(--nx-size-small);
 }
 .nx-mfg-notes-grid section button {
-  padding: 9px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-sm);
-  color: var(--nx-secondary);
+  color: var(--nx-brand-strong);
   background: var(--nx-surface);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 750;
   text-align: left;
 }
 .nx-mfg-activity__actions {
-  padding: 10px 12px;
+  padding: 8px 12px;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 6px;
@@ -847,17 +848,17 @@
 }
 .nx-mfg-activity__actions button,
 .nx-mfg-activity__audit {
-  min-height: 32px;
-  padding: 0 7px;
+  min-height: var(--nx-control-height);
+  padding: 0 8px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-sm);
-  color: var(--nx-secondary);
+  color: var(--nx-brand-strong);
   background: var(--nx-surface);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 800;
 }
 .nx-mfg-activity__actions button:first-child {
-  border-color: var(--nx-secondary);
+  border-color: var(--nx-brand-strong);
   color: var(--nx-text-inverse);
   background: var(--nx-secondary);
 }
@@ -880,7 +881,7 @@
   }
   .nx-mfg-lifecycle--mo {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px 0;
+    gap: 8px 0;
   }
   .nx-mfg-order-context {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -938,7 +939,7 @@
   .nx-mfg-lifecycle,
   .nx-mfg-lifecycle--mo {
     grid-template-columns: 1fr;
-    gap: 7px;
+    gap: 8px;
   }
   .nx-mfg-lifecycle li:not(:last-child)::after {
     top: 26px;
@@ -956,7 +957,7 @@
   }
   .nx-mfg-cost-bars > div {
     grid-template-columns: 1fr;
-    gap: 5px;
+    gap: 4px;
   }
   .nx-mfg-cost-bars > div::before,
   .nx-mfg-cost-bars b {
@@ -969,4 +970,5 @@
   .nx-mfg-activity__actions {
     grid-template-columns: 1fr;
   }
+}
 }

@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
@@ -425,7 +428,7 @@ function WorkspaceHeader({
       className="grid min-w-0 gap-2 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center"
     >
       <div className="flex items-center gap-2">
-        <h1 className="m-0 text-xl font-semibold">Journals</h1>
+        <h1 className="m-0 text-page leading-tight font-semibold">Journals</h1>
         {options?.base_currency ? (
           <span
             className="text-xs text-muted-foreground"
@@ -441,11 +444,11 @@ function WorkspaceHeader({
           <Label htmlFor="journal-display-decimals" className="text-xs">
             Decimals
           </Label>
-          <select
+          <NativeSelect
             id="journal-display-decimals"
             aria-label="Display decimals"
             title="Display only. Entry and posting precision follow the company base currency."
-            className="h-9 min-h-9 rounded-md border border-input bg-card px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+            className="h-(--nx-control-height-sm) min-h-(--nx-control-height-sm) rounded-md border border-input bg-card px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
             value={displayDecimalPlaces}
             onChange={(event) => onDisplayDecimalPlaces(Number(event.target.value))}
             aria-describedby="journal-display-decimals-hint"
@@ -455,10 +458,10 @@ function WorkspaceHeader({
                 {value}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         {activeTab === "transactions" && permissions.has("finance.journal.create") ? (
-          <Button className="h-9" onClick={onNewJournal}>
+          <Button className="h-(--nx-control-height-sm)" onClick={onNewJournal}>
             ＋ New Journal
           </Button>
         ) : null}
@@ -596,9 +599,9 @@ function JournalRegister({
           value={reference}
           onChange={(event) => setReference(event.target.value)}
         />
-        <select
+        <NativeSelect
           aria-label="State"
-          className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="h-(--nx-control-height-sm) min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
           value={state}
           onChange={(event) => setState(event.target.value)}
         >
@@ -607,10 +610,10 @@ function JournalRegister({
           <option value="submitted">Submitted</option>
           <option value="posted">Posted</option>
           <option value="reversed">Reversed</option>
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
           aria-label="Source"
-          className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="h-(--nx-control-height-sm) min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
           value={source}
           onChange={(event) => setSource(event.target.value)}
         >
@@ -620,10 +623,10 @@ function JournalRegister({
           <option value="payroll">Payroll</option>
           <option value="finance">Finance</option>
           <option value="other">Other</option>
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
           aria-label="Nominal account"
-          className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="h-(--nx-control-height-sm) min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
           value={nominalId}
           onChange={(event) => setNominalId(event.target.value)}
         >
@@ -633,7 +636,7 @@ function JournalRegister({
               {nominal.code} · {nominal.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <Input
           aria-label="Date from"
           type="date"
@@ -1095,7 +1098,7 @@ function LineEditor({
   return (
     <WorkFormLayout>
       <div className="min-w-0">
-        <table className="block w-full table-fixed text-sm md:table">
+        <NativeTable className="block w-full table-fixed text-sm md:table">
           <caption className="sr-only">Journal lines</caption>
           <thead className="sr-only bg-primary text-left text-primary-foreground md:not-sr-only">
             <tr>
@@ -1207,7 +1210,7 @@ function LineEditor({
               </tr>
             ))}
           </tbody>
-        </table>
+        </NativeTable>
         {!disabled ? (
           <Button
             type="button"
@@ -1250,7 +1253,7 @@ function JournalDetailView({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-sm text-muted-foreground">{detail.source_label}</p>
-            <h2 className="text-lg font-semibold">{detail.display_number}</h2>
+            <h2 className="text-section leading-tight font-semibold">{detail.display_number}</h2>
             <p className="mt-1 text-sm">
               {detail.journal_date} · {detail.reference_number ?? "No reference"}
             </p>
@@ -1553,7 +1556,7 @@ function JournalApproval({
           <>
             <div className="flex flex-wrap justify-between gap-3">
               <div>
-                <h2 className="text-xl font-semibold">{detail.display_number}</h2>
+                <h2 className="text-section leading-tight font-semibold">{detail.display_number}</h2>
                 <p className="text-sm text-muted-foreground">
                   Prepared by {detail.maker_user_id} · {detail.currency} base currency
                 </p>
@@ -1728,9 +1731,9 @@ function JournalReversal({
       {!embedded ? (
         <section className="rounded-lg border border-border bg-card p-3">
           <Label htmlFor="reversal-source">Posted Manual Journal</Label>
-          <select
+          <NativeSelect
             id="reversal-source"
-            className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3"
+            className="mt-2 h-(--nx-control-height) w-full rounded-md border border-input bg-background px-3"
             value={selected}
             onChange={(event) => setSelected(event.target.value)}
           >
@@ -1740,7 +1743,7 @@ function JournalReversal({
                 {item.display_number} · {item.journal_date}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {loading ? <p className="mt-3 text-sm text-muted-foreground">Loading posted Journals…</p> : null}
           <WorkPagination size={workPageSize} page={cursorHistory.length} start={items.length ? cursorHistory.length * workPageSize + 1 : 0} end={cursorHistory.length * workPageSize + items.length} total={nextCursor ? undefined : cursorHistory.length * workPageSize + items.length} hasMore={Boolean(nextCursor)} previous={cursorHistory.length > 0} next={Boolean(nextCursor)} busy={loading} onPrevious={() => {
               setSelected("");
@@ -1759,7 +1762,7 @@ function JournalReversal({
       <section className="rounded-lg border border-border bg-card p-3">
         {detail ? (
           <>
-            <h2 className="text-xl font-semibold">Reverse {detail.display_number}</h2>
+            <h2 className="text-section leading-tight font-semibold">Reverse {detail.display_number}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               The original posting remains immutable. A new compensating Journal will be posted.
             </p>
@@ -2021,9 +2024,9 @@ function RecurringJournals({
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border p-3">
           <Field label="Template status">
-            <select
+            <NativeSelect
               aria-label="Template status"
-              className="h-10 min-w-48 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height) min-w-48 rounded-md border border-input bg-background px-3"
               value={status}
               onChange={(event) => {
                 setStatus(event.target.value as typeof status);
@@ -2034,7 +2037,7 @@ function RecurringJournals({
               <option value="">All statuses</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-            </select>
+            </NativeSelect>
           </Field>
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-muted-foreground">
@@ -2119,7 +2122,7 @@ function RecurringJournals({
           className="space-y-3 rounded-lg border border-border bg-card p-3"
           aria-label="Confirm recurring status change"
         >
-          <h2 className="font-semibold">
+          <h2 className="text-section leading-tight font-semibold">
             Confirm {pendingStatus.status === "active" ? "inactivation" : "activation"} of {pendingStatus.name}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -2173,7 +2176,7 @@ function RecurringJournals({
             {drawerMode === "history" && historyTemplate ? (
               <section className="overflow-hidden rounded-lg border border-border bg-card">
                 <div className="border-b border-border p-3">
-                  <h2 className="font-semibold">Generation history · {historyTemplate.name}</h2>
+                  <h2 className="text-section leading-tight font-semibold">Generation history · {historyTemplate.name}</h2>
                   <p className="text-sm text-muted-foreground">
                     Failures remain isolated to their occurrence; exhausted retries require operator review.
                   </p>
@@ -2244,7 +2247,7 @@ function RecurringJournals({
 
             {drawerMode === "form" && canManage ? (
               <section className="space-y-3 rounded-lg border border-border bg-card p-3">
-                <h2 className="text-xl font-semibold">
+                <h2 className="text-section leading-tight font-semibold">
                   {selected ? `Edit ${selected.name}` : "Add recurring template"}
                 </h2>
                 <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
@@ -2258,8 +2261,8 @@ function RecurringJournals({
                     />
                   </Field>
                   <Field label="Schedule">
-                    <select
-                      className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                    <NativeSelect
+                      className="h-(--nx-control-height-sm) min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                       value={schedule}
                       onChange={(event) => {
                         setSchedule(event.target.value as typeof schedule);
@@ -2268,7 +2271,7 @@ function RecurringJournals({
                     >
                       <option value="monthly">Monthly</option>
                       <option value="quarterly">Quarterly</option>
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label="Start date">
                     <Input
@@ -2390,7 +2393,7 @@ function ReadOnlyLines({ detail, displayDecimalPlaces }: { detail: JournalDetail
       tabIndex={0}
       className="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <table className="w-full min-w-[560px] text-sm">
+      <NativeTable className="w-full min-w-[560px] text-sm">
         <thead className="bg-muted">
           <tr>
             <th scope="col" className="px-3 py-2 text-left">Nominal Account</th>
@@ -2415,7 +2418,7 @@ function ReadOnlyLines({ detail, displayDecimalPlaces }: { detail: JournalDetail
             </tr>
           ))}
         </tbody>
-      </table>
+      </NativeTable>
     </div>
   );
 }

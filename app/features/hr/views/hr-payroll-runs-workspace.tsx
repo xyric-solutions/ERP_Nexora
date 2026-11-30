@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -573,7 +575,7 @@ export function HrPayrollRunsWorkspace({
               {(draft.action === "policy" || draft.action === "policy_update") && (
                 <>
                   <Field title="Payroll currency">
-                    <select
+                    <NativeSelect
                       required
                       className={selectClass}
                       value={draft.currency_code}
@@ -585,10 +587,10 @@ export function HrPayrollRunsWorkspace({
                           {c.label} · {c.scale} decimals
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field title="Net payable liability account">
-                    <select
+                    <NativeSelect
                       required
                       className={selectClass}
                       value={draft.account}
@@ -600,10 +602,10 @@ export function HrPayrollRunsWorkspace({
                           {a.label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field title="Rounding method">
-                    <select
+                    <NativeSelect
                       className={selectClass}
                       value={draft.rounding_mode}
                       onChange={(e) => set({ rounding_mode: e.target.value as Draft["rounding_mode"] })}
@@ -613,13 +615,13 @@ export function HrPayrollRunsWorkspace({
                           {label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                 </>
               )}
               {draft.action === "open" && (
                 <Field title="Payroll policy">
-                  <select
+                  <NativeSelect
                     required
                     className={selectClass}
                     value={draft.policy}
@@ -631,21 +633,21 @@ export function HrPayrollRunsWorkspace({
                         {p.currency_code} · {p.money_scale} decimals · {roundingLabels[p.rounding_mode] ?? p.rounding_mode}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
               )}
               {["return", "approve"].includes(draft.action) &&
                 draft.snapshot.review_access === "override_required" &&
                 permissions.includes("platform.approval.override") && (
                   <Field title="Administrator override">
-                    <select
+                    <NativeSelect
                       className={selectClass}
                       value={String(draft.confirm_override)}
                       onChange={(e) => set({ confirm_override: e.target.value === "true" })}
                     >
                       <option value="false">Use independent Payroll review</option>
                       <option value="true">Explicitly authorize audited self-decision override</option>
-                    </select>
+                    </NativeSelect>
                   </Field>
                 )}
               </HrFormRows>
@@ -826,7 +828,7 @@ function EmployeeResult({ employee }: { employee: Employee }) {
           {warning}
         </p>
       ))}
-      <p className="break-all font-mono text-[11px] text-muted-foreground">Calculation: {employee.calculation_hash}</p>
+      <p className="break-all font-mono text-xs text-muted-foreground">Calculation: {employee.calculation_hash}</p>
     </div>
   );
 }

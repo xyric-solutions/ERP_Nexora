@@ -1,4 +1,7 @@
-﻿"use client";
+"use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -116,7 +119,7 @@ function WorkSurface({ roleId, roleLabel, companyName, onNavigate, onAction }: P
   return (
     <div className="nx-intelligence-work">
       <section className="nx-intelligence-work__hero">
-        <div><span className="nx-ai-kicker">Nexora My Work · {roleLabel}</span><h2>Your business day, already prioritised.</h2><p>{lens.brief}</p><div className="nx-ai-trust"><span>Role-scoped</span><span>Explainable</span><span>Human approved</span></div></div>
+        <div><span className="nx-ai-kicker">Nexora My Work · {roleLabel}</span><h2 className="text-section leading-tight font-semibold">Your business day, already prioritised.</h2><p>{lens.brief}</p><div className="nx-ai-trust"><span>Role-scoped</span><span>Explainable</span><span>Human approved</span></div></div>
         <div className="nx-work-score"><span>Readiness score</span><strong>82</strong><small>6 points available today</small><i><b style={{ width: "82%" }} /></i></div>
       </section>
       <section className="nx-work-metrics">
@@ -127,7 +130,7 @@ function WorkSurface({ roleId, roleLabel, companyName, onNavigate, onAction }: P
       </section>
       <div className="nx-work-layout">
         <div className="nx-work-queue">
-          <header><div><span>Decision queue</span><h3>What needs you now</h3></div><select aria-label="Filter work by severity" value={severity} onChange={(event) => setSeverity(event.target.value)}><option value="all">All severity</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></header>
+          <header><div><span>Decision queue</span><h3>What needs you now</h3></div><NativeSelect aria-label="Filter work by severity" value={severity} onChange={(event) => setSeverity(event.target.value)}><option value="all">All severity</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></NativeSelect></header>
           <nav aria-label="Work queue categories">{(["All", "Approval", "Exception", "Task", "Insight"] as const).map((item) => <button className={tab === item ? "active" : ""} key={item} type="button" onClick={() => setTab(item)}>{item}</button>)}</nav>
           <div className="nx-work-items">
             {visible.map((item) => <article key={item.id}><i className={`nx-work-severity nx-work-severity--${item.severity}`} /><div><span>{item.type} · {item.due}</span><strong>{item.title}</strong><p>{item.detail}</p><small>{item.metric}</small></div><div><Button variant="outline" type="button" onClick={() => onAction("Explain number", `${item.title}|${item.metric}|Priority ${item.severity}|Role work queue`)}>Explain</Button><Button className="primary" type="button" onClick={() => onNavigate(item.moduleId, item.pageId)}>Review →</Button></div></article>)}
@@ -171,7 +174,7 @@ function ExplainSurface({ subject, roleLabel, onNavigate }: { subject: string; r
   const [label = "Business measure", value = "Current value", delta = "Current movement", comparison = "Selected period"] = subject.split("|");
   return (
     <div className="nx-explain">
-      <section className="nx-explain__hero"><span className="nx-ai-kicker">Explain this number</span><h2>{label}</h2><strong>{value}</strong><p><b>{delta}</b> · {comparison}</p><div className="nx-ai-trust"><span>As of 31 Aug 2026</span><span>{roleLabel} scope</span><span>Mock evidence</span></div></section>
+      <section className="nx-explain__hero"><span className="nx-ai-kicker">Explain this number</span><h2 className="text-section leading-tight font-semibold">{label}</h2><strong>{value}</strong><p><b>{delta}</b> · {comparison}</p><div className="nx-ai-trust"><span>As of 31 Aug 2026</span><span>{roleLabel} scope</span><span>Mock evidence</span></div></section>
       <section className="nx-explain__summary"><i>N</i><div><span>Plain-language explanation</span><p>The illustrated movement is primarily driven by the highest-value operating variance, followed by timing differences. Each driver below can be traced to its source workspace before a decision is made.</p></div></section>
       <section className="nx-explain__drivers"><header><span>Driver bridge</span><h3>What changed the result</h3></header>{[["Operating performance", 74, "Primary driver"], ["Timing and cut-off", 46, "Review at close"], ["Price / rate variance", 31, "Within tolerance"], ["Currency effect", 18, "Monitor"]].map(([name, width, note]) => <article key={name}><div><strong>{name}</strong><span>{note}</span></div><i><b style={{ width: `${width}%` }} /></i><em>{width}%</em></article>)}</section>
       <section className="nx-explain__lineage"><header><span>Evidence chain</span><h3>From result to source</h3></header><ol><li><b>1</b><div><strong>Displayed KPI</strong><small>{label} · current role dashboard</small></div><span>Visible</span></li><li><b>2</b><div><strong>Management report</strong><small>Filtered by company, period and role scope</small></div><Button variant="outline" type="button" onClick={() => onNavigate("reports", "drilldown-explorer")}>Open</Button></li><li><b>3</b><div><strong>Source transactions</strong><small>Posting, document and master-data evidence</small></div><Button variant="outline" type="button" onClick={() => onNavigate("audit", "transaction-history")}>Trace</Button></li></ol></section>

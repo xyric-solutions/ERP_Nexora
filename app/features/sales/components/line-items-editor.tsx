@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Products & services lines shared by the quotation / sales order / invoice
  * form and the recurring invoice template form, so both edit lines the same way.
@@ -63,7 +65,7 @@ export function LineItemsEditor({
       </div>
       {error ? <p className="mt-0 mb-2 text-xs font-semibold text-[var(--nx-danger)]">{error}</p> : null}
       <div className="relative overflow-x-auto">
-        <table className={cn(tableClass, "min-w-210 [&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
+        <NativeTable className={cn(tableClass, "min-w-210 [&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
           <thead>
             <tr>
               <th>#</th>
@@ -84,7 +86,7 @@ export function LineItemsEditor({
                   <td className="text-muted-foreground">{index + 1}</td>
                   <td className="min-w-55">
                     <SearchableSelect
-                      className="h-8.5"
+                      className="h-(--nx-control-height-sm)"
                       label={`Product, line ${index + 1}`}
                       searchLabel={`Search products, line ${index + 1}`}
                       searchPlaceholder="Search by product code or name…"
@@ -95,17 +97,17 @@ export function LineItemsEditor({
                     />
                   </td>
                   <td className="min-w-45">
-                    <Input className="h-8.5" value={item.desc} aria-label={`Description, line ${index + 1}`} onChange={(event) => updateLine(index, { desc: event.target.value })} />
+                    <Input className="h-(--nx-control-height-sm)" value={item.desc} aria-label={`Description, line ${index + 1}`} onChange={(event) => updateLine(index, { desc: event.target.value })} />
                   </td>
                   <td className="w-22">
-                    <Input className="h-8.5 text-right" type="number" min={0} step={1} value={item.qty} aria-label={`Quantity, line ${index + 1}`} onChange={(event) => updateLine(index, { qty: Number(event.target.value) })} />
+                    <Input className="h-(--nx-control-height-sm) text-right" type="number" min={0} step={1} value={item.qty} aria-label={`Quantity, line ${index + 1}`} onChange={(event) => updateLine(index, { qty: Number(event.target.value) })} />
                   </td>
                   <td className="text-muted-foreground">{item.uom || "Each"}</td>
                   <td className="w-32">
-                    <AmountInput className="h-8.5" value={item.rate} aria-label={`Rate, line ${index + 1}`} onValueChange={(_, rate) => updateLine(index, { rate })} />
+                    <AmountInput className="h-(--nx-control-height-sm)" value={item.rate} aria-label={`Rate, line ${index + 1}`} onValueChange={(_, rate) => updateLine(index, { rate })} />
                   </td>
                   <td className="w-20">
-                    <Input className="h-8.5 text-right" type="number" min={0} max={100} step={1} value={item.tax} aria-label={`Tax percent, line ${index + 1}`} onChange={(event) => updateLine(index, { tax: Number(event.target.value) })} />
+                    <Input className="h-(--nx-control-height-sm) text-right" type="number" min={0} max={100} step={1} value={item.tax} aria-label={`Tax percent, line ${index + 1}`} onChange={(event) => updateLine(index, { tax: Number(event.target.value) })} />
                   </td>
                   <td className="text-right font-semibold tabular-nums whitespace-nowrap">{formatAmount(lineAmount(item))}</td>
                   <td>
@@ -119,7 +121,7 @@ export function LineItemsEditor({
               <tr><td colSpan={9} className="text-muted-foreground">No lines. Use + Add line.</td></tr>
             )}
           </tbody>
-        </table>
+        </NativeTable>
       </div>
     </>
   );

@@ -310,15 +310,15 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
     <section className="nx-role-dashboard" aria-labelledby="role-dashboard-title">
       <header className="grid min-w-0 items-center gap-6 overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--nx-brand)_20%,var(--nx-border))] bg-[radial-gradient(circle_at_92%_12%,var(--nx-role-hero-glow),transparent_34%),var(--nx-surface)] p-6 text-[var(--nx-text)] shadow-sm lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,.75fr)]">
         <div className="flex min-w-0 flex-col items-start gap-2">
-          <h1 id="role-dashboard-title">{dashboard.title}</h1>
+          <h1 className="text-page leading-tight font-semibold" id="role-dashboard-title">{dashboard.title}</h1>
           <div className="flex min-w-0 flex-wrap gap-2 max-[429px]:flex-col max-[429px]:items-stretch" aria-label="Dashboard context">
-            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-[var(--nx-brand)] bg-[var(--nx-brand)] px-2.5 py-1 text-[11px] font-bold leading-tight text-[var(--nx-text-inverse)]">Mock role view</span>
+            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-[var(--nx-brand)] bg-[var(--nx-brand)] px-2.5 py-1 text-xs font-bold leading-tight text-[var(--nx-text-inverse)]">Mock role view</span>
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-3 rounded-lg border border-[color:color-mix(in_srgb,var(--nx-brand)_14%,var(--nx-border))] bg-[color:color-mix(in_srgb,var(--nx-surface)_88%,transparent)] p-4 shadow-xs max-md:grid-cols-1">
-          <div className="min-w-0"><span className="block text-[11px] text-[var(--nx-text-muted)]">Active role</span><strong className="mt-0.5 block overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-[var(--nx-text-strong)]">{context.role}</strong></div>
-          <div className="min-w-0"><span className="block text-[11px] text-[var(--nx-text-muted)]">As of</span><strong className="mt-0.5 block overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-[var(--nx-text-strong)]">31 Aug 2026 · 10:30 PKT</strong></div>
-          <p className="col-span-full m-0 text-[11px] text-[var(--nx-text-muted)] max-md:col-auto">{dashboard.contextNote}</p>
+          <div className="min-w-0"><span className="block text-xs text-[var(--nx-text-muted)]">Active role</span><strong className="mt-0.5 block overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-[var(--nx-text-strong)]">{context.role}</strong></div>
+          <div className="min-w-0"><span className="block text-xs text-[var(--nx-text-muted)]">As of</span><strong className="mt-0.5 block overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-[var(--nx-text-strong)]">31 Aug 2026 · 10:30 PKT</strong></div>
+          <p className="col-span-full m-0 text-xs text-[var(--nx-text-muted)] max-md:col-auto">{dashboard.contextNote}</p>
         </div>
       </header>
 
@@ -345,7 +345,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
             onClick={() => openDrill(kpi.label)}
             type="button"
           >
-            <span className="flex min-w-0 items-start justify-between gap-2 text-[11px] font-bold leading-[1.35] text-[var(--nx-text-muted)]">
+            <span className="flex min-w-0 items-start justify-between gap-2 text-xs font-bold leading-[1.35] text-[var(--nx-text-muted)]">
               <span className="min-w-0 break-words">{kpi.label}</span>
               <ArrowUpRight className="h-[1em] w-[1em] shrink-0" aria-hidden="true" />
             </span>
@@ -357,12 +357,12 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
               const row = rowsByKpi.get(kpi.id);
               const periodDelta = comparison === "none" ? null : row?.delta ?? null;
               if (!periodDelta || !row) {
-                return <span className="flex min-w-0 items-center justify-between gap-2 text-[11px] leading-[1.35] text-[var(--nx-text-muted)]"><b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[var(--nx-brand)]">{kpi.delta}</b><span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{kpi.comparison}</span></span>;
+                return <span className="flex min-w-0 items-center justify-between gap-2 text-xs leading-[1.35] text-[var(--nx-text-muted)]"><b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[var(--nx-brand)]">{kpi.delta}</b><span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{kpi.comparison}</span></span>;
               }
               const sign = periodDelta.absolute > 0 ? "+" : "";
               const pct = periodDelta.percent === null ? null : `${sign}${periodDelta.percent.toFixed(1)}%`;
               return (
-                <span className="flex min-w-0 items-center justify-between gap-2 text-[11px] leading-[1.35] text-[var(--nx-text-muted)]" data-direction={periodDelta.direction}>
+                <span className="flex min-w-0 items-center justify-between gap-2 text-xs leading-[1.35] text-[var(--nx-text-muted)]" data-direction={periodDelta.direction}>
                   <b className={periodDelta.direction === "up" ? "text-[var(--nx-status-good)]" : periodDelta.direction === "down" ? "text-[var(--nx-status-risk)]" : undefined}>{pct ?? `${sign}${formatValue(periodDelta.absolute, row.shape)}`}</b>
                   against {periodDelta.basisLabel}
                 </span>
@@ -381,7 +381,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
                   : `${kpi.label} across ${resolvedPeriods.length} ${viewBy} periods, ${resolvedPeriods[0].longLabel} to ${resolvedPeriods[resolvedPeriods.length - 1].longLabel}`
               }
             />
-            <small className="mt-px text-[11px] leading-[1.35] break-words text-[var(--nx-text-subtle)]">Explain this number · trace to source</small>
+            <small className="mt-px text-xs leading-[1.35] break-words text-[var(--nx-text-subtle)]">Explain this number · trace to source</small>
           </button>
         ))}
       </section>
@@ -465,7 +465,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel nx-role-panel--work">
           <div className="nx-role-panel__head">
-            <div><span>My work</span><h2>Priority action queue</h2><p>Assigned mock items ordered by urgency.</p></div>
+            <div><span>My work</span><h2 className="text-section leading-tight font-semibold">Priority action queue</h2><p>Assigned mock items ordered by urgency.</p></div>
           </div>
           <div className="nx-role-queue">
             {dashboard.priorities.map((item) => (
@@ -624,7 +624,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel nx-role-panel--wide">
           <div className="nx-role-panel__head">
-            <div><span>Control tower</span><h2>Operational scorecard</h2><p>Actual position against management target.</p></div>
+            <div><span>Control tower</span><h2 className="text-section leading-tight font-semibold">Operational scorecard</h2><p>Actual position against management target.</p></div>
           </div>
           <div className="nx-role-scorecard" role="table" aria-label={`${dashboard.title} operational scorecard`}>
             <div className="nx-role-scorecard__row nx-role-scorecard__row--head" role="row">
@@ -633,7 +633,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
             {dashboard.scorecard.map((item) => (
               <div className="nx-role-scorecard__row" key={item.id} role="row">
                 <span role="cell"><button className="nx-role-scorecard__link" onClick={() => openDrill(item.label)} type="button">{item.label}</button></span>
-                <span role="cell">{item.value}</span><span role="cell">{item.target}</span><span role="cell">{item.variance}</span><span role="cell"><i className={`nx-role-severity nx-role-severity--${item.status.toLowerCase().replaceAll(" ", "-")}`}>{humanize(item.status)}</i></span>
+                <span role="cell">{item.value}</span><span role="cell">{item.target}</span><span role="cell">{item.variance}</span><span role="cell"><i className={`nx-role-severity nx-role-severity--${item.status.toLowerCase().replaceAll("", "-")}`}>{humanize(item.status)}</i></span>
               </div>
             ))}
           </div>
@@ -641,7 +641,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel">
           <div className="nx-role-panel__head">
-            <div><span>Exceptions</span><h2>Risks requiring attention</h2><p>Open the source workspace to investigate.</p></div>
+            <div><span>Exceptions</span><h2 className="text-section leading-tight font-semibold">Risks requiring attention</h2><p>Open the source workspace to investigate.</p></div>
           </div>
           <div className="nx-role-alerts">
             {dashboard.exceptions.map((item) => (
@@ -655,7 +655,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel nx-role-panel--wide">
           <div className="nx-role-panel__head">
-            <div><span>Role shortcuts</span><h2>Quick access</h2><p>Each shortcut opens an existing mock prototype workspace.</p></div>
+            <div><span>Role shortcuts</span><h2 className="text-section leading-tight font-semibold">Quick access</h2><p>Each shortcut opens an existing mock prototype workspace.</p></div>
           </div>
           <div className="nx-role-quick-actions">
             {dashboard.quickActions.map((action) => (

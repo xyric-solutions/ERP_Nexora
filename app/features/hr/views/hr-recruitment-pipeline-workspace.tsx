@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -304,7 +306,7 @@ export function HrRecruitmentPipelineWorkspace() {
         </label>
         <label className="grid content-start gap-1.5 text-sm font-medium">
           Stage
-          <select
+          <NativeSelect
             className={selectStyle}
             value={stageFilter}
             disabled={saving || !companyId}
@@ -319,7 +321,7 @@ export function HrRecruitmentPipelineWorkspace() {
                 {labels[stage]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {canCreate ? (
           <Button
@@ -351,7 +353,7 @@ export function HrRecruitmentPipelineWorkspace() {
               <HrRecordCodeField kind="application" companyId={companyId || undefined} value={null} />
               <label className="grid content-start gap-1.5 text-sm font-medium">
                 Candidate
-                <select
+                <NativeSelect
                   required
                   className={selectStyle}
                   disabled={saving || candidatesLoading}
@@ -370,11 +372,11 @@ export function HrRecruitmentPipelineWorkspace() {
                       {candidateLabel(item)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="grid content-start gap-1.5 text-sm font-medium">
                 Opening title
-                <select
+                <NativeSelect
                   required
                   className={selectStyle}
                   disabled={saving || openingsLoading}
@@ -393,7 +395,7 @@ export function HrRecruitmentPipelineWorkspace() {
                       {openingLabel(item)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </HrDetailSection>
             {!optionsLoading && (!candidates.length || !openings.length) ? (
@@ -555,7 +557,7 @@ export function HrRecruitmentPipelineWorkspace() {
                 <HrDetailSection title="Stage change">
                   <label className="grid content-start gap-1.5 text-sm font-medium">
                     Stage
-                    <select
+                    <NativeSelect
                       className={selectStyle}
                       required
                       disabled={saving}
@@ -568,7 +570,7 @@ export function HrRecruitmentPipelineWorkspace() {
                           {labels[stage]}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label className="grid content-start gap-1.5 text-sm font-medium">
                     Notes

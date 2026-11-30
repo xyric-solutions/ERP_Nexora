@@ -67,7 +67,7 @@ export function RecordPreviewDrawer({
         <header className="nx-record-drawer__head">
           <div>
             <span className="nx-eyebrow">{recordType} · quick view</span>
-            <h2 id="nx-record-drawer-title">{record.document}</h2>
+            <h2 className="text-section leading-tight font-semibold" id="nx-record-drawer-title">{record.document}</h2>
             <p>{record.party} · {record.reference}</p>
           </div>
           <Button variant="ghost" size="icon" aria-label="Close record preview" className="nx-record-drawer__close" type="button" onClick={onClose}>×</Button>

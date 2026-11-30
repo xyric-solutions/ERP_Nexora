@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Printable business document templates for the isolated prototype.
  *
@@ -90,7 +92,7 @@ export function NexoraDocument({ kind, record, lines, onAction }: NexoraDocument
           </dl>
         </section>
 
-        <table data-print-lines className="mt-5 w-full border-collapse tabular-nums [&_th]:border-b [&_th]:border-foreground [&_th]:px-2 [&_th]:py-2 [&_th]:text-left [&_th]:text-[0.6875rem] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-[0.08em] [&_th]:whitespace-nowrap [&_td]:border-b [&_td]:border-border [&_td]:px-2 [&_td]:py-2.5 [&_td]:align-top [&_td]:text-sm [&_td_strong]:block [&_td_strong]:font-semibold [&_td_strong]:text-foreground [&_td_small]:mt-0.5 [&_td_small]:block [&_td_small]:text-[0.6875rem] [&_td_small]:text-muted-foreground">
+        <NativeTable presentation="document" data-print-lines className="mt-5 w-full border-collapse tabular-nums [&_th]:border-b [&_th]:border-foreground [&_th]:px-2 [&_th]:py-2 [&_th]:text-left [&_th]:text-[0.6875rem] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-[0.08em] [&_th]:whitespace-nowrap [&_td]:border-b [&_td]:border-border [&_td]:px-2 [&_td]:py-2.5 [&_td]:align-top [&_td]:text-sm [&_td_strong]:block [&_td_strong]:font-semibold [&_td_strong]:text-foreground [&_td_small]:mt-0.5 [&_td_small]:block [&_td_small]:text-[0.6875rem] [&_td_small]:text-muted-foreground">
           <thead>
             <tr>
               <th scope="col" className="w-8.5 text-muted-foreground">#</th>
@@ -118,7 +120,7 @@ export function NexoraDocument({ kind, record, lines, onAction }: NexoraDocument
               </tr>
             ))}
           </tbody>
-        </table>
+        </NativeTable>
 
         <section data-print-close className="grid grid-cols-[minmax(0,1fr)_minmax(15rem,.72fr)] gap-8.5 pt-4.5 max-sm:grid-cols-1">
           <div>

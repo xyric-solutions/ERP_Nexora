@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 import { inActiveCompany } from "@/lib/session/active-company";
@@ -190,7 +192,7 @@ function Directory({ kind, onDirtyChange }: Props) {
             </label>
             <label className="grid gap-1">
               Status
-              <select
+              <NativeSelect
                 aria-label="Reference status"
                 className={selectClass}
                 value={status}
@@ -202,7 +204,7 @@ function Directory({ kind, onDirtyChange }: Props) {
                 <option value="">All statuses</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-              </select>
+              </NativeSelect>
             </label>
             <Button
               variant="outline"

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -567,9 +569,9 @@ function CurrencySelect({
   return (
     <label className="grid content-start gap-1.5 text-sm font-medium" htmlFor="job-grade-currency">
       Currency
-      <select
+      <NativeSelect
         id="job-grade-currency"
-        className="h-10 min-w-0 rounded-md border border-input bg-background px-3 disabled:cursor-not-allowed disabled:opacity-60"
+        className="h-(--nx-control-height) min-w-0 rounded-md border border-input bg-background px-3 disabled:cursor-not-allowed disabled:opacity-60"
         value={value}
         disabled={loadingCurrencies || empty}
         aria-describedby={error || empty || legacy ? "job-grade-currency-help" : undefined}
@@ -591,7 +593,7 @@ function CurrencySelect({
             {currencyLabel(currency)}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       {error || empty || legacy ? (
         <span
           id="job-grade-currency-help"

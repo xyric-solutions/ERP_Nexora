@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -265,7 +267,7 @@ function AllocationEditor({
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-primary">New allocation</div>
-          <h2 className="mt-1 text-lg font-semibold">Set an effective working arrangement</h2>
+          <h2 className="mt-1 text-section leading-tight font-semibold">Set an effective working arrangement</h2>
         </div>
         <Button
           type="button"
@@ -294,7 +296,7 @@ function AllocationEditor({
         />
         <label className="grid content-start gap-2 text-sm font-medium">
           Allocation scope
-          <select
+          <NativeSelect
             className={selectClass}
             value={scope}
             disabled={busy}
@@ -311,7 +313,7 @@ function AllocationEditor({
                 {scopeLabel(s)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <TargetPicker
           client={client}
@@ -352,7 +354,7 @@ function AllocationEditor({
       <HrDetailSection title="Shift">
         <label className="grid content-start gap-2 text-sm font-medium">
           Configured shift
-          <select
+          <NativeSelect
             required
             className={selectClass}
             value={shiftId}
@@ -365,7 +367,7 @@ function AllocationEditor({
                 {s.code} · {s.name} · {s.work_location ?? "Company-wide"}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {options.length < total && (
           <Button
@@ -473,7 +475,7 @@ function EndAllocation({
       <div className="grid grid-cols-1 gap-4">
         <label className="grid content-start gap-2 text-sm font-medium">
           End action
-          <select
+          <NativeSelect
             className={selectClass}
             value={action}
             disabled={busy}
@@ -481,7 +483,7 @@ function EndAllocation({
           >
             <option value="close">Close on a date</option>
             {detail.effective_from >= today && <option value="cancel">Cancel unstarted allocation</option>}
-          </select>
+          </NativeSelect>
         </label>
         {action === "close" && (
           <label className="grid content-start gap-2 text-sm font-medium">
@@ -749,7 +751,7 @@ export function HrShiftAssignmentsWorkspace({
             </label>
             <label className="grid content-start gap-2 text-sm font-medium">
               Scope
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={scope}
                 disabled={busy || editor}
@@ -764,7 +766,7 @@ export function HrShiftAssignmentsWorkspace({
                     {scopeLabel(s)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
         {canManage && (
           <Button

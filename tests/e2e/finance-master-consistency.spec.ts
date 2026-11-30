@@ -177,6 +177,7 @@ for (const theme of ["light", "dark"] as const) {
             json: {
               status: "authenticated",
               tenant_id: "synthetic-finance-review",
+              active_company: { id: "company-one", code: "ONE", name: "Example company" },
               csrf_token: "c".repeat(43),
               idle_expires_at: "2099-01-01T00:00:00Z",
               absolute_expires_at: "2099-01-01T00:00:00Z",

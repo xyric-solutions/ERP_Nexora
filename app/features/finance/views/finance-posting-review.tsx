@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import type { FinanceNominalDetail, ClassifyChartNominalRequest } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -79,19 +81,19 @@ export function FinancePostingReview({ detail, onUpdated }: { detail: FinanceNom
         <fieldset disabled={busy} className="flex flex-col gap-3 rounded-md border border-border p-3">
           <legend className="px-1 text-sm font-medium">Review posting eligibility</legend>
           <Label htmlFor="nominal-posting-classification">Posting classification</Label>
-          <select
+          <NativeSelect
             id="nominal-posting-classification"
             value={classification}
             onChange={(event) => {
               setClassification(event.target.value);
               setConfirmed(false);
             }}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-(--nx-control-height) w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">Choose after reviewing this account</option>
             <option value="ordinary">Ordinary nominal — manual posting eligible after approval</option>
             <option value="module_controlled">Module-controlled — keep manual posting blocked</option>
-          </select>
+          </NativeSelect>
           <div className="flex items-start gap-3">
             <Checkbox
               id="confirm-posting-classification"

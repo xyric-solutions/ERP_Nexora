@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BriefcaseBusiness, Check, Eye, ExternalLink, FileText, FileUp, Mail, Phone, Plus, RefreshCw, UserRound, type LucideIcon } from "lucide-react";
 import {
@@ -135,10 +137,10 @@ const formGrid = "grid min-w-0 grid-cols-1 items-start gap-3.5";
 function StepSection({ title, count, label, children }: { title: string; count?: number; label?: string; children: ReactNode }) {
   return (
     <section className="grid min-w-0 gap-3.5" aria-label={label ?? title}>
-      <h4 className="m-0! flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
+      <h4 className="m-0! flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
         {title}
         {count !== undefined ? (
-          <span className="rounded-full border border-border bg-muted px-1.5 text-[11px] font-semibold tracking-normal text-foreground tabular-nums">{count}</span>
+          <span className="rounded-full border border-border bg-muted px-1.5 text-xs font-semibold tracking-normal text-foreground tabular-nums">{count}</span>
         ) : null}
       </h4>
       {children}
@@ -814,7 +816,7 @@ export function HrEmployeeWizard({
                   <Input maxLength={100} disabled={busy} value={basic.preferredName} onChange={(event) => setBasic({ ...basic, preferredName: event.target.value })} />
                 </Field>
                 <Field label="Location">
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     disabled={busy}
                     value={basic.locationId}
@@ -831,10 +833,10 @@ export function HrEmployeeWizard({
                         {unit.name} ({unit.code})
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Project">
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     disabled={busy}
                     value={basic.projectId}
@@ -852,7 +854,7 @@ export function HrEmployeeWizard({
                         {unit.name} ({unit.code})
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Joining date">
                   <Input required type="date" disabled={busy} value={basic.joinedOn} onChange={(event) => setBasic({ ...basic, joinedOn: event.target.value })} />
@@ -882,13 +884,13 @@ export function HrEmployeeWizard({
                 </HrDetailList>
                 {statusEditable ? (
                   <Field label="Status">
-                    <select className={selectClass} disabled={busy || !can("hr.employee.update")} value={status} onChange={(event) => setStatus(event.target.value)}>
+                    <NativeSelect className={selectClass} disabled={busy || !can("hr.employee.update")} value={status} onChange={(event) => setStatus(event.target.value)}>
                       {hrEmployeeDirectStatuses.map((value) => (
                         <option key={value} value={value}>
                           {value.charAt(0).toUpperCase() + value.slice(1)}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                 ) : null}
               </div>
@@ -949,11 +951,11 @@ export function HrEmployeeWizard({
                     </div>
                   </div>
                   <Field label="Usage">
-                    <select className={selectClass} value={contactForm.value.usage} onChange={(event) => setContactForm({ ...contactForm, value: { ...contactForm.value, usage: event.target.value as Contact["usage"] } })}>
+                    <NativeSelect className={selectClass} value={contactForm.value.usage} onChange={(event) => setContactForm({ ...contactForm, value: { ...contactForm.value, usage: event.target.value as Contact["usage"] } })}>
                       <option value="personal">Personal</option>
                       <option value="work">Work</option>
                       <option value="other">Other</option>
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label="Label">
                     <Input maxLength={100} placeholder="Mobile, home, LinkedIn…" value={contactForm.value.label} onChange={(event) => setContactForm({ ...contactForm, value: { ...contactForm.value, label: event.target.value } })} />
@@ -1264,7 +1266,7 @@ export function HrEmployeeWizard({
                     <Input type="date" min={historyForm.value.startOn || undefined} value={historyForm.value.endOn} onChange={(event) => setHistoryForm({ ...historyForm, value: { ...historyForm.value, endOn: event.target.value } })} />
                   </Field>
                   <Field label="Salary currency">
-                    <select
+                    <NativeSelect
                       className={selectClass}
                       value={historyForm.value.currency}
                       onChange={(event) => setHistoryForm({ ...historyForm, value: { ...historyForm.value, currency: event.target.value } })}
@@ -1275,7 +1277,7 @@ export function HrEmployeeWizard({
                           {code}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label="Previous salary">
                     <Input

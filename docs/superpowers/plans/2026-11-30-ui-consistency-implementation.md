@@ -8,13 +8,13 @@ Evidence: `tmp/ui-consistency-20261130/` and
 
 - [x] Inventory current sources/routes, run theme/catalogue checks, capture baseline.
 - [x] Obtain owner approval for visual contract.
-- [ ] Centralize typography, geometry, density, semantic status text and overlay layers.
-- [ ] Align shared controls, fields, forms, tables, dialogs, menus and native selects.
-- [ ] Remove module-dependent shell typography and radius overrides.
-- [ ] Migrate module presentation, preserving handlers/state/props and print data attributes.
-- [ ] Add meaningful regression coverage for theme selection, field associations,
+- [x] Centralize typography, geometry, density, semantic status text and overlay layers.
+- [x] Align shared controls, fields, forms, tables, dialogs, menus and native selects.
+- [x] Remove module-dependent shell typography and radius overrides.
+- [x] Migrate module presentation, preserving handlers/state/props and print data attributes.
+- [x] Add meaningful regression coverage for theme selection, field associations,
       portal density, shell stability and keyboard access.
-- [ ] Build each coherent batch and record actual verification.
+- [x] Build each coherent batch and record actual verification.
 - [ ] Exercise all catalogue routes plus domain record/overlay states using safe fixtures.
 - [ ] Fix confirmed browser defects in one consolidated pass and confirm affected cases.
 - [ ] Update the route/state register and document any genuinely blocked acceptance.

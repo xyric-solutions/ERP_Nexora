@@ -43,7 +43,7 @@ function renderList() {
 }
 
 describe("Module design rollout", () => {
-  it.each(["sales", "administration", "manufacturing"])("applies the shared design to %s", (moduleId) => {
+  it.each(["sales", "administration", "manufacturing", "hr"])("preserves the module boundary for %s", (moduleId) => {
     act(() =>
       root.render(
         <ModuleDesignSurface moduleId={moduleId}>
@@ -53,16 +53,19 @@ describe("Module design rollout", () => {
     );
     expect(container.querySelector("[data-module-design]")?.getAttribute("data-module-design")).toBe(moduleId);
   });
-  it("leaves other module layouts outside the rollout", () => {
+  it("keeps existing actions intact within the shared presentation boundary", () => {
+    const onClick = vi.fn();
     act(() =>
       root.render(
         <ModuleDesignSurface moduleId="hr">
-          <button>Existing action</button>
+          <button onClick={onClick}>Existing action</button>
         </ModuleDesignSurface>,
       ),
     );
-    expect(container.querySelector("[data-module-design]")).toBeNull();
+    expect(container.querySelector("[data-module-design]")?.getAttribute("data-module-design")).toBe("hr");
     expect(container.querySelector("button")?.textContent).toBe("Existing action");
+    act(() => container.querySelector("button")!.click());
+    expect(onClick).toHaveBeenCalledOnce();
   });
   it("shows the artifact's six quotation columns while retaining every record", () => {
     renderList();

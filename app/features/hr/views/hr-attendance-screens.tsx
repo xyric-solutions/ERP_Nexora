@@ -286,7 +286,7 @@ function Shifts({ onAction }: { onAction: (action: string, subject?: string) => 
         <header>
           <div>
             <span className="nx-eyebrow">Shift rules · {selected.code}</span>
-            <h2>{selected.name}</h2>
+            <h2 className="text-section leading-tight font-semibold">{selected.name}</h2>
           </div>
           <div className="nx-txn-detail__actions">
             <Button variant="outline" type="button" onClick={() => onAction("Edit shift", selected.name)}>Edit rules</Button>
@@ -515,7 +515,7 @@ function LeaveBalances({ onAction }: { onAction: (action: string, subject?: stri
       </div>
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Leave workflow</span><h2>Requests in flight</h2></div></header>
+        <header><div><span className="nx-eyebrow">Leave workflow</span><h2 className="text-section leading-tight font-semibold">Requests in flight</h2></div></header>
         <div className="nx-table-wrap">
           <WorkTable tableId="app/features/hr/views/hr-attendance-screens:9" className={hrDataTableClass}>
             <thead><tr><th>Reference</th><th>Employee</th><th>Type</th><th>From</th><th>To</th><th className="amount">Days</th><th>Balance then</th><th>Manager</th><th>HR</th><th>Status</th></tr></thead>

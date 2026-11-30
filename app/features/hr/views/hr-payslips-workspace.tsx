@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -168,7 +170,7 @@ export function HrPayslipsWorkspace({
             />
           </Field>
           <Field title="Publication status">
-            <select
+            <NativeSelect
               className={selectClass}
               value={state}
               disabled={locked}
@@ -180,7 +182,7 @@ export function HrPayslipsWorkspace({
               <option value="all">All results</option>
               <option value="pending">Pending release</option>
               <option value="released">Released</option>
-            </select>
+            </NativeSelect>
           </Field>
         </div>
       </section>

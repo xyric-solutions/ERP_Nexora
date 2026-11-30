@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   businessSetupInputSchema,
@@ -173,7 +174,7 @@ export function BusinessSetupSheet({
                 />
               </LabeledField>
               <LabeledField label="Business nature">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   required
                   value={input.business_nature_key}
@@ -185,10 +186,10 @@ export function BusinessSetupSheet({
                       {n.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
               <LabeledField label="Legal organisation type">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   value={input.organisation_type}
                   onChange={(e) => change("organisation_type", organisationTypeSchema.parse(e.target.value))}
@@ -198,10 +199,10 @@ export function BusinessSetupSheet({
                       {organisationTypeLabels[type]}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
               <LabeledField label="Country">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   required
                   value={input.country_code}
@@ -219,10 +220,10 @@ export function BusinessSetupSheet({
                       {c.country_name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
               <LabeledField label="Base currency">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   required
                   value={input.base_currency}
@@ -233,10 +234,10 @@ export function BusinessSetupSheet({
                       {c.currency_code} · {c.currency_name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
               <LabeledField label="Financial year starts">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   value={input.financial_year_start_month}
                   onChange={(e) => change("financial_year_start_month", Number(e.target.value))}
@@ -246,17 +247,17 @@ export function BusinessSetupSheet({
                       {label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
               <LabeledField label="Accounting method">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   value={input.accounting_method}
                   onChange={(e) => change("accounting_method", e.target.value === "cash" ? "cash" : "accrual")}
                 >
                   <option value="accrual">Accrual basis</option>
                   <option value="cash">Cash basis</option>
-                </select>
+                </NativeSelect>
               </LabeledField>
             </fieldset>
             <div className="mt-auto flex justify-end gap-2 border-t border-border px-5 py-4">

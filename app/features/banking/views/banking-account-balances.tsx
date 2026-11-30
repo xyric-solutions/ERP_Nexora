@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, useRef } from "react";
@@ -386,8 +388,8 @@ function Filter({
 }) {
   return (
     <LabeledField label={fieldLabel}>
-      <select
-        className="h-9 min-w-0 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      <NativeSelect
+        className="h-(--nx-control-height-sm) min-w-0 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         aria-label={fieldLabel}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -398,7 +400,7 @@ function Filter({
             {option}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </LabeledField>
   );
 }

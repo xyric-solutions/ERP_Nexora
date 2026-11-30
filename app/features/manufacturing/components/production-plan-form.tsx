@@ -141,7 +141,7 @@ export function ProductionPlanForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-[1.625rem] font-semibold tracking-tight">
+          <h1 className="m-0 tracking-tight text-page leading-tight font-semibold">
             {form.record?.code ?? "New Production Planning"}
           </h1>
         </div>

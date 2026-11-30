@@ -142,7 +142,7 @@ export function BomForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-lg font-semibold">{form.record?.code ?? "New BOM template"}</h1>
+          <h1 className="m-0 text-page leading-tight font-semibold">{form.record?.code ?? "New BOM template"}</h1>
         </div>
         <Badge variant="outline">{form.record ? "Saved template" : "Draft template"}</Badge>
       </header>

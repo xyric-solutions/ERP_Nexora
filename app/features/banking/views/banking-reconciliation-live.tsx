@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -559,7 +561,7 @@ export function BankingReconciliationWorkspace({
     return (
       <section className="space-y-3" aria-labelledby="new-reconciliation-heading">
         <header className="border-b border-border pb-3">
-          <h1 id="new-reconciliation-heading" className="text-2xl font-semibold">
+          <h1 id="new-reconciliation-heading" className="text-page leading-tight font-semibold">
             Reconciliation Balance
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -580,9 +582,9 @@ export function BankingReconciliationWorkspace({
         ) : null}
         <div className="grid gap-3 rounded-lg border border-border bg-card p-3 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Bank Account">
-            <select
+            <NativeSelect
               aria-label="Bank account"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
               disabled={loading}
               value={bankAccountId}
               onChange={(event) => void changeBankAccount(event.target.value)}
@@ -593,12 +595,12 @@ export function BankingReconciliationWorkspace({
                   {account.account_name} · {account.currency}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Method">
-            <select
+            <NativeSelect
               aria-label="Reconciliation method"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
               value={method}
               onChange={(event) => {
                 setMethod(event.target.value as typeof method);
@@ -608,13 +610,13 @@ export function BankingReconciliationWorkspace({
             >
               <option value="manual_tick">Manual Reconciliation</option>
               <option value="statement_import">Import Bank Statement</option>
-            </select>
+            </NativeSelect>
           </Field>
           {method === "statement_import" ? (
             <Field label="Finalized statement">
-              <select
+              <NativeSelect
                 aria-label="Finalized statement"
-                className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+                className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
                 value={statementImportId}
                 onChange={(event) => void changeStatement(event.target.value)}
               >
@@ -624,7 +626,7 @@ export function BankingReconciliationWorkspace({
                     {item.statement_reference} · {item.original_filename}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           ) : null}
           <Field label="Reconciliation Date">
@@ -768,7 +770,7 @@ export function BankingReconciliationWorkspace({
           <button type="button" className="text-sm text-primary hover:underline" onClick={onBack}>
             ← Reconciliations
           </button>
-          <h1 id="reconciliation-heading" className="mt-1 text-2xl font-semibold">
+          <h1 id="reconciliation-heading" className="mt-1 text-page leading-tight font-semibold">
             Bank Reconciliation
           </h1>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -915,7 +917,7 @@ export function BankingReconciliationWorkspace({
         <section className="space-y-3 rounded-lg border border-border bg-card p-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold">Unreconciled Bank Transactions</h2>
+              <h2 className="text-section leading-tight font-semibold">Unreconciled Bank Transactions</h2>
               <p className="text-xs text-muted-foreground">
                 Select only the posted transactions shown on the bank statement. Every change is versioned and audited.
               </p>
@@ -1090,7 +1092,7 @@ export function BankingReconciliationWorkspace({
 
       {detail.method === "statement_import" && detail.matches.length ? (
         <section className="rounded-lg border border-border bg-card">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">Match evidence</h2>
+          <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">Match evidence</h2>
           <div className="divide-y divide-border">
             {detail.matches.map((match) => (
               <div key={match.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -1144,7 +1146,7 @@ export function BankingReconciliationWorkspace({
 
       <section className={detail.method === "statement_import" ? "rounded-lg border border-border bg-card" : "hidden"}>
         <div className="border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">Bank-only adjustments</h2>
+          <h2 className="text-section leading-tight font-semibold">Bank-only adjustments</h2>
           <p className="text-xs text-muted-foreground">
             An adjustment uses the immutable selected statement amount. Approval does not post; posting is a separate
             Finance action.
@@ -1152,9 +1154,9 @@ export function BankingReconciliationWorkspace({
         </div>
         {!immutable ? (
           <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-5">
-            <select
+            <NativeSelect
               aria-label="Adjustment kind"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
               value={adjustmentKind}
               onChange={(event) => setAdjustmentKind(event.target.value as BankReconciliationAdjustment["kind"])}
             >
@@ -1163,10 +1165,10 @@ export function BankingReconciliationWorkspace({
                   {label}
                 </option>
               ))}
-            </select>
-            <select
+            </NativeSelect>
+            <NativeSelect
               aria-label="Offset nominal"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
               value={offsetNominalId}
               onChange={(event) => setOffsetNominalId(event.target.value)}
             >
@@ -1176,7 +1178,7 @@ export function BankingReconciliationWorkspace({
                   {nominal.code} · {nominal.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Input
               aria-label="Adjustment narrative"
               maxLength={500}
@@ -1291,7 +1293,7 @@ function Summary({ label, value, detail }: { label: string; value: string; detai
 function EvidenceTable({ title, columns, children }: { title: string; columns: string[]; children: React.ReactNode }) {
   return (
     <section className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-      <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">{title}</h2>
+      <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">{title}</h2>
       <div className="overflow-x-auto">
         <WorkTable keyboardScroll tableId="app/features/banking/views/banking-reconciliation-live:2" className="w-full min-w-[720px] border-collapse text-sm">
           <thead className="bg-primary text-primary-foreground">

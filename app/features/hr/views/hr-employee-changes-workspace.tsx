@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -733,7 +735,7 @@ function NewChangeForm({
               <>
                 <label htmlFor="transfer-new-project" className={labelClass}>
                   New project
-                  <select
+                  <NativeSelect
                     id="transfer-new-project"
                     className={selectClass}
                     value={branchId}
@@ -750,11 +752,11 @@ function NewChangeForm({
                         {item.name} ({item.code})
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label htmlFor="transfer-new-department" className={labelClass}>
                   New department
-                  <select
+                  <NativeSelect
                     id="transfer-new-department"
                     className={selectClass}
                     value={departmentId}
@@ -770,7 +772,7 @@ function NewChangeForm({
                         {item.name} ({item.code})
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               </>
             ) : (
@@ -839,7 +841,7 @@ function MasterField({
   return (
     <label htmlFor={id} className={labelClass}>
       {label}
-      <select
+      <NativeSelect
         id={id}
         className={selectClass}
         value={value}
@@ -852,7 +854,7 @@ function MasterField({
             {item.name} ({item.code})
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }

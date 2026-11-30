@@ -167,7 +167,7 @@ export function HrPositionsOrganizationWorkspace({ onNavigate }: { onNavigate: N
             <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
               <div>
                 <p className={eyebrow}>Organisation coverage</p>
-                <h2 className="m-0! mt-0.5! text-base font-semibold">Department distribution</h2>
+                <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Department distribution</h2>
               </div>
               {sample ? <HrStatusPill status="sample" tone="info" label="Sample data" /> : null}
             </header>
@@ -221,7 +221,7 @@ export function HrPositionsOrganizationWorkspace({ onNavigate }: { onNavigate: N
             <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
               <div>
                 <p className={eyebrow}>Current assignment register</p>
-                <h2 className="m-0! mt-0.5! text-base font-semibold">Occupied positions</h2>
+                <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Occupied positions</h2>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {department ? (

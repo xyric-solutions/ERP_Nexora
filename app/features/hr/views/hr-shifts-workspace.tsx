@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -228,7 +230,7 @@ function ShiftEditor({
                 ? `Edit ${initial.code} · version ${expectedVersion}`
                 : "New shift"}
           </div>
-          <h2 className="mt-1 text-lg font-semibold">Define the working rules</h2>
+          <h2 className="mt-1 text-section leading-tight font-semibold">Define the working rules</h2>
         </div>
         <Button
           aria-label="Close shift editor"
@@ -269,7 +271,7 @@ function ShiftEditor({
           </label>
           <label className="grid content-start gap-2 text-sm font-medium">
             Shift type
-            <select
+            <NativeSelect
               className={selectClass}
               value={kind}
               disabled={busy}
@@ -295,11 +297,11 @@ function ShiftEditor({
                   {title(k)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid content-start gap-2 text-sm font-medium">
             Time zone
-            <select
+            <NativeSelect
               className={selectClass}
               value={zone}
               disabled={busy}
@@ -313,7 +315,7 @@ function ShiftEditor({
                   {z}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         </HrFormRows>
       </HrDetailSection>
@@ -354,7 +356,7 @@ function ShiftEditor({
             <div key={index} className="flex min-w-0 items-end gap-2">
               <label className="grid content-start min-w-0 flex-1 gap-2 text-sm font-medium">
                 Week {index + 1}
-                <select
+                <NativeSelect
                   required
                   className={selectClass}
                   value={id}
@@ -370,7 +372,7 @@ function ShiftEditor({
                       {s.code} · {s.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <Button
                 type="button"

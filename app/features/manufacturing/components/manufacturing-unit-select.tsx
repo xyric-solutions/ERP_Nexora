@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { convertUnitQuantity, type ManufacturingSurface, type ProductUnits } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -53,7 +55,7 @@ function ScopedManufacturingUnitSelect({
   }
   return (
     <div className="grid min-w-32 gap-1">
-      <select
+      <NativeSelect
         aria-label={label}
         disabled={disabled || !choices}
         className={productSelectClass}
@@ -69,7 +71,7 @@ function ScopedManufacturingUnitSelect({
             </option>
           ))
         )}
-      </select>
+      </NativeSelect>
       {base ? <p className="m-0 text-xs text-muted-foreground">Base quantity: {base}</p> : null}
       {error ? (
         <p role="alert" className="m-0 text-xs text-destructive">

@@ -28,7 +28,7 @@ export function BudgetStart({
 }) {
   return (
     <section className="grid justify-items-start gap-3 border border-dashed border-border bg-muted/30 p-6">
-      <h2 className="text-base font-semibold">{title}</h2>
+      <h2 className="text-section leading-tight font-semibold">{title}</h2>
       <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
       <Button size="sm" variant="outline" onClick={onAction} disabled={disabled}>
         {action}
@@ -108,7 +108,7 @@ export function BudgetDashboard({
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,1fr)]">
       <section className={budgetPanel}>
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="font-semibold">Planning cycle</h2>
+          <h2 className="text-section leading-tight font-semibold">Planning cycle</h2>
           <span className="text-xs text-muted-foreground">{directory.plan_total} budget plans</span>
         </div>
         {!directory.plans.length ? (
@@ -145,7 +145,7 @@ export function BudgetDashboard({
       </section>
       <section className={budgetPanel}>
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="font-semibold">Decisions awaiting review</h2>
+          <h2 className="text-section leading-tight font-semibold">Decisions awaiting review</h2>
           <Button size="sm" variant="ghost" onClick={() => onNavigate("budget-approval")}>
             Review queue
             <ArrowRight />
@@ -215,7 +215,7 @@ export function BudgetScenarios({
           <section key={kind} className="min-w-0 border-t-2 border-border">
             <div className="flex items-start justify-between gap-2 py-3">
               <div>
-                <h2 className="font-semibold">{title}</h2>
+                <h2 className="text-section leading-tight font-semibold">{title}</h2>
                 <p className="mt-1 text-xs text-muted-foreground">{description}</p>
               </div>
               <Button
@@ -276,7 +276,7 @@ export function BudgetForecasts({
 }) {
   return (
     <section className={`${budgetPanel} overflow-x-auto`}>
-      <h2 className="border-b border-border px-4 py-3 font-semibold">Forecast register</h2>
+      <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">Forecast register</h2>
       <WorkTable tableId="budget-forecasts" tools={false} paging={false} className="w-full">
         <thead>
           <tr>
@@ -345,7 +345,7 @@ export function BudgetAvailability({
   return (
     <section className={`${budgetPanel} overflow-x-auto`}>
       <div className="border-b border-border px-4 py-3">
-        <h2 className="font-semibold">Spending pool availability</h2>
+        <h2 className="text-section leading-tight font-semibold">Spending pool availability</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Remaining allocation = budget + transfers − posted actuals − open commitments.
         </p>
@@ -471,14 +471,16 @@ export function BudgetReportCatalogue({ onNavigate }: { onNavigate: (page: strin
   ];
   return (
     <section className={budgetPanel}>
-      <h2 className="border-b border-border px-4 py-3 font-semibold">Planning report library</h2>
+      <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">
+        Planning report library
+      </h2>
       <div className="divide-y divide-border">
         {reports.map(([page, title, description]) => (
           <Button
             key={page}
             variant="ghost"
             onClick={() => onNavigate(page!)}
-            className="h-auto w-full justify-between gap-4 rounded-none bg-card px-4 py-4 text-left whitespace-normal text-card-foreground hover:bg-muted"
+            className="h-auto w-full justify-between gap-4 bg-card px-4 py-4 text-left whitespace-normal text-card-foreground hover:bg-muted"
           >
             <span>
               <strong className="block text-sm">{title}</strong>

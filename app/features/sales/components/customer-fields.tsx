@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 /**
  * Input controls for the customer form: searchable country and calling-code
  * selectors, an international phone field and a prototype attachment list.
@@ -216,7 +217,7 @@ export function AttachmentList({
           </span>
         </div>
         {categories.length > 1 ? (
-          <select
+          <NativeSelect
             className={cn(selectClass, "w-auto")}
             aria-label="Document type"
             value={category}
@@ -225,7 +226,7 @@ export function AttachmentList({
             {categories.map((option) => (
               <option key={option}>{option}</option>
             ))}
-          </select>
+          </NativeSelect>
         ) : null}
         <input
           ref={input}

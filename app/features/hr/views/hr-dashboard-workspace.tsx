@@ -132,10 +132,10 @@ export function HrDashboardWorkspace({ onNavigate }: { onNavigate: Navigate }) {
             <article className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="m-0! text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  <p className="m-0! text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     Workforce composition
                   </p>
-                  <h2 className="m-0! mt-0.5! text-base font-semibold">Current employee status</h2>
+                  <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Current employee status</h2>
                 </div>
                 <span className="text-right">
                   <strong className="block text-2xl font-semibold leading-tight tabular-nums">
@@ -166,10 +166,10 @@ export function HrDashboardWorkspace({ onNavigate }: { onNavigate: Navigate }) {
             </article>
             <article className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
               <div>
-                <p className="m-0! text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <p className="m-0! text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   Action centre
                 </p>
-                <h2 className="m-0! mt-0.5! text-base font-semibold">Needs review</h2>
+                <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Needs review</h2>
               </div>
               {summary.action_items.length ? (
                 <ul className="m-0! mt-1! grid list-none gap-0 p-0!">
@@ -203,10 +203,10 @@ export function HrDashboardWorkspace({ onNavigate }: { onNavigate: Navigate }) {
           </div>
           <article className="min-w-0 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
             <header className="border-b border-border px-4 py-3 sm:px-5">
-              <p className="m-0! text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              <p className="m-0! text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 Last 90 days
               </p>
-              <h2 className="m-0! mt-0.5! text-base font-semibold">Recent joiners</h2>
+              <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Recent joiners</h2>
             </header>
             <div className="overflow-x-auto">
               <WorkTable tableId="app/features/hr/views/hr-dashboard-workspace:1" className="w-full min-w-130 text-left text-sm">

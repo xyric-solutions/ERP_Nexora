@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkPagination } from "@/shared/ui/work-table";
 import { IdentitySheet } from "./identity-sheet";
 
@@ -233,7 +235,7 @@ export default function IdentityWorkspace({ embedded = false }: { embedded?: boo
           }
         >
           <div>
-            <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">Identity &amp; Access</h1>
+            <h1 className="font-serif tracking-tight text-foreground text-page leading-tight font-semibold">Identity &amp; Access</h1>
           </div>
           {!embedded ? (
             <div className="flex items-center gap-4">
@@ -333,7 +335,7 @@ export default function IdentityWorkspace({ embedded = false }: { embedded?: boo
           ) : null}
           <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-5 py-5">
             <div>
-              <h2 className="text-xl font-semibold text-foreground">
+              <h2 className="text-foreground text-section leading-tight font-semibold">
                 {tab === "roles"
                   ? "Governed role policies"
                   : tab === "assignments"
@@ -357,7 +359,7 @@ export default function IdentityWorkspace({ embedded = false }: { embedded?: boo
             </div>
             <div className="flex flex-wrap gap-2">
               {tab === "approvals" ? (
-                <select
+                <NativeSelect
                   aria-label="Approval resource type"
                   value={approvalType}
                   onChange={(event) =>
@@ -374,7 +376,7 @@ export default function IdentityWorkspace({ embedded = false }: { embedded?: boo
                     <option value="user">User approvals</option>
                   )}
                   <option value="assignment">Assignment approvals</option>
-                </select>
+                </NativeSelect>
               ) : null}
               {tab === "roles" && permissions.has("security.authorization.role.create") ? (
                 <Button onClick={() => setShowCreate((value) => !value)}>{showCreate ? "Close" : "Create role"}</Button>

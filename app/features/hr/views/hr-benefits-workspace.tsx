@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -241,7 +243,7 @@ function LoanForm({
         />
       </div>
       <Field title="Recovery component">
-        <select
+        <NativeSelect
           className={selectClass}
           value={component}
           required
@@ -260,7 +262,7 @@ function LoanForm({
               {item.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </Field>
       <HrFormRows>
         <Field title="Amount">
@@ -508,7 +510,7 @@ function LoanDetail({
           {decision === "confirm_disbursement" ? (
             <div className="grid min-w-0 grid-cols-1 gap-4">
               <Field title="Bank payment">
-                <select
+                <NativeSelect
                   className={selectClass}
                   value={paymentLine}
                   required
@@ -523,7 +525,7 @@ function LoanDetail({
                       {option.payment_reference} · {option.posting_date} · {option.amount} {option.currency_code}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field title="Bank reference">
                 <Input

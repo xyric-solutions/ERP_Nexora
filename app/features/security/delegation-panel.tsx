@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm } from "@/shared/ui/work-form";
 
 import { IdentitySheet } from "./identity-sheet";
@@ -214,43 +216,46 @@ export default function DelegationPanel({ permissions }: { permissions: Readonly
           <WorkForm className="grid gap-4 border-b border-border bg-muted/40 p-5 md:grid-cols-2" onSubmit={create}>
             <Label className="grid gap-2 text-sm">
               Delegate to
-              <select value={delegateeId} onChange={(event) => setDelegateeId(event.target.value)} required>
+              <NativeSelect value={delegateeId} onChange={(event) => setDelegateeId(event.target.value)} required>
                 <option value="">Select an active user</option>
                 {users.map((user) => (
                   <option key={String(user.id)} value={String(user.id)}>
                     {String(user.display_name)} · {String(user.email)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label className="grid gap-2 text-sm">
               Permission
-              <select value={permissionKey} onChange={(event) => setPermissionKey(event.target.value)} required>
+              <NativeSelect value={permissionKey} onChange={(event) => setPermissionKey(event.target.value)} required>
                 <option value="">Select bounded authority</option>
                 {permissionOptions.map((permission) => (
                   <option key={permission} value={permission}>
                     {permission}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label className="grid gap-2 text-sm">
               Scope
-              <select value={scopeKind} onChange={(event) => setScopeKind(event.target.value as "tenant" | "company")}>
+              <NativeSelect
+                value={scopeKind}
+                onChange={(event) => setScopeKind(event.target.value as "tenant" | "company")}
+              >
                 <option value="tenant">Entire tenant</option>
                 <option value="company">One company</option>
-              </select>
+              </NativeSelect>
             </Label>
             {scopeKind === "company" ? (
               <Label className="grid gap-2 text-sm">
                 Company
-                <select value={companyId} onChange={(event) => setCompanyId(event.target.value)} required>
+                <NativeSelect value={companyId} onChange={(event) => setCompanyId(event.target.value)} required>
                   {companies.map((company) => (
                     <option key={company.id} value={company.id}>
                       {company.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Label>
             ) : null}
             <Label className="grid gap-2 text-sm">

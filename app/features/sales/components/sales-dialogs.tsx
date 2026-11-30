@@ -1,5 +1,8 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -79,14 +82,14 @@ export function SaleReturnDialog({
           <DialogDescription className="m-0">Choose the invoice and enter what the customer returned. The value, including sales tax, is credited to that invoice and lowers its balance.</DialogDescription>
         </DialogHeader>
         <Field label="Invoice" required error={errors.invoice || undefined}>
-          <select className={selectClass} value={input.invoice} aria-invalid={Boolean(errors.invoice)} onChange={(event) => chooseInvoice(event.target.value)}>
+          <NativeSelect className={selectClass} value={input.invoice} aria-invalid={Boolean(errors.invoice)} onChange={(event) => chooseInvoice(event.target.value)}>
             <option value="">{invoices.length ? "Choose an invoice" : "No invoice has anything left to return"}</option>
             {invoices.map((item) => (
               <option key={item.code} value={item.code}>
                 {item.code} · {customerLabel(state, item.customerId)} · {formatDate(item.date)} · {docMoney(documentTotal(item), item)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <ProjectLocationFields
@@ -100,7 +103,7 @@ export function SaleReturnDialog({
         </div>
         {invoice ? (
           <div className="max-h-[45vh] overflow-auto">
-            <table className={cn(tableClass, "[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
+            <NativeTable className={cn(tableClass, "[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
               <thead>
                 <tr><th>Item</th><th className="text-right!">Invoiced</th><th className="text-right!">Already returned</th><th className="text-right!">Return now</th><th className="text-right!">Value</th></tr>
               </thead>
@@ -120,7 +123,7 @@ export function SaleReturnDialog({
                           min={0}
                           max={left}
                           step={1}
-                          className="h-8.5 text-right"
+                          className="h-(--nx-control-height-sm) text-right"
                           disabled={left <= 0}
                           value={input.qty[index] ?? 0}
                           aria-label={`Quantity returned, ${line.desc}`}
@@ -134,7 +137,7 @@ export function SaleReturnDialog({
                   );
                 })}
               </tbody>
-            </table>
+            </NativeTable>
           </div>
         ) : null}
         {errors.lines ? <p className="m-0 text-xs font-semibold text-[var(--nx-danger)]" role="alert">{errors.lines}</p> : null}

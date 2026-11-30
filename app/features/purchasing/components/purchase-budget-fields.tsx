@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { type ProcurementOptions, type PurchaseLine } from "@nexora/contracts";
 import { LabeledField } from "@/shared/ui/labeled-field";
 import { workSelectClass } from "@/shared/ui/work-table";
@@ -23,7 +25,7 @@ export function PurchaseBudgetFields({
       <summary className="cursor-pointer text-xs text-muted-foreground">Budget period & dimensions</summary>
       <fieldset disabled={disabled} className="m-0 mt-2 grid min-w-52 gap-2 border-0 p-0">
         <LabeledField label={`Line ${index + 1} expected spend period`}>
-          <select
+          <NativeSelect
             className={workSelectClass}
             value={line.budget_period_id ?? ""}
             onChange={(e) => onChange({ budget_period_id: e.target.value || undefined })}
@@ -34,7 +36,7 @@ export function PurchaseBudgetFields({
                 {p.start.slice(0, 7)} · P{p.number}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         {(
           [
@@ -45,7 +47,7 @@ export function PurchaseBudgetFields({
           ] as const
         ).map(([key, label, items]) => (
           <LabeledField key={key} label={`Line ${index + 1} ${label}`}>
-            <select
+            <NativeSelect
               className={workSelectClass}
               value={line.dimensions?.[key] ?? ""}
               onChange={(e) => {
@@ -61,7 +63,7 @@ export function PurchaseBudgetFields({
                   {item.code} · {item.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
         ))}
       </fieldset>

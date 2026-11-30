@@ -186,7 +186,7 @@ export function HrDetailTile({
 
 function SectionTitle({ title }: { title: string }) {
   return (
-    <h3 className="m-0! mb-0.5! flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
+    <h3 className="m-0! mb-0.5! flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
       {title}
     </h3>
   );

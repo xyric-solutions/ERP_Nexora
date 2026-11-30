@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import {
   cloneElement,
   useCallback,
@@ -741,7 +743,7 @@ function CompanyCurrencyWorkspace({
               key={dimension}
               label={dimension.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())}
             >
-              <select
+              <NativeSelect
                 className={workSelectClass}
                 value={dimensions[dimension] ?? ""}
                 onChange={(event) =>
@@ -759,7 +761,7 @@ function CompanyCurrencyWorkspace({
                     {option.code} · {option.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           )
         );
@@ -834,7 +836,7 @@ function CompanyCurrencyWorkspace({
           {!embedded && (
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Finance</p>
-              <h1 className="mt-1 text-2xl font-semibold">
+              <h1 className="mt-1 text-page leading-tight font-semibold">
                 {operational
                   ? side === "receivable"
                     ? "Customer receipts & invoices"
@@ -898,7 +900,7 @@ function CompanyCurrencyWorkspace({
       {!customerSetup && !receiptEntry && (
         <div className="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Ledger">
-            <select
+            <NativeSelect
               className={workSelectClass}
               value={side}
               disabled={operational}
@@ -914,10 +916,10 @@ function CompanyCurrencyWorkspace({
             >
               <option value="receivable">Customer receivables</option>
               <option value="payable">Supplier payables</option>
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Customer / supplier">
-            <select
+            <NativeSelect
               className={workSelectClass}
               value={partyId}
               onChange={(event) => {
@@ -928,11 +930,11 @@ function CompanyCurrencyWorkspace({
               }}
             >
               {partyOptions}
-            </select>
+            </NativeSelect>
           </Field>
           {!(operational && (tab === "settlement" || (tab === "documents" && kind === "advance"))) && (
             <Field label="Original currency">
-              <select
+              <NativeSelect
                 className={workSelectClass}
                 value={currency}
                 onChange={(event) => {
@@ -942,7 +944,7 @@ function CompanyCurrencyWorkspace({
                 }}
               >
                 {currencyOptions}
-              </select>
+              </NativeSelect>
             </Field>
           )}
           <Field label="Balances as of">
@@ -1092,11 +1094,11 @@ function CompanyCurrencyWorkspace({
                 void create("recognition");
               }}
             >
-              <h2 className="col-span-full text-base font-semibold">
+              <h2 className="col-span-full text-section leading-tight font-semibold">
                 Recognize an invoice, credit or classified advance
               </h2>
               <Field label="Document kind">
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   value={kind}
                   onChange={(event) =>
@@ -1112,11 +1114,11 @@ function CompanyCurrencyWorkspace({
                   <option value="invoice">{side === "receivable" ? "Customer invoice" : "Supplier bill"}</option>
                   <option value="credit_note">Credit note / refund obligation</option>
                   <option value="advance">On-account receipt / prepayment</option>
-                </select>
+                </NativeSelect>
               </Field>
               {kind === "invoice" && !sourceBill && (
                 <Field label="Invoice classification">
-                  <select
+                  <NativeSelect
                     className={workSelectClass}
                     value={debitNote ? "debit_note" : "invoice"}
                     onChange={(event) => setDebitNote(event.target.value === "debit_note")}
@@ -1127,7 +1129,7 @@ function CompanyCurrencyWorkspace({
                         ? "Supplier-issued debit note (increases payable)"
                         : "Customer debit note (increases receivable)"}
                     </option>
-                  </select>
+                  </NativeSelect>
                 </Field>
               )}
               <Field
@@ -1180,7 +1182,7 @@ function CompanyCurrencyWorkspace({
                         />
                       </Field>
                       <Field label="Tax definition">
-                        <select
+                        <NativeSelect
                           className={workSelectClass}
                           value={taxDefinition}
                           onChange={(e) => {
@@ -1206,7 +1208,7 @@ function CompanyCurrencyWorkspace({
                                 {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
                               </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                       </Field>
                     </>
                   )}
@@ -1221,7 +1223,7 @@ function CompanyCurrencyWorkspace({
                       </Field>
                       {!/^0(?:\.0*)?$/.test(taxAmount) && (
                         <Field label="Tax control account">
-                          <select
+                          <NativeSelect
                             className={workSelectClass}
                             value={taxAccount}
                             onChange={(event) => setTaxAccount(event.target.value)}
@@ -1235,7 +1237,7 @@ function CompanyCurrencyWorkspace({
                                   {account.code} · {account.name}
                                 </option>
                               ))}
-                          </select>
+                          </NativeSelect>
                         </Field>
                       )}
                     </>
@@ -1250,7 +1252,7 @@ function CompanyCurrencyWorkspace({
               )}
               {kind === "credit_note" && (
                 <Field label="Original invoice">
-                  <select
+                  <NativeSelect
                     className={workSelectClass}
                     value={originalItemId}
                     onChange={(event) => {
@@ -1267,13 +1269,13 @@ function CompanyCurrencyWorkspace({
                           {item.code} · {item.date} · {item.currency} {item.original_amount}
                         </option>
                       ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
               )}
               {side === "payable" && kind !== "advance" && (
                 <>
                   <Field label="Purchase accounting account">
-                    <select
+                    <NativeSelect
                       className={workSelectClass}
                       value={documentCounterAccount}
                       onChange={(event) => setDocumentCounterAccount(event.target.value)}
@@ -1286,7 +1288,7 @@ function CompanyCurrencyWorkspace({
                             {account.code} · {account.name}
                           </option>
                         ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <p className="text-xs text-muted-foreground">
                     Asset accounts must be configured in Fixed Assets. Acquisitions require an approved Purchase bill;
@@ -1297,14 +1299,14 @@ function CompanyCurrencyWorkspace({
               {kind === "advance" && (
                 <>
                   <Field label="Bank account">
-                    <select
+                    <NativeSelect
                       className={workSelectClass}
                       value={bankId}
                       onChange={(event) => selectBank(event.target.value)}
                       required
                     >
                       {bankOptions}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label="Transaction currency">
                     <Input readOnly value={paymentCurrency} placeholder="Select a bank account" />
@@ -1319,7 +1321,7 @@ function CompanyCurrencyWorkspace({
                   </label>
                   {!monetary && (
                     <Field label="Nonmonetary advance control account">
-                      <select
+                      <NativeSelect
                         className={workSelectClass}
                         value={advanceAccount}
                         onChange={(event) => setAdvanceAccount(event.target.value)}
@@ -1333,7 +1335,7 @@ function CompanyCurrencyWorkspace({
                               {account.code} · {account.name}
                             </option>
                           ))}
-                      </select>
+                      </NativeSelect>
                     </Field>
                   )}
                 </>
@@ -1362,7 +1364,7 @@ function CompanyCurrencyWorkspace({
           )}
           {receiptPage && !receiptFormOpen && (
             <header className="flex items-center justify-between gap-3">
-              <h1 className="text-2xl font-semibold">Receipts</h1>
+              <h1 className="text-page leading-tight font-semibold">Receipts</h1>
               <Button type="button" onClick={() => setReceiptFormOpen(true)}>
                 Add Receipt
               </Button>
@@ -1433,17 +1435,19 @@ function CompanyCurrencyWorkspace({
                   void create("settlement");
                 }}
               >
-                <h2 className="col-span-full text-base font-semibold">Allocate a receipt or payment</h2>
+                <h2 className="col-span-full text-section leading-tight font-semibold">
+                  Allocate a receipt or payment
+                </h2>
                 {commonFields}
                 <Field label="Bank account">
-                  <select
+                  <NativeSelect
                     className={workSelectClass}
                     value={bankId}
                     onChange={(event) => selectBank(event.target.value)}
                     required
                   >
                     {bankOptions}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Payment currency">
                   <Input readOnly value={paymentCurrency} placeholder="Selected automatically from the bank" />
@@ -1458,7 +1462,7 @@ function CompanyCurrencyWorkspace({
                 </Field>
                 {side === "payable" && companyTaxContext() && (
                   <Field label="Supplier withholding definition">
-                    <select
+                    <NativeSelect
                       className={workSelectClass}
                       value={settlementTax}
                       onChange={(e) => setSettlementTax(e.target.value)}
@@ -1471,7 +1475,7 @@ function CompanyCurrencyWorkspace({
                             {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
                           </option>
                         ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                 )}
                 <Field label="Bank fee in payment currency">
@@ -1571,7 +1575,9 @@ function CompanyCurrencyWorkspace({
                 void create("revaluation");
               }}
             >
-              <h2 className="col-span-full text-base font-semibold">Revalue outstanding monetary balances</h2>
+              <h2 className="col-span-full text-section leading-tight font-semibold">
+                Revalue outstanding monetary balances
+              </h2>
               {commonFields}
               <p className="col-span-full text-sm text-muted-foreground">
                 Uses the selected foreign currency and optional party filter. Only remaining monetary balances
@@ -1594,7 +1600,7 @@ function CompanyCurrencyWorkspace({
                 }}
               >
                 <Field label="Report">
-                  <select
+                  <NativeSelect
                     className={workSelectClass}
                     value={reportKind}
                     onChange={(event) => {
@@ -1609,7 +1615,7 @@ function CompanyCurrencyWorkspace({
                     <option value="general_ledger">General ledger</option>
                     <option value="profit_loss">Profit and loss</option>
                     <option value="balance_sheet">Balance sheet</option>
-                  </select>
+                  </NativeSelect>
                 </Field>
                 {!["statement", "fx"].includes(reportKind) && (
                   <p className="text-sm text-muted-foreground md:col-span-3">
@@ -1618,7 +1624,7 @@ function CompanyCurrencyWorkspace({
                   </p>
                 )}
                 <Field label="Presentation currency">
-                  <select
+                  <NativeSelect
                     className={workSelectClass}
                     value={presentation}
                     onChange={(event) => {
@@ -1630,7 +1636,7 @@ function CompanyCurrencyWorkspace({
                     {data.currencies.map((item) => (
                       <option key={item.code}>{item.code}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Report from (optional)">
                   <Input
@@ -1784,14 +1790,14 @@ function CompanyCurrencyWorkspace({
                       />
                     </LabeledField>
                     <LabeledField label="Default currency *">
-                      <select
+                      <NativeSelect
                         className={workSelectClass}
                         value={customerCurrencyValue}
                         required
                         onChange={(event) => setCustomerCurrency(event.target.value)}
                       >
                         {currencyOptions}
-                      </select>
+                      </NativeSelect>
                     </LabeledField>
                   </fieldset>
                 </section>
@@ -1846,7 +1852,9 @@ function CompanyCurrencyWorkspace({
                       );
                   }}
                 >
-                  <h2 className="font-semibold">Add a financial {side === "receivable" ? "customer" : "supplier"}</h2>
+                  <h2 className="text-section leading-tight font-semibold">
+                    Add a financial {side === "receivable" ? "customer" : "supplier"}
+                  </h2>
                   <Field label="Name">
                     <Input
                       value={partyName}
@@ -1866,7 +1874,7 @@ function CompanyCurrencyWorkspace({
                         />
                       </Field>
                       <Field label="Existing supplier (optional)">
-                        <select
+                        <NativeSelect
                           className={workSelectClass}
                           value={sourceSupplier}
                           disabled={supplierLoading}
@@ -1885,7 +1893,7 @@ function CompanyCurrencyWorkspace({
                               {item.code} · {item.name}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </Field>
                       <p className="text-sm text-muted-foreground" role="status">
                         {supplierLoading
@@ -1924,10 +1932,12 @@ function CompanyCurrencyWorkspace({
                     );
                   }}
                 >
-                  <h2 className="font-semibold">Control and exchange accounts · version {data.policy?.version ?? 0}</h2>
+                  <h2 className="text-section leading-tight font-semibold">
+                    Control and exchange accounts · version {data.policy?.version ?? 0}
+                  </h2>
                   {policyRoles.map((role) => (
                     <Field key={role} label={role.replaceAll("_", " ")}>
-                      <select
+                      <NativeSelect
                         className={workSelectClass}
                         value={policyValues[`${role}_account_id`] ?? ""}
                         onChange={(event) =>
@@ -1941,7 +1951,7 @@ function CompanyCurrencyWorkspace({
                             {account.code} · {account.name}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </Field>
                   ))}
                   <Button type="submit" disabled={busy || !canManage}>
@@ -2265,7 +2275,7 @@ function OperationRow({
                   </WorkTable>
                 ) : null}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <NativeTable className="w-full text-left text-xs">
                     <caption className="mb-2 text-left font-semibold">Posting lines and exchange-rate evidence</caption>
                     <thead>
                       <tr>
@@ -2296,7 +2306,7 @@ function OperationRow({
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </NativeTable>
                 </div>
               </>
             )}

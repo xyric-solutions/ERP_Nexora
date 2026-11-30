@@ -18,16 +18,27 @@
   --nx-header-height: 60px;
   --nx-toolbar-height: 42px;
   --nx-content-max: 1760px;
-  --nx-row-height: 38px;
+  --nx-row-height: 44px;
   --nx-control-height: 40px;
+  --nx-control-height-sm: 32px;
+  --nx-control-height-lg: 44px;
+  --nx-menu-item-height: 36px;
+  --nx-table-cell-y: 12px;
+  --nx-space-inline: 8px;
+  --nx-space-field: 16px;
+  --nx-space-section: 24px;
+  --nx-page-inset: 24px;
+  --nx-layer-overlay: 1500;
+  --nx-layer-popup: 1600;
+  --nx-layer-tooltip: 1700;
 
   /* ---- Radii ----------------------------------------------------------
    * Reference cards and controls use soft corners; status chips retain pills.
    */
   --nx-radius-xs: 4px;
-  --nx-radius-sm: 8px;
-  --nx-radius-md: 10px;
-  --nx-radius-lg: 16px;
+  --nx-radius-sm: 6px;
+  --nx-radius-md: 8px;
+  --nx-radius-lg: 12px;
   --nx-radius-pill: 999px;
 
   /* ---- Elevation ------------------------------------------------------
@@ -52,11 +63,14 @@
  * Density changes geometry only. It never drops type below the 11px floor.
  */
 
+:root[data-density="compact"],
 .nx-prototype[data-density="compact"] {
   --nx-header-height: 52px;
   --nx-toolbar-height: 38px;
-  --nx-row-height: 32px;
-  --nx-control-height: 30px;
+  --nx-row-height: 36px;
+  --nx-control-height: 32px;
+  --nx-menu-item-height: 32px;
+  --nx-table-cell-y: 8px;
 }
 
 /* ---- Responsive geometry ---------------------------------------------
@@ -74,5 +88,21 @@
   .nx-prototype {
     --nx-header-height: 58px;
     --nx-toolbar-height: 42px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --nx-page-inset: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  :root,
+  :root[data-density="compact"],
+  .nx-prototype[data-density="compact"] {
+    --nx-control-height: 44px;
+    --nx-control-height-sm: 44px;
+    --nx-menu-item-height: 44px;
   }
 }

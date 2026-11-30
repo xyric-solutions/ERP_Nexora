@@ -186,7 +186,7 @@ export function ManufacturingOrderForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-[1.625rem] font-semibold tracking-tight">
+          <h1 className="m-0 tracking-tight text-page leading-tight font-semibold">
             {record?.code ?? "New Manufacturing Order"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -296,7 +296,7 @@ export function ManufacturingOrderForm({
               <Button
                 type="button"
                 variant="link"
-                className="h-10 justify-start px-0"
+                className="h-(--nx-control-height) justify-start px-0"
                 onClick={() => onOpenPlan(record.plan_id!)}
               >
                 {record.plan_code}

@@ -89,7 +89,7 @@ function TimeCard({
         <Input
           id={id}
           type="time"
-          className="h-10 w-36 text-base font-semibold"
+          className="h-(--nx-control-height) w-36 text-base font-semibold"
           value={value}
           max={nowTime || undefined}
           disabled={disabled}
@@ -98,7 +98,7 @@ function TimeCard({
         <Button
           type="button"
           variant="outline"
-          className="h-10 text-primary"
+          className="h-(--nx-control-height) text-primary"
           disabled={disabled || !nowTime}
           onClick={() => onChange(nowTime)}
         >
@@ -274,7 +274,7 @@ export function HrAttendanceCheckInWorkspace() {
           >
             <div className="grid min-w-0 gap-1">
               <span className="font-mono text-sm font-semibold text-primary">{data.today}</span>
-              <h2 className="m-0! text-2xl font-bold">{head.title}</h2>
+              <h2 className="m-0! text-section leading-tight font-semibold">{head.title}</h2>
               <p className="m-0! flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 {head.detail}
                 {record?.check_out_time && (
@@ -361,7 +361,7 @@ export function HrAttendanceCheckInWorkspace() {
                   value={note}
                   maxLength={500}
                   rows={1}
-                  className="min-h-10"
+                  className="min-h-(--nx-control-height)"
                   disabled={busy || readOnly}
                   onChange={(e) => setNote(e.target.value)}
                 />
@@ -384,13 +384,19 @@ export function HrAttendanceCheckInWorkspace() {
             )}
             <div className="flex flex-wrap justify-end gap-2">
               {dirty && (
-                <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={discard}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-(--nx-control-height)"
+                  disabled={busy}
+                  onClick={discard}
+                >
                   Discard changes
                 </Button>
               )}
               <Button
                 type="submit"
-                className="h-10 min-w-32 text-primary-foreground!"
+                className="h-(--nx-control-height) min-w-32 text-primary-foreground!"
                 disabled={busy || readOnly || !dirty || !inTime}
               >
                 <Save className="size-4" aria-hidden="true" />

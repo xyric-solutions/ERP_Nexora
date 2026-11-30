@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { organisationTypeSchema, updateTenantProfileRequestSchema, type OrganisationType } from "@nexora/contracts";
 import { Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -63,7 +64,7 @@ export function TenantDirectoryView() {
           className="z-[1301]! w-full! gap-0 overflow-hidden border-border p-0 sm:max-w-[34rem]!"
         >
           <SheetHeader className="gap-0 border-b border-border px-5 py-3 pr-14 sm:px-6">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Tenant Directory</span>
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Tenant Directory</span>
             <SheetTitle className="m-0! text-lg font-semibold">Edit organisation profile</SheetTitle>
             <SheetDescription className="sr-only">
               Edit organisation type, name, country and financial year.
@@ -123,7 +124,7 @@ function TenantForm({ onDone }: { onDone: () => void }) {
           <Input value={name} onChange={(event) => setName(event.target.value)} />
         </LabeledField>
         <LabeledField label="Organisation type">
-          <select
+          <NativeSelect
             className={workSelectClass}
             value={type}
             onChange={(event) => setType(event.target.value as OrganisationType)}
@@ -133,10 +134,14 @@ function TenantForm({ onDone }: { onDone: () => void }) {
                 {organisationTypeLabels[option]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField label="Country">
-          <select className={workSelectClass} value={country} onChange={(event) => setCountry(event.target.value)}>
+          <NativeSelect
+            className={workSelectClass}
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
+          >
             {countryOptions.some((option) => option.code === country) ? null : (
               <option value={country}>{country}</option>
             )}
@@ -145,16 +150,20 @@ function TenantForm({ onDone }: { onDone: () => void }) {
                 {option.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField label="Financial year starts" hint="Refused while the current fiscal calendar has postings.">
-          <select className={workSelectClass} value={month} onChange={(event) => setMonth(Number(event.target.value))}>
+          <NativeSelect
+            className={workSelectClass}
+            value={month}
+            onChange={(event) => setMonth(Number(event.target.value))}
+          >
             {monthLabels.map((label, index) => (
               <option key={label} value={index + 1}>
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField label="Base currency" hint="Optional ISO code, e.g. PKR.">
           <Input value={currency} maxLength={3} onChange={(event) => setCurrency(event.target.value)} />

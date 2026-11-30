@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import type { FixedAsset, AssetOptions } from "@nexora/contracts";
 import { Input } from "@/components/ui/input";
@@ -28,7 +30,7 @@ export function Section({
   return (
     <section className="min-w-0 space-y-4 rounded-lg border bg-card p-4">
       <header>
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-section leading-tight font-semibold">{title}</h2>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </header>
       <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
@@ -41,7 +43,7 @@ export function Select({
   ...props
 }: ComponentProps<"select"> & { items: readonly { id: string; code?: string; name: string }[]; placeholder?: string }) {
   return (
-    <select className={workSelectClass} {...props}>
+    <NativeSelect className={workSelectClass} {...props}>
       <option value="">{placeholder}</option>
       {items.map((item) => (
         <option key={item.id} value={item.id}>
@@ -49,7 +51,7 @@ export function Select({
           {item.name}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 export function AssignmentFields({
@@ -126,7 +128,7 @@ export function PhysicalFields({
         </LabeledField>
       ))}
       <LabeledField label="Physical condition">
-        <select
+        <NativeSelect
           className={workSelectClass}
           value={value.condition}
           onChange={(e) => onChange({ ...value, condition: e.target.value as FixedAsset["details"]["condition"] })}
@@ -136,7 +138,7 @@ export function PhysicalFields({
               {value.replace("_", " ")}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </LabeledField>
       {(
         [
@@ -153,7 +155,7 @@ export function PhysicalFields({
         <Textarea value={value.description} maxLength={500} onChange={(e) => set("description", e.target.value)} />
       </LabeledField>
       <LabeledField label="Operational status">
-        <select
+        <NativeSelect
           className={workSelectClass}
           value={value.operational_status ?? "under_installation"}
           onChange={(event) =>
@@ -166,7 +168,7 @@ export function PhysicalFields({
           <option value="under_installation">Under installation</option>
           <option value="in_service">In service</option>
           <option value="under_maintenance">Under maintenance</option>
-        </select>
+        </NativeSelect>
       </LabeledField>
       <LabeledField label="Remarks">
         <Textarea

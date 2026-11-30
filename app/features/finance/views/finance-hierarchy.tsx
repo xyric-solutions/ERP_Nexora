@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -264,7 +266,9 @@ function HierarchyWorkspace() {
             }}
             className="flex flex-col gap-3 rounded-md border border-border p-4"
           >
-            <h2 className="font-semibold">{selected ? "Edit master" : "New category or section"}</h2>
+            <h2 className="text-section leading-tight font-semibold">
+              {selected ? "Edit master" : "New category or section"}
+            </h2>
             <fieldset disabled={busy || loading} className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="coa-header-name">Master name</Label>
@@ -278,7 +282,7 @@ function HierarchyWorkspace() {
               </div>
               <div>
                 <Label htmlFor="coa-header-parent">Category</Label>
-                <select
+                <NativeSelect
                   id="coa-header-parent"
                   className={selectClass}
                   disabled={!!selected}
@@ -293,12 +297,12 @@ function HierarchyWorkspace() {
                         {r.code} · {r.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </div>
               {!parent && (
                 <div>
                   <Label htmlFor="coa-header-type">Accounting type</Label>
-                  <select
+                  <NativeSelect
                     id="coa-header-type"
                     disabled={!!selected}
                     className={selectClass}
@@ -314,7 +318,7 @@ function HierarchyWorkspace() {
                         {t}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               )}
               {(parent || selected) && (

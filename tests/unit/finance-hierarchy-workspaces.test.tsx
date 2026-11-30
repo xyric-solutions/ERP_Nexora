@@ -182,7 +182,7 @@ describe("Chart of Accounts hierarchy workspaces", () => {
     expect(container.textContent).toContain("Main Bank Account");
   });
 
-  it("groups Sections under bold Category headings with their persisted codes and totals", async () => {
+  it("groups Sections under consistent semibold Category headings with their persisted codes and totals", async () => {
     const edit = vi.fn(),
       open = vi.fn();
     await act(async () =>
@@ -191,7 +191,7 @@ describe("Chart of Accounts hierarchy workspaces", () => {
     await settle();
 
     const heading = [...container.querySelectorAll("h2")].find((item) => item.textContent === "Current Assets");
-    expect(heading?.className).toContain("font-bold");
+    expect(heading?.className).toContain("font-semibold");
     expect(container.textContent).toContain("2309");
     expect(container.textContent).toContain("Cash and Bank");
     expect(container.textContent).toContain("7");

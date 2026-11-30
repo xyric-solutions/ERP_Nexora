@@ -250,7 +250,7 @@ export function HrLandingPage({
   return (
     <div className="min-w-0">
       <div className="mb-5 flex items-center justify-between gap-3">
-        <h1 className="m-0! min-w-0 text-2xl font-bold tracking-tight">{title}</h1>
+        <h1 className="m-0! min-w-0 tracking-tight text-page leading-tight font-semibold">{title}</h1>
         {!sessionLoading && session ? (
           <HrLandingToolbar
             idPrefix={idPrefix}

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -378,7 +380,7 @@ export function BankingStatementImport({
   return (
     <section aria-labelledby="bank-statement-import-heading" className="space-y-3">
       <div className="border-b border-border pb-3">
-        <h1 id="bank-statement-import-heading" className="text-2xl font-semibold tracking-tight">
+        <h1 id="bank-statement-import-heading" className="tracking-tight text-page leading-tight font-semibold">
           Import Statement
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -415,7 +417,7 @@ export function BankingStatementImport({
 
       <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">⌄ Search</h2>
+          <h2 className="text-section leading-tight font-semibold">⌄ Search</h2>
         </div>
         <div className="grid gap-3 p-3 md:grid-cols-2 lg:grid-cols-12">
           <label className="order-1 space-y-1 text-sm lg:col-span-4">
@@ -425,9 +427,9 @@ export function BankingStatementImport({
                 *
               </span>
             </span>
-            <select
+            <NativeSelect
               aria-label="Bank"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm disabled:opacity-50"
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
               disabled={loading || Boolean(detail)}
               value={bankAccountId}
               onChange={(event) => {
@@ -441,7 +443,7 @@ export function BankingStatementImport({
                   {account.account_name} · {account.currency} · {account.account_number_masked ?? account.reference}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="order-1 space-y-1 text-sm lg:col-span-4">
             <span>
@@ -450,9 +452,9 @@ export function BankingStatementImport({
                 *
               </span>
             </span>
-            <select
+            <NativeSelect
               aria-label="Date format"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm disabled:opacity-50"
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
               disabled={Boolean(detail)}
               value={dateFormat}
               onChange={(event) => setDateFormat(event.target.value as BankStatementMappingSnapshot["date_format"])}
@@ -462,7 +464,7 @@ export function BankingStatementImport({
                   {format}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <div className="order-3 space-y-1 border-t border-border pt-4 text-sm md:col-span-2 lg:col-span-12">
             <div className="max-w-md">
@@ -503,9 +505,9 @@ export function BankingStatementImport({
           </div>
           <label className="order-2 space-y-1 text-sm lg:col-span-3">
             <span>Saved bank mapping</span>
-            <select
+            <NativeSelect
               aria-label="Saved bank mapping"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm disabled:opacity-50"
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
               disabled={Boolean(detail)}
               value={mappingProfileId}
               onChange={(event) => setMappingProfileId(event.target.value)}
@@ -516,7 +518,7 @@ export function BankingStatementImport({
                   {profile.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <div className="order-2 flex flex-wrap items-end gap-2 lg:col-span-5">
             <Button
@@ -529,7 +531,7 @@ export function BankingStatementImport({
             </Button>
             <Button
               type="button"
-              className="rounded-full px-7"
+              className="px-7"
               disabled={!canCreate || Boolean(detail) || busy !== null}
               onClick={() => void upload()}
             >
@@ -588,7 +590,7 @@ export function BankingStatementImport({
           {mappingOpen ? (
             <div className="rounded-lg border border-border bg-card p-3">
               <div className="mb-4">
-                <h2 className="text-sm font-semibold">Column mapping</h2>
+                <h2 className="text-section leading-tight font-semibold">Column mapping</h2>
                 <p className="text-xs text-muted-foreground">
                   Map this bank’s native headings. Saving reparses all rows; no ledger entry is created.
                 </p>
@@ -596,9 +598,9 @@ export function BankingStatementImport({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="space-y-1 text-sm">
                   <span>File format</span>
-                  <select
+                  <NativeSelect
                     aria-label="Mapping file format"
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+                    className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
                     value={mapping.file_format}
                     onChange={(event) =>
                       setMapping({
@@ -611,7 +613,7 @@ export function BankingStatementImport({
                   >
                     <option value="csv">CSV</option>
                     <option value="xlsx">Excel</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <div className="space-y-1 text-sm">
                   <label htmlFor="mapping-header-row">Header row</label>
@@ -650,9 +652,9 @@ export function BankingStatementImport({
                 )}
                 <label className="space-y-1 text-sm">
                   <span>Amount convention</span>
-                  <select
+                  <NativeSelect
                     aria-label="Amount convention"
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+                    className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
                     value={mapping.amount_convention}
                     onChange={(event) =>
                       setMapping({
@@ -667,7 +669,7 @@ export function BankingStatementImport({
                   >
                     <option value="separate_debit_credit">Payment and receipt columns</option>
                     <option value="signed_amount">Signed amount</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <MappingInput
                   label="Date column"
@@ -698,9 +700,9 @@ export function BankingStatementImport({
                     />
                     <label className="space-y-1 text-sm">
                       <span>Positive amount means</span>
-                      <select
+                      <NativeSelect
                         aria-label="Signed amount direction"
-                        className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+                        className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
                         value={mapping.signed_amount_direction ?? "positive_money_in"}
                         onChange={(event) =>
                           setMapping({
@@ -711,7 +713,7 @@ export function BankingStatementImport({
                       >
                         <option value="positive_money_in">Receipt / money in</option>
                         <option value="positive_money_out">Payment / money out</option>
-                      </select>
+                      </NativeSelect>
                     </label>
                   </>
                 )}
@@ -880,9 +882,9 @@ export function BankingStatementImport({
                             />
                           ) : null}
                           {line.validation_state === "duplicate" ? (
-                            <select
+                            <NativeSelect
                               aria-label={`Duplicate resolution row ${line.source_row_number}`}
-                              className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+                              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm"
                               value={resolution.duplicateDisposition}
                               onChange={(event) =>
                                 setRowResolutions((current) => ({
@@ -898,7 +900,7 @@ export function BankingStatementImport({
                               <option value="unresolved">Unresolved</option>
                               <option value="accepted_duplicate">Accept duplicate</option>
                               <option value="rejected_duplicate">Reject duplicate</option>
-                            </select>
+                            </NativeSelect>
                           ) : null}
                           <Button
                             type="button"

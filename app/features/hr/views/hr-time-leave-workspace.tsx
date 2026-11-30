@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -232,7 +234,7 @@ function PolicyEditor({
   const update = <K extends keyof HrLeavePolicyInput>(key: K, value: HrLeavePolicyInput[K]) =>
     setPolicy({ ...policy, [key]: value });
   return (
-    <fieldset disabled={busy} className="m-0! min-w-0 border-0! p-0! grid min-w-0 gap-4">
+    <fieldset disabled={busy} className="m-0! border-0! p-0! grid min-w-0 gap-4">
       <HrFormRows>
         <Field title="Effective from">
           <Input
@@ -252,7 +254,7 @@ function PolicyEditor({
           />
         </Field>
         <Field title="Accrual method">
-          <select
+          <NativeSelect
             className={selectClass}
             value={policy.accrual_method}
             onChange={(e) => update("accrual_method", e.target.value as HrLeavePolicyInput["accrual_method"])}
@@ -260,7 +262,7 @@ function PolicyEditor({
             <option value="annual_grant">Annual grant</option>
             <option value="monthly_accrual">Monthly accrual</option>
             <option value="on_completion">On completion</option>
-          </select>
+          </NativeSelect>
         </Field>
         <Field title="Minimum request (days)">
           <Input
@@ -512,14 +514,14 @@ function LeaveTypes(props: Shared) {
             {editor === "new" && (
               <fieldset
                 disabled={busy}
-                className="m-0! min-w-0 border-0! p-0! grid min-w-0 grid-cols-1 items-start gap-4"
+                className="m-0! border-0! p-0! grid min-w-0 grid-cols-1 items-start gap-4"
               >
                 <HrRecordCodeField kind="leave" companyId={company} value={null} id="hr-leave-type-code" label="Leave code" />
                 <Field title="Leave name">
                   <Input value={name} maxLength={160} onChange={(e) => setName(e.target.value)} required />
                 </Field>
                 <Field title="Pay treatment">
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     value={paid ? "paid" : "unpaid"}
                     onChange={(e) => {
@@ -530,7 +532,7 @@ function LeaveTypes(props: Shared) {
                   >
                     <option value="paid">Paid leave</option>
                     <option value="unpaid">Unpaid leave</option>
-                  </select>
+                  </NativeSelect>
                 </Field>
               </fieldset>
             )}
@@ -889,17 +891,17 @@ function LeaveBalances(props: Shared) {
           >
             <fieldset
               disabled={busy}
-              className="m-0! min-w-0 border-0! p-0! grid min-w-0 grid-cols-1 items-start gap-4"
+              className="m-0! border-0! p-0! grid min-w-0 grid-cols-1 items-start gap-4"
             >
               <HrRecordCodeField kind="leave_posting" companyId={company} value={null} id="hr-leave-posting-code" refreshKey={revision} />
               <Field title="Posting kind">
-                <select className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                <NativeSelect className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
                   <option value="opening">Opening balance</option>
                   <option value="accrual">Accrual</option>
                   <option value="carry_forward">Carry-forward</option>
                   <option value="adjustment">Adjustment</option>
                   <option value="expiry">Expiry</option>
-                </select>
+                </NativeSelect>
               </Field>
               <Field title="Effective date">
                 <Input
@@ -1116,7 +1118,7 @@ function RequestEditor(props: Shared) {
         >
           <fieldset
             disabled={busy}
-            className="m-0! min-w-0 border-0! p-0! grid min-w-0 grid-cols-1 items-start gap-4"
+            className="m-0! border-0! p-0! grid min-w-0 grid-cols-1 items-start gap-4"
           >
             <HrRecordCodeField kind="leave_request" companyId={company} value={null} id="hr-leave-request-code" refreshKey={revision} />
             <div className="grid min-w-0 content-start gap-2 text-sm font-medium">
@@ -1140,7 +1142,7 @@ function RequestEditor(props: Shared) {
               />
             </div>
             <Field title="Leave type">
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={type}
                 onChange={(e) => {
@@ -1155,7 +1157,7 @@ function RequestEditor(props: Shared) {
                     {t.name} · {t.paid ? "Paid" : "Unpaid"}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field title="From date">
               <Input
@@ -1183,14 +1185,14 @@ function RequestEditor(props: Shared) {
               />
             </Field>
             <Field title="Verified supporting document">
-              <select className={selectClass} value={document} onChange={(e) => setDocument(e.target.value)}>
+              <NativeSelect className={selectClass} value={document} onChange={(e) => setDocument(e.target.value)}>
                 <option value="">No document selected</option>
                 {context?.documents.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           </fieldset>
           {query.loading ? (
@@ -1253,7 +1255,7 @@ function RequestEditor(props: Shared) {
                         ))}
                       </div>
                       {d.chargeable ? (
-                        <select
+                        <NativeSelect
                           aria-label={"Leave portion " + d.on_date}
                           className={selectClass}
                           disabled={busy}
@@ -1266,7 +1268,7 @@ function RequestEditor(props: Shared) {
                           <option value="first_half">First half · 0.5 day</option>
                           <option value="second_half">Second half · 0.5 day</option>
                           <option value="skip">Do not request</option>
-                        </select>
+                        </NativeSelect>
                       ) : (
                         <span className="flex items-center gap-2 text-xs text-muted-foreground">
                           <CheckCircle2 className="size-4" />

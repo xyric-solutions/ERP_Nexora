@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { LabeledField } from "@/shared/ui/labeled-field";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -195,7 +197,7 @@ export function TaxDefinitionForm({
                   />
                 </LabeledField>
                 <LabeledField className="grid gap-1.5 text-sm" label="Tax Type">
-                  <select
+                  <NativeSelect
                     className={`${workSelectClass} w-full`}
                     value={form.tax_type}
                     onChange={(e) =>
@@ -205,7 +207,7 @@ export function TaxDefinitionForm({
                     {options.types.map((type) => (
                       <option key={type}>{type}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </LabeledField>
                 <LabeledField className="grid gap-1.5 text-sm" label="Tax Rate (%)">
                   <Input
@@ -263,14 +265,14 @@ export function TaxDefinitionForm({
                   />
                 </LabeledField>
                 <LabeledField className="grid gap-1.5 text-sm" label="Status">
-                  <select
+                  <NativeSelect
                     className={`${workSelectClass} w-full`}
                     value={form.status}
                     onChange={(e) => setForm({ ...form, status: e.target.value === "active" ? "active" : "inactive" })}
                   >
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
-                  </select>
+                  </NativeSelect>
                 </LabeledField>
                 <LabeledField className="grid gap-1.5 text-sm sm:col-span-2" label="Description">
                   <Textarea
@@ -289,7 +291,7 @@ export function TaxDefinitionForm({
               <legend className="px-1 text-sm font-semibold">Internal system logic & nominal mapping</legend>
               <div className="grid min-w-0 gap-4 sm:grid-cols-2">
                 <LabeledField className="grid gap-1.5 text-sm" label="Applicable ERP Module">
-                  <select
+                  <NativeSelect
                     className={`${workSelectClass} w-full`}
                     value={form.module}
                     onChange={(e) => context(taxInputSchema.shape.module.parse(e.target.value))}
@@ -299,10 +301,10 @@ export function TaxDefinitionForm({
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </LabeledField>
                 <LabeledField className="grid gap-1.5 text-sm" label="Tax treatment">
-                  <select
+                  <NativeSelect
                     className={`${workSelectClass} w-full`}
                     value={`${form.treatment}:${form.trigger}`}
                     onChange={(e) => {
@@ -319,12 +321,12 @@ export function TaxDefinitionForm({
                           {taxTreatmentLabels[item.treatment]} · {item.trigger}
                         </option>
                       ))}
-                  </select>
+                  </NativeSelect>
                 </LabeledField>
                 {form.module === "payroll" && (
                   <>
                     <LabeledField className="grid gap-1.5 text-sm" label="Payroll deduction component">
-                      <select
+                      <NativeSelect
                         required
                         className={`${workSelectClass} w-full`}
                         value={form.payroll_component_id ?? ""}
@@ -338,10 +340,10 @@ export function TaxDefinitionForm({
                               {c.code} / {c.name}
                             </option>
                           ))}
-                      </select>
+                      </NativeSelect>
                     </LabeledField>
                     <LabeledField className="grid gap-1.5 text-sm" label="Payroll earning basis">
-                      <select
+                      <NativeSelect
                         required
                         className={`${workSelectClass} w-full`}
                         value={form.payroll_basis_component_id ?? ""}
@@ -355,7 +357,7 @@ export function TaxDefinitionForm({
                               {c.code} / {c.name}
                             </option>
                           ))}
-                      </select>
+                      </NativeSelect>
                     </LabeledField>
                   </>
                 )}
@@ -370,7 +372,7 @@ export function TaxDefinitionForm({
                   />
                 </LabeledField>
                 <LabeledField className="grid gap-1.5 text-sm" label="Associated Nominal (GL) Account">
-                  <select
+                  <NativeSelect
                     required
                     className={`${workSelectClass} w-full`}
                     value={form.account_id}
@@ -395,7 +397,7 @@ export function TaxDefinitionForm({
                         {account.currency ? ` (${account.currency})` : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </LabeledField>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
                   <span>

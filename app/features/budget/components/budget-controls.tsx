@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { LabeledField } from "@/shared/ui/labeled-field";
@@ -33,7 +35,12 @@ export function BudgetSelect({
 }) {
   return (
     <BudgetField label={label}>
-      <select className={workSelectClass} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+      <NativeSelect
+        className={workSelectClass}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+      >
         <option value="">{empty}</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -41,7 +48,7 @@ export function BudgetSelect({
             {o.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </BudgetField>
   );
 }

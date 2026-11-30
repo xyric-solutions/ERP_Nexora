@@ -137,7 +137,7 @@ export function StockTransferForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="m-0 text-lg font-semibold">{form.record?.code ?? "New stock transfer"}</h2>
+          <h2 className="m-0 text-section leading-tight font-semibold">{form.record?.code ?? "New stock transfer"}</h2>
         </div>
         <Badge variant="outline">{form.dirty ? "Unsaved draft" : "Draft"}</Badge>
       </header>

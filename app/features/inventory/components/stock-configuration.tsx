@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import type { StockPolicy, StockPolicyInput, StockValuation } from "@nexora/contracts";
 import { ApiError } from "@/lib/api/generated";
@@ -206,7 +208,7 @@ export function StockConfiguration({
               onChange={selectProduct}
             />
             <LabeledField label={`Valuation method · version ${valuation?.version ?? 0}`}>
-              <select
+              <NativeSelect
                 className={productSelectClass}
                 value={method}
                 disabled={valuationLoading || !product}
@@ -218,7 +220,7 @@ export function StockConfiguration({
                 <option value="">Select the approved method</option>
                 <option value="fifo">FIFO</option>
                 <option value="weighted_average">Weighted average</option>
-              </select>
+              </NativeSelect>
             </LabeledField>
           </div>
           <p className="m-0 text-sm text-muted-foreground">

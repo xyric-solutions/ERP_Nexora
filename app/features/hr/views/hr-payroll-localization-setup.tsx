@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -298,7 +300,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
             aria-pressed={kind === k}
             variant="outline"
             className={
-              "h-auto min-h-10 whitespace-normal text-left " + (kind === k ? "border-primary bg-primary/10" : "")
+              "h-auto min-h-(--nx-control-height) whitespace-normal text-left " + (kind === k ? "border-primary bg-primary/10" : "")
             }
             disabled={!!form || busy}
             onClick={() => {
@@ -318,7 +320,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
       ) : (
         <>
           <Field title="Reference country">
-            <select
+            <NativeSelect
               className={selectClass}
               value={referenceCountry}
               disabled={!!form || busy}
@@ -330,7 +332,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                   {c.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           {["declaration", "jurisdiction_override", "jurisdiction_override_revocation"].includes(kind) && (
             <Field title="Employee lookup search">
@@ -567,7 +569,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                   return (
                     <Field title={"Statutory " + d.title.toLowerCase()} key={d.key}>
                       {d.options || d.choices ? (
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           required={!d.optional}
                           value={form.values[d.key] ?? ""}
@@ -581,7 +583,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                               {label}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       ) : d.key === "legal_basis" ? (
                         <Textarea
                           required
@@ -635,7 +637,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
             )}
             {!!form.row?.allowed_actions.length && (
               <Field title="Statutory decision">
-                <select
+                <NativeSelect
                   className={selectClass}
                   disabled={busy}
                   value={form.values.action}
@@ -646,14 +648,14 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                       {a}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             )}
             {form.row &&
               ["legal_profile", "payroll_configuration", "work_location", "activation"].includes(form.kind) &&
               permissions.includes("platform.approval.override") && (
                 <Field title="Statutory administrator override">
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     disabled={busy}
                     value={form.values.confirm_override}
@@ -661,7 +663,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                   >
                     <option value="false">Independent review</option>
                     <option value="true">Explicit audited administrator override</option>
-                  </select>
+                  </NativeSelect>
                 </Field>
               )}
             {(!form.row || !!form.row.allowed_actions.length) && (

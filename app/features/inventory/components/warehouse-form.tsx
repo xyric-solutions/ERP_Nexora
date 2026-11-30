@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 
 import { useCallback, useState } from "react";
@@ -81,7 +83,7 @@ export function WarehouseForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="m-0 text-lg font-semibold">{form.record ? form.record.name : "New warehouse"}</h2>
+          <h2 className="m-0 text-section leading-tight font-semibold">{form.record ? form.record.name : "New warehouse"}</h2>
           <p className="m-0 mt-0.5 text-sm text-muted-foreground">
             {form.record?.code ?? "Warehouse code assigned when saved"}
           </p>
@@ -145,14 +147,14 @@ export function WarehouseForm({
             />
           </LabeledField>
           <LabeledField label="Status">
-            <select
+            <NativeSelect
               className={productSelectClass}
               value={form.input.status}
               onChange={(e) => change("status", e.target.value === "inactive" ? "inactive" : "active")}
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-            </select>
+            </NativeSelect>
           </LabeledField>
         </div>
         <div className="grid min-w-0 gap-3 border-t border-border pt-4 sm:grid-cols-2">

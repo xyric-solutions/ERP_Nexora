@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
 import { BankWorkflowControls, emptyBankWorkflowSelection } from "../components/bank-workflow-controls";
@@ -915,7 +918,7 @@ export function BankingReceiptEntry({
                   : undefined
               }
             >
-              <select
+              <NativeSelect
                 aria-label="Receive into"
                 className={selectClass}
                 value={bankAccountId}
@@ -931,7 +934,7 @@ export function BankingReceiptEntry({
                       .join(" · ")}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           </div>
           <Field label="Posting date">
@@ -984,7 +987,7 @@ export function BankingReceiptEntry({
         aria-labelledby="receipt-lines-heading"
       >
         <header className="border-b border-border bg-muted/30 px-4 py-3">
-          <h2 id="receipt-lines-heading" className="m-0 text-sm font-semibold">
+          <h2 id="receipt-lines-heading" className="m-0 text-section leading-tight font-semibold">
             Credit allocation
           </h2>
         </header>
@@ -1008,7 +1011,7 @@ export function BankingReceiptEntry({
           />
         ) : null}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] table-fixed border-collapse text-xs">
+          <NativeTable className="w-full min-w-[1080px] table-fixed border-collapse text-xs">
             <colgroup>
               <col className="w-[12%]" />
               <col className="w-[13%]" />
@@ -1057,7 +1060,7 @@ export function BankingReceiptEntry({
                       />
                     </td>
                     <td>
-                      <select
+                      <NativeSelect
                         aria-label={`Line ${index + 1} receipt method`}
                         className={selectClass}
                         value={line.receiptMethod}
@@ -1073,7 +1076,7 @@ export function BankingReceiptEntry({
                             {method.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </td>
                     <td className="min-w-56">
                       <SearchableSelect
@@ -1126,7 +1129,7 @@ export function BankingReceiptEntry({
                     </td>
                     <td className="min-w-64">
                       <Textarea
-                        className="h-10 min-h-10 resize-y"
+                        className="h-(--nx-control-height) min-h-(--nx-control-height) resize-y"
                         rows={1}
                         aria-label={`Line ${index + 1} details`}
                         placeholder="Receipt details"
@@ -1175,7 +1178,7 @@ export function BankingReceiptEntry({
                 <td />
               </tr>
             </tfoot>
-          </table>
+          </NativeTable>
         </div>
       </section>
 
@@ -1217,7 +1220,7 @@ export function BankingReceiptEntry({
           aria-labelledby="journal-preview-heading"
         >
           <header className="border-b border-border px-4 py-3">
-            <h2 id="journal-preview-heading" className="mt-1 text-sm font-bold">
+            <h2 id="journal-preview-heading" className="mt-1 text-section leading-tight font-semibold">
               Journal this receipt would post after approval
             </h2>
             <p className="mb-0 mt-1 text-xs text-muted-foreground">
@@ -1225,7 +1228,7 @@ export function BankingReceiptEntry({
               does not post this journal.
             </p>
           </header>
-          <table className="w-full border-collapse text-xs">
+          <NativeTable className="w-full border-collapse text-xs">
             <thead className="bg-muted text-foreground">
               <tr>
                 <th className="px-3 py-2 text-left">Account</th>
@@ -1286,7 +1289,7 @@ export function BankingReceiptEntry({
                 </td>
               </tr>
             </tfoot>
-          </table>
+          </NativeTable>
           <p className="bg-[var(--nx-warning-soft)] px-4 py-2 text-xs font-medium text-[var(--nx-warning)]">
             Preview only — Finance revalidates accounts, currency, rate, period and balance during explicit posting.
           </p>

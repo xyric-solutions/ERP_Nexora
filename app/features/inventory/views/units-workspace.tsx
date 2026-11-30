@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { cn } from "cn";
 import {
@@ -135,11 +138,11 @@ export function UnitsWorkspace({
     <div className="min-w-0 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="m-0 text-lg font-semibold">Unit of Measure</h1>
+          <h1 className="m-0 text-page leading-tight font-semibold">Unit of Measure</h1>
           <p className="m-0 text-sm text-muted-foreground">Manage product units, precision and standard conversions.</p>
         </div>
         {canWrite ? (
-          <Button type="button" className="h-9 shrink-0" onClick={() => setEditing("")}>
+          <Button type="button" className="h-(--nx-control-height-sm) shrink-0" onClick={() => setEditing("")}>
             <Plus aria-hidden="true" />
             Add New Unit
           </Button>
@@ -161,15 +164,15 @@ export function UnitsWorkspace({
       >
         <LabeledField label="Search units">
           <Input
-            className="h-9"
+            className="h-(--nx-control-height-sm)"
             placeholder="Name, symbol or code"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </LabeledField>
         <LabeledField label="Measurement category">
-          <select
-            className={cn(productSelectClass, "h-9")}
+          <NativeSelect
+            className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
@@ -179,14 +182,18 @@ export function UnitsWorkspace({
                 {categoryName(c)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField label="Status">
-          <select className={cn(productSelectClass, "h-9")} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <NativeSelect
+            className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
             <option value="">All statuses</option>
-          </select>
+          </NativeSelect>
         </LabeledField>
       </section>
       {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1: the labelled horizontally scrollable unit directory needs its own keyboard focus. */}
@@ -197,7 +204,7 @@ export function UnitsWorkspace({
         className="overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-ring"
       >
         {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
-        <table className="w-full border-collapse text-left text-sm">
+        <NativeTable className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">Units of Measure</caption>
           <thead className="border-b border-border bg-muted/40 text-muted-foreground">
             <tr>
@@ -215,7 +222,7 @@ export function UnitsWorkspace({
                   <Button
                     type="button"
                     variant="link"
-                    className="h-auto min-h-6 max-w-full flex-wrap items-center gap-x-2 gap-y-0 whitespace-normal p-0 text-left font-sans text-foreground"
+                    className="h-auto min-h-(--nx-control-height-sm) max-w-full flex-wrap items-center gap-x-2 gap-y-0 whitespace-normal p-0 text-left font-sans text-foreground"
                     onClick={() => setEditing(u.id)}
                   >
                     <span>
@@ -240,7 +247,7 @@ export function UnitsWorkspace({
               </tr>
             ))}
           </tbody>
-        </table>
+        </NativeTable>
       </div>
       <p role="status" className="m-0 text-xs text-muted-foreground">
         {busy
@@ -318,7 +325,9 @@ function UnitForm({
     >
       <WorkFormLayout className="space-y-3">
         <header className="space-y-1">
-          <h1 className="m-0 text-lg font-semibold">{form.record ? form.record.name : "Add New Unit"}</h1>
+          <h1 className="m-0 text-page leading-tight font-semibold">
+            {form.record ? form.record.name : "Add New Unit"}
+          </h1>
           <p className="m-0 text-sm text-muted-foreground">
             Definitions retain their meaning. Mark unused units inactive; create a replacement to change a definition.
           </p>
@@ -361,7 +370,7 @@ function UnitForm({
             />
           </LabeledField>
           <LabeledField label="Measurement category">
-            <select
+            <NativeSelect
               className={productSelectClass}
               value={form.input.category}
               disabled={!!form.record}
@@ -377,7 +386,7 @@ function UnitForm({
                     {categoryName(c)}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
           <LabeledField label="Reference units (numerator)">
             <Input
@@ -396,7 +405,7 @@ function UnitForm({
             />
           </LabeledField>
           <LabeledField label="Quantity decimal places">
-            <select
+            <NativeSelect
               className={productSelectClass}
               value={form.input.precision}
               disabled={!!form.record}
@@ -407,17 +416,17 @@ function UnitForm({
                   {n}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
           <LabeledField label="Status">
-            <select
+            <NativeSelect
               className={productSelectClass}
               value={form.input.status}
               onChange={(e) => change("status", e.target.value === "inactive" ? "inactive" : "active")}
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-            </select>
+            </NativeSelect>
           </LabeledField>
         </fieldset>
         <p className="m-0 text-sm text-muted-foreground">
@@ -495,7 +504,7 @@ function UnitConverter({ company, refresh }: { company: string; refresh: number 
   }
   return (
     <section className="space-y-2 border-t border-border pt-3" aria-labelledby="unit-converter-title">
-      <h2 id="unit-converter-title" className="m-0 text-base font-semibold">
+      <h2 id="unit-converter-title" className="m-0 text-section leading-tight font-semibold">
         Unit converter
       </h2>
       <p className="m-0 text-sm text-muted-foreground">
@@ -511,11 +520,16 @@ function UnitConverter({ company, refresh }: { company: string; refresh: number 
       ) : null}
       <div className="grid gap-2 sm:grid-cols-3">
         <LabeledField label="Convert quantity">
-          <Input className="h-9" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          <Input
+            className="h-(--nx-control-height-sm)"
+            inputMode="decimal"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
         </LabeledField>
         <LabeledField label="From unit">
-          <select
-            className={cn(productSelectClass, "h-9")}
+          <NativeSelect
+            className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
             value={from}
             onChange={(e) => {
               const unit = units.find((u) => u.id === e.target.value);
@@ -528,11 +542,11 @@ function UnitConverter({ company, refresh }: { company: string; refresh: number 
                 {u.name} ({u.symbol})
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField label="To unit">
-          <select
-            className={cn(productSelectClass, "h-9")}
+          <NativeSelect
+            className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
             value={destination?.id ?? ""}
             onChange={(e) => setTo(e.target.value)}
           >
@@ -543,7 +557,7 @@ function UnitConverter({ company, refresh }: { company: string; refresh: number 
                   {u.name} ({u.symbol})
                 </option>
               ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
       </div>
       <output className="block text-lg font-semibold" aria-live="polite">

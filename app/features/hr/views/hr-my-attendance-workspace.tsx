@@ -99,7 +99,7 @@ export function HrMyAttendanceWorkspace() {
         </label>
         <Button
           type="button"
-          className="h-10 text-primary-foreground!"
+          className="h-(--nx-control-height) text-primary-foreground!"
           disabled={!exportable}
           onClick={() =>
             data &&

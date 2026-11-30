@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm } from "@/shared/ui/work-form";
 
 import { useState, type FormEvent } from "react";
@@ -332,8 +334,8 @@ export default function UserDetail({
       ) : mode === "employee" ? (
         <WorkForm className="grid gap-4 border-b border-border p-5" onSubmit={submitEmployee}>
           <h4 className="font-semibold">Employee link</h4>
-          <select
-            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          <NativeSelect
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={employeeId}
             onChange={(event) => setEmployeeId(event.target.value)}
           >
@@ -348,7 +350,7 @@ export default function UserDetail({
                 {employee.employee_number} · {employee.display_name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <Label className="grid gap-2 text-sm text-muted-foreground">
             Reason
             <Input value={reason} onChange={(event) => setReason(event.target.value)} required />
@@ -506,8 +508,8 @@ export default function UserDetail({
                   });
                 }}
               >
-                <select
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                <NativeSelect
+                  className="h-(--nx-control-height-sm) min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                   value={rolePolicyId}
                   onChange={(event) => setRolePolicyId(event.target.value)}
                   required
@@ -520,7 +522,7 @@ export default function UserDetail({
                         {role.display_name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
                 <Button type="submit" disabled={busy}>
                   Create assignment request
                 </Button>

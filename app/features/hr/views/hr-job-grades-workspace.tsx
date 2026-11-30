@@ -1,4 +1,6 @@
 "use client";
+import { Textarea as SharedTextarea } from "@/components/ui/textarea";
+
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -194,17 +196,17 @@ export function HrJobGradesWorkspace() {
           </div>
           {editor ? (
             <aside className="grid gap-3 rounded-lg border bg-card p-4">
-              <h2 className="font-semibold">{editor.mode === "create" ? "Add Job Grade" : "Edit Job Grade"}</h2>
+              <h2 className="text-section leading-tight font-semibold">{editor.mode === "create" ? "Add Job Grade" : "Edit Job Grade"}</h2>
               <div className="grid grid-cols-2 gap-3"><label className="grid content-start gap-1 text-sm">Code<Input maxLength={32} value={editor.code} onChange={(event) => setEditor({ ...editor, code: event.target.value })} /></label><label className="grid content-start gap-1 text-sm">Grade level<Input inputMode="numeric" value={editor.gradeLevel} onChange={(event) => setEditor({ ...editor, gradeLevel: event.target.value })} /></label></div>
               <label className="grid content-start gap-1 text-sm">Name<Input maxLength={160} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} /></label>
-              <label className="grid content-start gap-1 text-sm">Description<textarea className="min-h-20 rounded-md border border-input bg-background p-2" maxLength={1000} value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} /></label>
+              <label className="grid content-start gap-1 text-sm">Description<SharedTextarea className="min-h-20 rounded-md border border-input bg-background p-2" maxLength={1000} value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} /></label>
               <label className="grid content-start gap-1 text-sm">Currency<Input maxLength={3} value={editor.currencyCode} onChange={(event) => setEditor({ ...editor, currencyCode: event.target.value.toUpperCase() })} /></label>
               <fieldset className="grid gap-2 rounded-md border p-3"><legend className="px-1 text-sm font-medium">Optional compensation band</legend><label className="grid content-start gap-1 text-sm">Minimum<AmountInput decimals={4} value={editor.bandMinimum} onValueChange={(raw) => setEditor({ ...editor, bandMinimum: raw })} /></label><label className="grid content-start gap-1 text-sm">Midpoint<AmountInput decimals={4} value={editor.bandMidpoint} onValueChange={(raw) => setEditor({ ...editor, bandMidpoint: raw })} /></label><label className="grid content-start gap-1 text-sm">Maximum<AmountInput decimals={4} value={editor.bandMaximum} onValueChange={(raw) => setEditor({ ...editor, bandMaximum: raw })} /></label></fieldset>
               <div className="flex gap-2"><Button disabled={saving} onClick={() => void save()}>{saving ? "Saving..." : "Save"}</Button><Button variant="outline" onClick={() => setEditor(null)}>Cancel</Button></div>
             </aside>
           ) : selected ? (
             <aside className="grid gap-3 rounded-lg border bg-card p-4">
-              <div><span className="nx-eyebrow">Level {selected.grade_level} · {selected.code}</span><h2 className="mt-1 text-xl font-semibold">{selected.name}</h2></div>
+              <div><span className="nx-eyebrow">Level {selected.grade_level} · {selected.code}</span><h2 className="mt-1 text-section leading-tight font-semibold">{selected.name}</h2></div>
               <p className="text-sm text-muted-foreground">{selected.description || "No description recorded."}</p>
               <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-muted-foreground">Currency</dt><dd className="font-medium">{selected.currency_code}</dd></div><div><dt className="text-muted-foreground">Status</dt><dd><span className={`nx-status nx-status-${selected.status}`}>{selected.status}</span></dd></div><div><dt className="text-muted-foreground">Minimum</dt><dd className="font-medium">{amount(selected.band_minimum, selected.currency_code)}</dd></div><div><dt className="text-muted-foreground">Midpoint</dt><dd className="font-medium">{amount(selected.band_midpoint, selected.currency_code)}</dd></div><div><dt className="text-muted-foreground">Maximum</dt><dd className="font-medium">{amount(selected.band_maximum, selected.currency_code)}</dd></div></dl>
               {canUpdate ? <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setEditor(editorFor(selected))}>Edit</Button><Button variant="outline" disabled={saving} onClick={() => void changeStatus()}>{selected.status === "active" ? "Deactivate" : "Activate"}</Button></div> : null}

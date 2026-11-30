@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { organisationTypeSchema, registerOrganisationRequestSchema, type OrganisationType } from "@nexora/contracts";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -103,7 +104,7 @@ export default function RegisterPage() {
           <legend className={legendClass}>Organisation</legend>
           <div className="grid">
             <FieldLabel htmlFor="organisation-type">Organisation type</FieldLabel>
-            <select
+            <NativeSelect
               id="organisation-type"
               className={selectClass}
               value={organisationType}
@@ -114,7 +115,7 @@ export default function RegisterPage() {
                   {organisationTypeLabels[option]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="grid">
             <FieldLabel htmlFor="organisation-name">Organisation name</FieldLabel>
@@ -130,7 +131,7 @@ export default function RegisterPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid">
               <FieldLabel htmlFor="country">Country</FieldLabel>
-              <select
+              <NativeSelect
                 id="country"
                 className={selectClass}
                 value={country}
@@ -141,11 +142,11 @@ export default function RegisterPage() {
                     {option.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div className="grid">
               <FieldLabel htmlFor="financial-year">Financial year starts</FieldLabel>
-              <select
+              <NativeSelect
                 id="financial-year"
                 className={selectClass}
                 value={month}
@@ -156,7 +157,7 @@ export default function RegisterPage() {
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
         </fieldset>

@@ -31,6 +31,7 @@ export interface SearchableSelectProps {
   onSearchChange?: (search: string) => void;
   /** Id for an external `<label htmlFor>`. */
   id?: string;
+  "aria-describedby"?: string;
   className?: string;
   footer?: React.ReactNode;
   /** Optional shorter text for the closed trigger, e.g. a calling code instead of the full country name. */
@@ -61,6 +62,7 @@ export function SearchableSelect({
   search,
   onSearchChange,
   id,
+  "aria-describedby": describedBy,
   className,
   footer,
   valueLabel,
@@ -117,8 +119,9 @@ export function SearchableSelect({
           <Combobox.Input
             ref={input}
             id={id}
-            render={<Input className={cn("h-10 pr-10", className)} />}
+            render={<Input className={cn("pr-12", className)} />}
             aria-label={label}
+            aria-describedby={describedBy}
             aria-invalid={invalid || undefined}
             aria-required={required || undefined}
             required={required}
@@ -127,7 +130,7 @@ export function SearchableSelect({
             autoComplete="off"
           />
           <Combobox.Trigger
-            render={<Button type="button" variant="ghost" size="icon" className="absolute top-1 right-1" />}
+            render={<Button type="button" variant="ghost" size="icon" className="absolute top-0 right-0" />}
             aria-label={`Show ${label.toLowerCase()} options`}
           >
             <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -140,7 +143,7 @@ export function SearchableSelect({
               type="button"
               variant="outline"
               className={cn(
-                "group h-10 w-full min-w-0 justify-between gap-2 rounded-md border-input bg-background px-3 text-left text-sm font-normal text-foreground shadow-none",
+                "group h-(--nx-control-height) w-full min-w-0 justify-between gap-2 border-input bg-background px-3 text-left text-sm font-normal text-foreground shadow-none",
                 "hover:border-primary/50 hover:bg-background hover:text-foreground aria-invalid:border-destructive",
                 "data-popup-open:border-primary data-popup-open:bg-background data-popup-open:ring-3 data-popup-open:ring-(--nx-focus-ring)",
                 className,
@@ -149,6 +152,7 @@ export function SearchableSelect({
           }
           id={id}
           aria-label={label}
+          aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
           aria-required={required || undefined}
           data-value={value}
@@ -165,7 +169,7 @@ export function SearchableSelect({
       )}
       <Combobox.Portal>
         {/* Above HR drawers (z 1301/1401) and confirmation dialogs (z 1501) that host these dropdowns. */}
-        <Combobox.Positioner sideOffset={6} align="start" collisionPadding={8} className="isolate z-[1600]">
+        <Combobox.Positioner sideOffset={6} align="start" collisionPadding={8} className="isolate z-(--nx-layer-popup)">
           <Combobox.Popup
             initialFocus={inlineSearch ? false : input}
             className="w-(--anchor-width) min-w-64 max-w-(--available-width) rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
@@ -173,7 +177,7 @@ export function SearchableSelect({
             {!inlineSearch ? (
               <Combobox.Input
                 ref={input}
-                render={<Input className="h-9" />}
+                render={<Input />}
                 aria-label={searchLabel}
                 placeholder={searchPlaceholder}
                 maxLength={160}
@@ -186,7 +190,7 @@ export function SearchableSelect({
                   key={item.value}
                   value={item}
                   disabled={item.disabled || loading}
-                  className="flex min-h-9 cursor-default items-center justify-between gap-2 rounded-md px-3 py-2 text-sm font-semibold outline-none data-highlighted:bg-foreground/9 data-selected:bg-(--nx-brand-soft) data-selected:text-(--nx-brand) data-disabled:opacity-50"
+                  className="flex min-h-(--nx-menu-item-height) cursor-default items-center justify-between gap-2 rounded-md px-3 py-2 text-sm font-semibold outline-none data-highlighted:bg-foreground/9 data-selected:bg-(--nx-brand-soft) data-selected:text-(--nx-brand) data-disabled:opacity-50"
                 >
                   <span className="min-w-0 wrap-anywhere">{item.label}</span>
                   <Combobox.ItemIndicator>

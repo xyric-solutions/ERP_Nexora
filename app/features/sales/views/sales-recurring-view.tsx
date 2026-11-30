@@ -1,5 +1,8 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Sales › Recurring Bills: recurring invoice templates (prototype).
  *
@@ -211,7 +214,7 @@ export function RecurringBillsView({
         ]}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[var(--nx-warning-border)] bg-[var(--nx-warning-soft)] px-3 py-2.5 text-[0.8125rem]">
-        <span className="text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-[var(--nx-warning)]">Research pending</span>
+        <span className="text-xs font-bold uppercase tracking-[0.06em] text-[var(--nx-warning)]">Research pending</span>
         <p className="m-0 flex-[1_1_18rem]">How recurring bills are settled is still being researched. This shows the simplest version: a schedule that creates normal invoices.</p>
       </div>
       <Card>
@@ -390,17 +393,17 @@ function TemplateForm({
             </Field>
             {scope === "Single" ? (
               <Field label="Customer" required error={errors.customerIds} className="sm:col-span-2">
-                <select className={selectClass} value={input.customerIds[0] ?? ""} aria-invalid={Boolean(errors.customerIds)} onChange={(event) => chooseSingle(event.target.value)}>
+                <NativeSelect className={selectClass} value={input.customerIds[0] ?? ""} aria-invalid={Boolean(errors.customerIds)} onChange={(event) => chooseSingle(event.target.value)}>
                   <option value="">Select customer</option>
                   {activeCustomers.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.display}</option>)}
-                </select>
+                </NativeSelect>
               </Field>
             ) : null}
             <ProjectLocationFields value={input} errors={errors} onChange={update} />
             <Field label="Frequency" required>
-              <select className={selectClass} value={input.frequency} onChange={(event) => update({ frequency: event.target.value as RecurringInput["frequency"] })}>
+              <NativeSelect className={selectClass} value={input.frequency} onChange={(event) => update({ frequency: event.target.value as RecurringInput["frequency"] })}>
                 {frequencies.map((item) => <option key={item}>{item}</option>)}
-              </select>
+              </NativeSelect>
             </Field>
             <Field
               label="Next invoice date"
@@ -571,7 +574,7 @@ function BatchInvoices({ bill, nav, onClose }: { bill: RecurringBill; nav: Sales
           <ReadField label="To invoice">{pending.length ? docMoney(perInvoice * pending.length, bill) : "All invoiced"}</ReadField>
         </div>
         <div className="relative overflow-x-auto">
-          <table className={tableClass}>
+          <NativeTable className={tableClass}>
             <thead>
               <tr>
                 <th>Customer</th>
@@ -606,7 +609,7 @@ function BatchInvoices({ bill, nav, onClose }: { bill: RecurringBill; nav: Sales
                 );
               })}
             </tbody>
-          </table>
+          </NativeTable>
         </div>
         <p className="m-0 px-4 py-3 text-xs text-muted-foreground">
           Save &amp; Post all issues one invoice per customer with the template lines, each customer&apos;s payment terms and due date. To change one customer&apos;s

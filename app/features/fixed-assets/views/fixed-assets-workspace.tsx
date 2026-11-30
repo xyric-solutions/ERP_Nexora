@@ -615,7 +615,7 @@ function CompanyAssets({
           <p className="text-xs text-muted-foreground">
             Base currency: {options?.base_currency}
           </p>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="text-page leading-tight font-semibold">{title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Posted acquisition evidence, asset responsibility, and governed lifecycle accounting.
           </p>

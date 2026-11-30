@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -414,9 +416,9 @@ export function HrMasterCatalogueSheetWorkspace({
               <HrDetailSection title="Assignment">
                 <label className="grid content-start gap-1.5 text-sm font-medium" htmlFor={`master-${type}-department`}>
                   Department
-                  <select
+                  <NativeSelect
                     id={`master-${type}-department`}
-                    className="h-10 rounded-md border border-input bg-background px-3"
+                    className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
                     value={editor.departmentId}
                     onChange={(event) => setEditor({ ...editor, departmentId: event.target.value })}
                   >
@@ -434,7 +436,7 @@ export function HrMasterCatalogueSheetWorkspace({
                         {departmentPath(units, unit.id)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   {departments.length ? null : (
                     <span className="text-xs font-normal text-muted-foreground">
                       Add a department in Organisation Structure first.

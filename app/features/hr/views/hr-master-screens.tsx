@@ -90,7 +90,7 @@ export function HrMasterScreen({
         <header className="flex flex-wrap items-start justify-between gap-4.5">
           <div>
             <span className="nx-eyebrow">{master.label} · {record.code}</span>
-            <h2>{record.name}</h2>
+            <h2 className="text-section leading-tight font-semibold">{record.name}</h2>
             <p>{record.description}</p>
             <div className="nx-txn-detail__badges">
               <span className={`nx-status nx-status-${record.status.toLowerCase()}`}>{record.status}</span>
@@ -280,7 +280,7 @@ export function HrOrgStructure({
           <header className="flex flex-wrap items-start justify-between gap-3.5">
             <div>
               <span className="nx-eyebrow">{selected.type} · {selected.code}</span>
-              <h2>{selected.name}</h2>
+              <h2 className="text-section leading-tight font-semibold">{selected.name}</h2>
             </div>
             <div className="nx-txn-detail__actions">
               <Button variant="outline" type="button" onClick={() => onAction("Edit", selected.name)}>Edit</Button>

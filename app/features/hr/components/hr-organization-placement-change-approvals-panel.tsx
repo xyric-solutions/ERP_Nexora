@@ -187,7 +187,7 @@ export function HrOrganizationPlacementChangeApprovalsPanel({
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Independent checker</p>
-          <h2 className="mt-1 text-lg font-semibold">Organization placement approvals</h2>
+          <h2 className="mt-1 text-section leading-tight font-semibold">Organization placement approvals</h2>
         </div>
         <Badge variant="outline">Live API only</Badge>
       </div>

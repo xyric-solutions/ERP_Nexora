@@ -60,7 +60,9 @@ export function PurchaseFlowHeader({
   return (
     <section aria-label="Purchase workflow progress" className="min-w-0 border-y border-border py-2 print:hidden">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="m-0 text-sm font-semibold">{flow ? `Purchase flow · ${flow.root_code}` : "Purchase flow"}</h2>
+        <h2 className="m-0 text-section leading-tight font-semibold">
+          {flow ? `Purchase flow · ${flow.root_code}` : "Purchase flow"}
+        </h2>
         <p className="m-0 text-xs text-muted-foreground" role="status">
           {error
             ? "Workflow status unavailable"
@@ -106,7 +108,7 @@ export function PurchaseFlowHeader({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-8 min-w-0 flex-1 justify-start whitespace-normal px-0 text-left text-xs"
+                    className="h-(--nx-control-height-sm) min-w-0 flex-1 justify-start whitespace-normal px-0 text-left text-xs"
                     aria-label={`Open ${stage.label}${count.total > 1 ? ` (${count.total})` : documents[0] ? ` · ${documents[0].code}` : ""}`}
                     disabled={unavailable}
                     onClick={() => {
@@ -133,7 +135,11 @@ export function PurchaseFlowHeader({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className={count?.total ? "size-8 shrink-0 p-0" : "h-8 w-full whitespace-normal text-xs"}
+                    className={
+                      count?.total
+                        ? "size-8 shrink-0 p-0"
+                        : "h-(--nx-control-height-sm) w-full whitespace-normal text-xs"
+                    }
                     aria-label={stage.create}
                     disabled={!canCreate || !availableSource || unavailable}
                     title={
@@ -184,7 +190,7 @@ export function PurchaseFlowHeader({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-auto min-h-10 w-full flex-wrap justify-between gap-2 text-left"
+                  className="h-auto min-h-(--nx-control-height) w-full flex-wrap justify-between gap-2 text-left"
                   disabled={disabled || moreBusy}
                   onClick={() =>
                     onNavigate(

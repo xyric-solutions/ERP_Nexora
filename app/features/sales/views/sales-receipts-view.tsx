@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Receipts page (prototype), Sales › Receipts. Meeting of 11 Nov 2026 and the
  * reference screenshots:
@@ -339,7 +341,7 @@ function MoneyDocPanel({
             >
               {doc.alloc.length ? (
                 <div className="relative overflow-x-auto px-4 pt-2 pb-4">
-                  <table className={tableClass}>
+                  <NativeTable className={tableClass}>
                     <thead><tr><th>Invoice</th><th className="text-right!">{doc.type === "Receipt" ? "Allocated" : "Reversed"}</th>{doc.type === "Receipt" ? <th className="text-right!">Net now</th> : null}<th className="text-right!">Balance now</th><th>Status</th></tr></thead>
                     <tbody>
                       {doc.alloc.map((item) => {
@@ -358,7 +360,7 @@ function MoneyDocPanel({
                         );
                       })}
                     </tbody>
-                  </table>
+                  </NativeTable>
                 </div>
               ) : (
                 <p className="m-0 px-4 py-4 text-[0.8125rem] text-muted-foreground">
@@ -371,7 +373,7 @@ function MoneyDocPanel({
           {returns.length ? (
             <PanelSection title="Returns against this document">
               <div className="relative overflow-x-auto px-4 pt-2 pb-4">
-                <table className={tableClass}>
+                <NativeTable className={tableClass}>
                   <thead><tr><th>Return</th><th>Date</th><th>Status</th><th className="text-right!">Amount</th></tr></thead>
                   <tbody>
                     {returns.map((item) => (
@@ -383,7 +385,7 @@ function MoneyDocPanel({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </div>
             </PanelSection>
           ) : null}

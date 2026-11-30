@@ -1,7 +1,35 @@
 # Application UI consistency audit — 30 November 2026
 
-Status: initial source audit and representative browser baseline complete;
-design proposal awaiting review. Application UI fixes have not started.
+Status: design approved and shared/module presentation implementation complete.
+Final route/state confirmation is in progress. The baseline findings below are
+retained as before-change evidence, not a statement of the current interface.
+
+## Implementation and verification
+
+Centralized type, control geometry, density, radii, semantic status text and
+overlay layers. Shared buttons, inputs, selectors, fields, tables, dialogs,
+drawers and tabs now use those roles. Native selectors and record tables were
+migrated across features without replacing their values, callbacks, validation
+or children. Module boundaries no longer impose competing descendant styles.
+Legacy styles remain in the components layer; print output is preserved.
+
+The full production build passed. The complete unit suite passed **1,686 tests
+in 214 files**. The populated browser suite passed **64 cases**, including
+light/dark 390/768/1440px forms, selectors, list controls, linked records and
+dialogs. These use intercepted API fixtures; they do not certify live posting.
+Source comparison found no feature callback/value/native-validation changes.
+
+The broader catalogue audit is checking 680 routes in six width/theme
+combinations. Its first pass identified additional reusable contrast, tab-parent,
+toggle-label, definition-list and keyboard-scroll defects; corrections are
+included in the final candidate. Some initial synthetic responses matched a
+dynamic API path before a static path, producing invalid response shapes. That
+fixture defect was corrected; those failed captures are not screen acceptance.
+The route register will distinguish rendered prototypes, empty/error states and
+domain-specific populated tests. Do not infer 100% state coverage from it.
+
+See [the runtime design contract](../design-system.md) and the
+[implementation plan](../superpowers/plans/2026-11-30-ui-consistency-implementation.md).
 
 ## Scope and evidence
 

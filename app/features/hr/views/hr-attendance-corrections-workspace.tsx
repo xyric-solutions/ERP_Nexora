@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -350,7 +352,7 @@ function Editor({
         </label>
         <label className="grid content-start min-w-0 gap-2 text-sm font-medium">
           Correction type
-          <select
+          <NativeSelect
             className={selectClass}
             value={kind}
             disabled={busy}
@@ -361,7 +363,7 @@ function Editor({
                 {label(k)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </HrFormRows>
       {loading ? (
@@ -449,7 +451,7 @@ function Decisions({
       )}
       <label className="grid content-start gap-2 text-sm font-medium">
         Action
-        <select
+        <NativeSelect
           className={selectClass}
           value={action}
           disabled={busy}
@@ -463,7 +465,7 @@ function Decisions({
               {label(a)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className="grid content-start gap-2 text-sm font-medium">
         Action reason
@@ -686,7 +688,7 @@ export function HrAttendanceCorrectionsWorkspace({
       >
         <label className="grid content-start min-w-0 gap-2 text-sm font-medium">
           Request status
-          <select
+          <NativeSelect
             className={selectClass}
             value={status}
             onChange={(e) => {
@@ -700,7 +702,7 @@ export function HrAttendanceCorrectionsWorkspace({
                 {label(s)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="grid content-start min-w-0 gap-2 text-sm font-medium">
           Search corrections

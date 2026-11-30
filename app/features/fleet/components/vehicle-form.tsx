@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useState } from "react";
 import { fleetVehicleInputSchema, type FleetVehicle, type FleetVehicleInput } from "@nexora/contracts";
 import { Fuel, Wrench, Hammer } from "lucide-react";
@@ -179,7 +181,7 @@ export function VehicleForm({
             />
           </LabeledField>
           <LabeledField label="Ownership *">
-            <select
+            <NativeSelect
               className={fleetSelectClass}
               value={form.input.ownership}
               onChange={(e) => set("ownership", e.target.value as FleetVehicleInput["ownership"])}
@@ -189,10 +191,10 @@ export function VehicleForm({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
           <LabeledField label="Fuel type *">
-            <select
+            <NativeSelect
               className={fleetSelectClass}
               value={form.input.fuel_type}
               onChange={(e) => set("fuel_type", e.target.value as FleetVehicleInput["fuel_type"])}
@@ -202,7 +204,7 @@ export function VehicleForm({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
           <LabeledField
             label="Opening odometer (km) *"
@@ -215,7 +217,7 @@ export function VehicleForm({
             />
           </LabeledField>
           <LabeledField label="Status *">
-            <select
+            <NativeSelect
               className={fleetSelectClass}
               value={form.input.status}
               onChange={(e) => set("status", e.target.value as FleetVehicleInput["status"])}
@@ -225,7 +227,7 @@ export function VehicleForm({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
           <LabeledField label="Driver">
             <FleetLookup

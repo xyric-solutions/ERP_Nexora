@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useState } from "react";
@@ -245,9 +247,9 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
 
       <section className="rounded-lg border border-border bg-card">
         <div className="grid gap-3 border-b border-border p-3 md:grid-cols-3 xl:grid-cols-6">
-          <select
+          <NativeSelect
             aria-label="Bank account"
-            className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
             value={bankAccountId}
             onChange={(event) => setBankAccountId(event.target.value)}
           >
@@ -257,10 +259,10 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
                 {account.account_name} · {account.currency}
               </option>
             ))}
-          </select>
-          <select
+          </NativeSelect>
+          <NativeSelect
             aria-label="Reconciliation status"
-            className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
             value={state}
             onChange={(event) => setState(event.target.value as BankReconciliationState | "")}
           >
@@ -269,17 +271,17 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
             <option value="in_progress">In progress</option>
             <option value="submitted">Waiting for approval</option>
             <option value="approved">Approved</option>
-          </select>
-          <select
+          </NativeSelect>
+          <NativeSelect
             aria-label="Reconciliation method"
-            className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
             value={method}
             onChange={(event) => setMethod(event.target.value as typeof method)}
           >
             <option value="">All methods</option>
             <option value="statement_import">Statement import</option>
             <option value="manual_tick">Manual tick</option>
-          </select>
+          </NativeSelect>
           <Input
             aria-label="Statement date from"
             type="date"

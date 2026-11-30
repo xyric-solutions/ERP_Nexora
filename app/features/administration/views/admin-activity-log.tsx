@@ -1,4 +1,6 @@
 "use client";
+
+import { Table as NativeTable } from "@/components/ui/table";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -50,7 +52,7 @@ export function AdminActivityLogView() {
         <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
           <Input
             type="search"
-            className="h-9 sm:max-w-md"
+            className="h-(--nx-control-height-sm) sm:max-w-md"
             aria-label="Search activity"
             placeholder="Search actor, action or record…"
             value={search}
@@ -148,7 +150,7 @@ export function AdminActivityLogView() {
                 {actionLabels[selected.action] ?? selected.action} · {selected.targetName}
               </p>
               <div className="overflow-x-auto rounded-[10px] border border-border">
-                <table className="w-full text-left text-sm">
+                <NativeTable className="w-full text-left text-sm">
                   <thead>
                     <tr>
                       <th>Field</th>
@@ -171,7 +173,7 @@ export function AdminActivityLogView() {
                         </tr>
                       ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </div>
             </>
           ) : null}

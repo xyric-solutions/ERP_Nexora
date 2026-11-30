@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm } from "@/shared/ui/work-form";
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
@@ -245,7 +247,7 @@ export default function UserWizard({
             {accountType === "employee" ? (
               <Label className="grid gap-2 text-sm text-muted-foreground">
                 Employee Master record
-                <select
+                <NativeSelect
                   value={employeeId}
                   onChange={(event) => setEmployeeId(event.target.value)}
                   required
@@ -257,7 +259,7 @@ export default function UserWizard({
                       {employee.employee_number} · {employee.display_name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <small className="text-xs text-muted-foreground">
                   {options.employees.length
                     ? "Only employees available within your company access and without an active user link are listed."

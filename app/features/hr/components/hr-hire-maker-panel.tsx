@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { HrFormRows, HrRecordCodeField } from "./hr-create-form";
 import { HrRecordDrawer } from "./hr-record-drawer";
 
@@ -375,9 +377,9 @@ function SelectField({
   return (
     <label htmlFor={id} className="grid min-w-0 content-start gap-1.5 text-sm font-medium text-foreground">
       {label}
-      <select
+      <NativeSelect
         id={id}
-        className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
+        className="h-(--nx-control-height-sm) w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
@@ -388,7 +390,7 @@ function SelectField({
             {item.name} ({item.code})
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -417,9 +419,9 @@ function MasterSelect({
       className={`grid min-w-0 content-start gap-1.5 text-sm font-medium text-foreground ${className}`}
     >
       {label}
-      <select
+      <NativeSelect
         id={id}
-        className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
+        className="h-(--nx-control-height-sm) w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
@@ -430,7 +432,7 @@ function MasterSelect({
             {optionLabel(item)}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }

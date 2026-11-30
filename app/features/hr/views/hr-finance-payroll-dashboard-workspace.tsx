@@ -128,10 +128,10 @@ export function HrFinancePayrollDashboardWorkspace({ onNavigate }: { onNavigate:
           <article className="min-w-0 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
             <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
               <div>
-                <p className="m-0! text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <p className="m-0! text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   Period history
                 </p>
-                <h2 className="m-0! mt-0.5! text-base font-semibold">Recent payroll periods</h2>
+                <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Recent payroll periods</h2>
               </div>
               {sample ? <HrStatusPill status="sample" tone="info" label="Sample data" /> : null}
             </header>

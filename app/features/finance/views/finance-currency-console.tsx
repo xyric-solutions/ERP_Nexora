@@ -16,7 +16,7 @@ export function FinanceCurrencyConsole({
     <section className="grid min-w-0 gap-5" aria-label="Currencies and Transfer FX">
       <header className="border-b border-border pb-4">
         <p className="m-0 text-sm text-primary">Home / Accounting / Currencies &amp; Transfer FX</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">Currencies &amp; Transfer FX</h1>
+        <h1 className="mt-2 tracking-tight text-page leading-tight font-semibold">Currencies &amp; Transfer FX</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Manage company currencies, exchange rates, transfer rules and customer or supplier currency balances.
         </p>

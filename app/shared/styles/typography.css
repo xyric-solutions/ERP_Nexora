@@ -9,9 +9,12 @@
 
   --nx-size-micro: 11px;
   --nx-size-small: 12px;
-  --nx-size-body: 13px;
-  --nx-size-subhead: 15px;
-  --nx-size-title: 18px;
+  --nx-size-label: 13px;
+  --nx-size-record: 13px;
+  --nx-size-body: 14px;
+  --nx-size-subhead: 16px;
+  --nx-size-title: 16px;
+  --nx-size-dialog: 18px;
   --nx-size-h3: var(--nx-size-subhead);
   --nx-size-h2: var(--nx-size-title);
   --nx-size-page: 24px;
@@ -39,10 +42,7 @@
     "lnum" 1;
 }
 
+:root[data-density="compact"],
 .nx-prototype[data-density="compact"] {
-  --nx-size-body: 12px;
-  --nx-size-subhead: 14px;
-  --nx-size-title: 16px;
-  --nx-size-page: 21px;
-  --nx-size-display: 26px;
+  --nx-size-body: 13px;
 }

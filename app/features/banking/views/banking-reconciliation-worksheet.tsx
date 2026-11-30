@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 /**
@@ -222,7 +224,7 @@ export function BankingReconciliationWorksheet({
       <header className="flex flex-wrap items-start justify-between gap-4 [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-xl [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:max-w-prose [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
         <div>
           <span className="nx-eyebrow">Banking &amp; Treasury · New reconciliation</span>
-          <h2>Reconciliation balance</h2>
+          <h2 className="text-section leading-tight font-semibold">Reconciliation balance</h2>
           <p>Key the closing balance printed on the bank statement, then tick the movements that have presented. The account reconciles when the difference is nil.</p>
         </div>
         <div className="flex overflow-hidden rounded-md border border-border [&>button]:rounded-none [&>button]:border-0 [&>button]:border-r [&>button]:border-border [&>button]:bg-card [&>button:last-child]:border-r-0" role="group" aria-label="Reconciliation method">
@@ -258,7 +260,7 @@ export function BankingReconciliationWorksheet({
           <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-muted p-3.5 [&>label]:grid [&>label]:min-w-47.5 [&>label]:flex-1 [&>label]:gap-1.5 [&>label:first-child]:basis-75 [&_label>span]:text-xs [&_label>span]:font-semibold [&_select]:min-h-10 [&_select]:rounded-md [&_select]:border [&_select]:border-border [&_select]:bg-card [&_select]:px-3 [&_select]:text-sm">
             <label>
               <span>Bank account <b aria-hidden="true">*</b></span>
-              <select
+              <NativeSelect
                 value={accountId}
                 onChange={(event) => { setAccountId(event.target.value); setLoaded(false); setStatementBalance(""); setError(""); }}
               >
@@ -266,7 +268,7 @@ export function BankingReconciliationWorksheet({
                 {bankAccounts.filter((option) => option.status !== "Closed").map((option) => (
                   <option key={option.id} value={option.id}>{option.name} · {option.number} ({option.currency})</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label>
               <span>Statement date <b aria-hidden="true">*</b></span>
@@ -412,9 +414,9 @@ export function BankingReconciliationWorksheet({
                 </div>
                 <label>
                   <span>Type</span>
-                  <select value={adjustmentKind} onChange={(event) => setAdjustmentKind(event.target.value as AdjustmentKind)}>
+                  <NativeSelect value={adjustmentKind} onChange={(event) => setAdjustmentKind(event.target.value as AdjustmentKind)}>
                     {adjustmentKinds.map((item) => <option key={item.kind} value={item.kind}>{item.kind}</option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label>
                   <span>Amount</span>

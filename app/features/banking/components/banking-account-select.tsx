@@ -112,7 +112,7 @@ export function AccountSelect({
         <div className="absolute inset-x-0 top-[calc(100%+0.25rem)] z-40 rounded-md border border-border bg-card p-2 shadow-md">
           <Input
             aria-label={`Search accounts for ${label}`}
-            className="h-9 w-full text-sm"
+            className="h-(--nx-control-height-sm) w-full text-sm"
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search by code, name or section"
             ref={(node) => { node?.focus(); }}

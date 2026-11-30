@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { bankWorkspaceLayout } from "@prototype/features/banking/components/bank-workspace-layout";
 import { ModuleDesignSurface } from "@/shared/ui/module-design";
 import { purchaseSteps } from "@prototype/features/purchasing/model/purchase-workflow";
@@ -531,6 +533,14 @@ export function PrototypeShell({
     writePreferences({ density, roleId, companyMode, roleScoped, modeScoped, sidebarCollapsed });
   }, [density, roleId, companyMode, roleScoped, modeScoped, sidebarCollapsed]);
 
+  // Portalled controls share the workspace's presentation density.
+  useEffect(() => {
+    document.documentElement.dataset.density = density;
+    return () => {
+      delete document.documentElement.dataset.density;
+    };
+  }, [density]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -719,7 +729,7 @@ export function PrototypeShell({
   const drawerModule = drawerModuleId ? prototypeModules.find((module) => module.id === drawerModuleId) : null;
 
   return (
-    <ModuleDesignSurface moduleId={current.module.id}>
+    <ModuleDesignSurface moduleId={current.module.id} pageId={current.page.id}>
       <div className="nx-prototype" data-density={density} data-role-theme={roleId}>
         <div
           className="nx-shell"
@@ -770,7 +780,7 @@ export function PrototypeShell({
                     if (!modules.length) return null;
                     return (
                       <section className="nx-sidebar__section" key={category}>
-                        <h2 className="nx-sidebar__section-label">{category}</h2>
+                        <h2 className="nx-sidebar__section-label text-xs leading-tight font-semibold">{category}</h2>
                         <ul className="nx-module-list">
                           {modules.map((module) => {
                             const active = module.id === current.module.id;
@@ -823,7 +833,7 @@ export function PrototypeShell({
                                           return (
                                             <li key={group.id}>
                                               <button
-                                                className={`nx-submenu-button${current.module.id === "hr" && current.group.id === group.id ? " bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_22%,var(--nx-sidebar-surface))]! font-semibold text-[var(--nx-sidebar-accent)]! shadow-[inset_2px_0_0_var(--nx-sidebar-accent)]" : ""}`}
+                                                className={`nx-submenu-button${current.module.id === "hr" && current.group.id === group.id ? " bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_14%,var(--nx-sidebar-surface))]! font-semibold text-[var(--nx-sidebar-accent)]! shadow-[inset_2px_0_0_var(--nx-sidebar-accent)]" : ""}`}
                                                 type="button"
                                                 aria-current={
                                                   current.module.id === "hr" && current.group.id === group.id
@@ -1016,7 +1026,7 @@ export function PrototypeShell({
                 <div className="nx-prototype-toolbar__controls">
                   {!isLiveMasterDataPage && (
                     <>
-                      <select
+                      <NativeSelect
                         className="nx-context-control"
                         value={companyMode}
                         onChange={(event) => changeCompanyMode(event.target.value as CompanyMode)}
@@ -1027,8 +1037,8 @@ export function PrototypeShell({
                             Company: {mode.shortLabel}
                           </option>
                         ))}
-                      </select>
-                      <select
+                      </NativeSelect>
+                      <NativeSelect
                         className="nx-context-control"
                         value={roleId}
                         onChange={(event) => changeRole(event.target.value)}
@@ -1039,7 +1049,7 @@ export function PrototypeShell({
                             Role: {role.shortLabel}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                       <button
                         className="nx-context-control"
                         type="button"
@@ -1067,7 +1077,7 @@ export function PrototypeShell({
                     Density: {density === "comfortable" ? "Comfortable" : "Compact"}
                   </button>
                   {!isLiveMasterDataPage && (
-                    <select
+                    <NativeSelect
                       className="nx-context-control"
                       value={viewState}
                       onChange={(event) => setViewState(event.target.value as PrototypeViewState)}
@@ -1077,7 +1087,7 @@ export function PrototypeShell({
                       <option value="loading">State: Loading</option>
                       <option value="empty">State: Empty</option>
                       <option value="error">State: Error</option>
-                    </select>
+                    </NativeSelect>
                   )}
                 </div>
               </section>
@@ -1192,7 +1202,7 @@ export function PrototypeShell({
           >
             <div className="nx-submenu-drawer__header">
               <div>
-                <h2>{drawerModule.label}</h2>
+                <h2 className="text-section leading-tight font-semibold">{drawerModule.label}</h2>
                 <p>Browse module pages</p>
               </div>
               <button
@@ -1351,7 +1361,9 @@ export function PrototypeShell({
             >
               <div className="nx-modal__body nx-confirmation">
                 <span className="nx-confirmation__symbol">{dialog.action.slice(0, 2).toUpperCase()}</span>
-                <h2 id="confirm-title">Simulate “{dialog.action}”?</h2>
+                <h2 className="text-section leading-tight font-semibold" id="confirm-title">
+                  Simulate “{dialog.action}”?
+                </h2>
                 <p>
                   This changes only the temporary visual state for {dialog.subject}. It will not call an API, post
                   accounting, or modify Demo data.
@@ -1384,7 +1396,7 @@ export function PrototypeShell({
             <section className="nx-modal" role="dialog" aria-modal="true" aria-label="Prototype notifications">
               <div className="nx-modal__header">
                 <div>
-                  <h2>Notification centre</h2>
+                  <h2 className="text-section leading-tight font-semibold">Notification centre</h2>
                   <p>Realistic local reminders and exceptions</p>
                 </div>
                 <button
@@ -1474,7 +1486,7 @@ export function PrototypeShell({
             <section className="nx-modal" role="dialog" aria-modal="true" aria-label="Prototype guide">
               <div className="nx-modal__header">
                 <div>
-                  <h2>How to review this prototype</h2>
+                  <h2 className="text-section leading-tight font-semibold">How to review this prototype</h2>
                   <p>A safe visual product tour — not an ERP transaction system</p>
                 </div>
                 <button
@@ -1592,7 +1604,7 @@ function NoModuleAccess({ moduleLabel, onHome }: { moduleLabel: string; onHome: 
       role="alert"
       className="mx-auto my-10 grid max-w-lg gap-3 rounded-[var(--nx-radius-lg)] border border-border bg-card p-6 text-center"
     >
-      <h1 className="m-0 text-lg font-semibold text-foreground">You don&rsquo;t have access</h1>
+      <h1 className="m-0 text-foreground text-page leading-tight font-semibold">You don&rsquo;t have access</h1>
       <p className="m-0 text-sm text-muted-foreground">
         {moduleLabel} has not been assigned to your account. Ask a Super Admin if you need it.
       </p>

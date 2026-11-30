@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useState } from "react";
 import { fleetDriverInputSchema, type FleetDriver, type FleetDriverInput } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -152,14 +154,14 @@ export function DriverForm({
           />
         </LabeledField>
         <LabeledField label="Status *">
-          <select
+          <NativeSelect
             className={fleetSelectClass}
             value={form.input.status}
             onChange={(e) => set("status", e.target.value as FleetDriverInput["status"])}
           >
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
-          </select>
+          </NativeSelect>
         </LabeledField>
       </div>
       <LabeledField label="Notes">

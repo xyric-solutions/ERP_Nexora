@@ -1,12 +1,61 @@
 # Nexora - Design System
 
 - Status: `active`
-- Last updated: 2026-08-06
+- Last updated: 2026-11-30
 - Source: Stage 4 Enterprise UI/UX Design request, logged as `accepted-improvements.md` I-019
 - Built on: ADR-18 (Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, React Query, React Hook Form)
 - Consumed by: `segments/S1.4-frontend-foundation.md`
 
-This document is a token/rules specification, not application code — it defines
+## Current application contract — 30 November 2026
+
+The running Next.js application uses the warm amber/charcoal system approved in
+[the consistency design](superpowers/specs/2026-11-30-ui-consistency-design.md).
+This section supersedes the original planned palette, font and geometry below.
+The older specification is retained as historical product context, not a second
+theme to implement.
+
+| Role | Runtime source / standard |
+| --- | --- |
+| Colors and states | `app/shared/styles/theme-colors.css`; semantic `--nx-*` roles, light/dark |
+| Font and text scale | `typography.css`; global sans, tabular figures, mono identifiers |
+| Geometry and density | `tokens.css`; 4px spacing scale, 8px controls, 12px panels |
+| Tailwind mapping | `app/globals.css`; `data-theme` controls the `dark:` variant |
+| Controls | `app/components/ui`; standard 40px, compact 32px, large/touch 44px |
+| Native selectors | `NativeSelect`; native values, validation, events, refs and multiple selection |
+| Record tables | `Table` or `WorkTable`; 13px records, 12px headers, shared padding |
+| Fields and forms | `LabeledField`, `WorkForm`; labels and supplementary help remain associated |
+| Page hierarchy | 24px page, 16px section, 18px dialog; semibold headings |
+| Body and supporting text | 14px body, 13px labels/records, 12px supporting text |
+| Layout | 24px desktop/16px narrow inset; content maximum 1760px |
+| Portals | Overlay 1500, popup 1600, tooltip 1700; density inherited from root |
+
+Use existing shared primitives before adding a feature-specific control. Ordinary
+UI states use semantic utilities (`text-muted-foreground`, `border-input`, etc.)
+or central roles, never a second literal palette. Feature styles remain in the
+components cascade layer so Tailwind utilities can express the final component
+presentation. The reset belongs to the base layer; print rules keep their output
+priority. No legacy stylesheet is retired without selector/usage verification.
+
+`ModuleDesignSurface` identifies the current module/page without imposing styles
+on descendants. A dialog or table has the same contract in every module.
+Compact density changes geometry and body density, including portalled controls;
+editable controls use 16px text on narrow screens to avoid browser zoom.
+
+Exceptions: fixed paper/document output uses `Table presentation="document"`
+and retains print data attributes. Chart encodings, branded artwork, circular
+avatars/status pills and larger authentication headings are deliberate roles.
+11px text is reserved for dense chart metadata, not ordinary labels or actions.
+
+For a presentation change, verify labels, keyboard/focus behavior, native form
+submission, disabled/error/empty/loading states, both themes and 390/768/1440px
+layouts. Run the theme audit, focused tests and production build. The
+[coverage register](architecture/ui-consistency-coverage.csv) and
+[migration log](architecture/remaining-ui-migration.md) record actual browser
+evidence and its limits; a source audit percentage is not route acceptance.
+
+## Original product specification (historical)
+
+This document was originally a token/rules specification, not application code — it defines
 what `web/` should be configured with when S1.4 is built, not a running
 implementation. It is built as a **shadcn/ui theme** (CSS variables in shadcn's
 own HSL convention) rather than a competing token system, so ADR-18's tooling

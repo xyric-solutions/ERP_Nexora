@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import type { ReactNode } from "react";
 import { WorkspaceHeader } from "@/shared/ui/module-design";
 import { Search } from "lucide-react";
@@ -172,7 +173,7 @@ export function Card({
     >
       {title ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 className="m-0 text-sm font-bold text-foreground">{title}</h2>
+          <h2 className="m-0 text-foreground text-section leading-tight font-semibold">{title}</h2>
           {aside}
         </div>
       ) : null}
@@ -220,7 +221,7 @@ export function SearchBox({
       <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <Input
         type="search"
-        className="h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+        className="h-(--nx-control-height-sm) border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
@@ -247,8 +248,8 @@ export function FilterSelect({
   return (
     <label className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
       <span className="sr-only">{label}</span>
-      <select
-        className={cn(selectClass, "h-9 w-auto")}
+      <NativeSelect
+        className={cn(selectClass, "h-(--nx-control-height-sm) w-auto")}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
@@ -261,7 +262,7 @@ export function FilterSelect({
             </option>
           );
         })}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -326,7 +327,7 @@ export function ReadField({ label, children, className }: { label: string; child
 
 export function SubHead({ children }: { children: ReactNode }) {
   return (
-    <div className="col-span-full mt-1 border-b border-border pb-1.5 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted-foreground">
+    <div className="col-span-full mt-1 border-b border-border pb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-muted-foreground">
       {children}
     </div>
   );
@@ -506,12 +507,12 @@ export function FlowStrip({ steps }: { steps: readonly FlowStep[] }) {
                 <button
                   type="button"
                   onClick={step.link.onOpen}
-                  className="block border-0 bg-transparent p-0 font-mono text-[0.6875rem] font-semibold text-[var(--nx-brand)] underline underline-offset-2"
+                  className="block border-0 bg-transparent p-0 font-mono text-xs font-semibold text-[var(--nx-brand)] underline underline-offset-2"
                 >
                   {step.link.code}
                 </button>
               ) : null}
-              <small className="block truncate text-[0.6875rem] text-muted-foreground">
+              <small className="block truncate text-xs text-muted-foreground">
                 {step.detail || (next ? "Next" : "Pending")}
               </small>
             </div>

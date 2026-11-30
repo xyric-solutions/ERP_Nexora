@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { FilterBar } from "./filter-bar";
@@ -161,10 +163,10 @@ export function AdvancedListFilters({
     <div className="grid gap-3 border-b border-border bg-muted/40 p-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Advanced filters">
       <Label className="grid gap-1.5 text-xs text-muted-foreground">
         <span>Created by</span>
-        <select aria-label="Created by" className="h-10 min-w-0 rounded-[var(--nx-radius-md)] border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={createdBy} onChange={(event) => onCreatedByChange(event.target.value)}>
+        <NativeSelect aria-label="Created by" className="h-(--nx-control-height) min-w-0 rounded-[var(--nx-radius-md)] border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={createdBy} onChange={(event) => onCreatedByChange(event.target.value)}>
           <option value="">All creators</option>
           {creators.map((creator) => <option key={creator}>{creator}</option>)}
-        </select>
+        </NativeSelect>
       </Label>
       <Label className="grid gap-1.5 text-xs text-muted-foreground">
         <span>Created on</span>
@@ -172,9 +174,9 @@ export function AdvancedListFilters({
       </Label>
       <Label className="grid gap-1.5 text-xs text-muted-foreground">
         <span>Date range</span>
-        <select aria-label="Date range" className="h-10 min-w-0 rounded-[var(--nx-radius-md)] border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={dateRange} onChange={(event) => onDateRangeChange(event.target.value as DateRangePreset)}>
+        <NativeSelect aria-label="Date range" className="h-(--nx-control-height) min-w-0 rounded-[var(--nx-radius-md)] border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={dateRange} onChange={(event) => onDateRangeChange(event.target.value as DateRangePreset)}>
           {dateRangeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </NativeSelect>
       </Label>
       {dateRange === "custom" ? (
         <>
@@ -207,15 +209,15 @@ export function ListFilterSelect({
   return (
     <label className="grid min-w-0 flex-[1_1_9rem] gap-1.5 text-xs font-medium text-muted-foreground sm:max-w-56">
     <span>{label}</span>
-    <select
-      className="h-10 min-w-0 w-full rounded-[var(--nx-radius-md)] border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+    <NativeSelect
+      className="h-(--nx-control-height) min-w-0 w-full rounded-[var(--nx-radius-md)] border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       aria-label={`Filter ${listLabel} by ${label.toLowerCase()}`}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     >
       <option value="">{label}: All</option>
       {options.map((option) => <option key={option} value={option}>{option}</option>)}
-    </select>
+    </NativeSelect>
     </label>
   );
 }

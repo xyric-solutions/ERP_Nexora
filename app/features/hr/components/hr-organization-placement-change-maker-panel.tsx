@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { HrFormRows, HrRecordCodeField } from "./hr-create-form";
 import { HrRecordDrawer } from "./hr-record-drawer";
 
@@ -220,8 +222,8 @@ export function HrOrganizationPlacementChangeMakerPanel({
                 return (
                   <label key={level.type} className="grid content-start gap-1.5 text-sm font-medium">
                     {level.label}
-                    <select
-                      className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
+                    <NativeSelect
+                      className="h-(--nx-control-height-sm) w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
                       value={selection[level.key] ?? ""}
                       disabled={submitting}
                       onChange={(event) => changeLevel(index, event.target.value)}
@@ -232,7 +234,7 @@ export function HrOrganizationPlacementChangeMakerPanel({
                           {unit.code} — {unit.name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 );
               })}

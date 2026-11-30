@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useMemo, useState } from "react";
@@ -31,7 +33,7 @@ interface HrReportingWorkspaceProps {
 
 const moneyNote = "Finalized Phase 3 payroll snapshot; mock-only prototype data.";
 const reportTableClass =
-  "min-w-0 border border-border bg-card shadow-xs [&>header]:flex [&>header]:items-center [&>header]:justify-between [&>header]:gap-4 [&>header]:border-b [&>header]:border-border [&>header]:px-3.5 [&>header]:py-3 [&>header_span]:text-[0.6875rem] [&>header_span]:font-bold [&>header_span]:uppercase [&>header_span]:tracking-[0.08em] [&>header_span]:text-primary [&>header_h2]:mb-0 [&>header_h2]:mt-0.5 [&>header_h2]:text-lg [&>header_h2]:font-semibold [&>header_label]:w-[min(19.375rem,35vw)] [&>div]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3 [&_th]:border-b [&_th]:border-border [&_th]:bg-primary/10  [&_th]:text-left [&_th]:text-[0.6875rem] [&_th]:tracking-[0.02em] [&_th]:text-primary [&_td]:border-b [&_td]:border-border [&_td]:px-4 [&_td]:py-3 [&_tbody_tr:hover]:bg-muted [&_td_button]:font-semibold [&_td_button]:text-primary [&_td_span[data-status]]:inline-block [&_td_span[data-status]]:rounded-full [&_td_span[data-status]]:bg-success/10 [&_td_span[data-status]]:px-2 [&_td_span[data-status]]:py-0.5 [&_td_span[data-status]]:text-[0.6875rem] [&_td_span[data-status]]:font-bold [&_td_span[data-status]]:text-success [&>footer]:flex [&>footer]:items-center [&>footer]:justify-between [&>footer]:gap-3 [&>footer]:px-3 [&>footer]:py-2.5 [&>footer]:text-muted-foreground [&>footer_nav]:flex [&>footer_nav]:items-center [&>footer_nav]:gap-1 [&>footer_b]:min-w-7 [&>footer_b]:text-center [&>footer_b]:text-primary max-sm:[&>header]:flex-col max-sm:[&>header]:items-stretch max-sm:[&>header_label]:w-full max-sm:[&>footer]:flex-col max-sm:[&>footer]:items-stretch";
+  "min-w-0 border border-border bg-card shadow-xs [&>header]:flex [&>header]:items-center [&>header]:justify-between [&>header]:gap-4 [&>header]:border-b [&>header]:border-border [&>header]:px-3.5 [&>header]:py-3 [&>header_span]:text-xs [&>header_span]:font-bold [&>header_span]:uppercase [&>header_span]:tracking-[0.08em] [&>header_span]:text-brand-strong [&>header_h2]:mb-0 [&>header_h2]:mt-0.5 [&>header_h2]:text-lg [&>header_h2]:font-semibold [&>header_label]:w-[min(19.375rem,35vw)] [&>div]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3 [&_th]:border-b [&_th]:border-border [&_th]:bg-primary/10  [&_th]:text-left [&_th]:text-xs [&_th]:tracking-[0.02em] [&_th]:text-brand-strong [&_td]:border-b [&_td]:border-border [&_td]:px-4 [&_td]:py-3 [&_tbody_tr:hover]:bg-muted [&_td_button]:font-semibold [&_td_button]:text-brand-strong [&_td_span[data-status]]:inline-block [&_td_span[data-status]]:rounded-full [&_td_span[data-status]]:bg-success/10 [&_td_span[data-status]]:px-2 [&_td_span[data-status]]:py-0.5 [&_td_span[data-status]]:text-xs [&_td_span[data-status]]:font-bold [&_td_span[data-status]]:text-success [&>footer]:flex [&>footer]:items-center [&>footer]:justify-between [&>footer]:gap-3 [&>footer]:px-3 [&>footer]:py-2.5 [&>footer]:text-muted-foreground [&>footer_nav]:flex [&>footer_nav]:items-center [&>footer_nav]:gap-1 [&>footer_b]:min-w-7 [&>footer_b]:text-center [&>footer_b]:text-brand-strong max-sm:[&>header]:flex-col max-sm:[&>header]:items-stretch max-sm:[&>header_label]:w-full max-sm:[&>footer]:flex-col max-sm:[&>footer]:items-stretch";
 
 function ReportingNotice() {
   return (
@@ -83,15 +85,15 @@ function BarAnalysis({
     <article className="border border-border bg-card shadow-xs">
       <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
         <div>
-          <span className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-primary">Analytical view</span>
-          <h2 className="my-0.5 text-lg font-semibold">{title}</h2>
+          <span className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Analytical view</span>
+          <h2 className="my-0.5 text-section leading-tight font-semibold">{title}</h2>
           <p className="m-0 text-sm text-muted-foreground">{subtitle}</p>
         </div>
         <Button variant="ghost" size="sm" type="button" onClick={() => onOpen(title)}>
           View report
         </Button>
       </header>
-      <div className="grid gap-2.5 p-4" role="img" aria-label={title}>
+      <div className="grid gap-2.5 p-4" role="group" aria-label={title}>
         {series.map((row) => (
           <button
             className="grid gap-1.5 p-0 text-left text-foreground"
@@ -134,8 +136,8 @@ function FilterBar({
     >
       <label className="grid content-start min-w-0 gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">Branch</span>
-        <select
-          className="h-9 w-full rounded border border-input bg-background px-2.5 text-sm text-foreground"
+        <NativeSelect
+          className="h-(--nx-control-height-sm) w-full rounded border border-input bg-background px-2.5 text-sm text-foreground"
           value={filters.branchId}
           onChange={(event) => onChange({ ...filters, branchId: event.target.value, departmentId: "all" })}
         >
@@ -145,12 +147,12 @@ function FilterBar({
               {branch.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className="grid content-start min-w-0 gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">Department</span>
-        <select
-          className="h-9 w-full rounded border border-input bg-background px-2.5 text-sm text-foreground"
+        <NativeSelect
+          className="h-(--nx-control-height-sm) w-full rounded border border-input bg-background px-2.5 text-sm text-foreground"
           value={filters.departmentId}
           onChange={(event) => onChange({ ...filters, departmentId: event.target.value })}
         >
@@ -160,7 +162,7 @@ function FilterBar({
               {department.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className="grid content-start min-w-0 gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">From</span>
@@ -180,8 +182,8 @@ function FilterBar({
       </label>
       <label className="grid content-start min-w-0 gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">Status</span>
-        <select
-          className="h-9 w-full rounded border border-input bg-background px-2.5 text-sm text-foreground"
+        <NativeSelect
+          className="h-(--nx-control-height-sm) w-full rounded border border-input bg-background px-2.5 text-sm text-foreground"
           value={filters.status}
           onChange={(event) => onChange({ ...filters, status: event.target.value })}
         >
@@ -190,7 +192,7 @@ function FilterBar({
           <option>Approved</option>
           <option>Pending</option>
           <option>Exception</option>
-        </select>
+        </NativeSelect>
       </label>
       <Button type="button" onClick={onRun}>
         Run
@@ -216,7 +218,7 @@ function HrDashboard({
       <header className="flex items-end justify-between gap-6 border-b border-border pb-3.5 max-md:flex-col max-md:items-stretch">
         <div className="max-w-220">
           <span className="nx-eyebrow">{finance ? "Finance / payroll control" : "People analytics"}</span>
-          <h1 className="my-1 font-serif text-3xl font-semibold leading-tight text-foreground">
+          <h1 className="my-1 font-serif text-foreground text-page leading-tight font-semibold">
             {finance ? "Finance & Payroll Dashboard" : "HR Dashboard"}
           </h1>
           <p className="m-0 text-muted-foreground">
@@ -248,13 +250,13 @@ function HrDashboard({
         <article className="border border-border bg-card shadow-xs">
           <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
             <div>
-              <span className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-primary">
-                End-to-end control
-              </span>
-              <h2 className="my-0.5 text-lg font-semibold">{finance ? "Payroll to bank" : "People to payroll"}</h2>
+              <span className="text-xs font-bold uppercase tracking-[0.08em] text-primary">End-to-end control</span>
+              <h2 className="my-0.5 text-section leading-tight font-semibold">
+                {finance ? "Payroll to bank" : "People to payroll"}
+              </h2>
             </div>
           </header>
-          <ol className="m-0 grid list-none px-4 pb-3.5 pt-2 [&_li:not(:last-child)]:border-b [&_li:not(:last-child)]:border-border [&_button]:grid [&_button]:w-full [&_button]:grid-cols-[1.75rem_1fr_auto] [&_button]:items-center [&_button]:gap-2.5 [&_button]:py-2.5 [&_button]:text-left [&_button]:text-foreground [&_button_i]:grid [&_button_i]:size-6 [&_button_i]:place-items-center [&_button_i]:rounded-full [&_button_i]:bg-primary/10 [&_button_i]:text-sm [&_button_i]:font-bold [&_button_i]:not-italic [&_button_i]:text-primary [&_button_span]:grid [&_button_small]:text-success [&_button_em]:not-italic [&_button_em]:text-primary">
+          <ol className="m-0 grid list-none px-4 pb-3.5 pt-2 [&_li:not(:last-child)]:border-b [&_li:not(:last-child)]:border-border [&_button]:grid [&_button]:w-full [&_button]:grid-cols-[1.75rem_1fr_auto] [&_button]:items-center [&_button]:gap-2.5 [&_button]:py-2.5 [&_button]:text-left [&_button]:text-foreground [&_button_i]:grid [&_button_i]:size-6 [&_button_i]:place-items-center [&_button_i]:rounded-full [&_button_i]:bg-primary/10 [&_button_i]:text-sm [&_button_i]:font-bold [&_button_i]:not-italic [&_button_i]:text-brand-strong [&_button_span]:grid [&_button_small]:text-success [&_button_em]:not-italic [&_button_em]:text-brand-strong">
             {(finance
               ? [
                   ["Closed payroll", "payroll-runs", "Finalized"],
@@ -286,15 +288,13 @@ function HrDashboard({
       <section className="border border-border bg-card shadow-xs">
         <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
           <div>
-            <span className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-primary">
-              Management action
-            </span>
-            <h2 className="my-0.5 text-lg font-semibold">
+            <span className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Management action</span>
+            <h2 className="my-0.5 text-section leading-tight font-semibold">
               {finance ? "Approvals and exceptions" : "People priorities"}
             </h2>
           </div>
         </header>
-        <div className="grid grid-cols-3 max-md:grid-cols-1 [&_button]:flex [&_button]:min-h-23 [&_button]:items-center [&_button]:justify-between [&_button]:gap-4 [&_button]:border-r [&_button]:border-border [&_button]:px-4 [&_button]:py-3.5 [&_button]:text-left [&_button]:text-foreground [&_button:hover]:bg-muted [&_button:last-child]:border-r-0 [&_button_span]:grid [&_button_span]:gap-1 [&_button_small]:text-muted-foreground [&_button_em]:shrink-0 [&_button_em]:not-italic [&_button_em]:text-primary max-md:[&_button]:border-b max-md:[&_button]:border-r-0 max-md:[&_button:last-child]:border-b-0">
+        <div className="grid grid-cols-3 max-md:grid-cols-1 [&_button]:flex [&_button]:min-h-23 [&_button]:items-center [&_button]:justify-between [&_button]:gap-4 [&_button]:border-r [&_button]:border-border [&_button]:px-4 [&_button]:py-3.5 [&_button]:text-left [&_button]:text-foreground [&_button:hover]:bg-muted [&_button:last-child]:border-r-0 [&_button_span]:grid [&_button_span]:gap-1 [&_button_small]:text-muted-foreground [&_button_em]:shrink-0 [&_button_em]:not-italic [&_button_em]:text-brand-strong max-md:[&_button]:border-b max-md:[&_button]:border-r-0 max-md:[&_button:last-child]:border-b-0">
           {(finance
             ? [
                 [
@@ -365,7 +365,9 @@ function ReportDetail({ context, onNavigate, onAction }: HrReportingWorkspacePro
         <header className="flex items-end justify-between gap-6 border-b border-border pb-3.5 max-md:flex-col max-md:items-stretch">
           <div className="max-w-220">
             <span className="nx-eyebrow">Restricted report</span>
-            <h1 className="my-1 font-serif text-3xl font-semibold leading-tight text-foreground">{definition.title}</h1>
+            <h1 className="my-1 font-serif text-foreground text-page leading-tight font-semibold">
+              {definition.title}
+            </h1>
             <p className="m-0 text-muted-foreground">
               Your selected role does not have {definition.permission}. The denied attempt remains auditable.
             </p>
@@ -400,7 +402,7 @@ function ReportDetail({ context, onNavigate, onAction }: HrReportingWorkspacePro
           <span className="nx-eyebrow">
             {definition.domain} · {definition.sensitivity}
           </span>
-          <h1 className="my-1 font-serif text-3xl font-semibold leading-tight text-foreground">{definition.title}</h1>
+          <h1 className="my-1 font-serif text-foreground text-page leading-tight font-semibold">{definition.title}</h1>
           <p className="m-0 text-muted-foreground">{definition.description}</p>
         </div>
         <div className="flex gap-1.5 max-sm:grid max-sm:grid-cols-3">
@@ -470,8 +472,8 @@ function ReportDetail({ context, onNavigate, onAction }: HrReportingWorkspacePro
         <article className="border border-border bg-card shadow-xs">
           <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
             <div>
-              <span className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-primary">Comparison</span>
-              <h2 className="my-0.5 text-lg font-semibold">{definition.title} analysis</h2>
+              <span className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Comparison</span>
+              <h2 className="my-0.5 text-section leading-tight font-semibold">{definition.title} analysis</h2>
               <p className="m-0 text-sm text-muted-foreground">{snapshot.sourceState}</p>
             </div>
             <small className="text-muted-foreground">{snapshot.execution}</small>
@@ -493,15 +495,15 @@ function ReportDetail({ context, onNavigate, onAction }: HrReportingWorkspacePro
                   style={{ height: `${Math.max(8, (row.value / maxSeries) * 100)}%` }}
                 />
                 <b className="text-sm">{row.value.toLocaleString("en-US")}</b>
-                <span className="max-w-24 text-center text-[0.6875rem] text-muted-foreground">{row.label}</span>
+                <span className="max-w-24 text-center text-xs text-muted-foreground">{row.label}</span>
               </button>
             ))}
           </div>
         </article>
         <aside className="border border-border bg-card shadow-xs">
           <header className="border-b border-border px-4 py-3.5">
-            <span className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-primary">Report contract</span>
-            <h2 className="my-0.5 text-lg font-semibold">Source and controls</h2>
+            <span className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Report contract</span>
+            <h2 className="my-0.5 text-section leading-tight font-semibold">Source and controls</h2>
           </header>
           <dl className="m-0 grid px-4 pb-3.5 pt-1.5">
             <div className="border-b border-border py-2">
@@ -535,7 +537,7 @@ function ReportDetail({ context, onNavigate, onAction }: HrReportingWorkspacePro
         <header>
           <div>
             <span>Source detail</span>
-            <h2>Traceable report rows</h2>
+            <h2 className="text-section leading-tight font-semibold">Traceable report rows</h2>
           </div>
           <label>
             <span className="nx-sr-only">Search results</span>

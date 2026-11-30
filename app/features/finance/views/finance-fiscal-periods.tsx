@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { inActiveCompany } from "@/lib/session/active-company";
@@ -93,7 +95,7 @@ export function FinanceFiscalPeriods({ closeWorkbench = false }: { closeWorkbenc
     <section className="flex min-w-0 flex-col gap-5" aria-label="Finance fiscal calendar workspace">
       <header>
         <p className="text-sm text-muted-foreground">Company Setup · Financial controls</p>
-        <h2 className="text-xl font-semibold">Fiscal years &amp; periods</h2>
+        <h2 className="text-section leading-tight font-semibold">Fiscal years &amp; periods</h2>
         <p className="text-sm text-muted-foreground">
           Independent company calendars. Only Open periods allow operational submission and posting.
         </p>
@@ -373,7 +375,7 @@ function CompanyPeriods({ company }: { company: string }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <Label htmlFor="fiscal-year">Fiscal year</Label>
-          <select
+          <NativeSelect
             id="fiscal-year"
             className={selectClass}
             value={calendarId}
@@ -393,7 +395,7 @@ function CompanyPeriods({ company }: { company: string }) {
                 {c.period_start} – {c.period_end} · {c.status}
               </option>
             ))}
-          </select>
+          </NativeSelect>
 
           {!canReadPeriods && (
             <Alert>

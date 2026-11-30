@@ -24,7 +24,7 @@ export function ProfileFormHeader({
           <Badge variant="secondary">{action}</Badge>
           {category ? <Badge variant="outline">{category}</Badge> : null}
         </div>
-        <h2 className="m-0 break-words text-xl font-semibold">{title}</h2>
+        <h2 className="m-0 break-words text-section leading-tight font-semibold">{title}</h2>
       </div>
       <LabeledField label={codeLabel}>
         <Input className="w-full max-w-xs font-mono" readOnly value={code} />

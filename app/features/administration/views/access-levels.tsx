@@ -25,7 +25,7 @@ export function AccessLevelsView() {
               key={level.level}
               className="grid content-start gap-2 rounded-[var(--nx-radius-lg)] border border-border bg-card p-4"
             >
-              <h2 className="m-0 flex items-center gap-2 text-base font-semibold text-foreground">
+              <h2 className="m-0 flex items-center gap-2 text-foreground text-section leading-tight font-semibold">
                 <Icon className="size-4 text-primary" aria-hidden="true" />
                 {level.label}
               </h2>
@@ -38,7 +38,7 @@ export function AccessLevelsView() {
       <article className="flex items-start gap-3 rounded-[var(--nx-radius-lg)] border border-[var(--nx-brand-line)] bg-primary/5 p-4">
         <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
         <div className="grid gap-1">
-          <h2 className="m-0 text-base font-semibold text-foreground">Super Admin</h2>
+          <h2 className="m-0 text-foreground text-section leading-tight font-semibold">Super Admin</h2>
           <p className="m-0 text-sm text-muted-foreground">
             Full control of every module, users, access and organisation settings. Changes apply immediately without a
             second approval and every change is audited. The organisation always keeps at least one active Super Admin.

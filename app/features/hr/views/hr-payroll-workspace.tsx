@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -127,14 +129,14 @@ function Pick({
 }) {
   return (
     <Field title={title}>
-      <select required={required} className={selectClass} value={value} onChange={(e) => change(e.target.value)}>
+      <NativeSelect required={required} className={selectClass} value={value} onChange={(e) => change(e.target.value)}>
         <option value="">Choose {title.toLowerCase()}</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </Field>
   );
 }
@@ -644,7 +646,7 @@ function RecordDetail({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs text-muted-foreground">{record.reference}</p>
-          <h2 className="mt-1 text-lg font-semibold">{record.title}</h2>
+          <h2 className="mt-1 text-section leading-tight font-semibold">{record.title}</h2>
           <div className="mt-2">
             <State value={record.status} />
           </div>
@@ -822,14 +824,14 @@ function RecordDetail({
           )}
           {["approve", "reject"].includes(chosen) && permissions.includes("platform.approval.override") && (
             <Field title="Administrator override">
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={String(override)}
                 onChange={(e) => setOverride(e.target.value === "true")}
               >
                 <option value="false">Use independent approval</option>
                 <option value="true">Explicitly authorize audited self-decision override</option>
-              </select>
+              </NativeSelect>
             </Field>
           )}
           <Message error={error} />

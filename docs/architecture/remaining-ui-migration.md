@@ -1,26 +1,32 @@
 # Remaining UI migration checklist
 
-## 2026-11-30 - Application-wide UI consistency audit
+## 2026-11-30 - Application-wide UI consistency implementation
 
-- Inventoried all 680 unique catalogue routes across 30 modules/122 groups and
-  all 498 application TS/TSX/CSS sources. See
-  [the audit](ui-consistency-audit-2026-11-30.md),
-  [route/state coverage register](ui-consistency-coverage.csv), and
-  [proposed design](../superpowers/specs/2026-11-30-ui-consistency-design.md).
-- Thirty read-only browser baselines cover login and one route per menu-visible
-  module at 1440px/light and 390px/dark. Synthetic API sessions and blocked writes
-  protect business data. Permission-limited/error surfaces are explicitly partial
-  evidence; populated domain forms and all other routes remain pending.
-- The theme audit and catalogue consistency check passed. The browser baseline
-  found contrast failures in 28 runs and one AI keyboard-scroll failure; no
-  document overflow occurred. The source detector produced 35 heuristic findings
-  requiring contextual review. Evidence: `tmp/ui-consistency-20261130/`.
-- No application UI, business logic, backend, API, database, permission, workflow
-  or stylesheet/import was changed. Design review is pending before systematic
-  shared-foundation and module implementation. Preserve the current amber brand
-  and source boundaries; do not mark the 139-view theme result as 680-screen
-  visual acceptance. Safe resume: approve/refine the written visual contract,
-  then start the shared foundations/shell batch and update evidence per route.
+- Audited all 680 catalogue routes across 30 modules/122 groups and 498 initial
+  application sources before implementation. Owner approved the visual contract.
+  See [audit](ui-consistency-audit-2026-11-30.md),
+  [coverage register](ui-consistency-coverage.csv), and
+  [runtime design system](../design-system.md).
+- Centralized typography, control/table geometry, density, radii, semantic text
+  colors and portal layers. Updated shared primitives and module presentations;
+  introduced native-select and native-table presentation wrappers. Removed
+  competing module descendant overrides. No stylesheet was retired; legacy
+  component rules remain below Tailwind utilities in the cascade. A4/paper tables,
+  chart encodings, artwork and print data attributes remain deliberate exceptions.
+- Preserved feature callbacks, bound values, native validation, route handlers,
+  permissions, posting safeguards and data contracts. Server/API/database sources
+  were not changed. Browser requests use synthetic fixtures; business writes and
+  external requests are blocked.
+- Verification so far: full production build passed; 1,686 unit tests in 214 files
+  passed; all 64 populated browser cases passed at light/dark 390/768/1440px.
+  Theme audit --write/--check passed (139 view sources, zero direct font/color
+  exceptions). Changed-source lint has no introduced findings; pre-existing HR
+  effect/unused-import findings remain. Initial full-route findings led to shared
+  contrast, naming, semantic and keyboard-scroll corrections in the final candidate.
+- Safe resume: confirm the final candidate against the complete route/state
+  register and record actual evidence. Initial permission-only, invalid-fixture or
+  unavailable-data captures do not certify populated states. Do not represent
+  source coverage as 100% visual or workflow acceptance.
 
 ## 2026-11-27 - Finance-created Bank nominal visibility
 

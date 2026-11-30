@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { HrDrawerActions } from "../components/hr-drawer-context";
@@ -341,7 +343,7 @@ export function HrJobOpeningsWorkspace() {
       {loading ? (
         <Skeleton className="h-80 w-full" />
       ) : (
-        <div className="grid min-w-0 items-start gap-4 ">
+        <div className="grid min-w-0 items-start gap-4">
           <div className="relative min-w-0 overflow-x-auto rounded-lg border bg-card border-border">
             <WorkTable tableId="app/features/hr/views/hr-job-openings-workspace:1" className="w-full min-w-190 text-sm">
               <thead className="border-b bg-muted/60 border-border">
@@ -439,8 +441,8 @@ export function HrJobOpeningsWorkspace() {
                   ) : null}
                   <label className="grid content-start gap-1 text-sm">
                     Approved requisition
-                    <select
-                      className="h-9 min-w-0 w-full rounded-md border border-input bg-background px-2 disabled:opacity-60"
+                    <NativeSelect
+                      className="h-(--nx-control-height-sm) min-w-0 w-full rounded-md border border-input bg-background px-2 disabled:opacity-60"
                       value={requisitionId}
                       disabled={!!editingId}
                       onChange={(event) => chooseRequisition(event.target.value)}
@@ -456,7 +458,7 @@ export function HrJobOpeningsWorkspace() {
                           {item.reference} · {item.job_title} ({item.positions_requested} approved)
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label className="grid content-start gap-1 text-sm">
                     Positions to fill
@@ -485,8 +487,8 @@ export function HrJobOpeningsWorkspace() {
                   <HrDetailSection title="Status">
                     <label className="grid content-start gap-1 text-sm">
                       Status
-                      <select
-                        className="h-9 min-w-0 w-full rounded-md border border-input bg-background px-2"
+                      <NativeSelect
+                        className="h-(--nx-control-height-sm) min-w-0 w-full rounded-md border border-input bg-background px-2"
                         value={openingState}
                         onChange={(event) => setOpeningState(event.target.value as Opening["state"])}
                       >
@@ -495,7 +497,7 @@ export function HrJobOpeningsWorkspace() {
                             {state === "on_hold" ? "On hold" : state.charAt(0).toUpperCase() + state.slice(1)}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                   </HrDetailSection>
                 ) : null}

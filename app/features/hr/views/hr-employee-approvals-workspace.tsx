@@ -360,7 +360,7 @@ export function HrEmployeeApprovalsWorkspace({ onAction }: { onAction: (action: 
                 {visibleCategories.map((category, index) => (
                   <DropdownMenuGroup key={category.label}>
                     {index > 0 ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuLabel className="px-3 text-[11px] font-semibold uppercase tracking-wide">
+                    <DropdownMenuLabel className="px-3 text-xs font-semibold uppercase tracking-wide">
                       {category.label}
                     </DropdownMenuLabel>
                     {category.kinds.map((item) => (
@@ -428,7 +428,7 @@ export function HrEmployeeApprovalsWorkspace({ onAction }: { onAction: (action: 
         </div>
       )}
       {canApproveDraft && kind === "drafts" && state === "ready" && (
-        <div className="grid gap-4 ">
+        <div className="grid gap-4">
           <div className="relative overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
             <WorkTable tableId="app/features/hr/views/hr-employee-approvals-workspace:1" className="w-full min-w-160 text-left text-sm">
               <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

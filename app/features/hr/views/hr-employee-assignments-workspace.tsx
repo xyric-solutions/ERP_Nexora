@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useState } from "react";
@@ -122,8 +124,8 @@ export function HrEmployeeAssignmentsWorkspace({ initialEmployeeId }: { initialE
       <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,28rem)]">
         <label className="grid content-start min-w-0 gap-1.5 text-sm font-medium">
           Employee
-          <select
-            className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-sm"
+          <NativeSelect
+            className="h-(--nx-control-height-sm) w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-sm"
             value={employeeId}
             onChange={(event) => {
               setAssignmentState(event.target.value ? "loading" : "ready");
@@ -138,7 +140,7 @@ export function HrEmployeeAssignmentsWorkspace({ initialEmployeeId }: { initialE
                 {employee.employee_number} — {employee.display_name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       {state === "error" && (

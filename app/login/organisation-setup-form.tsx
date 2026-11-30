@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { changePasswordRequestSchema, organisationTypeSchema, type SessionResponse } from "@nexora/contracts";
 import { ShieldCheck } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -298,7 +299,7 @@ export function OrganisationSetupForm({
                 />
               </Field>
               <Field id="business_type" label="Business Type" error={errors.business_type} span="lg:col-span-4">
-                <select
+                <NativeSelect
                   id="setup-business_type"
                   className={`${selectClass}${placeholderClass(businessType)}`}
                   value={businessType}
@@ -315,10 +316,10 @@ export function OrganisationSetupForm({
                       {businessTypeLabels[option]}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field id="industry" label="Business Category / Industry" error={errors.industry} span="lg:col-span-4">
-                <select
+                <NativeSelect
                   id="setup-industry"
                   className={`${selectClass}${placeholderClass(industry)}`}
                   value={industry}
@@ -335,7 +336,7 @@ export function OrganisationSetupForm({
                       {option}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field
                 id="workspace_slug"
@@ -368,7 +369,7 @@ export function OrganisationSetupForm({
                 </div>
               </Field>
               <Field id="country_code" label="Country / Region" error={errors.country_code} span="lg:col-span-3">
-                <select
+                <NativeSelect
                   id="setup-country_code"
                   className={`${selectClass}${placeholderClass(country)}`}
                   value={country}
@@ -385,7 +386,7 @@ export function OrganisationSetupForm({
                       {option.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field
                 id="tax_registration_number"
@@ -418,7 +419,7 @@ export function OrganisationSetupForm({
                   Financial Period / Fiscal Year Start &amp; End
                 </span>
                 <div className="flex min-w-0 items-center gap-2" role="group" aria-labelledby="setup-fiscal-label">
-                  <select
+                  <NativeSelect
                     id="setup-financial_year_start_month"
                     aria-label="Financial year starts"
                     className={`${selectClass} min-w-0 flex-1`}
@@ -430,11 +431,11 @@ export function OrganisationSetupForm({
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <span aria-hidden="true" className="text-muted-foreground">
                     –
                   </span>
-                  <select
+                  <NativeSelect
                     aria-label="Financial year ends"
                     className={`${selectClass} min-w-0 flex-1`}
                     value={fiscalYearEndMonth(startMonth)}
@@ -445,11 +446,11 @@ export function OrganisationSetupForm({
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Field id="base_currency" label="Base Currency" error={errors.base_currency} span="lg:col-span-3">
-                <select
+                <NativeSelect
                   id="setup-base_currency"
                   className={`${selectClass}${placeholderClass(currency)}`}
                   value={currency}
@@ -469,7 +470,7 @@ export function OrganisationSetupForm({
                       {code}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field
                 id="accounting_method"
@@ -477,7 +478,7 @@ export function OrganisationSetupForm({
                 error={errors.accounting_method}
                 span="lg:col-span-4"
               >
-                <select
+                <NativeSelect
                   id="setup-accounting_method"
                   className={`${selectClass}${placeholderClass(accountingMethod)}`}
                   value={accountingMethod}
@@ -494,7 +495,7 @@ export function OrganisationSetupForm({
                       {accountingMethodLabels[option]}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             </div>
           </section>

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 /**
  * Customer form sections shared by the New Customer page and the customer
  * side panel. Only Overview is mandatory; every other section is optional
@@ -115,7 +117,7 @@ function Select({
   placeholder?: string;
 }) {
   return (
-    <select
+    <NativeSelect
       className={selectClass}
       value={value}
       aria-invalid={invalid}
@@ -125,7 +127,7 @@ function Select({
       {options.map((option) => (
         <option key={option}>{option}</option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -313,7 +315,7 @@ function BankAccountCard({
           {text("branchCode", "Branch code")}
           <CountrySelect label="Bank country" value={bank.country} onChange={(country) => set({ country })} />
           <Field label="Account currency">
-            <select
+            <NativeSelect
               className={selectClass}
               value={bank.currency}
               onChange={(event) => set({ currency: event.target.value })}
@@ -323,7 +325,7 @@ function BankAccountCard({
                   {code} · {name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Account type">
             <Select
@@ -693,7 +695,7 @@ export function CustomerSectionBody({
         })}
         {choice("paymentMethod", "Default payment method", RECEIPT_METHODS)}
         <Field label="Preferred currency">
-          <select
+          <NativeSelect
             className={selectClass}
             value={customer.currency}
             onChange={(event) => update({ currency: event.target.value })}
@@ -703,7 +705,7 @@ export function CustomerSectionBody({
                 {code} · {name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         {choice("priceList", "Price list", PRICE_LISTS)}
         {choice("taxTreatment", "Tax treatment", TAX_TREATMENTS)}

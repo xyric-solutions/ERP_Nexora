@@ -1,5 +1,8 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Sales list views (meeting of 11 Nov 2026).
  *
@@ -156,7 +159,7 @@ export function ListViewMenu<T>({ view, label = "Columns" }: { view: ListView<T>
       >
         <ListFilter aria-hidden="true" />
         {label}
-        <span className="rounded-full bg-muted px-1.5 text-[0.6875rem] font-semibold text-muted-foreground tabular-nums">
+        <span className="rounded-full bg-muted px-1.5 text-xs font-semibold text-muted-foreground tabular-nums">
           {visibleCount}/{view.columns.length}
         </span>
       </DropdownMenuTrigger>
@@ -172,7 +175,7 @@ export function ListViewMenu<T>({ view, label = "Columns" }: { view: ListView<T>
               onCheckedChange={(checked) => view.toggle(column, Boolean(checked))}
             >
               {column.label}
-              {column.required ? <span className="ml-auto text-[0.6875rem] text-muted-foreground">Always</span> : null}
+              {column.required ? <span className="ml-auto text-xs text-muted-foreground">Always</span> : null}
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuGroup>
@@ -235,7 +238,7 @@ export function ListTable<T>({
 }) {
   return (
     <div className="relative overflow-x-auto">
-      <table className={cn(tableClass, "[&_td]:max-w-80 [&_td]:min-w-0 [&_td]:break-normal", className)}>
+      <NativeTable className={cn(tableClass, "[&_td]:max-w-80 [&_td]:min-w-0 [&_td]:break-normal", className)}>
         <thead>
           <tr>
             {view.visible.map((column) => (
@@ -264,7 +267,7 @@ export function ListTable<T>({
             );
           })}
         </tbody>
-      </table>
+      </NativeTable>
     </div>
   );
 }
@@ -323,16 +326,16 @@ export function ListPager<T>({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label htmlFor={sizeId} className="flex items-center gap-2 whitespace-nowrap">
           Rows per page
-          <select
+          <NativeSelect
             id={sizeId}
-            className={cn(selectClass, "h-7 w-auto px-1.5 text-xs")}
+            className={cn(selectClass, "h-(--nx-control-height-sm) w-auto px-1.5 text-xs")}
             value={view.pageSize}
             onChange={(event) => view.setPageSize(Number(event.target.value))}
           >
             {PAGE_SIZES.map((size) => (
               <option key={size} value={size}>{size}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <div className="flex items-center gap-1">
           <Button type="button" size="icon-sm" variant="outline" aria-label="First page" disabled={first} onClick={() => go(0)}>
