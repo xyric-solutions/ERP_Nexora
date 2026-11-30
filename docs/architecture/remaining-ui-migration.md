@@ -1,5 +1,27 @@
 # Remaining UI migration checklist
 
+## 2026-11-30 - Application-wide UI consistency audit
+
+- Inventoried all 680 unique catalogue routes across 30 modules/122 groups and
+  all 498 application TS/TSX/CSS sources. See
+  [the audit](ui-consistency-audit-2026-11-30.md),
+  [route/state coverage register](ui-consistency-coverage.csv), and
+  [proposed design](../superpowers/specs/2026-11-30-ui-consistency-design.md).
+- Thirty read-only browser baselines cover login and one route per menu-visible
+  module at 1440px/light and 390px/dark. Synthetic API sessions and blocked writes
+  protect business data. Permission-limited/error surfaces are explicitly partial
+  evidence; populated domain forms and all other routes remain pending.
+- The theme audit and catalogue consistency check passed. The browser baseline
+  found contrast failures in 28 runs and one AI keyboard-scroll failure; no
+  document overflow occurred. The source detector produced 35 heuristic findings
+  requiring contextual review. Evidence: `tmp/ui-consistency-20261130/`.
+- No application UI, business logic, backend, API, database, permission, workflow
+  or stylesheet/import was changed. Design review is pending before systematic
+  shared-foundation and module implementation. Preserve the current amber brand
+  and source boundaries; do not mark the 139-view theme result as 680-screen
+  visual acceptance. Safe resume: approve/refine the written visual contract,
+  then start the shared foundations/shell batch and update evidence per route.
+
 ## 2026-11-27 - Finance-created Bank nominal visibility
 
 - Bank & Cash Accounts / Account Balances now display and filter nominal-created
