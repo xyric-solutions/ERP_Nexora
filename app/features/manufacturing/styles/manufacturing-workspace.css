@@ -21,7 +21,7 @@
   flex-wrap: wrap;
 }
 .nx-mfg-page-head > div > span {
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.08em;
@@ -135,7 +135,7 @@
 }
 .nx-mfg-table-card > header span,
 .nx-mfg-lines > header span {
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.06em;
@@ -190,7 +190,7 @@
 .nx-mfg td > button {
   padding: 0;
   border: 0;
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   background: transparent;
   font-weight: 800;
 }
@@ -199,7 +199,7 @@
   font-variant-numeric: tabular-nums;
 }
 .nx-mfg-row-open {
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   font-size: var(--nx-size-small);
 }
 .nx-mfg-status {
@@ -362,7 +362,7 @@
   border-color: var(--nx-border);
 }
 .nx-mfg-order-context button {
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
 }
 .nx-mfg-form-layout,
 .nx-mfg-order-layout {
@@ -491,7 +491,7 @@
   background: var(--nx-brand-soft);
 }
 .nx-mfg-side > header span {
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.05em;
@@ -635,7 +635,7 @@
   flex: 0 0 auto;
   padding: 0;
   border: 0;
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   background: transparent;
   font-size: var(--nx-size-small);
   font-weight: 850;
@@ -696,7 +696,7 @@
   box-shadow: var(--nx-shadow-xs);
 }
 .nx-mfg-control-grid article > span {
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   font-size: var(--nx-size-small);
   font-weight: 850;
   letter-spacing: 0.05em;
@@ -718,7 +718,7 @@
   justify-self: start;
   padding: 0;
   border: 0;
-  color: var(--nx-accent);
+  color: var(--nx-brand-strong);
   background: transparent;
   font-size: var(--nx-size-small);
   font-weight: 800;

@@ -616,6 +616,7 @@ export function BankingTransferEntry({
                       <tr className="border-b border-border align-top last:border-b-0">
                         <td className="p-2">
                           <Input
+                            aria-label="Transfer line date"
                             className="min-w-0"
                             type="date"
                             value={line.date}
@@ -655,6 +656,7 @@ export function BankingTransferEntry({
                         </td>
                         <td className="p-2">
                           <Input
+                            aria-label="Transfer reference number"
                             className="min-w-0"
                             value={line.reference}
                             disabled={!editable}

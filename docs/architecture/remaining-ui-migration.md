@@ -17,16 +17,25 @@
   permissions, posting safeguards and data contracts. Server/API/database sources
   were not changed. Browser requests use synthetic fixtures; business writes and
   external requests are blocked.
-- Verification so far: full production build passed; 1,686 unit tests in 214 files
-  passed; all 64 populated browser cases passed at light/dark 390/768/1440px.
-  Theme audit --write/--check passed (139 view sources, zero direct font/color
-  exceptions). Changed-source lint has no introduced findings; pre-existing HR
-  effect/unused-import findings remain. Initial full-route findings led to shared
-  contrast, naming, semantic and keyboard-scroll corrections in the final candidate.
-- Safe resume: confirm the final candidate against the complete route/state
-  register and record actual evidence. Initial permission-only, invalid-fixture or
-  unavailable-data captures do not certify populated states. Do not represent
-  source coverage as 100% visual or workflow acceptance.
+- Verification passed: full production build and final web build; 1,686 unit
+  tests in 214 files; 17 final field/native-control tests; all 64 populated
+  browser cases. The corrected route pass covers every catalogue route at
+  390/768/1440px in both themes (4,080 checks), with no JavaScript errors,
+  document overflow or missing fixture paths. All 98 affected light/dark Axe
+  checks, 42 entry/system-page checks, eight touch/error-retry checks and the
+  theme/density/portal checks passed. See the audit for exact commands, initial
+  resolved failures and the scope of the 398 final route-level Axe runs.
+- Theme --write/--check, catalogue consistency and diff checks passed. Existing
+  HR lint debt and legacy formatting remain documented; no new lint finding
+  was introduced. Thirty-five pre-existing design heuristics were reviewed in
+  context, including status/selection accents and existing width transitions.
+- Handoff: keep the verified local build immutable under
+  tmp/ui-consistency-20261130/final-accessibility-release. Build future changes
+  separately. Follow the runtime design-system contract for new screens. The
+  register distinguishes rendered prototype/fixture data, empty states and
+  retained roadmap pages. It does not certify exhaustive live domain states or
+  posting behavior. No stylesheet was retired, and business logic, backend/API,
+  contracts, database, permissions and workflows remain unchanged.
 
 ## 2026-11-27 - Finance-created Bank nominal visibility
 

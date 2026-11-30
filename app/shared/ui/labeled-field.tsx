@@ -26,7 +26,7 @@ export function LabeledField({
   const hintId = `${controlId}-hint`;
   const content = (
     <>
-      <label className={cn("text-sm font-medium leading-tight text-foreground", labelClassName)} htmlFor={controlId}>
+      <label className={cn("text-label font-medium leading-tight text-foreground", labelClassName)} htmlFor={controlId}>
         {label}
       </label>
       {child

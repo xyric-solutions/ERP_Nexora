@@ -4,7 +4,7 @@
 .nx-aiw button { cursor: pointer; }
 .nx-aiw-header { padding: 20px 22px 16px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; border: 1px solid var(--nx-border); border-bottom: 0; border-radius: var(--nx-radius-lg) var(--nx-radius-lg) 0 0; color: var(--nx-emphasis-text); background: var(--nx-emphasis-background); }
 .nx-aiw-header > div:first-child { max-width: 840px; }
-.nx-aiw-header > div:first-child > span,.nx-aiw-panel header span,.nx-aiw-command__intro > span,.nx-aiw-answer__summary > span,.nx-aiw-next > span,.nx-aiw-review > span,.nx-aiw-source-graph header > span,.nx-aiw-confidence-card > span { color: var(--nx-sidebar-accent); font-size: var(--nx-size-small); font-weight: 700; letter-spacing: var(--nx-tracking-caps); text-transform: uppercase; }
+.nx-aiw-header > div:first-child > span,.nx-aiw-panel header span,.nx-aiw-command__intro > span,.nx-aiw-answer__summary > span,.nx-aiw-next > span,.nx-aiw-review > span,.nx-aiw-confidence-card > span { color: var(--nx-sidebar-accent); font-size: var(--nx-size-small); font-weight: 700; letter-spacing: var(--nx-tracking-caps); text-transform: uppercase; }
 .nx-aiw-header h1 { margin: 5px 0 3px; color: var(--nx-emphasis-text); font: 600 var(--nx-size-page)/1.2 var(--nx-font-serif); }
 .nx-aiw-header p { margin: 0; color: var(--nx-emphasis-muted); font-size: var(--nx-size-small); }
 .nx-aiw-header__actions { display: flex; align-items: center; gap: 8px; }
@@ -244,7 +244,7 @@
 .nx-aiw-lifecycle article { padding: 12px 8px; position: relative; display: grid; justify-items: center; border-right: 1px solid var(--nx-border); text-align: center; }
 .nx-aiw-lifecycle article:last-child { border: 0; }
 .nx-aiw-lifecycle i { width: 27px; height: 27px; display: grid; place-items: center; border: 1px solid var(--nx-border-strong); border-radius: 50%; color: var(--nx-text-muted); background: var(--nx-surface-soft); font-size: var(--nx-size-small); font-style: normal; font-weight: 700; }
-.nx-aiw-lifecycle .complete i { border-color: var(--nx-success-text); color: var(--nx-action-text); background: var(--nx-success); }
+.nx-aiw-lifecycle .complete i { border-color: var(--nx-success-text); color: var(--nx-on-status-good); background: var(--nx-success); }
 .nx-aiw-lifecycle .current { background: var(--nx-brand-soft); }
 .nx-aiw-lifecycle .current i { border-color: var(--nx-primary); color: var(--nx-action-text); background: var(--nx-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--nx-brand) 14%, transparent); }
 .nx-aiw-lifecycle strong { margin-top: 6px; font-size: var(--nx-size-small); }
@@ -276,7 +276,7 @@
 .nx-aiw-agent-grid { margin-top: 14px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
 .nx-aiw-agent-grid article { padding: 12px; border: 1px solid var(--nx-border); border-top: 3px solid var(--nx-accent); border-radius: var(--nx-radius-md); background: var(--nx-surface); box-shadow: var(--nx-shadow-xs); }
 .nx-aiw-agent-grid header { display: flex; justify-content: space-between; align-items: center; }
-.nx-aiw-agent-grid header > i { width: 27px; height: 27px; display: grid; place-items: center; color: var(--nx-primary); background: var(--nx-brand-soft); font-size: var(--nx-size-small); font-style: normal; font-weight: 700; }
+.nx-aiw-agent-grid header > i { width: 27px; height: 27px; display: grid; place-items: center; color: var(--nx-brand-strong); background: var(--nx-brand-soft); font-size: var(--nx-size-small); font-style: normal; font-weight: 700; }
 .nx-aiw-agent-grid .nx-aiw-live { color: var(--nx-success-text); }
 .nx-aiw-agent-grid h2 { margin: 11px 0 4px; font-size: var(--nx-size-subhead); }
 .nx-aiw-agent-grid p { min-height: 36px; margin: 0; color: var(--nx-text-muted); font-size: var(--nx-size-small); line-height: 1.5; }
@@ -412,4 +412,6 @@
   .nx-aiw-report-metrics { grid-template-columns:1fr; }
   .nx-aiw-report-metrics article { border-right:0; border-bottom:1px solid var(--nx-border); }
 }.nx-aiw-header__actions > button { color: var(--nx-emphasis-text); }
+
+.nx-aiw-source-graph header > span { color: var(--nx-brand-strong); }
 }

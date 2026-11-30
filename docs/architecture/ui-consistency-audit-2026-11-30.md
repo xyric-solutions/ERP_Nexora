@@ -1,35 +1,104 @@
 # Application UI consistency audit — 30 November 2026
 
-Status: design approved and shared/module presentation implementation complete.
-Final route/state confirmation is in progress. The baseline findings below are
-retained as before-change evidence, not a statement of the current interface.
+Status: approved design implemented; automated UI verification completed for the
+fixtures and states documented below. Live business-data completeness is not
+claimed. Original baseline findings remain as before-change evidence.
 
-## Implementation and verification
+## Implementation and final verification
 
-Centralized type, control geometry, density, radii, semantic status text and
-overlay layers. Shared buttons, inputs, selectors, fields, tables, dialogs,
-drawers and tabs now use those roles. Native selectors and record tables were
-migrated across features without replacing their values, callbacks, validation
-or children. Module boundaries no longer impose competing descendant styles.
-Legacy styles remain in the components layer; print output is preserved.
+Centralized typography, control/table geometry, density, radii, semantic status
+text and overlay layers. Shared buttons, inputs, selectors, fields, tables,
+dialogs, drawers and tabs use the same roles. Native selectors and record tables
+were migrated without replacing values, action callbacks, native validation or
+children. Module boundaries no longer impose competing styles. Legacy styles
+remain in the components layer; print attributes and fixed paper output remain.
+See [the runtime contract](../design-system.md).
 
-The full production build passed. The complete unit suite passed **1,686 tests
-in 214 files**. The populated browser suite passed **64 cases**, including
-light/dark 390/768/1440px forms, selectors, list controls, linked records and
-dialogs. These use intercepted API fixtures; they do not certify live posting.
-Source comparison found no feature callback/value/native-validation changes.
+- **680 catalogue routes / 4,080 width-theme checks:** 1440, 768 and 390px in
+  light/dark. The corrected fixture pass recorded zero JavaScript errors, global
+  overflow, missing fixture paths or attempted business writes.
+- **398 final route-level Axe runs** in the merged register. The initial full
+  desktop scan was followed by affected-route and representative-module checks.
+  The last **98 checks** covered all 49 affected routes in both themes and passed.
+  This does not mean every route/state ran Axe in every permutation.
+- **42 entry/system-page checks** passed: seven entry points at the same three
+  widths/two themes, including missing-page output. Password visibility retained
+  its labels and behavior.
+- **64 populated Playwright cases** passed on the final candidate: finance
+  masters, sales/customer forms, shared lists, Bank compact forms and nominal
+  visibility, purchasing flows, reference masters and existing-company login.
+- **Eight extra checks** passed: six coarse-pointer 390px/dark surfaces, plus
+  light/dark error boundaries with successful keyboard retry. Theme persistence,
+  system-theme following, compact density across reload and popup inheritance
+  passed; the popup inherited 32px geometry and layer 1600 in dark mode.
+- Full unit suite: **1,686 tests / 214 files passed**. Final field/native-control
+  follow-up: **17 tests passed**. The broad affected run passed 118/119 while a
+  product-search case hit its five-second timeout during concurrent build/browser
+  load; that case passed unchanged in isolation. No timeout increase or test
+  suppression was introduced.
 
-The broader catalogue audit is checking 680 routes in six width/theme
-combinations. Its first pass identified additional reusable contrast, tab-parent,
-toggle-label, definition-list and keyboard-scroll defects; corrections are
-included in the final candidate. Some initial synthetic responses matched a
-dynamic API path before a static path, producing invalid response shapes. That
-fixture defect was corrected; those failed captures are not screen acceptance.
-The route register will distinguish rendered prototypes, empty/error states and
-domain-specific populated tests. Do not infer 100% state coverage from it.
+### Commands and evidence
 
-See [the runtime design contract](../design-system.md) and the
-[implementation plan](../superpowers/plans/2026-11-30-ui-consistency-implementation.md).
+| Check | Actual command / result |
+| --- | --- |
+| Full build | `npm.cmd run build` passed; isolated output selected with `NEXT_DIST_DIR` |
+| Final report-only batch | `npm.cmd run build:web` passed, including Next TypeScript/static-page generation |
+| Full unit suite | `npm.cmd run test:unit -- --maxWorkers=2 --reporter=default --reporter=json --outputFile=tmp/ui-consistency-20261130/final-unit-rerun.json` passed |
+| Final field coverage | `npm.cmd run test:unit -- tests/unit/banking-transfer-entry.test.tsx tests/unit/shared-presentation-controls.test.tsx --maxWorkers=1` passed |
+| Theme | `node scripts/audit-ui-theme.mjs --write` and `--check` passed; 139 view sources, zero direct font/color exceptions |
+| Catalogue | `npm.cmd run catalogue:check` passed |
+| Diff hygiene | `git diff --check` passed |
+| Lint | ESLint Node API on changed sources: no introduced findings versus the pre-UI baseline; final follow-up sources had zero errors/warnings |
+| Formatting | Maintained/new sources checked; pre-existing legacy formatting retained |
+
+The populated command set `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3200` and
+`PLAYWRIGHT_USE_EXISTING_WEB=true`, then ran the existing Playwright CLI with
+`--workers=2 --reporter=line` against eight specs: `finance-master-consistency`,
+`sales-form-layout`, `work-list-controls`, `bank-compact-forms`,
+`purchase-flow-layout`, `reference-master-creation`, `bank-nominal-visibility`
+and `organisation-setup` under `tests/e2e/`.
+
+Local helpers, JSON reports and screenshots remain inside
+`tmp/ui-consistency-20261130/`. Key final evidence:
+`final-verification-summary.json`, `confirmed-routes/`, `final-findings-passed/`,
+`entry-points/results.json`, `entry-points/interactions.json`,
+`touch-and-retry.json`, `verified-populated-flows.log`, `final-unit-rerun.json`,
+`final-label-unit.json`, `final-verified-build.log` and
+`final-report-contrast-build.log` and `default-final-build.log`. The committed
+[coverage register](ui-consistency-coverage.csv) contains all 680 rows.
+
+### Limits and resolved verification failures
+
+The register comprises 623 fixture/prototype surfaces, 54 empty fixture surfaces
+and three retained roadmap states. Financial interactions were intercepted in
+memory. Live posting, real-tenant permission certification and exhaustive
+production-data/state certification are outside this evidence. Business logic,
+server/API/contracts/database sources, permissions and workflows were unchanged.
+
+The initial route fixture preferred longer dynamic API paths over static paths,
+yielding invalid response shapes. Correcting that matcher and waiting for
+hydrated route markers removed the harness failures; failed captures were not
+accepted. Error-recovery interception also needed to match URL query strings.
+Four older browser sessions needed their existing active-company field; one
+stale local-organisation-setup expectation was aligned with current login.
+Application authentication was not changed. An initial catalogue-helper path
+was invalid; the project-provided command above passed.
+
+Implementation regressions were corrected: table keyboard scrolling remains
+opt-in, and whitespace boundaries in composed class fragments were restored.
+Navigation, journal focus and the full unit suite then passed. Feature callback,
+value and native-validation comparison found no binding changes.
+
+Pre-existing changed-source lint errors and warnings remain (HR
+effect patterns and two unused imports); no behavior refactor or rule suppression
+was added. One transfer source was already unformatted and retains that format.
+The final design detector retains the same **35 incumbent heuristic warnings**:
+24 accent borders, seven rounded accent surfaces and four width transitions.
+They cover selection/status/control surfaces and existing sidebar/progress
+transitions; they were reviewed contextually, not represented as Axe failures.
+Reduced-motion handling remains. Print font/color matches are deliberate paper
+exceptions listed in the generated theme audit.
+
 
 ## Scope and evidence
 

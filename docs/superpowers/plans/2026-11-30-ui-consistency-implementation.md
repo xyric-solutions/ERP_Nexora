@@ -15,9 +15,9 @@ Evidence: `tmp/ui-consistency-20261130/` and
 - [x] Add meaningful regression coverage for theme selection, field associations,
       portal density, shell stability and keyboard access.
 - [x] Build each coherent batch and record actual verification.
-- [ ] Exercise all catalogue routes plus domain record/overlay states using safe fixtures.
-- [ ] Fix confirmed browser defects in one consolidated pass and confirm affected cases.
-- [ ] Update the route/state register and document any genuinely blocked acceptance.
+- [x] Exercise all catalogue routes plus domain record/overlay states using safe fixtures.
+- [x] Fix confirmed browser defects and confirm affected cases.
+- [x] Update the route/state register and document any genuinely blocked acceptance.
 
 ## Safety and review
 

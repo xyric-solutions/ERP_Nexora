@@ -33,7 +33,7 @@ interface HrReportingWorkspaceProps {
 
 const moneyNote = "Finalized Phase 3 payroll snapshot; mock-only prototype data.";
 const reportTableClass =
-  "min-w-0 border border-border bg-card shadow-xs [&>header]:flex [&>header]:items-center [&>header]:justify-between [&>header]:gap-4 [&>header]:border-b [&>header]:border-border [&>header]:px-3.5 [&>header]:py-3 [&>header_span]:text-xs [&>header_span]:font-bold [&>header_span]:uppercase [&>header_span]:tracking-[0.08em] [&>header_span]:text-brand-strong [&>header_h2]:mb-0 [&>header_h2]:mt-0.5 [&>header_h2]:text-lg [&>header_h2]:font-semibold [&>header_label]:w-[min(19.375rem,35vw)] [&>div]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3 [&_th]:border-b [&_th]:border-border [&_th]:bg-primary/10  [&_th]:text-left [&_th]:text-xs [&_th]:tracking-[0.02em] [&_th]:text-brand-strong [&_td]:border-b [&_td]:border-border [&_td]:px-4 [&_td]:py-3 [&_tbody_tr:hover]:bg-muted [&_td_button]:font-semibold [&_td_button]:text-brand-strong [&_td_span[data-status]]:inline-block [&_td_span[data-status]]:rounded-full [&_td_span[data-status]]:bg-success/10 [&_td_span[data-status]]:px-2 [&_td_span[data-status]]:py-0.5 [&_td_span[data-status]]:text-xs [&_td_span[data-status]]:font-bold [&_td_span[data-status]]:text-success [&>footer]:flex [&>footer]:items-center [&>footer]:justify-between [&>footer]:gap-3 [&>footer]:px-3 [&>footer]:py-2.5 [&>footer]:text-muted-foreground [&>footer_nav]:flex [&>footer_nav]:items-center [&>footer_nav]:gap-1 [&>footer_b]:min-w-7 [&>footer_b]:text-center [&>footer_b]:text-brand-strong max-sm:[&>header]:flex-col max-sm:[&>header]:items-stretch max-sm:[&>header_label]:w-full max-sm:[&>footer]:flex-col max-sm:[&>footer]:items-stretch";
+  "min-w-0 border border-border bg-card shadow-xs [&>header]:flex [&>header]:items-center [&>header]:justify-between [&>header]:gap-4 [&>header]:border-b [&>header]:border-border [&>header]:px-3.5 [&>header]:py-3 [&>header_span]:text-xs [&>header_span]:font-bold [&>header_span]:uppercase [&>header_span]:tracking-[0.08em] [&>header_span]:text-brand-strong [&>header_h2]:mb-0 [&>header_h2]:mt-0.5 [&>header_h2]:text-lg [&>header_h2]:font-semibold [&>header_label]:w-[min(19.375rem,35vw)] [&>div]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3 [&_th]:border-b [&_th]:border-border [&_th]:bg-primary/10  [&_th]:text-left [&_th]:text-xs [&_th]:tracking-[0.02em] [&_th]:text-brand-strong [&_td]:border-b [&_td]:border-border [&_td]:px-4 [&_td]:py-3 [&_tbody_tr:hover]:bg-muted [&_td_button]:border-0 [&_td_button]:bg-transparent [&_td_button]:p-0 [&_td_button]:font-semibold [&_td_button]:text-brand-strong [&_td_span[data-status]]:inline-block [&_td_span[data-status]]:rounded-full [&_td_span[data-status]]:bg-success/10 [&_td_span[data-status]]:px-2 [&_td_span[data-status]]:py-0.5 [&_td_span[data-status]]:text-xs [&_td_span[data-status]]:font-bold [&_td_span[data-status]]:text-success [&>footer]:flex [&>footer]:items-center [&>footer]:justify-between [&>footer]:gap-3 [&>footer]:px-3 [&>footer]:py-2.5 [&>footer]:text-muted-foreground [&>footer_nav]:flex [&>footer_nav]:items-center [&>footer_nav]:gap-1 [&>footer_b]:min-w-7 [&>footer_b]:text-center [&>footer_b]:text-brand-strong max-sm:[&>header]:flex-col max-sm:[&>header]:items-stretch max-sm:[&>header_label]:w-full max-sm:[&>footer]:flex-col max-sm:[&>footer]:items-stretch";
 
 function ReportingNotice() {
   return (
@@ -96,7 +96,7 @@ function BarAnalysis({
       <div className="grid gap-2.5 p-4" role="group" aria-label={title}>
         {series.map((row) => (
           <button
-            className="grid gap-1.5 p-0 text-left text-foreground"
+            className="grid gap-1.5 border-0 bg-transparent p-0 text-left text-foreground"
             type="button"
             key={row.label}
             onClick={() => onOpen(row.label)}
@@ -480,12 +480,12 @@ function ReportDetail({ context, onNavigate, onAction }: HrReportingWorkspacePro
           </header>
           <div
             className="flex h-67.5 items-end gap-2.5 overflow-x-auto px-[1.125rem] pb-3.5 pt-6"
-            role="img"
+            role="group"
             aria-label={`${definition.title} chart`}
           >
             {snapshot.series.slice(0, 8).map((row) => (
               <button
-                className="flex h-full min-w-14 flex-[1_0_3.5rem] flex-col items-center justify-end gap-1 p-0 text-foreground"
+                className="border-0 bg-transparent flex h-full min-w-14 flex-[1_0_3.5rem] flex-col items-center justify-end gap-1 p-0 text-foreground"
                 type="button"
                 key={row.label}
                 onClick={() => onAction("Drill down", row.label)}
