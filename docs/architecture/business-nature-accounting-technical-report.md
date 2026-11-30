@@ -2,6 +2,11 @@
 
 Date: 27 November 2026.
 
+30 November update: the small baseline and file-based default loading described
+below are superseded by the [system accounting masters implementation](system-accounting-masters.md).
+New companies receive the complete PostgreSQL catalogue; existing company
+identities and policies remain preserved. This report retains the earlier evidence.
+
 **Status: implemented and verified locally; production rollout and production
 root-cause confirmation remain blocked by Railway access.** No production
 database was migrated, reseeded, restarted or posted to during this work.

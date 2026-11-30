@@ -31,6 +31,9 @@ import {
   type AdoptCompanyChartResult,
   type ClassifyChartNominalRequest,
   type ClassifyChartNominalResult,
+  type SystemChartMappingResult,
+  type SystemChartMappingRequest,
+  systemChartMappingRequestSchema,
 } from "@nexora/contracts";
 import type { Pool, PoolClient } from "pg";
 import type { FinanceNominalActorContext } from "../nominals/source-repository.js";
@@ -45,6 +48,7 @@ import {
   companyReplay,
 } from "./company-adoption.js";
 import { initializeBusinessCompany, readBusinessSetup } from "./business-setup.js";
+import { mapSystemChart } from "./system-chart.js";
 const projection = `select id,catalog_key,name,revision,state,row_version as version,source_filename,
  source_sha256,content_sha256,category_count,section_count,nominal_count,
  to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created_at,
@@ -770,38 +774,62 @@ export class SourceChartTemplateRepository {
     this.validateKey(key);
     return this.transaction(context, "finance.chart_template.admin", async (client) => {
       await this.requireBusinessSetupSchema(client);
-      return initializeBusinessCompany(client, context, input, key, correlation, {
-        import: (manifest) =>
-          this.importWithinTransaction(
-            client,
-            context,
-            manifest,
-            `business-import-${manifest.business_nature_key}`,
-            correlation,
-          ),
-        publish: (id) =>
-          this.publishWithinTransaction(
-            client,
-            context,
-            id,
-            { expected_version: 1 },
-            `business-publish-${id}`,
-            correlation,
-          ),
-        load: (id) => this.load(client, context.tenantId, id),
-        preview: (id, query) => this.buildCompanyPreview(client, context, id, query),
-      });
+      return this.initializeBusinessWithinTransaction(client, context, input, key, correlation);
+    });
+  }
+  /** Caller owns commit/rollback; used by operator registration after granting its initial administrator. */
+  async initializeBusinessWithinTransaction(
+    client: PoolClient,
+    context: Context,
+    input: BusinessSetupInput,
+    key: string,
+    correlation: string,
+  ): Promise<BusinessSetupResult> {
+    if (!isCoaSuperAdministrator(context) || !(await hasLiveCoaMasterAuthority(client, context)))
+      throw new ChartTemplateError(403, "COA_SUPER_ADMIN_REQUIRED", "Live global Super Admin authority is required.");
+    return initializeBusinessCompany(client, context, businessSetupInputSchema.parse(input), key, correlation, {
+      import: (manifest) =>
+        this.importWithinTransaction(
+          client,
+          context,
+          manifest,
+          `business-import-${chartTemplateHash(manifest)}`,
+          correlation,
+        ),
+      publish: (id) =>
+        this.publishWithinTransaction(
+          client,
+          context,
+          id,
+          { expected_version: 1 },
+          `business-publish-${id}`,
+          correlation,
+        ),
+      load: (id) => this.load(client, context.tenantId, id),
+      preview: (id, query) => this.buildCompanyPreview(client, context, id, query),
+    });
+  }
+  async mapSystemChart(
+    context: Context,
+    company: string,
+    correlation: string,
+    decision?: Pick<SystemChartMappingRequest, "mappings" | "reason">,
+  ): Promise<SystemChartMappingResult> {
+    const input = systemChartMappingRequestSchema.parse({ company_id: company, ...decision });
+    return this.transaction(context, "finance.chart_template.admin", async (client) => {
+      await this.requireBusinessSetupSchema(client);
+      return mapSystemChart(client, context, company, correlation, input);
     });
   }
   private async requireBusinessSetupSchema(client: PoolClient) {
     const state = await client.query<{ available: boolean }>(
-      "select to_regclass('public.finance_company_business_setup') is not null as available",
+      "select to_regclass('public.finance_company_business_setup') is not null and to_regclass('public.finance_system_chart_release') is not null as available",
     );
     if (!state.rows[0]?.available)
       throw new ChartTemplateError(
         503,
         "BUSINESS_SETUP_MIGRATION_REQUIRED",
-        "Company accounting setup requires the business-nature database migration.",
+        "Company accounting setup requires the business-nature and system accounting catalogue database migrations.",
       );
   }
 }

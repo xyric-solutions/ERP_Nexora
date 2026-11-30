@@ -663,7 +663,8 @@ export class SourceSubledgerRepository {
           ).rows;
           const types = ["asset", "liability", "revenue", "expense", "revenue", "expense", "revenue", "expense"];
           roles.forEach((role, i) => {
-            if (accounts.find((account) => account.id === input[`${role}_account_id`])?.type !== types[i])
+            const type = accounts.find((account) => account.id === input[`${role}_account_id`])?.type;
+            if (type !== types[i] && !(role.endsWith("gain") && type === "expense"))
               reject(`Select an active posting ${types[i]} account for ${role.replaceAll("_", " ")}.`);
           });
           if (

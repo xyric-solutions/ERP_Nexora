@@ -4,6 +4,7 @@ import {
   businessSetupResultSchema,
   businessSetupStatusSchema,
 } from "./finance/business-setup.js";
+import { systemChartMappingRequestSchema, systemChartMappingResultSchema } from "./finance/chart-templates.js";
 import { fleetPaths } from "./fleet/openapi.js";
 import {
   fleetCompaniesSchema,
@@ -1248,6 +1249,26 @@ export function buildOpenApiDocument() {
             "200": {
               description: "Active business natures",
               content: { "application/json": { schema: schema(businessNatureDirectorySchema) } },
+            },
+          },
+        },
+      },
+      "/finance/business_setup/system_chart_mapping": {
+        post: {
+          operationId: "mapSystemChart",
+          summary: "Link compatible existing company accounts to permanent system definitions",
+          description:
+            "Requires live global Super Admin with company chart adoption authority. Preserves account IDs, policies and historical transactions. Reports missing or ambiguous records; retries never duplicate bindings.",
+          security: [{ cookieAuth: [] }],
+          parameters: [{ in: "header", name: "x-csrf-token", required: true, schema: { type: "string" } }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: schema(systemChartMappingRequestSchema) } },
+          },
+          responses: {
+            "200": {
+              description: "Permanent bindings and unresolved records",
+              content: { "application/json": { schema: schema(systemChartMappingResultSchema) } },
             },
           },
         },

@@ -94,6 +94,24 @@ try {
         )
       ).rows[0] ?? null)
     : null;
+  const systemAvailable = (
+    await client.query("select to_regclass('public.finance_system_chart_binding') is not null available")
+  ).rows[0].available;
+  const systemCatalogue = systemAvailable
+    ? {
+        definitions: (
+          await client.query(
+            "select release_id,kind,count(*)::int count from finance_system_chart_node group by release_id,kind order by release_id,kind",
+          )
+        ).rows,
+        bindings: (
+          await client.query(
+            "select release_id,mapping_origin,count(*)::int count from finance_system_chart_binding where tenant_id=$1 and company_id=$2 group by release_id,mapping_origin order by release_id,mapping_origin",
+            [tenant, company],
+          )
+        ).rows,
+      }
+    : null;
   async function digest(query: string) {
     const hash = createHash("sha256");
     let cursor = "",
@@ -145,6 +163,7 @@ try {
         bank_linkage: bankLinkage,
         business_setup_schema_available: setupSchemaAvailable,
         business_setup: setup,
+        system_catalogue: systemCatalogue,
         accounts,
         posted_lines: postedLines,
         balance_sha256: createHash("sha256").update(JSON.stringify(balances)).digest("hex"),

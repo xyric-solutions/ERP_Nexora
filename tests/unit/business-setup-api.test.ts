@@ -39,6 +39,13 @@ function fixture() {
     businessNatures: vi.fn(async () => ({ items: [{ key: "it_software", name: "IT & Software" }] })),
     businessSetup: vi.fn(async () => ({ setup: null })),
     initializeBusiness: vi.fn(async () => result),
+    mapSystemChart: vi.fn(async () => ({
+      release_id: "system-release",
+      mapped: 3,
+      existing: 0,
+      issues: [],
+      audit_event_id: "mapping-audit",
+    })),
   };
   // Mock only the authenticated-session boundary. Real role/company authority
   // and database effects are covered by PostgreSQL integration tests.
@@ -74,6 +81,68 @@ function fixture() {
   };
 }
 describe("Business setup API boundary", () => {
+  it("protects legacy mapping with session, CSRF, origin and server-derived tenancy", async () => {
+    const { app, repository } = fixture();
+    const path = "/api/v1/finance/business_setup/system_chart_mapping";
+    expect((await request(app).post(path).send({ company_id: "company" })).status).toBe(401);
+    expect(
+      (await request(app).post(path).set("cookie", "nexora_session=token").send({ company_id: "company" })).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post(path)
+          .set("cookie", "nexora_session=token")
+          .set("x-csrf-token", session.csrfToken)
+          .set("origin", "https://foreign.example.invalid")
+          .send({ company_id: "company" })
+      ).status,
+    ).toBe(403);
+    const response = await request(app)
+      .post(path)
+      .set("cookie", "nexora_session=token")
+      .set("x-csrf-token", session.csrfToken)
+      .send({ company_id: "company" });
+    expect(response.status).toBe(200);
+    expect(repository.mapSystemChart).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: session.tenantId }),
+      "company",
+      expect.any(String),
+      { company_id: "company", mappings: [] },
+    );
+    expect(
+      (
+        await request(app)
+          .post(path)
+          .set("cookie", "nexora_session=token")
+          .set("x-csrf-token", session.csrfToken)
+          .send({ company_id: "company", tenant_id: "foreign" })
+      ).status,
+    ).toBe(400);
+  });
+  it("requires a reason and unique definitions/accounts for manual legacy decisions", async () => {
+    const { app, repository } = fixture();
+    const path = "/api/v1/finance/business_setup/system_chart_mapping";
+    const send = (body: unknown) =>
+      request(app).post(path).set("cookie", "nexora_session=token").set("x-csrf-token", session.csrfToken).send(body);
+    expect(
+      (await send({ company_id: "company", mappings: [{ node_key: "nominal:710103", account_id: "old-account" }] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await send({
+          company_id: "company",
+          reason: "Reviewed legacy references",
+          mappings: [
+            { node_key: "nominal:710103", account_id: "old-account" },
+            { node_key: "nominal:710101", account_id: "old-account" },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    expect(repository.mapSystemChart).not.toHaveBeenCalled();
+  });
   it("requires a session and rejects forged tenant scope", async () => {
     const { app, repository } = fixture();
     expect((await request(app).get("/api/v1/finance/business_setup/natures")).status).toBe(401);

@@ -1,4 +1,5 @@
 import { allocateNewHrCode } from "./record-codes.js";
+import { resolveSystemAccount } from "../finance/templates/system-chart.js";
 import { payrollTaxBindings } from "../finance/taxes/payroll.js";
 import { TaxError } from "../finance/taxes/resolver.js";
 import {
@@ -473,6 +474,9 @@ export class PayrollRuns {
           override: string | null = null;
         // Terms shared by creating and editing a policy.
         const checkPolicyTerms = async () => {
+          if (input.action === "policy" && !input.net_payable_account_id)
+            input.net_payable_account_id =
+              (await resolveSystemAccount(client, c.tenantId, input.company_id, "payroll_payable")) ?? undefined;
           if (
             !input.currency_code ||
             input.money_scale === undefined ||

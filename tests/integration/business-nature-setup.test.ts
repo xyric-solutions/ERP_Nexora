@@ -25,11 +25,14 @@ import { SourceFinanceCurrencyRepository } from "../../server/api/src/modules/fi
 import { importChartTemplateRequestSchema, businessSetupInputSchema } from "../../packages/contracts/src/index.js";
 import { createApp } from "../../server/api/src/app.js";
 import { createLogger, createMetrics } from "../../packages/observability/src/index.js";
+import { createDisposableSourceDatabase } from "../security/disposable-source-database.js";
 import type { TenantAuthApiService, TenantSessionApiService } from "../../server/api/src/modules/auth/tenant-router.js";
 
 const url = process.env.TEST_BUSINESS_SETUP_DATABASE_URL;
-const run = url ? describe : describe.skip;
+const bootstrapUrl = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL;
+const run = url || bootstrapUrl ? describe : describe.skip;
 run("business-nature company accounting initialization in PostgreSQL", () => {
+  let disposable: Awaited<ReturnType<typeof createDisposableSourceDatabase>> | undefined;
   let pool: DatabasePool, repo: SourceChartTemplateRepository, ctx: FinanceNominalActorContext;
   const companies = new Map<string, BusinessSetupResult>();
   const input = (nature: string): BusinessSetupInput => ({
@@ -42,9 +45,15 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
     accounting_method: "accrual",
   });
   beforeAll(async () => {
-    if (!url || !/^\/nexora_business_setup_test(?:_[a-z0-9]+)?$/.test(new URL(url).pathname))
+    if (url && !/^\/nexora_business_setup_test(?:_[a-z0-9]+)?$/.test(new URL(url).pathname))
       throw new Error("Explicit isolated business-setup test database required");
-    pool = createDatabasePool(url);
+    if (url) pool = createDatabasePool(url);
+    else {
+      if (!bootstrapUrl || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(bootstrapUrl).hostname))
+        throw new Error("Explicit loopback test bootstrap database required");
+      disposable = await createDisposableSourceDatabase(bootstrapUrl);
+      pool = disposable.pool;
+    }
     await migrateSourceSchema(pool);
     await ensureSourceSuperAdministratorFixture(pool);
     await pool.query("select sync_super_administrator_permissions()");
@@ -69,7 +78,8 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
     repo = new SourceChartTemplateRepository(pool);
   }, 60000);
   afterAll(async () => {
-    await pool?.end();
+    if (disposable) await disposable.close();
+    else await pool?.end();
   });
   it.each(["it_software", "non_profit", "corporate"])(
     "initializes %s masters and controls without financial postings or bank facilities",
@@ -89,7 +99,7 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
           [tenant, company],
         )
       ).rows[0];
-      expect(counts).toEqual({ categories: 5, sections: 9, nominals: 14 });
+      expect(counts).toEqual({ categories: 14, sections: 78, nominals: 227 });
       const policy = (
         await pool.query(
           `select p.rounding_tolerance::text,p.row_version::int,g.code gain,l.code loss,r.code rounding,b.code charge,
@@ -106,10 +116,10 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
       expect(policy).toEqual({
         rounding_tolerance: "0.00000000",
         row_version: 1,
-        gain: "400201",
-        loss: "500201",
-        rounding: "500302",
-        charge: "500301",
+        gain: "710706",
+        loss: "710707",
+        rounding: "710705",
+        charge: "710702",
         events: 1,
       });
       expect(
@@ -138,18 +148,12 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
       ).toBe(0);
       expect((await new SourceChartTemplateRepository(pool).businessSetup(ctx, company)).setup).toEqual(created.setup);
       const names = (
-        await pool.query("select name from account where tenant_id=$1 and company_id=$2 and code='400101'", [
+        await pool.query("select name from account where tenant_id=$1 and company_id=$2 and code='410101'", [
           tenant,
           company,
         ])
       ).rows.map((r) => r.name);
-      expect(names).toEqual([
-        nature === "it_software"
-          ? "Software and Service Revenue"
-          : nature === "non_profit"
-            ? "Donations and Grants"
-            : "Sales Revenue",
-      ]);
+      expect(names).toEqual(["IT & Software Services Income"]);
     },
   );
   it("repeated setup under a fresh key preserves identities and prevents nature replacement", async () => {
@@ -179,7 +183,7 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
     const nominalRepo = new SourceFinanceNominalRepository(pool);
     const parents = (
       await pool.query(
-        "select s.id as section_id,s.parent_id as category_id from account s where s.tenant_id=$1 and s.company_id=$2 and s.code='5001'",
+        "select s.id as section_id,s.parent_id as category_id from account s where s.tenant_id=$1 and s.company_id=$2 and s.code='7101'",
         [tenant, company],
       )
     ).rows[0];
@@ -201,7 +205,7 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
     expect(detail.category?.id).toBe(parents.category_id);
     const other = companies.get("non_profit")!.setup.company_id;
     const wrong = (
-      await pool.query("select id from account where tenant_id=$1 and company_id=$2 and code='5001'", [tenant, other])
+      await pool.query("select id from account where tenant_id=$1 and company_id=$2 and code='7101'", [tenant, other])
     ).rows[0].id;
     await expect(
       nominalRepo.create(
@@ -235,7 +239,7 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
         nominal_kind: "bank",
         company_id: company,
         ...parents,
-        name: "Bank Accounts",
+        name: "Meezan Bank",
         currency: "PKR",
         chart_template_id: template,
         chart_node_key: "nominal:230902",
@@ -261,7 +265,7 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
           nominal_kind: "bank",
           company_id: company,
           ...parents,
-          name: "Bank Accounts",
+          name: "Meezan Bank",
           currency: "PKR",
           chart_template_id: template,
           chart_node_key: "nominal:230902",
@@ -863,7 +867,10 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
       .get(`/api/v1/finance/nominals?company_id=${encodeURIComponent(setup.company_id)}`)
       .set("cookie", "nexora_session=isolated");
     expect(chart.status).toBe(200);
-    expect(chart.body.items.some((nominal: { name: string }) => nominal.name === "Donations and Grants")).toBe(true);
+    const salaries = await request(app)
+      .get(`/api/v1/finance/nominals?company_id=${encodeURIComponent(setup.company_id)}&search=710103`)
+      .set("cookie", "nexora_session=isolated");
+    expect(salaries.body.items.some((nominal: { name: string }) => nominal.name === "Staff Salaries")).toBe(true);
     expect(
       (
         await pool.query("select count(*)::int n from account where tenant_id=$1 and company_id=$2 and is_header", [
@@ -871,6 +878,6 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
           setup.company_id,
         ])
       ).rows[0].n,
-    ).toBe(14);
+    ).toBe(92);
   });
 });

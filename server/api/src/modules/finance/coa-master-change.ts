@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { FinanceNominalMutationResult, UpdateFinanceNominalRequest } from "@nexora/contracts";
 import type { FinanceNominalActorContext } from "./nominals/source-repository.js";
 import { hasLiveCoaMasterAuthority } from "./coa-master-authority.js";
+import { hasCompanyChartSetupAuthority, type CompanyChartSetupAuthority } from "./templates/company-adoption.js";
 
 export class CoaMasterError extends Error {
   constructor(
@@ -38,6 +39,7 @@ export async function changeCoaMaster(
   correlation: string,
   fields: Pick<UpdateFinanceNominalRequest, "name" | "description" | "currency" | "section_id"> = {},
   hierarchyAudit?: { reason: string; approvalReference: string | null },
+  setupProof?: CompanyChartSetupAuthority,
 ): Promise<FinanceNominalMutationResult> {
   const { rows } = await client.query<{
     id: string;
@@ -61,7 +63,12 @@ export async function changeCoaMaster(
       "COA_HEADER_REQUIRED",
       "Hierarchy audit context is valid only for Categories and Sections.",
     );
-  if (!(await hasLiveCoaMasterAuthority(client, context, account.company_id)))
+  if (
+    !(
+      action === "activated" && (await hasCompanyChartSetupAuthority(setupProof, client, context, account.company_id))
+    ) &&
+    !(await hasLiveCoaMasterAuthority(client, context, account.company_id))
+  )
     throw new CoaMasterError(
       403,
       "COA_SUPER_ADMIN_REQUIRED",
