@@ -90210,6 +90210,251 @@
         }
       }
     },
+    "/auth/registration-email": {
+      "post": {
+        "operationId": "checkRegistrationEmail",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether this email should use the current-password registration flow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "operationId": "registerOrganisation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterOrganisationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Registration accepted or the address already has an account and requires its current password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterOrganisationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register-linked": {
+      "post": {
+        "operationId": "registerLinkedOrganisation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterLinkedOrganisationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Organisation created with the verified existing account's password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationRegistrationAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "post": {
         "operationId": "loginWithPassword",
@@ -157519,6 +157764,263 @@
             "additionalProperties": false
           }
         ]
+      },
+      "RegisterOrganisationRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "organisation_type": {
+            "type": "string",
+            "enum": [
+              "sole_proprietorship",
+              "partnership",
+              "private_limited",
+              "public_limited",
+              "non_profit",
+              "government",
+              "other"
+            ]
+          },
+          "organisation_field": {
+            "type": "string",
+            "enum": [
+              "it_software_development",
+              "manufacturing",
+              "trading",
+              "retail",
+              "construction",
+              "education",
+              "healthcare",
+              "financial_services",
+              "consulting",
+              "agriculture",
+              "ngo_social_welfare"
+            ]
+          },
+          "organisation_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "country_code": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "financial_year_start_month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "base_currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "admin_full_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "admin_email": {
+            "type": "string",
+            "maxLength": 320,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "admin_password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 1024
+          },
+          "admin_password_confirmation": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "organisation_type",
+          "organisation_name",
+          "country_code",
+          "financial_year_start_month",
+          "admin_full_name",
+          "admin_email",
+          "admin_password",
+          "admin_password_confirmation"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationEmailRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationEmailResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "existing_account": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "existing_account"
+        ],
+        "additionalProperties": false
+      },
+      "RegisterOrganisationResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "accepted"
+              },
+              "next": {
+                "type": "string",
+                "const": "login"
+              }
+            },
+            "required": [
+              "status",
+              "next"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "existing_account"
+              },
+              "next": {
+                "type": "string",
+                "const": "verify_password"
+              }
+            },
+            "required": [
+              "status",
+              "next"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "RegisterLinkedOrganisationRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "organisation_type": {
+            "type": "string",
+            "enum": [
+              "sole_proprietorship",
+              "partnership",
+              "private_limited",
+              "public_limited",
+              "non_profit",
+              "government",
+              "other"
+            ]
+          },
+          "organisation_field": {
+            "type": "string",
+            "enum": [
+              "it_software_development",
+              "manufacturing",
+              "trading",
+              "retail",
+              "construction",
+              "education",
+              "healthcare",
+              "financial_services",
+              "consulting",
+              "agriculture",
+              "ngo_social_welfare"
+            ]
+          },
+          "organisation_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "country_code": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "financial_year_start_month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "base_currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "admin_full_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "admin_email": {
+            "type": "string",
+            "maxLength": 320,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "current_password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "organisation_type",
+          "organisation_name",
+          "country_code",
+          "financial_year_start_month",
+          "admin_full_name",
+          "admin_email",
+          "current_password",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "OrganisationRegistrationAccepted": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "accepted"
+          },
+          "next": {
+            "type": "string",
+            "const": "login"
+          }
+        },
+        "required": [
+          "status",
+          "next"
+        ],
+        "additionalProperties": false
       },
       "PasswordChangeRequiredResponse": {
         "$schema": "http://json-schema.org/draft-07/schema#",

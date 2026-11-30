@@ -1,4 +1,4 @@
-import type { OrganisationType } from "@nexora/contracts";
+import type { OrganisationField, OrganisationType } from "@nexora/contracts";
 
 /** Labels shared by the Tenant Directory and the public /register page. */
 export const organisationTypeLabels: Record<OrganisationType, string> = {
@@ -9,6 +9,20 @@ export const organisationTypeLabels: Record<OrganisationType, string> = {
   non_profit: "Non-profit",
   government: "Government",
   other: "Other",
+};
+
+export const organisationFieldLabels: Record<OrganisationField, string> = {
+  it_software_development: "IT/Software Development",
+  manufacturing: "Manufacturing",
+  trading: "Trading",
+  retail: "Retail",
+  construction: "Construction",
+  education: "Education",
+  healthcare: "Healthcare",
+  financial_services: "Financial Services",
+  consulting: "Consulting",
+  agriculture: "Agriculture",
+  ngo_social_welfare: "NGO / Social Welfare",
 };
 
 export const monthLabels = [

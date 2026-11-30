@@ -1,5 +1,65 @@
 # Remaining UI migration checklist
 
+## 2026-11-27 - Check work email before showing signup passwords
+
+- The signup form looks up a valid work email before rendering its password
+  fields. An existing email switches to Current password. A new email shows the
+  password and confirmation fields. Changes to the email invalidate the previous
+  result, and the form keeps the manual existing-account path available.
+- Security migration 0033 exposes a boolean-only lookup behind the registration
+  API's origin validation and per-address and network limits. API contract,
+  PostgreSQL integration and migration tests, the production build, and the UI
+  theme audit passed.
+- Chrome verified the pending, existing-email, and new-email states, case-insensitive
+  re-entry, and completing a linked registration on mobile and desktop. Evidence
+  is in `tmp/local-setup/registration-email-browser/`.
+
+## 2026-11-27 - Shared sign-in for newly linked organisations
+
+- The registration form keeps the organisation details when an existing email is
+  reported and switches to a current-password field. The existing chooser lists
+  the verified organisations before company selection. The form uses the shared
+  auth layout, buttons, and semantic theme tokens.
+- Security migration 0032 stores one verifier for linked memberships. The
+  integration suite verified retries, password rotation, stale-session and chooser
+  invalidation, and tenant isolation. API generation and contract checks, focused
+  auth tests, the production build, and the UI audit passed.
+- Chrome verified the duplicate email and incorrect password states on mobile and
+  both choices and workspace entry on desktop through the production proxy.
+  Evidence is in `tmp/local-setup/shared-organisations-browser/`. For Railway, run
+  Security migration 0032 with the API before updating the web build.
+
+## 2026-11-27 - Organisation registration field
+
+- The optional **Orgnasation Field** dropdown uses the existing registration form
+  controls and semantic theme tokens. Its selected value is saved on the tenant
+  through the registration API. Platform migration 0013 adds the nullable field.
+- Typecheck, the production web build, API generation and contract checks,
+  PostgreSQL onboarding and migration tests, and the UI theme audit passed.
+- Chrome verified the label, placement, and eleven options at 390, 768, and 1440
+  pixels in light and dark themes. A test signup submitted the selected value and
+  opened its new company. Evidence is in `tmp/local-setup/organisation-field-browser/`.
+- The dropdown renders from the typed option labels after a contract export update
+  left localhost with a stale development bundle. Chrome verified navigation from
+  sign-in, reload, selection, and the outgoing signup field on port 3000 after a
+  clean restart. Evidence is in `tmp/local-setup/registration-live-3000.png`.
+
+## 2026-11-27 - Organisation registration
+
+- `/register` submits via the generated client, displays pending and error states,
+  and moves focus to the acknowledgement on success. The form uses the shared
+  auth layout, fields, buttons, and semantic theme tokens.
+- The registration API creates the first company and Super Admin in a tenant-scoped
+  audited transaction. Existing sign-in and company selection were verified. The
+  API contract suite, PostgreSQL migration and onboarding tests, typecheck,
+  production web build, and UI theme audit passed.
+- Chrome verified the production build through the same-origin proxy with an
+  isolated PostgreSQL database. It covered 390, 768, and 1440 pixel layouts in
+  light and dark themes, field validation, disabled pending controls, registration,
+  and sign-in to the new company. Evidence is in `tmp/local-setup/registration-browser/`.
+- Railway rollout starts with API and Security migration 0031, followed by the web
+  build on the existing same-origin proxy.
+
 ## 2026-11-23 - Quotation creator approval save fix
 
 - The Sales approver directory now excludes the authenticated creator in both

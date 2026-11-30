@@ -23,6 +23,7 @@ import {
   createTenantAuthRouter,
   type SessionCompanyApiService,
   type TenantAuthApiService,
+  type TenantAuthRouterDependencies,
   type PasswordChangeApiService,
   type TenantSelectionApiService,
   type TenantSessionApiService,
@@ -86,6 +87,7 @@ export interface AppDependencies {
   logger: Logger;
   metrics: Metrics;
   authService?: TenantAuthApiService;
+  registrationService?: TenantAuthRouterDependencies["registration"];
   tenantSelectionService?: TenantSelectionApiService;
   passwordChangeService?: PasswordChangeApiService;
   sessionService?: TenantSessionApiService;
@@ -767,6 +769,7 @@ export function createApp(dependencies: AppDependencies): Express {
     "/api/v1/auth",
     createTenantAuthRouter({
       ...(dependencies.authService ? { authentication: dependencies.authService } : {}),
+      ...(dependencies.registrationService ? { registration: dependencies.registrationService } : {}),
       ...(dependencies.tenantSelectionService ? { tenantSelection: dependencies.tenantSelectionService } : {}),
       ...(dependencies.passwordChangeService ? { passwordChanges: dependencies.passwordChangeService } : {}),
       ...(dependencies.sessionService ? { sessions: dependencies.sessionService } : {}),

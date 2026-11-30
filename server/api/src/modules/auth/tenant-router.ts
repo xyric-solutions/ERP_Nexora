@@ -13,16 +13,24 @@ import {
   changeInitialPasswordRequestSchema,
   changePasswordRequestSchema,
   passwordLoginRequestSchema,
+  registerLinkedOrganisationRequestSchema,
+  registerOrganisationRequestSchema,
+  registrationEmailRequestSchema,
   selectSessionCompanyRequestSchema,
   selectTenantRequestSchema,
   type PasswordLoginResponse,
+  type OrganisationRegistrationAccepted,
+  type RegisterOrganisationResponse,
+  type RegistrationEmailResponse,
   type SessionCompany,
   type SessionCompanyDirectory,
   type SessionResponse,
 } from "@nexora/contracts";
+import { normalizeLoginIdentifier } from "@nexora/auth";
 
 import { HttpError } from "../../http/errors.js";
 import { currentRequestContext } from "../../http/request-context.js";
+import type { OrganisationRegistrationService } from "../administration/organisation-registration.js";
 import { clearSessionCookie, readSessionCookie, serializeSessionCookie } from "./cookies.js";
 
 export interface TenantAuthApiService {
@@ -68,6 +76,7 @@ export interface PasswordChangeApiService {
 
 export interface TenantAuthRouterDependencies {
   authentication?: TenantAuthApiService;
+  registration?: Pick<OrganisationRegistrationService, "checkEmail" | "register" | "registerLinked">;
   sessions?: TenantSessionApiService;
   tenantSelection?: TenantSelectionApiService;
   passwordChanges?: PasswordChangeApiService;
@@ -231,6 +240,81 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
     next();
   });
 
+  router.post("/registration-email", async (req, res) => {
+    requireTrustedOrigin(req, allowedOrigins);
+    const parsed = registrationEmailRequestSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, "INVALID_REQUEST", "Enter a valid email address.");
+    if (!dependencies.registration) {
+      throw new HttpError(503, "REGISTRATION_UNAVAILABLE", "Organisation registration is temporarily unavailable.");
+    }
+    const result = await dependencies.registration.checkEmail(parsed.data.email, sessionContext(req).sourceIp);
+    if ("retryAfterSeconds" in result) {
+      res.setHeader("retry-after", String(result.retryAfterSeconds));
+      throw new HttpError(429, "REGISTRATION_EMAIL_THROTTLED", "Too many email checks. Try again later.");
+    }
+    const response: RegistrationEmailResponse = { existing_account: result.existingAccount };
+    res.json(response);
+  });
+
+  router.post("/register", async (req, res) => {
+    requireTrustedOrigin(req, allowedOrigins);
+    const parsed = registerOrganisationRequestSchema.safeParse(req.body);
+    if (!parsed.success)
+      throw new HttpError(400, "INVALID_REQUEST", "Check the organisation and administrator details.");
+    if (!dependencies.registration) {
+      throw new HttpError(503, "REGISTRATION_UNAVAILABLE", "Organisation registration is temporarily unavailable.");
+    }
+    const result = await dependencies.registration.register(parsed.data, {
+      sourceIp: sessionContext(req).sourceIp,
+      correlationId: currentRequestContext().correlationId,
+    });
+    if ("retryAfterSeconds" in result) {
+      res.setHeader("retry-after", String(result.retryAfterSeconds));
+      throw new HttpError(429, "REGISTRATION_THROTTLED", "Too many registration attempts. Try again later.");
+    }
+    const response: RegisterOrganisationResponse = result.existingAccount
+      ? { status: "existing_account", next: "verify_password" }
+      : { status: "accepted", next: "login" };
+    res.status(202).json(response);
+  });
+
+  router.post("/register-linked", async (req, res) => {
+    requireTrustedOrigin(req, allowedOrigins);
+    const parsed = registerLinkedOrganisationRequestSchema.safeParse(req.body);
+    if (!parsed.success)
+      throw new HttpError(400, "INVALID_REQUEST", "Check the organisation details and current password.");
+    if (!dependencies.registration)
+      throw new HttpError(503, "REGISTRATION_UNAVAILABLE", "Organisation registration is temporarily unavailable.");
+    const input = parsed.data;
+    const email = normalizeLoginIdentifier(input.admin_email);
+    const context = { sourceIp: sessionContext(req).sourceIp, correlationId: currentRequestContext().correlationId };
+    const verified = await authentication.verifyPasswordCredentials({
+      identifier: email,
+      password: input.current_password,
+      ...context,
+    });
+    if (verified.status === "throttled") {
+      res.setHeader("retry-after", String(verified.retryAfterSeconds));
+      throw new HttpError(429, "LOGIN_THROTTLED", "Too many authentication attempts. Try again later.");
+    }
+    const account =
+      verified.status === "verified" &&
+      verified.accounts.find((item) => !item.mustChangePassword && normalizeLoginIdentifier(item.email) === email);
+    if (!account)
+      throw new HttpError(
+        401,
+        "INVALID_CREDENTIALS",
+        "Enter the current password for this email. If it is a temporary password, sign in and change it first.",
+      );
+    const result = await dependencies.registration.registerLinked(input, context, account);
+    if (result) {
+      res.setHeader("retry-after", String(result.retryAfterSeconds));
+      throw new HttpError(429, "REGISTRATION_THROTTLED", "Too many registration attempts. Try again later.");
+    }
+    const response: OrganisationRegistrationAccepted = { status: "accepted", next: "login" };
+    res.status(202).json(response);
+  });
+
   router.post("/login", async (req, res) => {
     requireTrustedOrigin(req, allowedOrigins);
     const input = passwordLoginRequestSchema.parse(req.body);
@@ -320,7 +404,7 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       throw new HttpError(401, "INVALID_TENANT_SELECTION", "The organization selection is invalid or expired.");
     }
     const account = await authentication.loadPasswordVerifiedAccount(selection.tenantId, selection.userId);
-    if (!account) {
+    if (!account || account.passwordVersion !== selection.passwordVersion) {
       throw new HttpError(401, "INVALID_TENANT_SELECTION", "The organization selection is invalid or expired.");
     }
     await authentication.recordTrustedAuthenticationEvent({
