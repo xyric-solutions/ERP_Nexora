@@ -108,6 +108,12 @@ export function createSubledgerRouter(
       ),
     );
   });
+  router.get("/customers/:id/summary", async (req, res) => {
+    const { company_id } = customerMasterScopeSchema.parse(req.query);
+    const id = z.string().trim().min(1).max(128).parse(req.params.id);
+    const context = await loadBankingSessionContext(req, dependencies, false, company_id);
+    res.json(await handle(() => dependencies.repository.customerMasterSummary(context, company_id, id)));
+  });
   router.post("/customers", async (req, res) => {
     const input = customerMasterInputSchema.parse(req.body);
     const key = guard(req);

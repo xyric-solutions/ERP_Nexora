@@ -5,6 +5,7 @@ import {
   customerMasterInputSchema,
   customerMasterMutationSchema,
   customerMasterSchema,
+  customerMasterSummarySchema,
   customerMasterUpdateSchema,
 } from "./customer-master.js";
 import {
@@ -100,6 +101,17 @@ export function subledgerPaths() {
           { in: "header", name: "if-match", required: true, schema: { type: "string" } },
           { in: "path", name: "customerId", required: true, schema: { type: "string" } },
         ],
+      },
+    },
+    "/finance/subledger/customers/{customerId}/summary": {
+      get: {
+        operationId: "getCustomerMasterSummary",
+        security: [{ cookieAuth: [] }],
+        parameters: [scope, { in: "path", name: "customerId", required: true, schema: { type: "string" } }],
+        responses: {
+          200: { description: "Company customer directory record", content: json(customerMasterSummarySchema) },
+          ...errors,
+        },
       },
     },
     "/finance/subledger/supplier-masters": {

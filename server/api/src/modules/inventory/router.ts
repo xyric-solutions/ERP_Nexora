@@ -28,6 +28,7 @@ export type InventoryRepository = Pick<
   | "options"
   | "lookups"
   | "list"
+  | "belowLowStockLevel"
   | "get"
   | "save"
   | "warehouses"

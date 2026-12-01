@@ -1210,12 +1210,13 @@ export function BankNominalDetailBridge({
   onEdit: (id: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const { api } = useSession();
+  const { api, activeCompany, session } = useSession();
+  const ledgerRecord = accountId?.startsWith("ledger:") ? accountId.slice(7) : null;
   const [nominal, setNominal] = useState<string | null>(null),
     [legacy, setLegacy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
-    if (!accountId || accountId.startsWith("nominal-")) return;
+    if (!accountId || ledgerRecord !== null || accountId.startsWith("nominal-")) return;
     let active = true;
     api
       .getBankAccount(accountId)
@@ -1231,7 +1232,24 @@ export function BankNominalDetailBridge({
     return () => {
       active = false;
     };
-  }, [api, accountId]);
+  }, [api, accountId, ledgerRecord]);
+  if (ledgerRecord !== null)
+    return activeCompany ? (
+      <BankAccountDetailWorkspace
+        key={JSON.stringify([
+          session?.tenant_id,
+          session?.user.id,
+          session?.impersonation?.request_id,
+          activeCompany.id,
+          ledgerRecord,
+        ])}
+        accountId={ledgerRecord}
+        companyId={activeCompany.id}
+        onBack={onBack}
+      />
+    ) : (
+      <Notice text="Choose the company that owns this bank account." />
+    );
   if (accountId?.startsWith("nominal-"))
     return <FinanceNominalDetail nominalId={accountId} onBack={onBack} onEdit={onEdit} onDirtyChange={onDirtyChange} />;
   if (nominal)

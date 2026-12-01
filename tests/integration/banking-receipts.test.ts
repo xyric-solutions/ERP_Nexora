@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { registerBankGovernanceCases } from "./bank-governance-cases.js";
 import {
   bankContextFixture,
@@ -12,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AuthenticatedAccount } from "../../packages/auth/src/index.js";
 import { createDatabasePool, type DatabasePool } from "../../packages/db/src/index.js";
 import { BankingIdentifierCrypto } from "../../server/api/src/modules/banking/crypto.js";
+import { answerAssistantQuestion } from "../../server/api/src/modules/assistant/service.js";
 import { SourceBankReceiptRepository } from "../../server/api/src/modules/banking/receipts/source-repository.js";
 import {
   BankingApiError,
@@ -424,6 +426,10 @@ run("Bank Receipt governed repository", () => {
 
     const created = await repository.create(maker, input, `receipt-create-${suffix}`, `receipt-corr-create-${suffix}`);
     expect(created).toMatchObject({ state: "draft", version: 1, replayed: false });
+    await expectAssistantEvidence(
+      { receipts: repository }, maker, companyId, `Who is the payer of receipt ${created.reference}?`,
+      "bank-receipt", created.id, "Payer: Synthetic Acceptance Customer", (id) => repository.get(maker, id),
+    );
     await expect(
       repository.create(maker, input, `receipt-create-${suffix}`, `receipt-corr-replay-${suffix}`),
     ).resolves.toMatchObject({ id: created.id, replayed: true });
@@ -449,6 +455,22 @@ run("Bank Receipt governed repository", () => {
         nominal_account_summary: `${`INC-${suffix}`} - Bank Receipt Income`,
       }),
     ]);
+    const ownQuestion = { company_id: companyId, question: "can you please show me all my receipts" };
+    await expect(answerAssistantQuestion({ receipts: repository }, maker, ownQuestion)).resolves.toMatchObject({
+      status: "answered",
+      evidence: expect.arrayContaining([
+        expect.objectContaining({ source: "bank-receipt", record_id: created.id, label: created.reference }),
+      ]),
+    });
+    const others = await answerAssistantQuestion({ receipts: repository }, checker, ownQuestion);
+    if (others.status === "answered") expect(others.evidence.some((entry) => entry.record_id === created.id)).toBe(false);
+    else expect(others.status).toBe("unavailable");
+    await expect(
+      answerAssistantQuestion({ receipts: repository }, checker, { ...ownQuestion, question: "List bank receipts." }),
+    ).resolves.toMatchObject({
+      status: "answered",
+      evidence: expect.arrayContaining([expect.objectContaining({ record_id: created.id })]),
+    });
     const updated = await repository.update(
       maker,
       created.id,

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   budgetPolicySchema,
+  budgetQuerySchema,
   budgetReportSchema,
   budgetDrillSchema,
   budgetDimensionsSchema,
@@ -20,6 +21,7 @@ import type { BankingActorContext } from "../banking/source-repository.js";
 import { resolveCompanyBaseCurrency } from "../finance/currencies/company-authority.js";
 import { budgetReject, budgetHash, type BudgetClient } from "./transaction.js";
 import type { SourceBudgetRepository } from "./source-repository.js";
+import { companyAuthoritySql } from "../security/company-authority.js";
 
 /** Canonical aliases retain existing journal dimensions without changing historical journals. */
 export const budgetDimensionsSql = (alias: string) => `jsonb_strip_nulls(jsonb_build_object(
@@ -307,6 +309,48 @@ export async function loadBudgetReport(
 }
 export class BudgetReporting {
   constructor(readonly repository: SourceBudgetRepository) {}
+  async spendAgainstAllocations(ctx: BankingActorContext, company: string, asOf?: string) {
+    return this.repository.transactions.run(ctx, company, "budget.report.read", false, async (c) => {
+      if (
+        !ctx.actor.permissions.includes("budget.plan.read") ||
+        !(await c.query(companyAuthoritySql, [ctx.tenantId, ctx.actor.userId, company, "budget.plan.read"])).rowCount
+      )
+        return undefined;
+      const date = asOf ?? (await c.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const versions = (
+        await c.query<{ id: string; code: string; name: string; state: string }>(
+          `select chosen.id,chosen.code,chosen.name,chosen.state from (
+          select distinct on(p.id) v.id,p.code,v.name,
+            case when v.updated_at::date>$3::date then 'updated after cutoff' else v.state end as state
+          from budget_version v
+          join budget_plan p on (p.tenant_id,p.company_id,p.id)=(v.tenant_id,v.company_id,v.plan_id)
+          join fiscal_calendar f on (f.tenant_id,f.company_id,f.id)=(p.tenant_id,p.company_id,p.fiscal_calendar_id)
+          where v.tenant_id=$1 and v.company_id=$2 and v.kind in ('baseline','revision')
+            and $3::date between f.period_start and f.period_end and v.created_at::date<=$3::date
+          order by p.id,(v.state='approved' and v.updated_at::date<=$3::date) desc,v.number desc,v.id
+        ) chosen order by chosen.code,chosen.id limit 21`,
+          [ctx.tenantId, company, date],
+        )
+      ).rows;
+      const reports = [];
+      for (const version of versions.slice(0, 20)) {
+        if (version.state !== "approved") {
+          reports.push({ version, report: null });
+          continue;
+        }
+        // loadBudgetReport applies the same posted-actual and transfer rules as the Budget workspace.
+        const report = await loadBudgetReport(
+          c,
+          ctx.tenantId,
+          company,
+          budgetQuerySchema.parse({ company_id: company, version_id: version.id, as_of: date }),
+          true,
+        );
+        reports.push({ version, report });
+      }
+      return { asOf: date, reports, hasMore: versions.length > 20 };
+    });
+  }
   report(ctx: BankingActorContext, q: BudgetQuery) {
     return this.repository.transactions.run(ctx, q.company_id, "budget.report.read", false, (c) =>
       loadBudgetReport(c, ctx.tenantId, q.company_id, q),

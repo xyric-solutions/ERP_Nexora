@@ -15,6 +15,7 @@ export function useManufacturingForm<
   initial,
   load,
   persist,
+  inputFromSaved,
   schema,
   canWrite,
   onClose,
@@ -26,6 +27,7 @@ export function useManufacturingForm<
   initial: () => TInput;
   load: (id: string, company: string) => Promise<{ record: TRecord; input: TInput }>;
   persist: (id: string | null, input: TInput, key: string) => Promise<{ record: TRecord }>;
+  inputFromSaved?: (record: TRecord) => TInput;
   schema: z.ZodType<TInput>;
   canWrite: boolean;
   onClose: () => void;
@@ -116,7 +118,7 @@ export function useManufacturingForm<
     try {
       const result = await persist(record?.id ?? null, parsed.data, retry.current.key);
       setRecord(result.record);
-      setInput((current) => ({ ...current, expected_version: result.record.version }));
+      setInput((current) => inputFromSaved?.(result.record) ?? { ...current, expected_version: result.record.version });
       idRef.current = result.record.id;
       window.history.replaceState(null, "", `#/manufacturing/${formPage}/${encodeURIComponent(result.record.id)}`);
       retry.current = null;

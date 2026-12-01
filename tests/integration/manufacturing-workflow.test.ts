@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabasePool, migrateSourceSchema, type DatabasePool } from "../../packages/db/src/index.js";
 import {
@@ -151,6 +152,10 @@ suite("Database-backed Manufacturing workflow", () => {
     const created = await repo.saveBom(maker, null, input, key(), key());
     expect(created.record).toMatchObject({ code: "BOM-001", output_quantity: "1", component_count: 2, version: 1 });
     expect(created.record.lines.map((line) => line.quantity)).toEqual(["2", "1"]);
+    await expectAssistantEvidence(
+      { manufacturing: repo }, maker, company, "What is the output quantity of BOM-001?",
+      "bill-of-materials", created.record.id, "Output quantity: 1 Each", (id) => repo.getBom(maker, company, id),
+    );
     await expect(repo.saveBom(maker, null, input, key(), key())).rejects.toMatchObject({ code: "BOM_ALREADY_EXISTS" });
     await expect(repo.saveBom(maker, null, { ...input, product_id: plain }, key(), key())).rejects.toMatchObject({
       code: "BOM_PRODUCT_INELIGIBLE",
@@ -213,9 +218,17 @@ suite("Database-backed Manufacturing workflow", () => {
       key(),
     );
     expect(plan.record).toMatchObject({ code: "PP-001", state: "draft", planned_quantity: "10", unit: "Each" });
+    await expectAssistantEvidence(
+      { manufacturing: repo }, maker, company, "What is the quantity of PP-001?",
+      "production-plan", plan.record.id, "Planned quantity: 10 Each", (id) => repo.getPlan(maker, company, id),
+    );
     const retry = key();
     const convert = { company_id: company, expected_version: plan.record.version };
     const converted = await repo.convertPlan(maker, plan.record.id, convert, retry, key());
+    await expectAssistantEvidence(
+      { manufacturing: repo }, maker, company, `What is the status of ${converted.order.code}?`,
+      "manufacturing-order", converted.order.id, "Status: Draft", (id) => repo.getOrder(maker, company, id),
+    );
     expect(converted.plan).toMatchObject({ state: "converted", manufacturing_order_id: converted.order.id });
     expect(converted.order).toMatchObject({
       state: "draft",

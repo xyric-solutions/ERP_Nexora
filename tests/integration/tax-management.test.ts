@@ -1,4 +1,5 @@
 import { randomUUID, randomBytes } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import { taxQuerySchema, type TaxInput } from "../../packages/contracts/src/finance/taxes.js";
 import type { TaxConfigurationInput } from "../../packages/contracts/src/finance/tax-configuration.js";
@@ -96,6 +97,10 @@ run("unified tax configuration and accounting", () => {
     const key = randomUUID(),
       created = await repo.save(actor(true), input(), key);
     expect(created.code).toBe("TAX-001");
+    await expectAssistantEvidence(
+      { tax: repo }, actor(), f.company, `What is the rate of tax ${created.code}?`,
+      "tax-definition", created.id, "Defined rate: 5.50%", (id) => repo.get(actor(), f.company, id),
+    );
     expect(await repo.save(actor(true), input(), key)).toEqual(created);
     await expect(repo.save(actor(true), input({ rate: "6" }), key)).rejects.toMatchObject({
       code: "IDEMPOTENCY_CONFLICT",

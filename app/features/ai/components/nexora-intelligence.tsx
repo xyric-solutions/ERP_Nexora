@@ -3,14 +3,12 @@
 import { NativeSelect } from "@/components/ui/native-select";
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { analyseCompanyQuestion, type AiAnalysisResult } from "../model/nexora-ai-engine";
+import { aiAssistantRoute } from "@prototype/shell/config/prototype-data";
 
 export type IntelligenceSurface =
   | { kind: "work" }
-  | { kind: "assistant" }
   | { kind: "explain"; subject: string }
   | null;
 
@@ -19,8 +17,6 @@ interface IntelligenceProps {
   roleId: string;
   roleLabel: string;
   companyName: string;
-  moduleLabel: string;
-  pageLabel: string;
   onClose: () => void;
   onNavigate: (moduleId: string, pageId: string) => void;
   onAction: (action: string, subject?: string) => void;
@@ -145,31 +141,6 @@ function WorkSurface({ roleId, roleLabel, companyName, onNavigate, onAction }: P
   );
 }
 
-function AssistantSurface({ roleLabel, moduleLabel, pageLabel, onNavigate, onAction }: Pick<IntelligenceProps, "roleLabel" | "moduleLabel" | "pageLabel" | "onNavigate" | "onAction">) {
-  const prompts = ["Analyse purchase price variance", "Which customers are most overdue?", "Show cash and bank position", "Explain production variance"];
-  const [mode, setMode] = useState<"Ask" | "Analyse" | "Act">("Ask");
-  const [query, setQuery] = useState("");
-  const [conversation, setConversation] = useState<{ query: string; report: AiAnalysisResult } | null>(null);
-  const ask = (value: string) => {
-    const prompt = value.trim();
-    if (!prompt) return;
-    setConversation({ query: prompt, report: analyseCompanyQuestion(prompt, { roleLabel, moduleLabel, pageLabel }) });
-    setQuery("");
-  };
-  return (
-    <div className="nx-assistant">
-      <section className="nx-assistant__context"><div><span>Current context</span><strong>{moduleLabel} · {pageLabel}</strong><small>{roleLabel} permission lens</small></div><div className="nx-ai-trust"><span>Sources shown</span><span>No autonomous posting</span><span>Audit ready</span></div></section>
-      <nav className="nx-assistant__modes" aria-label="Nexora AI mode">{(["Ask", "Analyse", "Act"] as const).map((item) => <button className={mode === item ? "active" : ""} type="button" key={item} onClick={() => setMode(item)}><strong>{item}</strong><small>{item === "Ask" ? "Find and explain" : item === "Analyse" ? "Diagnose and simulate" : "Prepare governed work"}</small></button>)}</nav>
-      <div className="nx-assistant__conversation">
-        <article className="nx-assistant__message nx-assistant__message--ai"><i>N</i><div><strong>Nexora Intelligence</strong><p>I understand the page, your role and the connected business workflow. Use Ask, Analyse or Act to move from evidence to a controlled human decision.</p></div></article>
-        {conversation ? <><article className="nx-assistant__message nx-assistant__message--user"><i>You</i><div><strong>{roleLabel}</strong><p>{conversation.query}</p></div></article><article className="nx-assistant__message nx-assistant__message--ai"><i>N</i><div><header className="nx-assistant__answer-head"><span><strong>{conversation.report.title}</strong><small>{conversation.report.period} · {conversation.report.id}</small></span><em>{conversation.report.confidence}% confidence</em></header><p>{conversation.report.executiveSummary}</p><section className="nx-assistant__mini-metrics">{conversation.report.metrics.slice(0, 3).map((metric) => <article key={metric.label}><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></article>)}</section><section className="nx-assistant__reasoning"><span>Key findings</span><ol>{conversation.report.findings.slice(0, 3).map((finding) => <li key={finding.title}><b>{finding.title}:</b> {finding.value}</li>)}</ol></section><section className="nx-assistant__evidence"><span>Evidence used</span>{conversation.report.sources.map((source) => <button type="button" key={source.label} onClick={() => onNavigate(source.moduleId, source.pageId)}>{source.label} · {source.reference}</button>)}<button type="button" onClick={() => onNavigate("ai", "source-confidence")}>Open complete source and confidence chain</button></section><section className="nx-assistant__actions"><span>Governed actions</span><div><button type="button" onClick={() => onNavigate("ai", "ai-assistant")}>Open full report</button><button type="button" onClick={() => onAction("Export AI report", conversation.report.id)}>Export</button><button className="primary" type="button" onClick={() => onAction("Prepare AI action", conversation.report.id)}>Prepare action</button></div><small>Read / Recommend / Prepare. Execution remains permission controlled.</small></section></div></article></> : null}
-      </div>
-      <section className="nx-assistant__prompts"><span>Try a guided command</span><div>{prompts.map((prompt) => <button key={prompt} type="button" onClick={() => ask(prompt)}>{prompt}</button>)}</div></section>
-      <form className="nx-assistant__composer" onSubmit={(event) => { event.preventDefault(); ask(query); }}><Textarea aria-label="Ask Nexora Intelligence" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`${mode} about a number, exception, document or next action…`} rows={3} /><div><span>Mock response · source-linked · human controlled</span><Button type="submit">{mode} with Nexora ↗</Button></div></form>
-    </div>
-  );
-}
-
 function ExplainSurface({ subject, roleLabel, onNavigate }: { subject: string; roleLabel: string; onNavigate: IntelligenceProps["onNavigate"] }) {
   const [label = "Business measure", value = "Current value", delta = "Current movement", comparison = "Selected period"] = subject.split("|");
   return (
@@ -185,7 +156,7 @@ function ExplainSurface({ subject, roleLabel, onNavigate }: { subject: string; r
 
 export function NexoraIntelligenceLayer(props: IntelligenceProps) {
   const { surface, onClose } = props;
-  const title = useMemo(() => surface?.kind === "work" ? "Nexora My Work" : surface?.kind === "assistant" ? "Nexora Intelligence" : "Explain This Number", [surface]);
+  const title = surface?.kind === "work" ? "Nexora My Work" : "Explain This Number";
   useEffect(() => {
     if (!surface) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -198,9 +169,9 @@ export function NexoraIntelligenceLayer(props: IntelligenceProps) {
       <section className={`nx-intelligence-panel nx-intelligence-panel--${surface.kind}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="nx-intelligence-panel__head"><div><span className="nx-intelligence-mark">N</span><span><strong>{title}</strong><small>Explain · Predict · Guide · Control</small></span></div><Button variant="ghost" size="icon" aria-label={`Close ${title}`} type="button" onClick={onClose}>×</Button></header>
         <div className="nx-intelligence-panel__body">
-          {surface.kind === "work" ? <WorkSurface {...props} /> : surface.kind === "assistant" ? <AssistantSurface {...props} /> : <ExplainSurface subject={surface.subject} roleLabel={props.roleLabel} onNavigate={props.onNavigate} />}
+          {surface.kind === "work" ? <WorkSurface {...props} /> : <ExplainSurface subject={surface.subject} roleLabel={props.roleLabel} onNavigate={props.onNavigate} />}
         </div>
-        <footer className="nx-intelligence-panel__footer"><span>Prototype intelligence · recommendations require human review</span><Button variant="outline" type="button" onClick={() => props.onNavigate("ai", "ai-assistant")}>Open AI command centre</Button></footer>
+        <footer className="nx-intelligence-panel__footer"><span>Prototype intelligence · recommendations require human review</span><Button variant="outline" type="button" onClick={() => props.onNavigate(aiAssistantRoute.moduleId, aiAssistantRoute.pageId)}>Open AI Assistant</Button></footer>
       </section>
     </div>
   );

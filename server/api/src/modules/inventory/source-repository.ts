@@ -16,6 +16,7 @@ import {
   productInputSchema,
   productSchema,
   productMutationSchema,
+  assistantEvidenceLimit,
   convertUnitQuantity,
   type ProductInput,
   type ProductQuery,
@@ -56,7 +57,9 @@ function surfacePermission(surface: InventorySurface) {
       ? "inventory.stock.read"
       : "inventory.item.read";
 }
-const projection = `p.details || jsonb_build_object('id',p.id,'company_id',p.company_id,'code',p.code,'name',p.name,'type',p.type,'status',p.status,'category',p.category,'reference',p.reference,'barcode',p.barcode,'currency',p.currency,'preferred_supplier_id',p.preferred_supplier_id,'stock_account_id',p.stock_account_id,'income_account_id',p.income_account_id,'expense_account_id',p.expense_account_id,'version',p.row_version,'created_at',p.created_at::text,'updated_at',p.updated_at::text,'on_hand_quantity',(select sum(e.quantity)::text from inventory_stock_entry e where(e.tenant_id,e.company_id,e.product_id)=(p.tenant_id,p.company_id,p.id)),'preferred_supplier_name',s.name,'stock_account_name',stock.code||' · '||stock.name,'income_account_name',income.code||' · '||income.name,'expense_account_name',expense.code||' · '||expense.name,'location_id',p.location_id,'default_warehouse_id',p.default_warehouse_id,'location_name',location.name,'default_warehouse_name',warehouse.name,'category_id',p.category_id,'category',coalesce((select c.name from inventory_product_category c where(c.tenant_id,c.company_id,c.id)=(p.tenant_id,p.company_id,p.category_id)),p.category)) as record`;
+const onHandQuantity = `(select sum(e.quantity) from inventory_stock_entry e
+ where(e.tenant_id,e.company_id,e.product_id)=(p.tenant_id,p.company_id,p.id))`;
+const projection = `p.details || jsonb_build_object('id',p.id,'company_id',p.company_id,'code',p.code,'name',p.name,'type',p.type,'status',p.status,'category',p.category,'reference',p.reference,'barcode',p.barcode,'currency',p.currency,'preferred_supplier_id',p.preferred_supplier_id,'stock_account_id',p.stock_account_id,'income_account_id',p.income_account_id,'expense_account_id',p.expense_account_id,'version',p.row_version,'created_at',p.created_at::text,'updated_at',p.updated_at::text,'on_hand_quantity',${onHandQuantity}::text,'preferred_supplier_name',s.name,'stock_account_name',stock.code||' · '||stock.name,'income_account_name',income.code||' · '||income.name,'expense_account_name',expense.code||' · '||expense.name,'location_id',p.location_id,'default_warehouse_id',p.default_warehouse_id,'location_name',location.name,'default_warehouse_name',warehouse.name,'category_id',p.category_id,'category',coalesce((select c.name from inventory_product_category c where(c.tenant_id,c.company_id,c.id)=(p.tenant_id,p.company_id,p.category_id)),p.category)) as record`;
 const joins = `from inventory_product p
  left join procurement_supplier s on s.tenant_id=p.tenant_id and s.company_id=p.company_id and s.id=p.preferred_supplier_id
  left join erp_location location on location.tenant_id=p.tenant_id and location.company_id=p.company_id and location.id=p.location_id
@@ -230,6 +233,22 @@ export class SourceInventoryRepository {
         items,
         next_cursor: result.rows.length > query.limit ? this.continuation(items.at(-1)!.id, scope) : null,
       };
+    });
+  }
+  belowLowStockLevel(context: InventoryContext, company: string) {
+    return this.transaction(context, company, false, async (client) => {
+      return (
+        await client.query<{ id: string; code: string; name: string; on_hand: string; level: string; unit: string | null }>(
+          `select p.id,p.code,p.name,on_hand.quantity::text on_hand,p.details->>'low_stock_level' as level,
+            p.details->>'unit' as unit
+          from inventory_product p cross join lateral(select ${onHandQuantity} quantity) on_hand
+          where p.tenant_id=$1 and p.company_id=$2 and p.status='active' and p.type='goods'
+            and p.details->>'track_inventory'='true'
+            and on_hand.quantity<(p.details->>'low_stock_level')::numeric
+          order by p.code,p.id limit $3`,
+          [context.tenantId, company, assistantEvidenceLimit + 1],
+        )
+      ).rows;
     });
   }
   private async load(client: PoolClient, tenant: string, company: string, id: string): Promise<Product> {

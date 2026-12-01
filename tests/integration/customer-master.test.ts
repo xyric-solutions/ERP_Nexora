@@ -5,6 +5,7 @@ import { SourceSubledgerRepository } from "../../server/api/src/modules/finance/
 import { SupplierProfileCrypto } from "../../server/api/src/modules/procurement/supplier-profile-crypto.js";
 import { createDisposableSourceDatabase } from "../security/disposable-source-database.js";
 import { setupSubledgerFixture, subledgerActor } from "./subledger-fixture.js";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 
 test("customer profiles keep the commercial identity, enforce company and version, and encrypt banking data", async () => {
   const db = await createDisposableSourceDatabase(
@@ -49,6 +50,11 @@ test("customer profiles keep the commercial identity, enforce company and versio
       customerMasterQuerySchema.parse({ company_id: company, search: "tax-123" }),
     );
     expect(directory.items).toMatchObject([{ id: created.id, email: input.email }]);
+    const reader = { ...actor, actor: { ...actor.actor, permissions: ["finance.subledger.read"] } };
+    await expectAssistantEvidence(
+      { subledger: repository }, reader, company, 'What is the email of customer "Profile test customer"?',
+      "customer", created.id, "Email: contact@example.invalid", (id) => repository.customerMasterSummary(reader, company, id),
+    );
     expect(JSON.stringify(directory)).not.toContain("123123665544");
     const stored = await db.pool.query("select profile::text from sales_customer_profile where company_id=$1", [
       company,

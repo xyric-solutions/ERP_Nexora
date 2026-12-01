@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { registerBankGovernanceCases } from "./bank-governance-cases.js";
 import {
   bankContextFixture,
@@ -505,6 +506,10 @@ run("Bank Payment governed repository", () => {
     ).rejects.toMatchObject<Partial<BankingApiError>>({ status: 403, code: "PERMISSION_DENIED" });
     const created = await repository.create(maker, input, `payment-create-${suffix}`, `payment-corr-create-${suffix}`);
     expect(created).toMatchObject({ state: "draft", version: 1, replayed: false });
+    await expectAssistantEvidence(
+      { payments: repository }, maker, companyId, `What is the status of bank payment ${created.reference}?`,
+      "bank-payment", created.id, "Status: Draft", (id) => repository.get(maker, id),
+    );
     await expect(
       repository.create(maker, input, `payment-create-${suffix}`, `payment-corr-replay-${suffix}`),
     ).resolves.toMatchObject({ id: created.id, state: "draft", version: 1, replayed: true });

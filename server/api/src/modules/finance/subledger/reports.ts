@@ -10,6 +10,7 @@ import type { BankingActorContext } from "../../banking/source-repository.js";
 import { resolveCompanyBaseCurrency, resolveCompanyCurrencyAuthority } from "../currencies/company-authority.js";
 import { SourceSubledgerRepository, reject } from "./source-repository.js";
 import { itemBalancesSql, itemBalanceParameters } from "./queries.js";
+import { companyAuthoritySql } from "../../security/company-authority.js";
 
 type ReportRow = SubledgerReport["rows"][number];
 const fromDb = (value: string, scale: number) => decimal(value, 8, true) / 10n ** BigInt(8 - scale);
@@ -17,6 +18,55 @@ const fromDb = (value: string, scale: number) => decimal(value, 8, true) / 10n *
 /** Dated reports read immutable journal/open-item events, including original reversed journals. */
 export class SubledgerReports {
   constructor(private readonly repository: SourceSubledgerRepository) {}
+  financialPosition(context: BankingActorContext, company: string, asOf?: string) {
+    return this.repository.transaction(context, company, "finance.subledger.report", false, async (client) => {
+      const authorized = await client.query(companyAuthoritySql, [
+        context.tenantId,
+        context.actor.userId,
+        company,
+        "finance.journal.read",
+      ]);
+      if (!context.actor.permissions.includes("finance.journal.read") || !authorized.rowCount)
+        reject("Journal evidence access is required.", "PERMISSION_DENIED", 403);
+      const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
+      const date = asOf ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const result = await client.query<{
+        id: string;
+        code: string;
+        date: string;
+        assets: string;
+        liabilities: string;
+        equity: string;
+        asset_total: string;
+        liability_total: string;
+        equity_total: string;
+        count: number;
+        linkable: boolean;
+      }>(
+        `with ledger as (
+          select j.id,coalesce(j.entry_number,j.id) as code,j.posting_date::text as date,
+            coalesce(sum(l.base_debit-l.base_credit) filter (where a.type='asset'),0) as assets,
+            coalesce(sum(l.base_credit-l.base_debit) filter (where a.type='liability'),0) as liabilities,
+            coalesce(sum(l.base_credit-l.base_debit) filter (where a.type in ('equity','revenue','expense')),0) as equity,
+            bool_or(e.id is not null) as linkable
+          from journal_entry j
+          join journal_line l on (l.tenant_id,l.journal_id)=(j.tenant_id,j.id)
+          join account a on (a.tenant_id,a.company_id,a.id)=(l.tenant_id,j.company_id,l.account_id)
+          left join accounting_event e on e.tenant_id=j.tenant_id
+            and j.source_type='accounting_event' and e.id=j.source_id
+          where j.tenant_id=$1 and j.company_id=$2 and j.posting_date<=$3::date and j.status in ('posted','reversed')
+          group by j.id,j.entry_number,j.posting_date
+        )
+        select id,code,date,round(assets,$4)::text as assets,round(liabilities,$4)::text as liabilities,
+          round(equity,$4)::text as equity,round(sum(assets) over(),$4)::text as asset_total,
+          round(sum(liabilities) over(),$4)::text as liability_total,round(sum(equity) over(),$4)::text as equity_total,
+          count(*) over()::int as count,linkable
+        from ledger order by linkable desc,date desc,id limit 21`,
+        [context.tenantId, company, date, base.decimalPlaces],
+      );
+      return { asOf: date, currency: base.code, rows: result.rows };
+    });
+  }
   async run(context: BankingActorContext, query: SubledgerReportQuery): Promise<SubledgerReport> {
     return this.repository.transaction(context, query.company_id, "finance.subledger.report", false, async (client) => {
       if (query.from && query.from > query.as_of) reject("The report start date must be on or before its end date.");

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import {
   budgetPlanInputSchema,
@@ -64,13 +65,13 @@ describe("Persistent company Budget management", () => {
   afterAll(async () => {
     await db?.close();
   });
-  async function plan() {
+  async function plan(calendar = `cal-${f.company}`) {
     return repo.createPlan(
       actor(),
       budgetPlanInputSchema.parse({
         company_id: f.company,
         name: "Operating Budget",
-        fiscal_calendar_id: `cal-${f.company}`,
+        fiscal_calendar_id: calendar,
         reason: "Isolated Budget acceptance",
       }),
       randomUUID(),
@@ -159,6 +160,10 @@ describe("Persistent company Budget management", () => {
     expect(loaded.record.total).toBe("100.01000000");
     expect(loaded.history).toHaveLength(1);
     expect(loaded.record.plan_code).toMatch(/^BGT-\d{3,}$/);
+    await expectAssistantEvidence(
+      { budget: repo }, actor(), f.company, `What is the total of budget ${d.record.plan_code}?`,
+      "budget-version", d.record.id, "Total: USD 100.01000000", async (id) => (await repo.detail(actor(), f.company, id)).record,
+    );
   });
   it("replays identical mutations and rejects different input under the same key", async () => {
     const key = randomUUID(),
@@ -531,7 +536,24 @@ describe("Persistent company Budget management", () => {
     });
   });
   it("applies balanced transfers only after an independent decision and preserves original allocations", async () => {
-    const p = await plan();
+    const calendar = `future-${f.company}`;
+    const fromPeriod = `${calendar}-1`, toPeriod = `${calendar}-2`;
+    await db.pool.query(
+      `insert into fiscal_calendar(id,tenant_id,company_id,year,period_start,period_end,status)
+       select $1,$2,$3,extract(year from current_date)::int+1,
+              (date_trunc('year',current_date)+interval '1 year')::date,
+              (date_trunc('year',current_date)+interval '2 years - 1 day')::date,'active'`,
+      [calendar, f.tenant, f.company],
+    );
+    await db.pool.query(
+      `insert into financial_period(id,tenant_id,company_id,fiscal_calendar_id,period_number,period_start,period_end,status,created_at)
+       select $1||'-'||m,tenant_id,company_id,id,m,
+              (period_start+make_interval(months=>m-1))::date,
+              (period_start+make_interval(months=>m)-interval '1 day')::date,'open',clock_timestamp()
+       from fiscal_calendar cross join generate_series(1,2) m where id=$1 and tenant_id=$2 and company_id=$3`,
+      [calendar, f.tenant, f.company],
+    );
+    const p = await plan(calendar);
     const precedingAccounts = Array.from({ length: 101 }, (_, index) => ({
       id: randomUUID(),
       code: `BGT-PAGE-${String(index).padStart(3, "0")}`,
@@ -551,13 +573,13 @@ describe("Persistent company Budget management", () => {
         lines: [
           ...precedingAccounts.map((account) => ({
             account_id: account.id,
-            allocations: [{ period_id: `period-${f.company}-11`, amount: "0" }],
+            allocations: [{ period_id: fromPeriod, amount: "0" }],
           })),
           {
             account_id: f.policy.expense_account_id,
             allocations: [
-              { period_id: `period-${f.company}-11`, amount: "100" },
-              { period_id: `period-${f.company}-12`, amount: "0" },
+              { period_id: fromPeriod, amount: "100" },
+              { period_id: toPeriod, amount: "0" },
             ],
           },
         ],
@@ -572,7 +594,7 @@ describe("Persistent company Budget management", () => {
       budgetQuerySchema.parse({
         company_id: f.company,
         version_id: d.record.id,
-        period_id: `period-${f.company}-11`,
+        period_id: fromPeriod,
         limit: 100,
       }),
     );
@@ -585,9 +607,9 @@ describe("Persistent company Budget management", () => {
           kind: "transfer",
           version_id: d.record.id,
           from_line_id: line.id,
-          from_period_id: `period-${f.company}-11`,
+          from_period_id: fromPeriod,
           to_line_id: line.id,
-          to_period_id: `period-${f.company}-12`,
+          to_period_id: toPeriod,
           amount: "25",
         },
         reason: "Move available allocation",
@@ -621,8 +643,8 @@ describe("Persistent company Budget management", () => {
         account_id: f.policy.expense_account_id,
       }),
     );
-    expect(rows.rows.find((r) => r.period_id === `period-${f.company}-11`)?.transfers).toBe("-25.00000000");
-    expect(rows.rows.find((r) => r.period_id === `period-${f.company}-12`)?.transfers).toBe("25.00000000");
+    expect(rows.rows.find((r) => r.period_id === fromPeriod)?.transfers).toBe("-25.00000000");
+    expect(rows.rows.find((r) => r.period_id === toPeriod)?.transfers).toBe("25.00000000");
     expect((await repo.detail(actor(), f.company, d.record.id)).record.total).toBe("100.00000000");
   });
   it("enforces company and tenant RLS for a non-owner database role", async () => {

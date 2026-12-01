@@ -2,9 +2,50 @@ import { assetDashboardSchema, assetQuerySchema, type AssetQuery } from "@nexora
 import type { BankingActorContext } from "../banking/source-repository.js";
 import { SourceAssetRepository } from "./source-repository.js";
 import { refundBalanceQuery, refundOutstandingExpression } from "./refunds.js";
+import { companyAuthoritySql } from "../security/company-authority.js";
 
 export class AssetReportService {
   constructor(readonly repository: SourceAssetRepository) {}
+  registerValue(context: BankingActorContext, company: string) {
+    return this.repository.transaction(context, company, "report", false, async (client) => {
+      const permitted = await client.query(companyAuthoritySql, [
+        context.tenantId,
+        context.actor.userId,
+        company,
+        "assets.asset.read",
+      ]);
+      if (!context.actor.permissions.includes("assets.asset.read") || !permitted.rowCount) return [];
+      const rows = await client.query<{
+        id: string;
+        code: string;
+        name: string;
+        currency: string;
+        cost: string;
+        value: string;
+        total: string;
+        total_cost: string;
+        count: number;
+      }>(
+        `with register as (
+          select id,code,details->>'name' as name,base_currency as currency,decimal_places,cost,
+            cost-accumulated_depreciation-impairment as value
+          from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')
+        )
+        select id,code,name,currency,round(cost,decimal_places)::text as cost,
+          round(value,decimal_places)::text as value,
+          round(sum(value) over(partition by currency),decimal_places)::text as total,
+          round(sum(cost) over(partition by currency),decimal_places)::text as total_cost,
+          count(*) over(partition by currency)::int as count
+        from register order by abs(value) desc,code,id limit 21`,
+        [context.tenantId, company],
+      );
+      const currencies = await client.query<{ currency: string }>(
+        "select distinct base_currency as currency from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')",
+        [context.tenantId, company],
+      );
+      return currencies.rows.length === 1 ? rows.rows : [];
+    });
+  }
   async dashboard(context: BankingActorContext, raw: AssetQuery, report = false) {
     const query = assetQuerySchema.parse(raw);
     return this.repository.transaction(context, query.company_id, report ? "report" : "read", false, async (client) => {

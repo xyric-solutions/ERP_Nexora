@@ -8,6 +8,7 @@ import {
   configureCustomerCreditFixture,
 } from "./subledger-fixture.js";
 import { SourceSalesRepository } from "../../server/api/src/modules/sales/source-repository.js";
+import { answerAssistantQuestion } from "../../server/api/src/modules/assistant/service.js";
 import { SourceInventoryRepository } from "../../server/api/src/modules/inventory/source-repository.js";
 import { SourceReferenceMasterRepository } from "../../server/api/src/modules/master-data/source-repository.js";
 import { SourceStockRepository } from "../../server/api/src/modules/inventory/stock-repository.js";
@@ -629,6 +630,53 @@ describe("Canonical persistent commercial Sales", () => {
     );
     loaded = await repo.get(actor(), fixture.company, invoice.record.id);
     expect(loaded.record.outstanding).toBe("15.75000000");
+    await expect(repo.unpaidInvoices(actor(), fixture.company, "2026-12-20")).resolves.toContainEqual(
+      expect.objectContaining({ id: invoice.record.id, currency: "USD", amount: "15.75000000" }),
+    );
+    await expect(repo.topCustomerSales(actor(), fixture.company, "2026-12-20")).resolves.toContainEqual(
+      expect.objectContaining({
+        id: invoice.record.id,
+        customer_id: customer,
+        base_currency: "USD",
+        total: "30.75000000",
+        winner_count: 1,
+      }),
+    );
+    const createdThisMonth = await repo.ordersCreatedThisMonth(actor(), fixture.company);
+    expect(createdThisMonth.length).toBeGreaterThan(0);
+    expect(createdThisMonth.every((order) => order.code.startsWith("SO-"))).toBe(true);
+    expect(createdThisMonth.some((order) => order.id === invoice.record.id)).toBe(false);
+    expect(await repo.overdueInvoices(actor(), fixture.company, "2026-12-20")).not.toContainEqual(
+      expect.objectContaining({ id: invoice.record.id }),
+    );
+    const answer = await answerAssistantQuestion(
+      {
+        sales: {
+          list: repo.list.bind(repo),
+          overdueInvoices: (context, company) => repo.overdueInvoices(context, company, "2026-12-21"),
+        },
+      },
+      actor(),
+      { company_id: fixture.company, question: "Which customer invoices are overdue?" },
+    );
+    expect(answer).toMatchObject({
+      status: "answered",
+      evidence: expect.arrayContaining([
+        {
+          source: "sales-invoice",
+          record_id: invoice.record.id,
+          label: invoice.record.code,
+          detail: "Overdue as of 2026-12-21: USD 15.75000000",
+        },
+      ]),
+    });
+    const salesOnly = actor();
+    salesOnly.actor.permissions = ["sales.document.read"];
+    await expect(repo.overdueInvoices(salesOnly, fixture.company, "2026-12-21")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(repo.unpaidInvoices(salesOnly, fixture.company)).rejects.toMatchObject({ status: 403 });
+    await expect(repo.topCustomerSales(salesOnly, fixture.company)).rejects.toMatchObject({ status: 403 });
     const bank = (
       await db.pool.query(
         "select sum(l.debit-l.credit)::text amount from journal_line l join journal_entry j on(j.tenant_id,j.id)=(l.tenant_id,l.journal_id) join bank_account b on(b.tenant_id,b.company_id,b.account_id)=(j.tenant_id,j.company_id,l.account_id) where b.tenant_id=$1 and b.company_id=$2 and b.id=$3",

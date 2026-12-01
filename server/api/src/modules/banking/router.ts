@@ -57,7 +57,7 @@ import { createBankRevaluationRouter } from "./revaluations/router.js";
 import type { BankingRevaluationRepository } from "./revaluations/service.js";
 import type { BankingStatementImportRepository } from "./statements/service.js";
 import { BankingTransferService, type BankingTransferRepository } from "./transfers/service.js";
-import { loadBankingSessionContext } from "./session-context.js";
+import { loadBankingSessionContext, requireSelectedRecordCompany } from "./session-context.js";
 import { BankingApiError, type SourceBankingRepository } from "./source-repository.js";
 
 export type BankingRepository = Pick<
@@ -293,7 +293,11 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
 
   router.get("/accounts/:accountId", async (req, res) => {
     const accountId = identifier.parse(req.params.accountId);
-    res.json(await handle(async () => accounts.get(await loadBankingSessionContext(req, dependencies), accountId)));
+    const companyId = identifier.optional().parse(req.query.company_id);
+    const context = await loadBankingSessionContext(req, dependencies, false, companyId);
+    const account = await handle(() => accounts.get(context, accountId));
+    requireSelectedRecordCompany(context, account.company_id);
+    res.json(account);
   });
 
   router.get("/payments", async (req, res) => {
@@ -339,9 +343,9 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
   });
   router.get("/payments/:paymentId", async (req, res) => {
     const paymentId = identifier.parse(req.params.paymentId);
-    const result = await handle(async () =>
-      payments.get(await loadBankingSessionContext(req, dependencies), paymentId),
-    );
+    const context = await loadBankingSessionContext(req, dependencies);
+    const result = await handle(() => payments.get(context, paymentId));
+    requireSelectedRecordCompany(context, result.company_id);
     res.setHeader("etag", paymentEtag(result.version));
     res.json(result);
   });
@@ -510,9 +514,9 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
   });
   router.get("/receipts/:receiptId", async (req, res) => {
     const receiptId = identifier.parse(req.params.receiptId);
-    const result = await handle(async () =>
-      receipts.get(await loadBankingSessionContext(req, dependencies), receiptId),
-    );
+    const context = await loadBankingSessionContext(req, dependencies);
+    const result = await handle(() => receipts.get(context, receiptId));
+    requireSelectedRecordCompany(context, result.company_id);
     res.setHeader("etag", receiptEtag(result.version));
     res.json(result);
   });
@@ -663,9 +667,9 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
     });
   if (transfers)
     router.get("/transfers/:transferId", async (req, res) => {
-      const result = await handle(async () =>
-        transfers.get(await loadBankingSessionContext(req, dependencies), identifier.parse(req.params.transferId)),
-      );
+      const context = await loadBankingSessionContext(req, dependencies);
+      const result = await handle(() => transfers.get(context, identifier.parse(req.params.transferId)));
+      requireSelectedRecordCompany(context, result.company_id);
       res.setHeader("etag", `"${result.version}"`);
       res.json(result);
     });

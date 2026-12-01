@@ -4886,7 +4886,7 @@
       "id": "ai",
       "code": "AI",
       "label": "AI Assistant",
-      "category": "Platform & governance",
+      "category": "Command centre",
       "modes": [
         "service",
         "trading",
@@ -4899,7 +4899,7 @@
           "pages": [
             {
               "id": "ai-assistant",
-              "label": "Contextual Assistant",
+              "label": "AI Assistant",
               "archetype": "dashboard",
               "status": "prototype"
             },
@@ -4907,31 +4907,36 @@
               "id": "suggestion-review",
               "label": "Suggestion Review",
               "archetype": "approval",
-              "status": "prototype"
+              "status": "prototype",
+              "hiddenFromNavigation": true
             },
             {
               "id": "extraction-review",
               "label": "Document Extraction Review",
               "archetype": "approval",
-              "status": "prototype"
+              "status": "prototype",
+              "hiddenFromNavigation": true
             },
             {
               "id": "explanations",
               "label": "Explanation & Forecast",
               "archetype": "report",
-              "status": "prototype"
+              "status": "prototype",
+              "hiddenFromNavigation": true
             },
             {
               "id": "human-handoff",
               "label": "Human Approval Handoff",
               "archetype": "workflow",
-              "status": "prototype"
+              "status": "prototype",
+              "hiddenFromNavigation": true
             }
           ]
         },
         {
           "id": "governance",
           "label": "AI Governance",
+          "hiddenFromNavigation": true,
           "pages": [
             {
               "id": "ai-automations",

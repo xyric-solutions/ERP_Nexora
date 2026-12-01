@@ -14,6 +14,7 @@ import {
   salesStockPrepareSchema,
   salesSourcePrepareSchema,
   stockMovementInputSchema,
+  assistantEvidenceLimit,
   type SalesAction,
   type SalesDerivedDraftInput,
   type SalesLookupQuery,
@@ -37,6 +38,8 @@ import { salesNavigation } from "./overview.js";
 import { SourceStockRepository } from "../inventory/stock-repository.js";
 import { productUnitChoices } from "../inventory/units-repository.js";
 import { SourceSubledgerRepository } from "../finance/subledger/source-repository.js";
+import { itemBalancesSql } from "../finance/subledger/queries.js";
+import { companyAuthoritySql } from "../security/company-authority.js";
 
 /** Sales owns commercial sources; Inventory/Finance retain all posting effects. */
 export class SourceSalesRepository {
@@ -149,6 +152,122 @@ export class SourceSalesRepository {
       ).rows[0]!.n;
       return salesDirectorySchema.parse({ items: rows.map((row) => salesDocumentSchema.parse(row.record)), total });
     });
+  }
+  ordersCreatedThisMonth(context: ReferenceMasterContext, company: string) {
+    return this.transaction(
+      context,
+      company,
+      "sales.document.read",
+      false,
+      async (client) =>
+        (
+          await client.query<{ id: string; code: string; created_on: string; state: string }>(
+            `select d.id,d.code,d.created_at::date::text as created_on,d.state from sales_document d
+        where d.tenant_id=$1 and d.company_id=$2 and d.kind='order'
+          and d.created_at>=date_trunc('month',current_timestamp)
+          and d.created_at<date_trunc('month',current_timestamp)+interval '1 month'
+        order by d.created_at desc,d.id limit $3`,
+            [context.tenantId, company, assistantEvidenceLimit + 1],
+          )
+        ).rows,
+    );
+  }
+
+  private withReceivablesRead<T>(
+    context: ReferenceMasterContext,
+    company: string,
+    read: (client: PoolClient) => Promise<T>,
+  ) {
+    return this.transaction(context, company, "sales.document.read", false, async (client) => {
+      const permission = "finance.subledger.read";
+      if (
+        !context.actor.permissions.includes(permission) ||
+        !(await client.query(companyAuthoritySql, [context.tenantId, context.actor.userId, company, permission]))
+          .rowCount
+      )
+        fail("Receivables read access is required for this company.", "PERMISSION_DENIED", 403);
+      return read(client);
+    });
+  }
+
+  private receivableInvoices(context: ReferenceMasterContext, company: string, overdueOnly: boolean, date?: string) {
+    return this.withReceivablesRead(context, company, async (client) => {
+      const asOf = date ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const overdue = "b.age_1_30+b.age_31_60+b.age_61_90+b.age_over_90";
+      return (
+        await client.query<{ id: string; code: string; currency: string; amount: string; as_of: string }>(
+          `${itemBalancesSql}
+          select d.id,d.code,b.currency,
+            (${overdueOnly ? overdue : "b.outstanding"})::text amount,$3::text as as_of
+          from item_balances b
+          join sales_document d on(d.tenant_id,d.company_id,d.id)=(b.tenant_id,b.company_id,b.sales_document_id)
+          where d.kind='invoice' and b.kind='invoice' and b.outstanding>0
+            ${overdueOnly ? `and (${overdue})>0` : ""}
+          order by b.due_date,d.code,d.id limit $7`,
+          [context.tenantId, company, asOf, null, "receivable", null, assistantEvidenceLimit + 1],
+        )
+      ).rows;
+    });
+  }
+
+  async overdueInvoices(context: ReferenceMasterContext, company: string, date?: string) {
+    return (await this.receivableInvoices(context, company, true, date)).map(({ amount, ...row }) => ({
+      ...row,
+      overdue: amount,
+    }));
+  }
+
+  unpaidInvoices(context: ReferenceMasterContext, company: string, date?: string) {
+    return this.receivableInvoices(context, company, false, date);
+  }
+
+  topCustomerSales(context: ReferenceMasterContext, company: string, date?: string) {
+    return this.withReceivablesRead(
+      context,
+      company,
+      async (client) =>
+        (
+          await client.query<{
+            id: string;
+            code: string;
+            kind: "invoice" | "credit";
+            customer_id: string;
+            customer_code: string;
+            customer_name: string;
+            base_currency: string;
+            amount: string;
+            total: string;
+            winner_count: number;
+          }>(
+            `with posted as (
+          select d.id,d.code,d.kind,i.party_id as customer_id,i.base_currency,i.original_base,o.operation_date
+          from finance_subledger_item i
+          join sales_document d on(d.tenant_id,d.company_id,d.id)=(i.tenant_id,i.company_id,i.sales_document_id)
+          join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
+          where i.tenant_id=$1 and i.company_id=$2 and i.side='receivable'
+            and ((d.kind='invoice' and i.kind='invoice') or (d.kind='credit' and i.kind='credit_note'))
+            and o.state='posted' and o.operation_date<=coalesce($3::date,current_date)
+            and not exists(select 1 from finance_subledger_operation reversal
+              where reversal.tenant_id=i.tenant_id and reversal.company_id=i.company_id
+                and reversal.type='reversal' and reversal.state='posted'
+                and reversal.operation_date<=coalesce($3::date,current_date)
+                and reversal.payload->>'operation_id'=o.id)
+        ), totals as (
+          select customer_id,base_currency,sum(original_base) as total
+          from posted group by customer_id,base_currency
+        ), leaders as (
+          select *,count(*) over()::int as winner_count from totals
+          where total=(select max(total) from totals) and (select count(distinct base_currency) from totals)=1
+        )
+        select p.id,p.code,p.kind,p.customer_id,c.code as customer_code,c.name as customer_name,
+          p.base_currency,p.original_base::text as amount,l.total::text as total,l.winner_count
+        from leaders l join posted p using(customer_id,base_currency)
+        join finance_party_directory c on(c.tenant_id,c.company_id,c.id)=($1,$2,p.customer_id) and c.kind='customer'
+        order by row_number() over(partition by p.customer_id order by p.operation_date desc,p.id),c.code,p.id limit $4`,
+            [context.tenantId, company, date ?? null, assistantEvidenceLimit + 1],
+          )
+        ).rows,
+    );
   }
   lookups(context: ReferenceMasterContext, raw: SalesLookupQuery) {
     const query = salesLookupQuerySchema.parse(raw);

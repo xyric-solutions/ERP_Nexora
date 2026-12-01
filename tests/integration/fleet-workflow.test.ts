@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
+import { SourceHrRepository } from "../../server/api/src/modules/hr/source-repository.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabasePool, migrateSourceSchema, type DatabasePool } from "../../packages/db/src/index.js";
 import { supplierInputSchema } from "../../packages/contracts/src/index.js";
@@ -27,6 +29,7 @@ const permissions = [
   "fleet.maintenance.create",
   "procurement.vendor.read",
   "procurement.vendor.create",
+  "hr.employee.read",
 ];
 function context(user = "r06.maker", granted = permissions): FleetContext {
   return {
@@ -78,7 +81,7 @@ suite("Database-backed Fleet workflow", () => {
       pool,
       new SupplierProfileCrypto(randomBytes(32).toString("base64"), "test-v1"),
     );
-    supplier = (
+    const supplierRecord = (
       await procurement.saveSupplier(
         maker as never,
         null,
@@ -86,7 +89,12 @@ suite("Database-backed Fleet workflow", () => {
         key(),
         key(),
       )
-    ).record.id;
+    ).record;
+    supplier = supplierRecord.id;
+    await expectAssistantEvidence(
+      { purchases: procurement }, maker, company, 'What is the status of supplier "Synthetic fuel station"?',
+      "supplier", supplier, "Status: Active", (id) => procurement.supplierSummary(maker, company, id),
+    );
   }, 180_000);
   afterAll(async () => {
     await pool?.end();
@@ -111,6 +119,12 @@ suite("Database-backed Fleet workflow", () => {
   it("adds HR employees as drivers, assigns one to a vehicle and refuses double assignment", async () => {
     const employees = await repo.lookups(maker, { company_id: company, kind: "employee", search: "", limit: 30 });
     expect(employees.items.map((item) => item.id)).toEqual(expect.arrayContaining([employeeA, employeeB]));
+    const hr = new SourceHrRepository(pool);
+    const employee = await hr.getEmployee({ ...maker, activeCompanyId: company }, employeeA);
+    await expectAssistantEvidence(
+      { people: hr }, maker, company, `What is the department of employee ${employee.employee_number}?`,
+      "employee", employeeA, `Department: ${employee.department}`, (id) => hr.getEmployee({ ...maker, activeCompanyId: company }, id),
+    );
 
     const driver = await repo.saveDriver(
       maker,
@@ -175,6 +189,18 @@ suite("Database-backed Fleet workflow", () => {
       current_odometer: "84260",
       tool_count: 0,
     });
+    await expectAssistantEvidence(
+      { fleet: repo }, maker, company, "What is the odometer of vehicle KHI-6296?",
+      "fleet-vehicle", vehicle.record.id, "Current odometer (km): 84260", (id) => repo.getVehicle(maker, company, id),
+    );
+    await expectAssistantEvidence(
+      { fleet: repo }, maker, company, "What is the registration of VEH-001?",
+      "fleet-vehicle", vehicle.record.id, "Registration: KHI-6296", (id) => repo.getVehicle(maker, company, id),
+    );
+    await expectAssistantEvidence(
+      { fleet: repo }, maker, company, "What is the assigned vehicle registration of DRV-001?",
+      "fleet-driver", driver.record.id, "Assigned vehicle registration: KHI-6296", (id) => repo.getDriver(maker, company, id),
+    );
     await expect(
       repo.saveVehicle(maker, null, vehicleInput("LHR-8421", { current_driver_id: driver.record.id }), key(), key()),
     ).rejects.toMatchObject({ code: "FLEET_DRIVER_ASSIGNED" });
@@ -283,6 +309,10 @@ suite("Database-backed Fleet workflow", () => {
       supplier_name: "Synthetic fuel station",
       billing_status: "pending",
     });
+    await expectAssistantEvidence(
+      { fleet: repo }, maker, company, "What is the total of FUE-0001?",
+      "fleet-fuel", first.record.id, "Recorded amount: 14997.50", (id) => repo.getFuel(maker, company, id),
+    );
     const second = await repo.createFuel(
       maker,
       {
@@ -362,6 +392,10 @@ suite("Database-backed Fleet workflow", () => {
       total_amount: "28400.00",
       billing_status: "not_applicable",
     });
+    await expectAssistantEvidence(
+      { fleet: repo }, maker, company, "What is the description of MNT-0001?",
+      "fleet-maintenance", inHouse.record.id, "Work description: Battery replacement", (id) => repo.getMaintenance(maker, company, id),
+    );
     const outsourced = await repo.createMaintenance(
       maker,
       {

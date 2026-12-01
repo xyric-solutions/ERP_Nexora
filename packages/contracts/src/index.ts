@@ -19,3 +19,4 @@ export * from "./inventory/index.js";
 export * from "./inventory/stock.js";
 export * from "./sales/index.js";
 export * from "./fixed-assets/index.js";
+export * from "./assistant/index.js";

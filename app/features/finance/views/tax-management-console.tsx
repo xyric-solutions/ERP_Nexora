@@ -25,11 +25,11 @@ import { WorkTable, workSelectClass } from "@/shared/ui/work-table";
 import { TaxDefinitionForm, taxModuleLabels, taxTreatmentLabels } from "../components/tax-definition-form";
 import { TaxConfigurationPanel } from "../components/tax-configuration-panel";
 
-export function TaxManagementConsole() {
+export function TaxManagementConsole({ recordId }: { recordId?: string }) {
   const { activeCompany } = useSession();
-  return <CompanyTaxConsole key={activeCompany?.id ?? "none"} />;
+  return <CompanyTaxConsole key={JSON.stringify([activeCompany?.id, recordId])} recordId={recordId} />;
 }
-function CompanyTaxConsole() {
+function CompanyTaxConsole({ recordId }: { recordId?: string }) {
   const { api, activeCompany, session, csrfToken } = useSession();
   const searchId = useId();
   const statusRetry = useRef({ fingerprint: "", key: "" });
@@ -52,6 +52,14 @@ function CompanyTaxConsole() {
     [detail, setDetail] = useState<TaxDetail | null>(null);
   const company = activeCompany?.id,
     canRead = session?.user.permissions.includes("finance.tax.read");
+  useEffect(() => {
+    if (!company || !canRead || !recordId) return;
+    let active = true;
+    api.getTax(recordId, `?company_id=${encodeURIComponent(company)}`)
+      .then((result) => { if (active) setDetail(result); })
+      .catch(() => { if (active) setError("This tax definition could not be opened in the selected company."); });
+    return () => { active = false; };
+  }, [api, company, canRead, recordId]);
   const reload = useCallback(() => setRefresh((value) => value + 1), []);
   useEffect(() => {
     let cancelled = false;

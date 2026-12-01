@@ -275,7 +275,11 @@ export class SourceBankReceiptRepository {
     private readonly finance: FinancePostingService = new FinancePostingService(),
   ) {}
 
-  list(context: BankingActorContext, query: BankReceiptDirectoryQuery): Promise<BankReceiptDirectory> {
+  list(
+    context: BankingActorContext,
+    query: BankReceiptDirectoryQuery,
+    scope?: "created-by-actor",
+  ): Promise<BankReceiptDirectory> {
     return this.read(context, async (client) => {
       await this.requireScopedPermission(client, context, "banking.receipt.read", query.company_id);
       await this.requireCompanyAccess(client, context, query.company_id);
@@ -286,6 +290,7 @@ export class SourceBankReceiptRepository {
         values.push(value);
         return `$${values.length}`;
       };
+      if (scope === "created-by-actor") filters.push(`receipt.created_by=${add(context.actor.userId)}`);
       if (query.bank_account_id) filters.push(`receipt.bank_account_id=${add(query.bank_account_id)}`);
       if (query.state) filters.push(`receipt.state=${add(query.state)}`);
       if (query.posting_date_from) filters.push(`receipt.posting_date>=${add(query.posting_date_from)}::date`);

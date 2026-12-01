@@ -747,4 +747,28 @@ export class SourceStockRepository {
       });
     });
   }
+
+  valuationSummary(context: InventoryContext, company: string, asOf?: string) {
+    return this.transaction(context, company, "inventory.stock.read", false, async (client) => {
+      const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
+      const date = asOf ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const rows = await client.query<{
+        id: string; code: string; kind: string; date: string; value: string; total: string; count: number; base_only: boolean;
+      }>(
+        `with movements as (
+          select o.id,o.code,o.kind,o.movement_date::text as date,sum(e.value) as value,
+            bool_and(e.currency=$4) as in_base_currency
+          from inventory_stock_entry e
+          join inventory_stock_operation o on (o.tenant_id,o.company_id,o.id)=(e.tenant_id,e.company_id,e.operation_id)
+          where e.tenant_id=$1 and e.company_id=$2 and e.movement_date<=$3::date
+          group by o.id,o.code,o.kind,o.movement_date
+        )
+        select id,code,kind,date,round(value,$5)::text as value,round(sum(value) over(),$5)::text as total,
+          count(*) over()::int as count,bool_and(in_base_currency) over() as base_only
+        from movements order by abs(value) desc,code,id limit 21`,
+        [context.tenantId, company, date, base.code, base.decimalPlaces],
+      );
+      return { asOf: date, currency: base.code, rows: rows.rows[0]?.base_only ? rows.rows : [] };
+    });
+  }
 }

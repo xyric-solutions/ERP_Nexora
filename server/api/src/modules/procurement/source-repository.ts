@@ -26,6 +26,7 @@ import {
   purchaseMutationSchema,
   purchaseFlowSchema,
   supplierSchema,
+  supplierSummarySchema,
   supplierMutationSchema,
   savePurchaseRequestSchema,
   savePurchaseInputSchema,
@@ -540,6 +541,17 @@ export class SourceProcurementRepository {
             ? this.continuation(items.at(-1)!.id, { tenant: context.tenantId, ...query, cursor: undefined })
             : null,
       };
+    });
+  }
+  supplierSummary(context: ProcurementContext, company: string, id: string) {
+    return this.transaction(context, company, "procurement.vendor.read", false, async (client) => {
+      const result = await client.query(
+        `select id,company_id,code,name,email,phone,status,risk_status from procurement_supplier
+          where tenant_id=$1 and company_id=$2 and id=$3`,
+        [context.tenantId, company, id],
+      );
+      if (!result.rowCount) fail("The supplier is not available in this company.", "SUPPLIER_NOT_FOUND", 404);
+      return supplierSummarySchema.parse(result.rows[0]);
     });
   }
   private async vendor(

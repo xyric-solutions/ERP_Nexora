@@ -168,6 +168,9 @@ test.describe("Persisted unified Purchase workflow", () => {
   }
   async function requestToOrder(page: Page, baseURL: string, vendor: "A" | "B") {
     await page.goto("/#/purchases/add-requisition");
+    await page.getByLabel("Line 1 product", { exact: true }).click();
+    await page.getByRole("option", { name: "Enter custom product / service", exact: true }).click();
+    await page.getByLabel("Line 1 product name", { exact: true }).fill(`Synthetic product ${vendor}`);
     await page.getByLabel("Line 1 description", { exact: true }).fill(`Synthetic product ${vendor}`);
     await page.getByLabel("Line 1 item code", { exact: true }).fill(`ITEM-${vendor}`);
     await page.getByLabel("Line 1 quantity", { exact: true }).fill("10");
@@ -214,6 +217,7 @@ test.describe("Persisted unified Purchase workflow", () => {
       "Purchase Order",
       "Receive Products",
       "Bills",
+      "Purchase Returns",
       "Payment",
       "Multi-vendor Payment",
       "Suppliers",

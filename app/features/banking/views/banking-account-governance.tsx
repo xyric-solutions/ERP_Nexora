@@ -619,7 +619,15 @@ export function BankAccountApprovals() {
   );
 }
 
-export function BankAccountDetailWorkspace({ accountId, onBack }: { accountId: string; onBack: () => void }) {
+export function BankAccountDetailWorkspace({
+  accountId,
+  companyId,
+  onBack,
+}: {
+  accountId: string;
+  companyId?: string;
+  onBack: () => void;
+}) {
   const notify = useActionFeedback();
   const { api, csrfToken, session, loading: sessionLoading } = useSession();
   const client = useMemo(() => new BankingApiClient(api), [api]);
@@ -634,14 +642,14 @@ export function BankAccountDetailWorkspace({ accountId, onBack }: { accountId: s
     if (!accountId || !canRead) return;
     setLoading(true);
     try {
-      setAccount(await client.account(accountId));
+      setAccount(await api.getBankAccount(accountId, companyId));
       setError("");
     } catch (caught) {
       setError(failure(caught));
     } finally {
       setLoading(false);
     }
-  }, [accountId, canRead, client]);
+  }, [accountId, api, canRead, companyId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadAccount(), 0);
@@ -703,7 +711,7 @@ export function BankAccountDetailWorkspace({ accountId, onBack }: { accountId: s
           <>
             <dl className="grid gap-3 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-2 xl:grid-cols-4">
               {[
-                ["Bank", `${account.bank_name}${account.branch ? ` · ${account.branch}` : ""}`],
+                ["Bank", [account.bank_name, account.branch].filter(Boolean).join(" · ") || "Not recorded"],
                 ["Account number", account.account_number_masked],
                 ["IBAN", account.iban_masked ?? "Not recorded"],
                 ["SWIFT / BIC", account.swift_bic || "Not recorded"],
@@ -730,14 +738,16 @@ export function BankAccountDetailWorkspace({ accountId, onBack }: { accountId: s
                 </div>
               ))}
             </dl>
-            <Alert>
-              <AlertTitle>Statement and reconciliation are not yet live</AlertTitle>
-              <AlertDescription>
-                No prototype statement rows are substituted for this persisted account. Those screens remain a later
-                Banking slice.
-              </AlertDescription>
-            </Alert>
-            {canChangeStatus && (account.state === "active" || account.state === "inactive") ? (
+            {companyId === undefined ? (
+              <Alert>
+                <AlertTitle>Statement and reconciliation are not yet live</AlertTitle>
+                <AlertDescription>
+                  No prototype statement rows are substituted for this persisted account. Those screens remain a later
+                  Banking slice.
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            {companyId === undefined && canChangeStatus && (account.state === "active" || account.state === "inactive") ? (
               <div className="max-w-xl space-y-3">
                 <Button
                   variant="destructive"

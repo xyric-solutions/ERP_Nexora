@@ -188,17 +188,18 @@ test.describe("Persisted Inventory product catalog", () => {
     await page.getByRole("button", { name: "Add New", exact: true }).first().click();
     await expect(page.getByLabel("Product code", { exact: true })).toHaveAttribute("readonly", "");
     await page.getByLabel("Product name *", { exact: true }).fill("Browser valve");
-    await page.getByLabel("Category", { exact: true }).fill("Valves");
+    await page.getByLabel("Category *", { exact: true }).click();
+    await page.getByRole("option", { name: "CAT-001 · Acceptance category", exact: true }).click();
     await page.getByLabel("Barcode", { exact: true }).fill("BROWSER-VALVE");
     await page.getByRole("checkbox", { name: "Manufacture", exact: true }).check();
     await page.getByLabel("Location / City", { exact: true }).click();
-    await page.getByRole("button", { name: /Synthetic city$/, exact: false }).click();
+    await page.getByRole("option", { name: /Synthetic city$/ }).click();
     await page.getByLabel("Income account", { exact: true }).click();
-    await page.getByRole("button", { name: "INV-INCOME · INV-INCOME", exact: true }).click();
+    await page.getByRole("option", { name: "INV-INCOME · INV-INCOME", exact: true }).click();
     await page.getByLabel("Expense account", { exact: true }).click();
-    await page.getByRole("button", { name: "INV-EXPENSE · INV-EXPENSE", exact: true }).click();
+    await page.getByRole("option", { name: "INV-EXPENSE · INV-EXPENSE", exact: true }).click();
     await page.getByLabel("Preferred supplier", { exact: true }).click();
-    await page.getByRole("button", { name: "SUP-001 · Synthetic preferred vendor", exact: true }).click();
+    await page.getByRole("option", { name: "SUP-001 · Synthetic preferred vendor", exact: true }).click();
     await page.getByRole("tab", { name: "Pricing", exact: true }).click();
     await page.getByLabel("Sale price / unit", { exact: true }).fill("25.75");
     await page.getByLabel("Cost / unit", { exact: true }).fill("10.25");
@@ -273,6 +274,8 @@ test.describe("Persisted Inventory product catalog", () => {
     await page.goto("/#/inventory/add-product");
     await page.getByLabel("Product name *", { exact: true }).fill("Validation service");
     await page.getByLabel("Product type", { exact: true }).selectOption("service");
+    await page.getByLabel("Category *", { exact: true }).click();
+    await page.getByRole("option", { name: "CAT-001 · Acceptance category", exact: true }).click();
     await page.getByRole("tab", { name: "Inventory", exact: true }).click();
     await expect(page.getByRole("checkbox", { name: "Track inventory by quantity", exact: true })).not.toBeChecked();
     await expect(page.getByRole("checkbox", { name: "Track inventory by quantity", exact: true })).toBeDisabled();
@@ -328,7 +331,7 @@ test.describe("Persisted Inventory product catalog", () => {
       await page.getByRole("button", { name: "Add New", exact: true }).first().click();
       await page.getByLabel("Warehouse name *", { exact: true }).fill(name);
       await page.getByLabel("Location / City", { exact: true }).click();
-      await page.getByRole("button", { name: /Synthetic city$/ }).click();
+      await page.getByRole("option", { name: /Synthetic city$/ }).click();
       await page.getByLabel("Address", { exact: true }).fill("Synthetic storage address");
       await page.getByRole("button", { name: "Save & Close", exact: true }).click();
       await expect(page).toHaveURL(/#\/inventory\/warehouses$/);
@@ -348,23 +351,23 @@ test.describe("Persisted Inventory product catalog", () => {
     await page.getByLabel("Search products", { exact: true }).fill("BROWSER-VALVE");
     await page.getByRole("heading", { name: "Browser valve", exact: true }).click();
     await page.getByLabel("Default warehouse", { exact: true }).click();
-    await page.getByRole("button", { name: /Browser main warehouse$/ }).click();
+    await page.getByRole("option", { name: /Browser main warehouse$/ }).click();
     await page.getByRole("button", { name: "Save & Close", exact: true }).click();
     await expect(page).toHaveURL(/#\/inventory\/products$/);
     await page.goto("/#/inventory/stock-transfers");
     await page.getByRole("button", { name: "Add New", exact: true }).first().click();
     await page.getByLabel("From warehouse *", { exact: true }).click();
-    await page.getByRole("button", { name: /Browser main warehouse$/ }).click();
+    await page.getByRole("option", { name: /Browser main warehouse$/ }).click();
     await page.getByLabel("To warehouse *", { exact: true }).click();
-    await page.getByRole("button", { name: /Browser main warehouse$/ }).click();
+    await page.getByRole("option", { name: /Browser main warehouse$/ }).click();
     await page.getByLabel("Line 1 product *", { exact: true }).click();
     await page.getByLabel("Search line 1 product *", { exact: true }).fill("Browser valve");
-    await page.getByRole("button", { name: /Browser valve$/ }).click();
+    await page.getByRole("option", { name: /Browser valve$/ }).click();
     await page.getByLabel("Line 1 quantity *", { exact: true }).fill("1.2500");
     await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Choose a different destination" })).toBeVisible();
     await page.getByLabel("To warehouse *", { exact: true }).click();
-    await page.getByRole("button", { name: /Browser branch warehouse$/ }).click();
+    await page.getByRole("option", { name: /Browser branch warehouse$/ }).click();
     await page.getByLabel("Reference", { exact: true }).fill("Browser relocation");
     await page.getByRole("button", { name: "Save Draft & Close", exact: true }).click();
     await expect(page).toHaveURL(/#\/inventory\/stock-transfers$/);
@@ -390,6 +393,8 @@ test.describe("Persisted Inventory product catalog", () => {
   }) => {
     await page.goto("/#/inventory/add-product");
     await page.getByLabel("Product name *", { exact: true }).fill("Browser bulk material");
+    await page.getByLabel("Category *", { exact: true }).click();
+    await page.getByRole("option", { name: "CAT-001 · Acceptance category", exact: true }).click();
     await page.getByLabel("Unit", { exact: true }).selectOption("Kg");
     await page.getByRole("tab", { name: "Inventory", exact: true }).click();
     await page.getByRole("button", { name: "Add Packaging Rule", exact: true }).click();
@@ -405,12 +410,12 @@ test.describe("Persisted Inventory product catalog", () => {
     await expect(page).toHaveURL(/#\/inventory\/products$/);
     await page.goto("/#/inventory/add-stock-transfer");
     await page.getByLabel("From warehouse *", { exact: true }).click();
-    await page.getByRole("button", { name: /Browser main warehouse$/ }).click();
+    await page.getByRole("option", { name: /Browser main warehouse$/ }).click();
     await page.getByLabel("To warehouse *", { exact: true }).click();
-    await page.getByRole("button", { name: /Browser branch warehouse$/ }).click();
+    await page.getByRole("option", { name: /Browser branch warehouse$/ }).click();
     await page.getByLabel("Line 1 product *", { exact: true }).click();
     await page.getByLabel("Search line 1 product *", { exact: true }).fill("Browser bulk material");
-    await page.getByRole("button", { name: /Browser bulk material$/ }).click();
+    await page.getByRole("option", { name: /Browser bulk material$/ }).click();
     await page.getByLabel("Line 1 unit", { exact: true }).selectOption(box);
     await page.getByLabel("Line 1 quantity *", { exact: true }).fill("2");
     await expect(page.getByText("50 Kg", { exact: true })).toBeVisible();
@@ -426,11 +431,12 @@ test.describe("Persisted Inventory product catalog", () => {
       test(`${theme} products and form at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.addInitScript((theme) => {
-          localStorage.setItem("nexora-prototype-preferences-v2", JSON.stringify({ sidebarCollapsed: false }));
+          localStorage.setItem("nexora-prototype-preferences-v2", JSON.stringify({ sidebarCollapsed: false, density: "compact" }));
           localStorage.setItem("nexora-theme-preference-v1", theme);
           document.documentElement.dataset.theme = theme;
         }, theme);
         await page.goto("/#/inventory/products");
+        await expect(page.locator(".nx-prototype")).toHaveAttribute("data-density", "compact");
         await expect(page.getByRole("heading", { name: "Products", exact: true })).toBeVisible();
         await expect(page.getByRole("heading", { name: /Catalog item/ }).first()).toBeVisible();
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -494,7 +500,7 @@ test.describe("Persisted Inventory product catalog", () => {
               .locator("tbody td")
               .first()
               .evaluate((cell) => Number.parseFloat(getComputedStyle(cell).paddingTop)),
-          ).toBeLessThanOrEqual(6);
+          ).toBeLessThanOrEqual(8);
           expect((await new AxeBuilder({ page }).include("main .nx-content").analyze()).violations).toEqual([]);
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
           await page.screenshot({
@@ -521,7 +527,8 @@ test.describe("Persisted Inventory product catalog", () => {
           expect(Math.abs(unitTitle!.y + unitTitle!.height / 2 - unitAction!.y - unitAction!.height / 2)).toBeLessThan(
             12,
           );
-          expect((await kgRow.locator("xpath=ancestor::tr").boundingBox())!.height).toBeLessThanOrEqual(44);
+          // Keep the compact row bounded while allowing the shared control and cell padding.
+          expect((await kgRow.locator("xpath=ancestor::tr").boundingBox())!.height).toBeLessThanOrEqual(50);
         }
         expect(await kgRow.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

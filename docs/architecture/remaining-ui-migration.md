@@ -1,5 +1,135 @@
 # Remaining UI migration checklist
 
+## 2026-12-01 - Assistant report and source discovery verification
+
+- The assistant now resolves report measures separately from question phrasing and routes them to company-scoped ledger, budget, fixed asset, HR, stock and banking queries. An exact name or reference in a search without a module can be resolved across the authorized source catalogue. Ambiguous or incomplete matches remain unavailable.
+- The financial position cites posted journals. Inventory value cites the stock operations behind posted ledger movements. Fixed Assets uses the register's net book value, and Budget uses the latest approved baseline or revision per plan with recorded actuals and transfers. A plan without an approved comparison version is cited with that limitation when its record is available.
+- Chrome reproduced all six reported failures before the change. The updated chat answered each original question, matched the source report or directory, and opened the exact record returned by the detail endpoint. The live evidence is in `tmp/assistant-synthetic/live-report-answers.json`.
+- CUS-004, PRJ-003 and LOC-003 were created and edited through local ERP forms. Chrome verified the edited values, two-record comparison, single-record follow-up, and a company-scoped exact-name search without a module. Fresh-record evidence is in `tmp/assistant-synthetic/report-review-fresh-records.json`.
+- The 39-source Chrome check passed, along with restricted-user and company-isolation checks. The desktop automation connection could not reach the open tab, so the live checks used a separate Chrome window with the same localhost database.
+
+## 2026-12-01 - Full assistant review
+
+- The assistant interprets common questions locally. It uses the same permission-checked company repositories for exact record lookups, multiple fields, comparisons of records of the same type, lists, counts, supported filters and follow-ups. Customer and supplier document filters resolve the party to a unique company record before querying by ID.
+- Record summaries display available business fields. Exact field questions return the requested values. The chat preserves the existing citation routes and brings new answers into view. No stylesheets were retired.
+- Lists display up to 20 source links. Exact counts use a repository total or a completed lookup. Missing, ambiguous and unsupported requests use the established unavailable response.
+- Chrome verified a directory question and an exact record citation for each of the 39 source types. The exact route checks compared the record IDs returned by each detail endpoint. Evidence is in `tmp/assistant-synthetic/assistant-full-review-results.json`. The separate Chrome test session used the same localhost API and database. Desktop automation could not connect to the already-open browser tab.
+- The Juniper Lantern Works customer CUS-003, project PRJ-002, and location LOC-002 were created and edited through the ERP forms. The assistant retrieved the original values and then the changes, with the same exact record links. Evidence is in `tmp/assistant-synthetic/fresh-record-results.json`.
+- Local checks covered the Nexora-only response, unauthenticated requests, restricted module reads, a separate company and mismatched follow-up context. The production build, typecheck, theme audit, 1,704 unit tests, 29 contract tests and 47 PostgreSQL integration tests passed.
+- Open-ended workflow advice and questions about prototype workspaces still require a persistent, authorized source of their own.
+
+## 2026-12-01 - Assistant answers for customer and Sales reports
+
+- The chat now recognizes customer counts, Sales Orders created this month, unpaid invoices, and the customer with the highest posted sales total. Aggregate answers display a summary above the existing record citations.
+- Customer counts use the scoped directory total. Sales Orders use their stored creation timestamp. Unpaid invoices use positive posted receivables balances, including partial payment. Sales rankings use posted invoice totals less posted Sales credit notes in a single recorded base currency. Finance-derived answers require both Sales and Receivables read permissions.
+- Results preserve the existing 20-citation limit and flag additional matches. The previous overdue invoice query and the required unavailable message remain available.
+
+## 2026-12-01 - Local assistant dataset and workflow verification
+
+- The Juniper Lantern Works synthetic test company contains PostgreSQL records for all 39 assistant sources. Chrome validated each factual answer, clicked its citation, and checked the exact ID returned by the source detail endpoint. Local checks also covered customer follow-ups, the Nexora-only fallback, a restricted user, and a different company. Evidence is under `tmp/assistant-synthetic/`.
+- Banking account transactions now pass the authenticated user to PostgreSQL alongside the tenant. This allows currency row-level security to evaluate the authorized actor during account creation and approval. The lifecycle integration test runs with a non-owner database role.
+- Production Planning and Manufacturing Order forms adopt the canonical recipe and version returned on save. Requirements previews respect the in-flight action, so a clean saved plan stays convertible. The patch uses the existing work form, buttons, and semantic theme tokens.
+- Fixed Assets tables use the shared keyboard-scroll region and retain remote pagination. The duplicate region and focus stop were removed. No stylesheets were retired.
+- The workspace restores saved display preferences before writing them back. This preserves the selected density when React replays mount effects.
+- The exact record routes, four assistant list queries, and the persisted Sales customer creation and update were exercised against localhost. Employee Expense Claims and prototype-only workspaces still require persistent workflows before they can provide assistant evidence. The remaining catalogue needs route-level acceptance testing.
+- The production build and typecheck passed with cached font assets. The 1,698 unit tests, 29 contract tests, 208 PostgreSQL integration tests, and 40 distinct module browser cases passed. Inventory and Fixed Assets passed light and dark browser checks at 390, 768, and 1440 pixels. See `tmp/assistant-synthetic/report.md` for the test results and source links.
+
+## 2026-12-01 - AI Assistant coverage across live modules
+
+- The existing chat and versioned assistant endpoint retrieve exact records by
+  code, reference, or supported quoted name. The assistant supports live Sales
+  and Purchase documents, Customers, Suppliers, Inventory records, Bank
+  Payments, Receipts and Transfers, Employee records, Manufacturing orders,
+  plans and BOMs, Fleet vehicles, drivers, fuel and maintenance entries, Fixed
+  Assets, Budget versions, Tax definitions, nominal accounts, journals, and
+  reporting Projects and Locations.
+- Answers reuse each source repository's read permission and company authority.
+  Follow-ups use up to eight turns from the same thread and check the resulting
+  record ID against the preceding citation. Missing, ambiguous, unconnected or
+  unauthorized records return the standard unavailable message.
+- Assistant links open the existing persistent record routes. Company-scoped
+  detail views cover Customer and Supplier directory records, reporting
+  Projects and Locations, and Fleet fuel and maintenance entries. Tax links
+  open the selected tax definition. Bank, Journal, Nominal and HR record
+  lookups are scoped to the company selected in the session.
+- Expense account evidence comes from Accounting. Expense Claims and other
+  fixture-only modules need an authoritative backend before they can supply
+  assistant evidence. Secondary AI governance views remain prototypes.
+- The Budget transfer test uses fiscal periods beyond the database date so it
+  exercises the application rule for open, unelapsed periods as the calendar
+  changes.
+- The production build, typecheck, 78 focused unit tests, 29 contract tests,
+  targeted PostgreSQL integration suites, generated API check, theme audit
+  and whitespace checks passed. The route test covered all 39 citation types.
+  Edge followed 20 citations to exact API records backed by disposable
+  PostgreSQL at 390, 768 and 1440 pixels. The same run verified chained Customer
+  follow-ups, denied permissions, mismatched company requests and a deep link
+  from another selected company. Evidence is in
+  `tmp/assistant-expansion/browser-results.json`. No stylesheets were retired.
+
+## 2026-12-01 - Evidence-based AI Assistant
+
+- The AI Assistant chat uses the authenticated, read-only `POST /api/v1/assistant/questions`
+  endpoint. The API requires the selected company and reuses the source modules'
+  read permissions and company access checks. Chat history stores prompts by
+  tenant, company and user. Reopened threads recheck their evidence with the API.
+- Supported lookups include exact sales orders, sales invoices, purchase orders
+  and products by code, plus overdue customer invoices, purchase orders waiting
+  for approval, low-stock items and active bank and cash ledger balances. A
+  follow-up can use the preceding explicit record reference from its own thread.
+  Lists show up to 20 citations and indicate when more matches exist.
+- Every factual answer links to its source record. The bank link opens a
+  company-scoped, read-only account detail, and tracked product details display
+  posted on-hand stock. Unsupported, absent, ambiguous and unauthorized data
+  return the required unavailable message. Connection failures offer a retry.
+  The secondary AI governance views remain prototypes.
+- Production build, typecheck, generated API and Sales contract checks, focused
+  unit tests, disposable PostgreSQL tests, theme audit and whitespace checks
+  passed. Edge checked light and dark at 390, 768 and 1440 pixels using synthetic
+  API responses. It covered empty and disabled states, the required fallback,
+  retry, keyboard focus, an exact sales order link, history, and the exact bank
+  account link at desktop width. Screenshots and results are under
+  `tmp/assistant-verification/`. No stylesheets were retired or font and colour
+  exceptions introduced. Connect future sources through authorized repositories
+  and existing record routes.
+
+## 2026-12-01 - AI Assistant chatboard
+
+- The AI Assistant sidebar entry and Nexora AI toolbar shortcut open the
+  approved chatboard with conversation history, New chat, and a message
+  composer. The same component presents a collapsible history on narrow
+  workspaces. It uses shared controls and the central Nexora theme tokens.
+- The chat uses Nexora’s existing sample analysis and approval fixtures.
+  Browser-tab history survives reloads and is scoped to the signed-in tenant,
+  company, and user. Impersonation sessions use temporary in-memory history.
+- Removed the old assistant drawer and the landing page’s modes, dashboards,
+  reports, and action panels. Retired their unused selectors after checking
+  active source references. My Work, Explain This Number, and saved routes
+  for the nine secondary pages remain available.
+- `npm.cmd run build:web`, 27 focused unit tests, the intelligence source
+  regression test, focused ESLint, catalogue and theme checks, and
+  `git diff --check` passed. Compiled CSS evidence is in
+  `tmp/ai-chat-implementation/compiled-css-checks.json`. Visual comparison in
+  the existing Chrome window remains pending because its automation
+  connection was unavailable.
+
+## 2026-12-01 - Direct AI Assistant navigation
+
+- AI Assistant is the first sidebar entry. It opens the existing chat workspace
+  directly from the full sidebar, desktop rail, or mobile menu. The nine
+  secondary pages are hidden from navigation and global search. Their existing
+  links from the assistant and saved routes still resolve.
+- The shell uses its existing theme tokens and focus styles. The assistant
+  still uses mock company data. No stylesheet was retired and this change
+  adds no font or colour exceptions.
+- Edge verification used a synthetic authenticated session at 390, 768, and
+  1440 pixels in light and dark themes. It covered the first menu position,
+  keyboard activation, chat submission, the source link, global search, and
+  the collapsed desktop rail. Evidence is in `tmp/ai-assistant-navigation/`.
+- The 13 shell navigation tests, focused ESLint, catalogue and theme checks,
+  `git diff --check`, and `npm.cmd run build:web` passed. The production build
+  used an isolated output directory and network access to fetch Geist Mono.
+
 ## 2026-12-01 - PR #14 integration
 
 - Registration uses the shared NativeSelect for all four dropdowns. The work

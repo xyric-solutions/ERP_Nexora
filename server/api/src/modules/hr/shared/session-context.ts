@@ -45,6 +45,7 @@ export async function loadHrSessionContext(
   return {
     tenantId: session.tenantId,
     actor,
+    ...(session.activeCompanyId ? { activeCompanyId: session.activeCompanyId } : {}),
     ...(session.impersonation
       ? { realActorId: session.userId, impersonationRequestId: session.impersonation.requestId }
       : {}),

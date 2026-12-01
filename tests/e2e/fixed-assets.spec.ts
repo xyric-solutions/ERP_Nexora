@@ -24,9 +24,9 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
   const storage = new S3ObjectStorage({
     endpoint: process.env.TEST_S3_ENDPOINT ?? "http://127.0.0.1:59000",
     region: "us-east-1",
-    bucket: "nexora-test",
-    accessKeyId: "nexora-test",
-    secretAccessKey: "nexora-test-secret",
+    bucket: process.env.TEST_S3_BUCKET ?? "nexora-test",
+    accessKeyId: process.env.TEST_S3_ACCESS_KEY_ID ?? "nexora-test",
+    secretAccessKey: process.env.TEST_S3_SECRET_ACCESS_KEY ?? "nexora-test-secret",
     forcePathStyle: true,
   });
   let f: Awaited<ReturnType<typeof setupAssetFixture>>,
@@ -400,7 +400,7 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
     await search.press("Enter");
     await expect(productBox).toContainText(product.name);
     await expect(search).toHaveCount(0);
-    await expect(page.getByLabel("Line 1 unit", { exact: true })).toHaveValue("Hour");
+    await expect(page.getByLabel("Line 1 unit", { exact: true }).locator("option:checked")).toHaveText("Hour");
     await expect(page.getByLabel("Line 1 item code", { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Line 1 product name", { exact: true })).toHaveCount(0);
     await page.getByLabel("Line 1 quantity", { exact: true }).fill("2");
@@ -421,7 +421,7 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
     await expect(summary.locator("dd").last()).toHaveText("USD 22.50");
     const saved = await f.procurement.get(f.maker, f.company, draft.id);
     expect(saved.total_amount).toBe("22.50");
-    expect(saved.lines[0]).toMatchObject({ product_id: product.id, discount_amount: "2.00" });
+    expect(saved.lines[0]).toMatchObject({ product_id: product.id, uom: "Hour", discount_amount: "2.00" });
     expect(saved.additional_charges?.[0]).toMatchObject({
       description: "Delivery freight",
       amount: "5.00",

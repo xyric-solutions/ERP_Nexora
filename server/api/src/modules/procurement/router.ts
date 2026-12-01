@@ -27,6 +27,7 @@ export type ProcurementRepository = Pick<
   | "save"
   | "action"
   | "suppliers"
+  | "supplierSummary"
   | "saveSupplier"
 >;
 const identity = z.string().trim().min(1).max(128);
@@ -74,6 +75,12 @@ export function createProcurementRouter(
     const query = purchaseQuerySchema.parse(req.query),
       context = await loadBankingSessionContext(req, dependencies);
     res.json(await handle(() => dependencies.repository.suppliers(context, query)));
+  });
+  router.get("/suppliers/:id", async (req, res) => {
+    const { company_id } = companyQuery.parse(req.query);
+    const id = identity.parse(req.params.id);
+    const context = await loadBankingSessionContext(req, dependencies, false, company_id);
+    res.json(await handle(() => dependencies.repository.supplierSummary(context, company_id, id)));
   });
   router.get("/products", async (req, res) => {
     const query = procurementLookupQuerySchema.parse(req.query),
