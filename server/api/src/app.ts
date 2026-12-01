@@ -1,6 +1,9 @@
 import { createInventoryRouter, type InventoryRepository } from "./modules/inventory/router.js";
 import { createStockRouter, type StockRepository } from "./modules/inventory/stock-router.js";
 import { createSalesRouter, type SalesRepository } from "./modules/sales/router.js";
+import { createAssistantRouter } from "./modules/assistant/router.js";
+import { BudgetReporting } from "./modules/budget/reporting.js";
+import { SubledgerReports } from "./modules/finance/subledger/reports.js";
 import { createManufacturingRouter, type ManufacturingRepository } from "./modules/manufacturing/router.js";
 import { createFleetRouter, type FleetRepository } from "./modules/fleet/router.js";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -535,6 +538,40 @@ export function createApp(dependencies: AppDependencies): Express {
       "/api/v1/procurement",
       createProcurementRouter({
         repository: dependencies.procurementRepository,
+        authentication: dependencies.authService,
+        sessions: dependencies.sessionService,
+        secureCookies: dependencies.config.nodeEnv === "production",
+        allowedOrigins: dependencies.config.allowedOrigins,
+      }),
+    );
+  }
+  if (dependencies.authService && dependencies.sessionService) {
+    app.use(
+      "/api/v1/assistant",
+      createAssistantRouter({
+        sources: {
+          sales: dependencies.salesRepository,
+          purchases: dependencies.procurementRepository,
+          inventory: dependencies.inventoryRepository,
+          banking: dependencies.bankingRepository,
+          payments: dependencies.bankingPaymentRepository,
+          receipts: dependencies.bankingReceiptRepository,
+          bankTransfers: dependencies.bankingTransferRepository,
+          subledger: dependencies.subledgerRepository,
+          stock: dependencies.stockRepository,
+          people: dependencies.hrRepository,
+          manufacturing: dependencies.manufacturingRepository,
+          fleet: dependencies.fleetRepository,
+          assets: dependencies.fixedAssetsService,
+          assetReports: dependencies.fixedAssetsService?.reports,
+          budget: dependencies.budgetRepository,
+          budgetReports: dependencies.budgetRepository && new BudgetReporting(dependencies.budgetRepository),
+          financeReports: dependencies.subledgerRepository && new SubledgerReports(dependencies.subledgerRepository),
+          tax: dependencies.taxRepository,
+          journals: dependencies.financeJournalRepository,
+          nominals: dependencies.financeNominalRepository,
+          masters: dependencies.referenceMasterRepository,
+        },
         authentication: dependencies.authService,
         sessions: dependencies.sessionService,
         secureCookies: dependencies.config.nodeEnv === "production",

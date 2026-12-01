@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { PassThrough } from "node:stream";
 import request from "supertest";
 import { createApp } from "../../server/api/src/app.js";
@@ -78,6 +79,11 @@ run("Company reporting reference masters", () => {
         key(),
       );
       expect(first.record).toMatchObject({ company_id: company, version: 1, status: "active" });
+      const source = kind === "projects" ? "project" : "location";
+      await expectAssistantEvidence(
+        { masters: repo }, actor, company, `What is the status of ${source} REPORTING?`, source,
+        first.record.id, "Status: Active", (id) => repo.get(actor, kind, company, id),
+      );
       expect(await repo.get(actor, kind, company, first.record.id)).toEqual(first.record);
       const updated = await repo.update(
         actor,

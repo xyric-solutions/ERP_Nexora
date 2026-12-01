@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assetQuerySchema } from "../../packages/contracts/src/index.js";
 import { createDisposableSourceDatabase } from "../security/disposable-source-database.js";
@@ -98,6 +99,11 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
       detail = await f.service.detail(f.maker, f.company, asset.id);
     expect(asset.code).toMatch(/^FA-\d{3,}$/);
     expect(asset.cost).toBe("250000.00000000");
+    await expectAssistantEvidence(
+      { assets: f.service }, f.maker, f.company, `What is the cost of asset ${asset.code}?`,
+      "asset", asset.id, `Acquisition cost: ${asset.base_currency} ${asset.cost}`,
+      async (id) => (await f.service.detail(f.maker, f.company, id)).asset,
+    );
     expect(detail.source.source_type).toBe("bank_payment");
     expect(detail.schedule.rows[0]?.amount).toBe("5000.00");
     expect(

@@ -85,6 +85,7 @@ import {
   type FinanceJournalPage,
 } from "@/features/finance/views/finance-journals-workspace";
 import { ReferenceMasterWorkspace } from "@/features/master-data/views/reference-master-workspace";
+import { CompanyRecordDetail } from "@/shared/ui/company-record-detail";
 import { BankingReconciliationWorkspace } from "@prototype/features/banking/views/banking-reconciliation-live";
 import { BankingReconciliationRegister } from "@prototype/features/banking/views/banking-reconciliation-register";
 import { HrOrganizationStructureSheetWorkspace as HrOrganizationStructureWorkspace } from "@prototype/features/hr/views/hr-organization-structure-sheet-workspace";
@@ -2966,7 +2967,8 @@ function PrototypeContentBody(props: PrototypeContentProps) {
         }
       />
     );
-  if (context.moduleId === "finance" && context.pageId === "taxes") return <TaxManagementConsole />;
+  if (context.moduleId === "finance" && context.pageId === "taxes")
+    return <TaxManagementConsole recordId={context.recordRef} />;
   if (context.moduleId === "finance" && context.pageId === "retired-module")
     return (
       <section className="rounded-xl border border-border bg-card p-6">
@@ -3010,6 +3012,14 @@ function PrototypeContentBody(props: PrototypeContentProps) {
     );
   }
   if (context.moduleId === "finance" && ["reporting-projects", "reporting-locations"].includes(context.pageId)) {
+    if (context.recordRef?.startsWith("view:"))
+      return (
+        <CompanyRecordDetail
+          kind={context.pageId === "reporting-projects" ? "project" : "location"}
+          id={context.recordRef.slice(5)}
+          onBack={() => props.onNavigate("finance", context.pageId)}
+        />
+      );
     return (
       <ReferenceMasterWorkspace
         kind={context.pageId === "reporting-projects" ? "projects" : "locations"}
@@ -3335,6 +3345,8 @@ function PrototypeContentBody(props: PrototypeContentProps) {
     );
   }
   if (context.moduleId === "purchases") {
+    if (context.pageId === "suppliers" && context.recordRef?.startsWith("view:"))
+      return <CompanyRecordDetail kind="supplier" id={context.recordRef.slice(5)} onBack={() => props.onNavigate("purchases", "suppliers")} />;
     return (
       <PurchaseWorkspace
         page={context.pageId}
@@ -3479,6 +3491,14 @@ function PrototypeContentBody(props: PrototypeContentProps) {
 
   // Live Fleet pages (Vehicles, Drivers, Fuel, Maintenance, Fuel Efficiency) come before the prototypes.
   if (context.moduleId === "fleet" && isFleetLivePage(context.pageId)) {
+    if (context.recordRef?.startsWith("view:") && ["fuel-register", "maintenance-entries"].includes(context.pageId))
+      return (
+        <CompanyRecordDetail
+          kind={context.pageId === "fuel-register" ? "fuel" : "maintenance"}
+          id={context.recordRef.slice(5)}
+          onBack={() => props.onNavigate("fleet", context.pageId)}
+        />
+      );
     return (
       <FleetLiveWorkspace
         page={context.pageId}

@@ -24,7 +24,9 @@ import { SourceManufacturingRepository } from "../../server/api/src/modules/manu
 import { SourceStockRepository } from "../../server/api/src/modules/inventory/stock-repository.js";
 import { SourceProcurementRepository } from "../../server/api/src/modules/procurement/source-repository.js";
 import { SourceSubledgerRepository } from "../../server/api/src/modules/finance/subledger/source-repository.js";
+import { SubledgerReports } from "../../server/api/src/modules/finance/subledger/reports.js";
 import { SourceSalesRepository } from "../../server/api/src/modules/sales/source-repository.js";
+import { answerAssistantQuestion } from "../../server/api/src/modules/assistant/service.js";
 import { FinancePostingService } from "../../server/api/src/modules/finance/posting/service.js";
 import { createFinanceTransactionClient } from "../../server/api/src/modules/finance/posting/types.js";
 import { setupSubledgerFixture, subledgerActor, subledgerPermissions } from "./subledger-fixture.js";
@@ -159,7 +161,7 @@ suite("Immutable posted stock and central accounting", () => {
       await bootstrap.end();
     }
   });
-  async function product(method: "fifo" | "weighted_average" = "fifo", manufacture = false) {
+  async function product(method: "fifo" | "weighted_average" = "fifo", manufacture = false, lowStock = "0") {
     const record = (
       await inventory.save(
         maker,
@@ -172,6 +174,7 @@ suite("Immutable posted stock and central accounting", () => {
           unit: "Each",
           stock_account_id: stockAccount,
           manufacture_enabled: manufacture,
+          low_stock_level: lowStock,
         }),
         key(),
         key(),
@@ -476,8 +479,9 @@ suite("Immutable posted stock and central accounting", () => {
     },
   );
   it("posts reviewed opening stock once and reconciles its real asset journal", async () => {
-    const id = await product(),
-      op = await opening(id, warehouseA, "10", "100");
+    const id = await product("fifo", false, "12");
+    expect(await inventory.belowLowStockLevel(maker, company)).not.toContainEqual(expect.objectContaining({ id }));
+    const op = await opening(id, warehouseA, "10", "100");
     expect(op).toMatchObject({
       state: "posted",
       version: 4,
@@ -486,6 +490,22 @@ suite("Immutable posted stock and central accounting", () => {
     });
     expect(op.journal_id).toBeTruthy();
     expect(await balance(id)).toMatchObject({ quantity: "10.0000", value: "100.00000000" });
+    const stored = await inventory.get(maker, company, id);
+    const answer = await answerAssistantQuestion({ inventory }, maker, {
+      company_id: company,
+      question: "Which items are below their reorder level?",
+    });
+    expect(answer).toMatchObject({
+      status: "answered",
+      evidence: expect.arrayContaining([
+        {
+          source: "product",
+          record_id: id,
+          label: stored.code,
+          detail: `${stored.name} · On hand: ${stored.on_hand_quantity} ${stored.unit} · Low stock level: ${stored.low_stock_level} ${stored.unit}`,
+        },
+      ]),
+    });
     const journal = (
       await pool.query(
         "select sum(base_debit)::text debit,sum(base_credit)::text credit from journal_line where tenant_id=$1 and journal_id=$2",
@@ -493,6 +513,27 @@ suite("Immutable posted stock and central accounting", () => {
       )
     ).rows[0];
     expect(journal).toEqual({ debit: "100.00000000", credit: "100.00000000" });
+    const stockReport = await answerAssistantQuestion({ stock }, maker, {
+      company_id: company,
+      question: "What is the total inventory value as of 2026-11-20?",
+    });
+    expect(stockReport).toMatchObject({
+      status: "answered",
+      evidence: expect.arrayContaining([
+        expect.objectContaining({ source: "stock-movement", record_id: op.id, detail: expect.stringContaining("USD 100.00") }),
+      ]),
+    });
+    const financeReports = new SubledgerReports(new SourceSubledgerRepository(pool));
+    const financialPosition = await answerAssistantQuestion({ financeReports }, maker, {
+      company_id: company,
+      question: "Summarize the financial position of our company as of 2026-11-20.",
+    });
+    expect(financialPosition).toMatchObject({
+      status: "answered",
+      evidence: expect.arrayContaining([
+        expect.objectContaining({ source: "journal", record_id: op.journal_id, detail: expect.stringContaining("Asset change USD 100.00") }),
+      ]),
+    });
     const duplicate = await create({
       kind: "opening",
       lines: [{ product_id: id, warehouse_id: warehouseA, quantity: "10", value: "100" }],

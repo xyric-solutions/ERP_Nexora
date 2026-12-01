@@ -105,6 +105,7 @@ export function ManufacturingOrderForm({
     }),
     load,
     persist,
+    inputFromSaved: inputFrom,
     schema: manufacturingOrderInputSchema,
     canWrite: permissions.includes("manufacturing.order.create") && !session?.impersonation,
     onClose,
@@ -337,7 +338,7 @@ export function ManufacturingOrderForm({
         actualLines={form.input.lines}
         onMaterialChange={writable ? (lines) => form.change((c) => ({ ...c, lines })) : undefined}
         onPreview={(recipe) => {
-          if (form.input.bom_version !== recipe.bom_version || !form.input.lines)
+          if (!busy && (form.input.bom_version !== recipe.bom_version || !form.input.lines))
             form.change((c) => ({
               ...c,
               bom_version: recipe.bom_version,

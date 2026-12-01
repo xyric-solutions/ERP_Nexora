@@ -95,6 +95,8 @@ export function fleetPaths() {
       get: read("listFleetMaintenanceEntries", "FleetMaintenanceDirectory", directory),
       post: write("createFleetMaintenanceEntry", "FleetMaintenanceInput", "FleetMaintenanceMutation", [], false),
     },
+    "/fleet/fuel/{id}": { get: read("getFleetFuelEntry", "FleetFuelEntry", [id, company]) },
+    "/fleet/maintenance/{id}": { get: read("getFleetMaintenanceEntry", "FleetMaintenanceEntry", [id, company]) },
     "/fleet/reports/fuel-efficiency": {
       get: read("getFleetFuelEfficiency", "FleetFuelEfficiencyReport", [company, dateFilter("from"), dateFilter("to")]),
     },

@@ -66,7 +66,10 @@ const overrideActor: BankingActorContext = {
 
 run("Banking account foundation repository", () => {
   let pool: DatabasePool;
+  let runtimePool: DatabasePool;
   let repository: SourceBankingRepository;
+  let runtimeRoleCreated = false;
+  const runtimeRole = `bank_account_runtime_${suffix}`;
 
   beforeAll(async () => {
     pool = createDatabasePool(databaseUrl!);
@@ -177,13 +180,29 @@ run("Banking account foundation repository", () => {
     } finally {
       client.release();
     }
+    // Exercise the same row-level policies as the API's non-owner connections.
+    await pool.query(`create role ${runtimeRole} nologin nosuperuser nobypassrls`);
+    runtimeRoleCreated = true;
+    await pool.query(`grant usage on schema public to ${runtimeRole}`);
+    await pool.query(`grant select on all tables in schema public to ${runtimeRole}`);
+    await pool.query(`grant execute on all functions in schema public to ${runtimeRole}`);
+    await pool.query(`grant insert,update on bank_account,bank_account_event,platform_admin_idempotency,platform_admin_audit_event,approval_override_event to ${runtimeRole}`);
+    await pool.query(`grant update on account to ${runtimeRole}`);
+    const runtimeUrl = new URL(databaseUrl!);
+    runtimeUrl.searchParams.set("options", `-c role=${runtimeRole}`);
+    runtimePool = createDatabasePool(runtimeUrl.toString());
     repository = new SourceBankingRepository(
-      pool,
+      runtimePool,
       new BankingIdentifierCrypto(Buffer.alloc(32, 19).toString("base64"), "integration-v1"),
     );
   });
 
   afterAll(async () => {
+    await runtimePool?.end();
+    if (runtimeRoleCreated) {
+      await pool.query(`drop owned by ${runtimeRole}`);
+      await pool.query(`drop role ${runtimeRole}`);
+    }
     await pool?.end();
   });
 

@@ -36,7 +36,7 @@ import {
 } from "@nexora/contracts";
 import { HttpError } from "../../http/errors.js";
 import { currentRequestContext } from "../../http/request-context.js";
-import { loadBankingSessionContext, type BankingSessionContextDependencies } from "../banking/session-context.js";
+import { loadBankingSessionContext, requireSelectedRecordCompany, type BankingSessionContextDependencies } from "../banking/session-context.js";
 import { FinanceNominalError } from "./nominals/source-repository.js";
 import { FinanceNominalService, type FinanceNominalRepository } from "./nominals/service.js";
 import { CoaMasterError } from "./coa-master-change.js";
@@ -112,9 +112,9 @@ export function createFinanceRouter(
       res.json(await handle(async () => journals.list(await loadBankingSessionContext(req, dependencies), query)));
     });
     router.get("/journals/:journalId", async (req, res) => {
-      const result = await handle(async () =>
-        journals.get(await loadBankingSessionContext(req, dependencies), journalId(req)),
-      );
+      const context = await loadBankingSessionContext(req, dependencies);
+      const result = await handle(() => journals.get(context, journalId(req)));
+      requireSelectedRecordCompany(context, result.company_id);
       if (result.version) res.setHeader("etag", `"${result.version}"`);
       res.json(result);
     });
@@ -485,7 +485,9 @@ export function createFinanceRouter(
     res.json(await handle(async () => repo.list(await loadBankingSessionContext(req, dependencies), query)));
   });
   router.get("/nominals/:nominalId", async (req, res) => {
-    const result = await handle(async () => repo.get(await loadBankingSessionContext(req, dependencies), id(req)));
+    const context = await loadBankingSessionContext(req, dependencies);
+    const result = await handle(() => repo.get(context, id(req)));
+    requireSelectedRecordCompany(context, result.company_id);
     if (result.version) res.setHeader("etag", `"${result.version}"`);
     res.json(result);
   });

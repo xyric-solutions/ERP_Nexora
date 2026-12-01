@@ -755,7 +755,10 @@ export class SourceBankingRepository {
     const client = await this.pool.connect();
     try {
       await client.query("begin isolation level read committed");
-      await client.query("select set_config('nexora.tenant_id',$1,true)", [context.tenantId]);
+      await client.query("select set_config('nexora.tenant_id',$1,true),set_config('nexora.user_id',$2,true)", [
+        context.tenantId,
+        context.actor.userId,
+      ]);
       await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
         `nexora:banking:${context.tenantId}`,
       ]);
@@ -811,7 +814,10 @@ export class SourceBankingRepository {
     const client = await this.pool.connect();
     try {
       await client.query("begin isolation level repeatable read read only");
-      await client.query("select set_config('nexora.tenant_id',$1,true)", [context.tenantId]);
+      await client.query("select set_config('nexora.tenant_id',$1,true),set_config('nexora.user_id',$2,true)", [
+        context.tenantId,
+        context.actor.userId,
+      ]);
       const output = await operation(client);
       await client.query("commit");
       return output;

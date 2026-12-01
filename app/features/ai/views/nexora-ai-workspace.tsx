@@ -7,12 +7,12 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import type { PrototypePageContext } from "@prototype/shell/prototype-content";
-import { analyseCompanyQuestion } from "../model/nexora-ai-engine";
+import { aiAssistantRoute } from "@prototype/shell/config/prototype-data";
+import { NexoraAiChat } from "./nexora-ai-chat";
 
 const AI_PAGES = new Set([
-  "ai-assistant",
+  aiAssistantRoute.pageId,
   "suggestion-review",
   "extraction-review",
   "explanations",
@@ -34,7 +34,6 @@ interface NexoraAiWorkspaceProps {
   onNavigate: (moduleId: string, pageId: string, recordRef?: string) => void;
 }
 
-type AiMode = "Ask" | "Analyse" | "Act";
 type PermissionLevel = "Read" | "Recommend" | "Prepare" | "Execute";
 
 const roleAgents = [
@@ -52,13 +51,6 @@ const roleAgents = [
   ["Tax Compliance", "GST, withholding, filing and evidence readiness", "governance", "Ready"],
   ["Audit & Controls", "Anomalies, access, evidence and control testing", "governance", "Ready"],
   ["Fleet Cost", "Fuel, maintenance, compliance and cost per kilometre", "operations", "Ready"],
-] as const;
-
-const exceptions = [
-  ["Duplicate supplier invoice suspected", "AP", "PKR 842,500", "96%", "Critical"],
-  ["Customer likely to pay 18 days late", "AR", "PKR 3.4M", "88%", "High"],
-  ["BOM material consumption above tolerance", "Production", "+7.4%", "93%", "High"],
-  ["Three bank movements remain unmatched", "Bank", "PKR 724K", "91%", "Medium"],
 ] as const;
 
 const proposals = [
@@ -111,60 +103,6 @@ function AiPageHeader({ context, title, children }: { context: PrototypePageCont
 
 function Confidence({ value }: { value: number }) {
   return <span className="nx-aiw-confidence"><i><b style={{ width: `${value}%` }} /></i><strong>{value}%</strong></span>;
-}
-
-function CommandCentre({ context, onAction, onNavigate }: NexoraAiWorkspaceProps) {
-  const [mode, setMode] = useState<AiMode>("Ask");
-  const analysisContext = useMemo(() => ({ roleLabel: context.role, moduleLabel: context.moduleLabel, pageLabel: context.pageLabel }), [context.role, context.moduleLabel, context.pageLabel]);
-  const [query, setQuery] = useState("Give me purchase price variance analysis for this month");
-  const [report, setReport] = useState(() => analyseCompanyQuestion("Give me purchase price variance analysis for this month", analysisContext));
-  const [history, setHistory] = useState<string[]>(["Give me purchase price variance analysis for this month"]);
-  const ask = (value: string) => {
-    const question = value.trim();
-    if (!question) return;
-    setQuery(question);
-    setReport(analyseCompanyQuestion(question, analysisContext));
-    setHistory((current) => [question, ...current.filter((item) => item !== question)].slice(0, 4));
-  };
-  const maxChartValue = Math.max(1, ...report.chartRows.flatMap((row) => [row.actual, row.benchmark]));
-  return (
-    <div className="nx-aiw">
-      <AiPageHeader context={context} eyebrow="Nexora Intelligence OS" title="Ask. Explain. Simulate. Act - with control." description="A persistent, role-aware intelligence layer spanning every Nexora workflow and source record.">
-        <Button variant="outline" type="button" onClick={() => onNavigate("ai", "ai-policy")}>Governance centre</Button>
-      </AiPageHeader>
-      <section className="nx-aiw-command">
-        <div className="nx-aiw-command__intro"><span>Free-form company data copilot</span><h2 className="text-section leading-tight font-semibold">Ask any question about your company.</h2><p>Nexora interprets the question, selects the relevant company dataset, performs the calculations and builds a fresh report.</p></div>
-        <nav aria-label="AI operating mode">{(["Ask", "Analyse", "Act"] as AiMode[]).map((item) => <button className={mode === item ? "active" : ""} type="button" key={item} onClick={() => setMode(item)}><b>{item === "Ask" ? "01" : item === "Analyse" ? "02" : "03"}</b><span>{item}</span><small>{item === "Ask" ? "Find and explain" : item === "Analyse" ? "Diagnose and simulate" : "Prepare controlled work"}</small></button>)}</nav>
-        <div className="nx-aiw-composer"><Textarea rows={3} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); ask(query); } }} aria-label="Ask Nexora AI any company-data question" placeholder="Example: Compare supplier prices, analyse overdue customers, explain BOM variance, forecast cash..." /><div><span><b>Context:</b> {context.role} / {context.mode} / September 2026 / mock company data</span><Button type="button" onClick={() => ask(query)}>{mode} with Nexora <i>Enter</i></Button></div></div>
-        <div className="nx-aiw-suggestions">{["Analyse purchase price variance", "Which customers are most overdue?", "Show cash and bank position", "Explain BOM consumption variance", "Analyse stock ageing", "Review project profitability", "Check fleet fuel efficiency", "Show tax exceptions"].map((item) => <button type="button" key={item} onClick={() => ask(item)}>{item}</button>)}</div>
-      </section>
-
-      <div className="nx-aiw-command-grid">
-        <section className="nx-aiw-answer min-w-0 [&>header]:flex-wrap [&>header>div]:min-w-0 [&>header>div]:flex-wrap">
-          <header><div><i>N</i><span><strong>{report.title}</strong><small>{report.id} / {report.period} / generated from your question</small></span></div><Confidence value={report.confidence} /></header>
-          <div className="nx-aiw-answer__summary"><span>Question interpreted as {report.intent.replaceAll("-", " ")}</span><h3>{report.subtitle}</h3><p>{report.executiveSummary}</p></div>
-          <section className="nx-aiw-report-metrics">{report.metrics.map((metric) => <article className={`tone-${metric.tone}`} key={metric.label}><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></article>)}</section>
-          <section className="nx-aiw-dynamic-chart"><header><span>{report.chartTitle}</span><small><i className="actual" /> Actual <i className="benchmark" /> Benchmark</small></header>{report.chartRows.map((row) => <div key={row.label}><span title={row.label}>{row.label}</span><section><i className="benchmark" style={{ width: `${Math.max(2, (row.benchmark / maxChartValue) * 100)}%` }} /><i className="actual" style={{ width: `${Math.max(2, (row.actual / maxChartValue) * 100)}%` }} /></section><strong>{row.display}</strong></div>)}</section>
-          <section className="nx-aiw-answer-table"><header><span>Detailed analysis</span><Button variant="outline" type="button" onClick={() => onAction("Export AI report", report.id)}>Export report</Button></header><div><WorkTable keyboardScroll tableId="app/features/ai/views/nexora-ai-workspace:1"><thead><tr>{report.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead><tbody>{report.rows.map((row, index) => <tr key={`${report.id}-${index}`}>{row.map((cell, cellIndex) => <td key={`${cell}-${cellIndex}`}>{cellIndex === 0 ? <strong>{cell}</strong> : cell}</td>)}</tr>)}</tbody></WorkTable></div></section>
-          <div className="nx-aiw-evidence"><span>Evidence and source records</span>{report.sources.map((source) => <button type="button" key={source.label} onClick={() => onNavigate(source.moduleId, source.pageId)}>{source.label} <b>{source.reference}</b></button>)}</div>
-          <footer><Button variant="outline" type="button" onClick={() => onNavigate("ai", "source-confidence")}>Inspect sources</Button><Button variant="outline" type="button" onClick={() => onNavigate("ai", "explanations")}>Simulate scenario</Button><Button className="primary" type="button" onClick={() => onAction("Prepare action plan", report.id)}>Prepare action plan</Button></footer>
-        </section>
-        <aside className="nx-aiw-next">
-          <span>Key findings</span><h3>What Nexora found</h3>
-          <ol>{report.findings.map((finding, index) => <li key={finding.title}><b>{index + 1}</b><div><strong>{finding.title}</strong><small>{finding.detail}</small></div><em>{finding.value}</em></li>)}</ol>
-          <section className="nx-aiw-followups"><span>Continue the conversation</span>{report.actions.slice(0, 4).map((action) => <button type="button" key={action} onClick={() => setQuery(`${action} for ${report.title.toLowerCase()}`)}>{action}</button>)}</section>
-          <section className="nx-aiw-query-history"><span>Recent questions</span>{history.map((item) => <button type="button" key={item} onClick={() => ask(item)}>{item}</button>)}</section>
-          <div className="nx-aiw-guardrail"><b>Protected actions</b><p>Posting, payment release, reversal and period close are never completed autonomously.</p></div>
-        </aside>
-      </div>
-
-      <section className="nx-aiw-kpis"><article><span>Active role agents</span><strong>14</strong><small>Across all 35 modules</small></article><article><span>Open exceptions</span><strong>27</strong><small>4 require attention today</small></article><article><span>Evidence coverage</span><strong>98.7%</strong><small>Source-linked insights</small></article><article><span>Human decisions</span><strong>100%</strong><small>For controlled actions</small></article></section>
-      <div className="nx-aiw-lower">
-        <section className="nx-aiw-panel"><header><div><span>Continuous intelligence</span><h2 className="text-section leading-tight font-semibold">Exceptions detected before impact</h2></div><Button variant="outline" type="button" onClick={() => onNavigate("ai", "suggestion-review")}>Review all</Button></header><div className="nx-aiw-exception-list">{exceptions.map((item) => <button type="button" key={item[0]} onClick={() => onAction("Explain risk", item[0])}><i className={`tone-${item[4].toLowerCase()}`} /><span><strong>{item[0]}</strong><small>{item[1]} / {item[2]}</small></span><Confidence value={Number(item[3].replace("%", ""))} /></button>)}</div></section>
-        <section className="nx-aiw-panel"><header><div><span>Specialist network</span><h2 className="text-section leading-tight font-semibold">Role agents working together</h2></div><Button variant="outline" type="button" onClick={() => onNavigate("ai", "ai-automations")}>Agent catalogue</Button></header><div className="nx-aiw-agent-mini">{roleAgents.slice(0, 6).map((agent) => <article key={agent[0]}><i>{agent[0].split(" ").map((part) => part[0]).slice(0, 2).join("")}</i><div><strong>{agent[0]}</strong><small>{agent[1]}</small></div><span>{agent[3]}</span></article>)}</div></section>
-      </div>
-    </div>
-  );
 }
 
 function SuggestionReview({ context, onAction, onNavigate }: NexoraAiWorkspaceProps) {
@@ -253,7 +191,7 @@ function AiAudit({ context }: NexoraAiWorkspaceProps) {
 
 export function NexoraAiWorkspace(props: NexoraAiWorkspaceProps) {
   switch (props.context.pageId) {
-    case "ai-assistant": return <CommandCentre {...props} />;
+    case aiAssistantRoute.pageId: return <NexoraAiChat />;
     case "suggestion-review": return <SuggestionReview {...props} />;
     case "extraction-review": return <ExtractionReview {...props} />;
     case "explanations": return <ScenarioLab {...props} />;
@@ -263,6 +201,6 @@ export function NexoraAiWorkspace(props: NexoraAiWorkspaceProps) {
     case "source-confidence": return <SourceConfidence {...props} />;
     case "ai-feedback": return <EvaluationFeedback {...props} />;
     case "ai-audit": return <AiAudit {...props} />;
-    default: return <CommandCentre {...props} />;
+    default: return null;
   }
 }

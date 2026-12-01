@@ -576,7 +576,11 @@ export class SourceFinanceJournalRepository {
     });
   }
 
-  async list(context: FinanceJournalActorContext, query: JournalDirectoryQuery): Promise<JournalDirectory> {
+  async list(
+    context: FinanceJournalActorContext,
+    query: JournalDirectoryQuery,
+    exactIdentifier?: string,
+  ): Promise<JournalDirectory> {
     requirePermission(context, "finance.journal.read");
     return this.transaction(context, async (client) => {
       await this.scoped(client, context, query.company_id, "finance.journal.read");
@@ -584,6 +588,11 @@ export class SourceFinanceJournalRepository {
       const values: unknown[] = [context.tenantId, query.company_id];
       const manual = ["journal.tenant_id=$1", "journal.company_id=$2"];
       const ledger = ["entry.tenant_id=$1", "entry.company_id=$2", "event.source_type<>'finance_manual_journal'"];
+      if (exactIdentifier) {
+        const parameter = values.push(exactIdentifier);
+        manual.push(`(lower(journal.draft_number)=lower($${parameter}) or lower(journal.reference_number)=lower($${parameter}))`);
+        ledger.push(`(lower(coalesce(entry.entry_number,entry.id))=lower($${parameter}) or lower(event.source_id)=lower($${parameter}))`);
+      }
       if (query.state) {
         values.push(query.state);
         manual.push(`journal.state=$${values.length}`);

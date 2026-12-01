@@ -154,8 +154,9 @@ function detectIntent(question: string): AiIntent {
   if (/price|purchase rate|cost variance|supplier variance|ppv/.test(q)) return "price-variance";
   if (/sale|revenue|gross profit|gross margin|discount|pipeline|conversion/.test(q)) return "sales-margin";
   if (/cash|bank|liquidity|balance|reconcil/.test(q)) return "cash-liquidity";
-  if (/receiv|customer payment|overdue|collection|debtor|aging|ageing/.test(q)) return "receivables";
+  if (/receiv|customer payment|overdue|collection|debtor/.test(q)) return "receivables";
   if (/inventory|stock|warehouse|slow.?moving|dead stock|reorder/.test(q)) return "inventory";
+  if (/aging|ageing/.test(q)) return "receivables";
   if (/production|manufactur|bom|scrap|capacity|material consumption|work order/.test(q)) return "production";
   if (/project|utili[sz]ation|billable|unbilled|wip|revenue leakage/.test(q)) return "projects";
   if (/employee|headcount|attendance|leave|payroll|turnover|human resource|\bhr\b/.test(q)) return "people";

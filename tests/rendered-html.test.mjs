@@ -575,23 +575,24 @@ test("premium list intelligence opens every transaction and ships deep working f
   assert.match(styles, /@media \(max-width: 700px\)/);
 });
 
-test("Nexora differentiation layer connects role work, explainability, guided AI and transaction controls", async () => {
-  const [shell, intelligence, drawer, dashboard, styles, workspace, workspaceStyles, content] = await Promise.all([
-    readFile(new URL("../app/prototype-shell.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/nexora-intelligence.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/record-preview-drawer.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/role-dashboard.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/nexora-intelligence.css", import.meta.url), "utf8"),
-    readFile(new URL("../app/nexora-ai-workspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/nexora-ai-workspace.css", import.meta.url), "utf8"),
-    readFile(new URL("../app/prototype-content.tsx", import.meta.url), "utf8"),
+test("Nexora differentiation layer connects role work, explainability, chat and transaction controls", async () => {
+  const [shell, intelligence, drawer, dashboard, styles, workspace, workspaceStyles, content, chat] = await Promise.all([
+    readFile(new URL("../app/shell/prototype-shell.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/ai/components/nexora-intelligence.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/commerce/components/record-preview-drawer.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/dashboard/views/role-dashboard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/ai/styles/nexora-intelligence.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/ai/views/nexora-ai-workspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/ai/styles/nexora-ai-workspace.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/shell/prototype-content.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/features/ai/views/nexora-ai-chat.tsx", import.meta.url), "utf8"),
   ]);
 
   for (const capability of ["My Work", "Nexora AI", "NexoraIntelligenceLayer", "Explain number"]) {
     assert.match(shell, new RegExp(capability, "i"), "missing shell intelligence capability " + capability);
   }
   assert.match(styles, /\.nx-intelligence-trigger--ai \{[^}]*color: var\(--nx-sidebar-text\)[^}]*background: var\(--nx-sidebar\)/);
-  for (const capability of ["Your business day, already prioritised", "Decision queue", "Intelligent quick entry", "Evidence used", "No autonomous posting", "Driver bridge", "Evidence chain"]) {
+  for (const capability of ["Your business day, already prioritised", "Decision queue", "Intelligent quick entry", "Driver bridge", "Evidence chain"]) {
     assert.match(intelligence, new RegExp(capability), "missing intelligence experience " + capability);
   }
   for (const roleLens of ["executive", "finance", "sales", "purchasing", "production", "people"]) {
@@ -601,21 +602,25 @@ test("Nexora differentiation layer connects role work, explainability, guided AI
     assert.match(drawer, new RegExp(capability), "missing transaction intelligence " + capability);
   }
   assert.match(dashboard, /openDrill/);
-  assert.match(styles, /nx-intelligence-panel--assistant/);
+  assert.doesNotMatch(styles, /nx-intelligence-panel--assistant/);
   assert.match(styles, /nx-control-graph/);
   assert.match(styles, /@media\(max-width:700px\)/);
-  for (const capability of ["Ask. Explain. Simulate. Act", "AI suggestion review", "Document intelligence", "Scenario intelligence lab", "Approval and execution handoff", "Specialist agent catalogue", "AI control centre", "Source, confidence and lineage", "Evaluation and human feedback", "AI activity, decisions and usage"]) {
+  for (const capability of ["AI suggestion review", "Document intelligence", "Scenario intelligence lab", "Approval and execution handoff", "Specialist agent catalogue", "AI control centre", "Source, confidence and lineage", "Evaluation and human feedback", "AI activity, decisions and usage"]) {
     assert.match(workspace, new RegExp(capability), "missing advanced AI workspace capability " + capability);
   }
   for (const agent of ["CEO Intelligence", "CFO Close", "AR Collections", "AP Payments", "Manufacturing", "Tax Compliance", "Fleet Cost"]) {
     assert.match(workspace, new RegExp(agent), "missing specialist agent " + agent);
   }
-  for (const pageId of ["ai-assistant", "suggestion-review", "extraction-review", "explanations", "human-handoff", "ai-automations", "ai-policy", "source-confidence", "ai-feedback", "ai-audit"]) {
+  for (const pageId of ["suggestion-review", "extraction-review", "explanations", "human-handoff", "ai-automations", "ai-policy", "source-confidence", "ai-feedback", "ai-audit"]) {
     assert.match(workspace, new RegExp(pageId), "missing AI route " + pageId);
   }
   assert.match(content, /isNexoraAiWorkspacePage/);
   assert.match(content, /<NexoraAiWorkspace/);
-  assert.match(workspaceStyles, /\.nx-aiw-command/);
+  assert.match(workspace, /case aiAssistantRoute\.pageId:\s*return <NexoraAiChat/);
+  assert.match(chat, /New chat/);
+  assert.match(chat, /Conversation history/);
+  assert.match(chat, /Message Nexora/);
+  assert.doesNotMatch(workspaceStyles, /\.nx-aiw-command/);
   assert.match(workspaceStyles, /@media\(max-width:580px\)/);
 });
 

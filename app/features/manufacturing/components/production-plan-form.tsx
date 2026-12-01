@@ -15,6 +15,18 @@ import { ManufacturingLookup } from "./manufacturing-lookup";
 import { useManufacturingForm } from "./use-manufacturing-form";
 import { TemplateRequirements } from "./recipe-sections";
 
+function inputFrom(record: ProductionPlan): ProductionPlanInput {
+  return {
+    company_id: record.company_id,
+    product_id: record.product_id,
+    planned_quantity: record.planned_quantity,
+    bom_version: record.recipe?.bom_version,
+    warehouse_id: record.recipe?.warehouse_id,
+    notes: record.notes,
+    expected_version: record.version,
+  };
+}
+
 /**
  * Production Planning (simplified flow, 13 Nov 2026): finished product + production quantity,
  * Save Production Planning, then Convert to Manufacturing Order. Ingredients/BOM come in a later phase.
@@ -43,18 +55,7 @@ export function ProductionPlanForm({
     async (id: string, scope: string) => {
       const record = await api.getProductionPlan(id, scope);
       setProductLabel(`${record.product_code} · ${record.product_name}`);
-      return {
-        record,
-        input: {
-          company_id: record.company_id,
-          product_id: record.product_id,
-          planned_quantity: record.planned_quantity,
-          bom_version: record.recipe?.bom_version,
-          warehouse_id: record.recipe?.warehouse_id,
-          notes: record.notes,
-          expected_version: record.version,
-        } satisfies ProductionPlanInput,
-      };
+      return { record, input: inputFrom(record) };
     },
     [api],
   );
@@ -69,6 +70,7 @@ export function ProductionPlanForm({
     initial: () => ({ company_id: company, product_id: "", planned_quantity: "1", notes: "" }),
     load,
     persist,
+    inputFromSaved: inputFrom,
     schema: productionPlanInputSchema,
     canWrite: permissions.includes("manufacturing.plan.create") && !session?.impersonation,
     onClose,
@@ -238,7 +240,7 @@ export function ProductionPlanForm({
         frozen={!writable}
         legacy={Boolean(form.record && !form.record.recipe)}
         onPreview={(recipe) => {
-          if (form.input.bom_version !== recipe.bom_version)
+          if (!busy && form.input.bom_version !== recipe.bom_version)
             form.change((c) => ({ ...c, bom_version: recipe.bom_version }));
         }}
       />

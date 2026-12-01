@@ -110,6 +110,8 @@ import type {
   SalesStockPrepare,
   SalesOverview,
 } from "@nexora/contracts";
+import type { AssistantQuestion, AssistantAnswer } from "@nexora/contracts";
+import type { CustomerMasterSummary, SupplierSummary, FleetFuelEntry, FleetMaintenanceEntry } from "@nexora/contracts";
 import type { HrLearningWorkspace, HrLearningAction, HrLearningCertificate } from "@nexora/contracts";
 import type {
   CreateHrPersonalCorrection,
@@ -2282,8 +2284,9 @@ export class NexoraApiClient {
   getBankAccountSummary(query: string): Promise<BankAccountCurrencySummary> {
     return this.request(`/api/v1/banking/accounts/summary${query}`);
   }
-  getBankAccount(accountId: string): Promise<BankAccountDetail> {
-    return this.request(`/api/v1/banking/accounts/${encodeURIComponent(accountId)}`);
+  getBankAccount(accountId: string, companyId?: string): Promise<BankAccountDetail> {
+    const query = companyId === undefined ? "" : "?" + new URLSearchParams({ company_id: companyId });
+    return this.request(`/api/v1/banking/accounts/${encodeURIComponent(accountId)}${query}`);
   }
   createBankAccount(
     payload: CreateBankAccountRequest,
@@ -5256,6 +5259,32 @@ export class NexoraApiClient {
   }
   getConnectedReport(query: string): Promise<ConnectedReport> {
     return this.request("/api/v1/finance/subledger/connected-reports" + query);
+  }
+  askAssistant(input: AssistantQuestion): Promise<AssistantAnswer> {
+    return this.request("/api/v1/assistant/questions", { method: "POST", body: JSON.stringify(input) });
+  }
+  getCustomerMasterSummary(id: string, company: string): Promise<CustomerMasterSummary> {
+    return this.request(
+      "/api/v1/finance/subledger/customers/" +
+        encodeURIComponent(id) +
+        "/summary?" +
+        new URLSearchParams({ company_id: company }),
+    );
+  }
+  getPurchaseSupplierSummary(id: string, company: string): Promise<SupplierSummary> {
+    return this.request(
+      "/api/v1/procurement/suppliers/" + encodeURIComponent(id) + "?" + new URLSearchParams({ company_id: company }),
+    );
+  }
+  getFleetFuelEntry(id: string, company: string): Promise<FleetFuelEntry> {
+    return this.request(
+      "/api/v1/fleet/fuel/" + encodeURIComponent(id) + "?" + new URLSearchParams({ company_id: company }),
+    );
+  }
+  getFleetMaintenanceEntry(id: string, company: string): Promise<FleetMaintenanceEntry> {
+    return this.request(
+      "/api/v1/fleet/maintenance/" + encodeURIComponent(id) + "?" + new URLSearchParams({ company_id: company }),
+    );
   }
   getSubledgerWorkspace(query: string): Promise<SubledgerWorkspace> {
     return this.request("/api/v1/finance/subledger/workspace" + query);

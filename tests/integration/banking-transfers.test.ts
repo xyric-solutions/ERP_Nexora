@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -461,6 +462,10 @@ run("Bank Transfer governed repository", () => {
         randomUUID(),
       );
       const draft = await repository.get(maker, created.id);
+      await expectAssistantEvidence(
+        { bankTransfers: repository }, maker, draft.company_id, `What is the status of bank transfer ${draft.reference}?`,
+        "bank-transfer", draft.id, "Status: Draft", (id) => repository.get(maker, id),
+      );
       expect(draft.posting_date).toBe(postingDate);
       await expect(
         pool.query(

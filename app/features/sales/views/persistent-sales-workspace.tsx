@@ -11,6 +11,7 @@ import { salesLayer } from "../components/sales-ui";
 import { salesPages, salesToday, salesError } from "../model/persistent-sales";
 import { PersistentSalesList } from "./persistent-sales-list";
 import { CustomerMasterWorkspace } from "./customer-master-workspace";
+import { CompanyRecordDetail } from "@/shared/ui/company-record-detail";
 
 export function PersistentSalesWorkspace({
   context,
@@ -25,6 +26,8 @@ export function PersistentSalesWorkspace({
   if (loading) return <p role="status">Loading your session…</p>;
   if (!activeCompany) return <p role="alert">Choose your authorized company before opening Sales.</p>;
   if (context.pageId === "customers") {
+    if (context.recordRef?.startsWith("view:"))
+      return <CompanyRecordDetail kind="customer" id={context.recordRef.slice(5)} onBack={() => onNavigate("sales", "customers")} />;
     if (context.recordRef?.startsWith("ledger?"))
       return (
         <MultiCurrencyWorkspace

@@ -300,6 +300,10 @@ export const supplierSchema = supplierInputSchema.omit({ expected_version: true 
   risk_status: z.enum(["normal", "watch", "blocked"]),
 });
 export const updateSupplierInputSchema = supplierInputSchema.required({ expected_version: true });
+export const supplierSummarySchema = supplierSchema.pick({
+  id: true, company_id: true, code: true, name: true, email: true, phone: true,
+  status: true, risk_status: true,
+});
 export const supplierDirectorySchema = z.strictObject({
   items: z.array(supplierSchema),
   next_cursor: z.string().nullable(),
@@ -374,6 +378,7 @@ export type PurchaseQuery = z.infer<typeof purchaseQuerySchema>;
 export type SupplierInput = z.infer<typeof supplierInputSchema>;
 export type Supplier = z.infer<typeof supplierSchema>;
 export type SupplierDirectory = z.infer<typeof supplierDirectorySchema>;
+export type SupplierSummary = z.infer<typeof supplierSummarySchema>;
 export type ProcurementCompanies = z.infer<typeof procurementCompaniesSchema>;
 export type ProcurementOptions = z.infer<typeof procurementOptionsSchema>;
 export type PurchaseMutation = z.infer<typeof purchaseMutationSchema>;

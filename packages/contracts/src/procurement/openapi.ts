@@ -68,6 +68,7 @@ export function procurementPaths() {
       post: write("createPurchaseSupplier", "SupplierInput", "SupplierMutation", true),
     },
     "/procurement/suppliers/{id}": {
+      get: read("getPurchaseSupplierSummary", "SupplierSummary", [company, id]),
       patch: write("updatePurchaseSupplier", "UpdateSupplierInput", "SupplierMutation"),
     },
     "/procurement/documents": {

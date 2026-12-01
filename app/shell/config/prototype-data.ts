@@ -13,6 +13,8 @@ export type PrototypePageStatus =
 export type PrototypeModuleCategory =
   "Command centre" | "Finance & trade" | "Operations & people" | "Platform & governance";
 
+export const aiAssistantRoute = { moduleId: "ai", pageId: "ai-assistant" } as const;
+
 export interface PrototypePage {
   id: string;
   label: string;
@@ -1322,28 +1324,33 @@ export const prototypeModules = [
     ],
   },
   {
-    id: "ai",
+    id: aiAssistantRoute.moduleId,
     code: "AI",
     label: "AI Assistant",
     shortLabel: "AI Assistant",
     description: "Human-controlled assistance, extraction, explanations, confidence, feedback and AI governance.",
-    category: "Platform & governance",
+    category: "Command centre",
     modes: allModes,
     groups: [
       g("assistant", "Assistant", [
-        p("ai-assistant", "Contextual Assistant", "dashboard"),
-        p("suggestion-review", "Suggestion Review", "approval"),
-        p("extraction-review", "Document Extraction Review", "approval"),
-        p("explanations", "Explanation & Forecast", "report"),
-        p("human-handoff", "Human Approval Handoff", "workflow"),
+        p(aiAssistantRoute.pageId, "AI Assistant", "dashboard"),
+        p("suggestion-review", "Suggestion Review", "approval", "prototype", true),
+        p("extraction-review", "Document Extraction Review", "approval", "prototype", true),
+        p("explanations", "Explanation & Forecast", "report", "prototype", true),
+        p("human-handoff", "Human Approval Handoff", "workflow", "prototype", true),
       ]),
-      g("governance", "AI Governance", [
-        p("ai-automations", "Automation Catalogue", "list"),
-        p("ai-policy", "Model & Policy Configuration", "settings"),
-        p("source-confidence", "Source & Confidence Viewer", "detail"),
-        p("ai-feedback", "Evaluation & Feedback", "form"),
-        p("ai-audit", "AI Audit & Usage", "report"),
-      ]),
+      g(
+        "governance",
+        "AI Governance",
+        [
+          p("ai-automations", "Automation Catalogue", "list"),
+          p("ai-policy", "Model & Policy Configuration", "settings"),
+          p("source-confidence", "Source & Confidence Viewer", "detail"),
+          p("ai-feedback", "Evaluation & Feedback", "form"),
+          p("ai-audit", "AI Audit & Usage", "report"),
+        ],
+        true,
+      ),
     ],
   },
   {

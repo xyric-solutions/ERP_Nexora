@@ -15,7 +15,8 @@ export async function loadBankingSessionContext(
   req: Request,
   dependencies: BankingSessionContextDependencies,
   mutation = false,
-): Promise<BankingActorContext> {
+  requiredCompanyId?: string,
+): Promise<BankingActorContext & { activeCompanyId?: string }> {
   const token = readSessionCookie(req.get("cookie"), dependencies.secureCookies);
   if (!token) throw new HttpError(401, "INVALID_SESSION", "The session is missing or no longer valid.");
   const authorized = mutation
@@ -30,6 +31,8 @@ export async function loadBankingSessionContext(
     );
   }
   const session = authorized.session;
+  if (requiredCompanyId !== undefined && session.activeCompanyId !== requiredCompanyId)
+    throw new HttpError(403, "COMPANY_SCOPE_MISMATCH", "Choose the requested company before continuing.");
   const tenantHeader = req.get("x-tenant-id");
   if (tenantHeader && tenantHeader !== session.tenantId)
     throw new HttpError(403, "TENANT_ACCESS_DENIED", "The tenant boundary was rejected.");
@@ -45,8 +48,15 @@ export async function loadBankingSessionContext(
   return {
     tenantId: session.tenantId,
     actor,
+    ...(session.activeCompanyId ? { activeCompanyId: session.activeCompanyId } : {}),
     ...(session.impersonation
       ? { realActorId: session.userId, impersonationRequestId: session.impersonation.requestId }
       : {}),
   };
+}
+
+/** Record URLs with only an ID still belong to the company selected for the session. */
+export function requireSelectedRecordCompany(context: { activeCompanyId?: string }, companyId: string) {
+  if (context.activeCompanyId && context.activeCompanyId !== companyId)
+    throw new HttpError(404, "RECORD_NOT_FOUND", "The record is unavailable in the selected company.");
 }

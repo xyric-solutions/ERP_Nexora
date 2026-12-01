@@ -491,7 +491,8 @@ export class SourceManufacturingRepository {
         after = this.cursor(query.cursor, scope);
       const result = await client.query<{ record: Omit<Bom, "component_count"> }>(
         `select ${bomProjection} ${bomJoins} where b.tenant_id=$1 and b.company_id=$2
-         and (b.code ilike $3 escape '\\' or fp.name ilike $3 escape '\\' or fp.code ilike $3 escape '\\')
+         and (b.code ilike $3 escape '\\' or fp.name ilike $3 escape '\\' or fp.code ilike $3 escape '\\'
+              or b.template_details->>'template_name' ilike $3 escape '\\')
          and ($4::text is null or (b.created_at,b.id)<(select a.created_at,a.id from manufacturing_bom a where a.tenant_id=$1 and a.company_id=$2 and a.id=$4))
          order by b.created_at desc,b.id desc limit $5`,
         [context.tenantId, query.company_id, like(query.search), after, query.limit + 1],

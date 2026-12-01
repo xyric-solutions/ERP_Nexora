@@ -32,9 +32,11 @@ import {
   fleetDriverDirectorySchema,
   fleetDriverMutationSchema,
   fleetFuelEntryInputSchema,
+  fleetFuelEntrySchema,
   fleetFuelDirectorySchema,
   fleetFuelMutationSchema,
   fleetMaintenanceInputSchema,
+  fleetMaintenanceEntrySchema,
   fleetMaintenanceDirectorySchema,
   fleetMaintenanceMutationSchema,
   fleetFuelEfficiencyReportSchema,
@@ -65,6 +67,7 @@ import {
 import { inventoryPaths } from "./inventory/openapi.js";
 import { stockPaths } from "./inventory/stock-openapi.js";
 import { salesPaths } from "./sales/openapi.js";
+import { assistantAnswerSchema, assistantQuestionSchema } from "./assistant/index.js";
 import {
   salesDocumentInputSchema,
   salesDocumentUpdateSchema,
@@ -306,6 +309,7 @@ import {
   purchaseMutationSchema,
   supplierInputSchema,
   supplierSchema,
+  supplierSummarySchema,
   supplierDirectorySchema,
   supplierMutationSchema,
 } from "./procurement/index.js";
@@ -1246,6 +1250,32 @@ export function buildOpenApiDocument() {
       ...inventoryPaths(),
       ...stockPaths(),
       ...salesPaths(),
+      "/assistant/questions": {
+        post: {
+          operationId: "askAssistant",
+          summary: "Answer a question from authorized Nexora records",
+          security: [{ cookieAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/AssistantQuestion" } } },
+          },
+          responses: {
+            200: {
+              description: "Record evidence or the unavailable answer",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/AssistantAnswer" } } },
+            },
+            ...Object.fromEntries(
+              [400, 401, 403, 500, 503].map((status) => [
+                status,
+                {
+                  description: "Standard problem response",
+                  content: { "application/problem+json": { schema: { $ref: "#/components/schemas/ProblemDetails" } } },
+                },
+              ]),
+            ),
+          },
+        },
+      },
       ...manufacturingPaths(),
       ...fixedAssetPaths(),
       "/finance/business_setup/natures": {
@@ -2626,6 +2656,7 @@ export function buildOpenApiDocument() {
           security: [{ cookieAuth: [] }],
           parameters: [
             { in: "path", name: "accountId", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } },
+            { in: "query", name: "company_id", schema: { type: "string", minLength: 1, maxLength: 128 } },
           ],
           responses: {
             "200": {
@@ -8769,6 +8800,8 @@ export function buildOpenApiDocument() {
         SalesSourcePrepare: schema(salesSourcePrepareSchema),
         SalesStockPrepare: schema(salesStockPrepareSchema),
         SalesOverview: schema(salesOverviewSchema),
+        AssistantQuestion: schema(assistantQuestionSchema),
+        AssistantAnswer: schema(assistantAnswerSchema),
         StockPolicy: schema(stockPolicySchema),
         StockValuationInput: schema(stockValuationInputSchema),
         StockValuation: schema(stockValuationSchema),
@@ -8856,9 +8889,11 @@ export function buildOpenApiDocument() {
         FleetDriverDirectory: schema(fleetDriverDirectorySchema),
         FleetDriverMutation: schema(fleetDriverMutationSchema),
         FleetFuelEntryInput: schema(fleetFuelEntryInputSchema),
+        FleetFuelEntry: schema(fleetFuelEntrySchema),
         FleetFuelDirectory: schema(fleetFuelDirectorySchema),
         FleetFuelMutation: schema(fleetFuelMutationSchema),
         FleetMaintenanceInput: schema(fleetMaintenanceInputSchema),
+        FleetMaintenanceEntry: schema(fleetMaintenanceEntrySchema),
         FleetMaintenanceDirectory: schema(fleetMaintenanceDirectorySchema),
         FleetMaintenanceMutation: schema(fleetMaintenanceMutationSchema),
         FleetFuelEfficiencyReport: schema(fleetFuelEfficiencyReportSchema),
@@ -8876,6 +8911,7 @@ export function buildOpenApiDocument() {
         PurchaseMutation: schema(purchaseMutationSchema),
         SupplierInput: schema(supplierInputSchema),
         Supplier: schema(supplierSchema),
+        SupplierSummary: schema(supplierSummarySchema),
         SupplierDirectory: schema(supplierDirectorySchema),
         SupplierMutation: schema(supplierMutationSchema),
         ReferenceMasterDirectory: schema(referenceMasterDirectorySchema),

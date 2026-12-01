@@ -475,7 +475,7 @@ export class SourceFleetRepository {
       const result = await client.query<{ record: FleetVehicle }>(
         `select ${vehicleProjection} ${vehicleJoins}
          where v.tenant_id=$1 and v.company_id=$2
-           and (v.registration_no ilike $3 escape '\\' or v.make_model ilike $3 escape '\\' or v.asset_number ilike $3 escape '\\'
+           and (v.code ilike $3 escape '\\' or v.registration_no ilike $3 escape '\\' or v.make_model ilike $3 escape '\\' or v.asset_number ilike $3 escape '\\'
              or v.category ilike $3 escape '\\' or ${personName("de")} ilike $3 escape '\\')
            and ($4::text is null or v.registration_no>$4) order by v.registration_no limit $5`,
         [context.tenantId, query.company_id, like(query.search), after, query.limit + 1],
@@ -767,6 +767,12 @@ export class SourceFleetRepository {
 
   /* ------------------------------------------------------------------ fuel */
 
+  getFuel(context: FleetContext, company: string, id: string) {
+    return this.transaction(context, company, "fleet.fuel.read", false, (client) =>
+      this.loadFuel(client, context.tenantId, company, id),
+    );
+  }
+
   fuel(context: FleetContext, query: FleetDirectoryQuery) {
     return this.transaction(context, query.company_id, "fleet.fuel.read", false, async (client) => {
       const scope = { tenant: context.tenantId, directory: "fuel", ...query, cursor: undefined },
@@ -859,6 +865,12 @@ export class SourceFleetRepository {
   }
 
   /* ------------------------------------------------------------------ maintenance */
+
+  getMaintenance(context: FleetContext, company: string, id: string) {
+    return this.transaction(context, company, "fleet.maintenance.read", false, (client) =>
+      this.loadMaintenance(client, context.tenantId, company, id),
+    );
+  }
 
   maintenance(context: FleetContext, query: FleetDirectoryQuery) {
     return this.transaction(context, query.company_id, "fleet.maintenance.read", false, async (client) => {

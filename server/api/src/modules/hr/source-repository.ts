@@ -215,6 +215,7 @@ export class HrApiError extends Error {
 export interface HrActorContext {
   tenantId: string;
   actor: AuthenticatedAccount;
+  activeCompanyId?: string;
   realActorId?: string;
   impersonationRequestId?: string;
 }
@@ -968,7 +969,11 @@ export class SourceHrRepository {
       throw new HrApiError(409, "HR_ORGANIZATION_PARENT_TYPE_INVALID", `A ${childType} cannot report to a ${parentType}.`);
   }
 
-  async listEmployees(context: HrActorContext, query: HrEmployeeDirectoryQuery): Promise<HrEmployeeDirectory> {
+  async listEmployees(
+    context: HrActorContext,
+    query: HrEmployeeDirectoryQuery,
+    scope?: "registered",
+  ): Promise<HrEmployeeDirectory & { total?: number }> {
     return this.read(context, "hr.employee.read", async (client) => {
       await this.requireCompanyAccess(client, context, query.company_id);
       const values: unknown[] = [context.tenantId, query.company_id];
@@ -985,7 +990,7 @@ export class SourceHrRepository {
       if (query.search) {
         const parameter = values.push(`%${query.search.replace(/[\\%_]/g, "\\$&")}%`);
         filters.push(
-          `(employee.employee_number ilike $${parameter} escape '\\' or concat_ws(' ', employee.first_name, employee.middle_name, employee.last_name) ilike $${parameter} escape '\\')`,
+          `(employee.employee_number ilike $${parameter} escape '\\' or concat_ws(' ', employee.first_name, nullif(employee.middle_name,''), employee.last_name) ilike $${parameter} escape '\\')`,
         );
       }
       // Employees created from an approved offer are listed as drafts (with the offer's placement)
@@ -1008,9 +1013,7 @@ export class SourceHrRepository {
         );
       const salaryParameter = values.push(context.actor.permissions.includes("hr.payroll.salary.read"));
       values.push(query.limit);
-      const result = await client.query<EmployeeSummaryRow & { sort_last: string; sort_first: string }>(
-        `select * from (
-         select employee.id, employee.employee_number,
+      const directory = `select employee.id, employee.employee_number,
                 concat_ws(' ', employee.first_name, nullif(employee.middle_name, ''), employee.last_name) as display_name,
                 employee.work_email, employee.status, employee.joined_on,
                 assignment.company_id, assignment.branch_id, branch.name as branch,
@@ -1048,14 +1051,20 @@ export class SourceHrRepository {
            join organization_unit branch on branch.tenant_id = offer.tenant_id and branch.id = offer.branch_id
            join organization_unit department on department.tenant_id = offer.tenant_id and department.id = offer.department_id
            join hr_master_record designation on designation.tenant_id = offer.tenant_id and designation.id = offer.designation_id
-          where ${offerFilters.join(" and ")}
+          where ${offerFilters.join(" and ")}`;
+      const result = await client.query<EmployeeSummaryRow & { sort_last: string; sort_first: string; total?: number }>(
+        `select *${scope === "registered" ? ",count(*) over()::int as total" : ""} from (
+          ${scope === "registered"
+            ? `select distinct on(id) * from (${directory}) candidates where source='assignment' order by id,branch_id,department_id`
+            : directory}
          ) directory
           order by sort_last, sort_first, employee_number, id
           limit $${values.length}`,
         values,
       );
       return {
-        items: result.rows.map(({ sort_last: _last, sort_first: _first, ...row }) => employeeSummary(row)),
+        items: result.rows.map(({ sort_last: _last, sort_first: _first, total: _total, ...row }) => employeeSummary(row)),
+        ...(scope === "registered" ? { total: result.rows[0]?.total ?? 0 } : {}),
       };
     });
   }
@@ -3124,6 +3133,7 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
 
   async getEmployee(context: HrActorContext, employeeId: string): Promise<HrEmployeeDetail> {
     return this.read(context, "hr.employee.read", async (client) => {
+      if (context.activeCompanyId) await this.requireCompanyAccess(client, context, context.activeCompanyId);
       const result = await client.query<EmployeeDetailRow>(
         `select employee.id, employee.employee_number,
                 concat_ws(' ', employee.first_name, employee.middle_name, employee.last_name) as display_name,
@@ -3156,12 +3166,15 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
              on binding.tenant_id = employee.tenant_id and binding.employee_id = employee.id
             and binding.effective_from <= current_date and (binding.effective_to is null or binding.effective_to >= current_date)
           where employee.tenant_id = $1 and employee.id = $2
+            and ($4::text is null or assignment.company_id=$4)
             and exists (
               select 1 from security_user_company_access access
                where access.tenant_id = employee.tenant_id and access.user_id = $3
                  and access.company_id = assignment.company_id and access.revoked_at is null
-            )`,
-        [context.tenantId, employeeId, context.actor.userId],
+            )
+          order by (assignment.assignment_status in ('active','legacy_compatibility')) desc, assignment.effective_from desc, assignment.id
+          limit 1`,
+        [context.tenantId, employeeId, context.actor.userId, context.activeCompanyId ?? null],
       );
       const row = result.rows[0];
       if (!row)

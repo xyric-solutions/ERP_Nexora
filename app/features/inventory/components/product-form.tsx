@@ -242,6 +242,11 @@ export function ProductForm({
         <div>
           <h2 className="text-section leading-tight font-semibold">{record ? record.name : "New product"}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{record?.code ?? "Code assigned when saved"}</p>
+          {record?.track_inventory && record.on_hand_quantity !== null ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              On hand: <strong className="font-semibold text-foreground">{record.on_hand_quantity} {record.unit}</strong>
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="outline">{dirty ? "Unsaved" : (record?.status ?? "New")}</Badge>

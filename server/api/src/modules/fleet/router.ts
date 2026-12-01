@@ -32,8 +32,10 @@ export type FleetRepository = Pick<
   | "getDriver"
   | "saveDriver"
   | "fuel"
+  | "getFuel"
   | "createFuel"
   | "maintenance"
+  | "getMaintenance"
   | "createMaintenance"
   | "fuelEfficiency"
 >;
@@ -167,6 +169,11 @@ export function createFleetRouter(
       ctx = await loadBankingSessionContext(req, dependencies, true);
     res.status(201).json(await handle(() => repository.createFuel(ctx, input, key, correlation())));
   });
+  router.get("/fuel/:id", async (req, res) => {
+    const { company_id } = fleetRecordQuerySchema.parse(req.query);
+    const context = await loadBankingSessionContext(req, dependencies, false, company_id);
+    res.json(await handle(() => repository.getFuel(context, company_id, param(req, "id"))));
+  });
 
   router.get("/maintenance", async (req, res) => {
     const query = fleetDirectoryQuerySchema.parse(req.query),
@@ -178,6 +185,11 @@ export function createFleetRouter(
       key = mutation(req),
       ctx = await loadBankingSessionContext(req, dependencies, true);
     res.status(201).json(await handle(() => repository.createMaintenance(ctx, input, key, correlation())));
+  });
+  router.get("/maintenance/:id", async (req, res) => {
+    const { company_id } = fleetRecordQuerySchema.parse(req.query);
+    const context = await loadBankingSessionContext(req, dependencies, false, company_id);
+    res.json(await handle(() => repository.getMaintenance(context, company_id, param(req, "id"))));
   });
 
   router.get("/reports/fuel-efficiency", async (req, res) => {

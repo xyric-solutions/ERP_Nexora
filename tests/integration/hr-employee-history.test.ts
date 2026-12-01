@@ -35,6 +35,21 @@ run("employee history read model", () => {
   beforeAll(async () => {
     pool = createDatabasePool(databaseUrl!);
     await ensureSourceAuthorizationFixture(pool);
+    await pool.query(
+      `insert into hr_employee_profile_version (
+         id,tenant_id,employee_id,effective_from,revision,first_name,middle_name,last_name,
+         preferred_name,work_email,date_of_birth,personal_email,phone,recorded_by,source_reference
+       )
+       select 'employee-history-baseline-' || employee.id,employee.tenant_id,employee.id,current_date,1,
+              employee.first_name,employee.middle_name,employee.last_name,employee.preferred_name,
+              employee.work_email,employee.date_of_birth,employee.personal_email,employee.phone,
+              'migration-0033','migration:0033-current-state-baseline'
+         from employee
+        where employee.tenant_id=$1 and employee.id='r06-uat-employee-target'
+          and not exists(select 1 from hr_employee_profile_version version
+                         where version.tenant_id=employee.tenant_id and version.employee_id=employee.id)`,
+      [sourceTestTenantId],
+    );
     repository = new SourceHrRepository(pool);
   });
 

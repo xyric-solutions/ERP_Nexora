@@ -7,6 +7,7 @@ import {
   supplierProfileSchema,
   customerMasterDirectorySchema,
   customerMasterSchema,
+  customerMasterSummarySchema,
   customerMasterMutationSchema,
   type CustomerMasterInput,
   type CustomerMasterQuery,
@@ -319,6 +320,18 @@ export class SourceSubledgerRepository {
         base_currency: base.code,
         currencies: currencies.rows,
       });
+    });
+  }
+
+  async customerMasterSummary(context: BankingActorContext, company: string, id: string) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const result = await client.query(
+        `select ${customerSummary} from ${customerSource}
+          where d.tenant_id=$1 and d.company_id=$2 and d.kind='customer' and d.id=$3`,
+        [context.tenantId, company, id],
+      );
+      if (!result.rowCount) reject("The customer could not be found.", "CUSTOMER_NOT_FOUND", 404);
+      return customerMasterSummarySchema.parse(result.rows[0]);
     });
   }
 

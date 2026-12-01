@@ -23,7 +23,7 @@ vi.mock("../../app/shell/workspace-company-select.js", () => ({
   WorkspaceCompanySelect: () => <div>Company selector</div>,
 }));
 
-import { findPrototypePage, prototypeModules } from "../../app/shell/config/prototype-data.js";
+import { findPrototypePage, prototypeModules, prototypePageIndex } from "../../app/shell/config/prototype-data.js";
 import { PrototypeShell } from "../../app/shell/prototype-shell.js";
 
 let container: HTMLDivElement;
@@ -55,6 +55,40 @@ afterEach(() => {
 });
 
 describe("Prototype shell module navigation", () => {
+  it("opens the first sidebar entry directly as the AI Assistant from the expanded sidebar and the rail", async () => {
+    const nav = container.querySelector('nav[aria-label="All Nexora modules"]');
+    const assistant = nav?.querySelector<HTMLButtonElement>(".nx-module-button");
+    expect(assistant?.title).toBe("AI Assistant");
+    expect(assistant?.hasAttribute("aria-expanded")).toBe(false);
+    expect(assistant?.querySelector(".nx-module-button__chevron")).toBeNull();
+
+    await act(async () => assistant?.click());
+    expect(window.location.hash).toBe("#/ai/ai-assistant");
+    expect(assistant?.getAttribute("aria-current")).toBe("page");
+    expect(assistant?.closest("li")?.querySelector(".nx-submenu")).toBeNull();
+
+    await act(async () => {
+      window.location.hash = "#/ai/source-confidence";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')?.click();
+    });
+    await act(async () => assistant?.click());
+    expect(window.location.hash).toBe("#/ai/ai-assistant");
+    expect(container.querySelector(".nx-submenu-drawer")).toBeNull();
+    expect(
+      prototypePageIndex
+        .filter((page) => page.moduleId === "ai" && !page.hiddenFromNavigation && !page.groupHiddenFromNavigation)
+        .map((page) => page.id),
+    ).toEqual(["ai-assistant"]);
+  });
+
+  it("uses the same chat route from the toolbar shortcut", async () => {
+    const toolbar = container.querySelector<HTMLButtonElement>('button[aria-label="Nexora AI"]');
+    expect(toolbar).not.toBeNull();
+    await act(async () => toolbar?.click());
+    expect(window.location.hash).toBe("#/ai/ai-assistant");
+  });
+
   it("hides the requested modules while retaining their registered destinations", () => {
     const hidden = [
       "operations",

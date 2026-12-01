@@ -1,4 +1,5 @@
 import { randomUUID, randomBytes } from "node:crypto";
+import { expectAssistantEvidence } from "./assistant-evidence.js";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -371,6 +372,16 @@ run("Finance Journal staging hardening", () => {
     const createKey = `journal-create-${suffix}`;
     const created = await journalRepository.create(maker, createInput, createKey, `correlation-create-${suffix}`);
     expect(created).toMatchObject({ state: "draft", version: 1, replayed: false });
+    const journal = await journalRepository.get(maker, created.id);
+    await expectAssistantEvidence(
+      { journals: journalRepository }, maker, companyId, `What is the status of journal "${journal.display_number}"?`,
+      "journal", created.id, "Status: Draft", (id) => journalRepository.get(maker, id),
+    );
+    const expense = await nominalRepository.get(maker, debitNominal.id);
+    await expectAssistantEvidence(
+      { nominals: nominalRepository }, maker, companyId, `What is the type of expense account "${expense.code}"?`,
+      "expense-account", expense.id, "Account type: Expense", (id) => nominalRepository.get(maker, id),
+    );
     await expect(journalRepository.list(maker, { company_id: companyId, limit: 25 })).resolves.toMatchObject({
       items: expect.arrayContaining([expect.objectContaining({ id: created.id, state: "draft" })]),
     });

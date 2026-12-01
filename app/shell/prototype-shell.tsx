@@ -19,7 +19,14 @@ import { NexoraMark } from "../shared/ui/nexora-mark";
 import { application } from "../shared/constants/application";
 import { ModuleIcon } from "./config/module-icons";
 import { isModuleInNavigation, isModuleVisible } from "./config/module-access";
-import { findPrototypePage, prototypeModules, prototypePageIndex, type PrototypeModule } from "./config/prototype-data";
+import { hashForRoute, type PrototypeRoute } from "./config/prototype-route";
+import {
+  aiAssistantRoute,
+  findPrototypePage,
+  prototypeModules,
+  prototypePageIndex,
+  type PrototypeModule,
+} from "./config/prototype-data";
 import {
   companies,
   companyModeOptions,
@@ -35,7 +42,7 @@ import {
   type IntelligenceSurface,
 } from "@prototype/features/ai/components/nexora-intelligence";
 
-type RouteState = { moduleId: string; pageId: string; recordRef?: string };
+type RouteState = PrototypeRoute;
 type DialogState =
   { type: "confirm"; action: string; subject: string } | { type: "notifications" } | { type: "help" } | null;
 type Toast = { id: number; tone: "success" | "warning" | "danger" | "info"; title: string; message: string };
@@ -109,11 +116,6 @@ function readHashRoute(): RouteState {
   const resolved = findPrototypePage(moduleId || initialRoute.moduleId, pageId || initialRoute.pageId);
   const recordRef = recordParts.length ? decodeURIComponent(recordParts.join("/")) : resolved.redirectRecordRef;
   return { moduleId: resolved.module.id, pageId: resolved.page.id, recordRef };
-}
-
-function hashForRoute(route: RouteState): string {
-  const recordPath = route.recordRef ? `/${encodeURIComponent(route.recordRef)}` : "";
-  return `#/${route.moduleId}/${route.pageId}${recordPath}`;
 }
 
 function isIdentityWorkspaceHash(): boolean {
@@ -290,6 +292,7 @@ export function PrototypeShell({
   const [roleScoped, setRoleScoped] = useState(false);
   const [modeScoped, setModeScoped] = useState(false);
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
+  const [preferencesRestored, setPreferencesRestored] = useState(false);
   const [viewState, setViewState] = useState<PrototypeViewState>("data");
   const [dialog, setDialog] = useState<DialogState>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -307,6 +310,8 @@ export function PrototypeShell({
   const current = useMemo(() => findPrototypePage(route.moduleId, route.pageId), [route]);
   const permissionSet = useMemo(() => (permissions ? new Set(permissions) : undefined), [permissions]);
   const currentModuleAllowed = isModuleVisible(current.module.id, permissionSet);
+  const isAiAssistantLanding =
+    current.module.id === aiAssistantRoute.moduleId && current.page.id === aiAssistantRoute.pageId;
   const isCompactHrWorkspace = current.module.id === "hr" && Object.hasOwn(compactHrWorkspaces, current.group.id);
   const currentNavigationPageId = navigationPageId(current.module.id, current.page.id);
   const {
@@ -349,7 +354,7 @@ export function PrototypeShell({
 
   const visibleModules = useMemo(() => {
     const allowedByRole = currentRole.visibleModuleIds;
-    return prototypeModules.filter((module) => {
+    const modules = prototypeModules.filter((module) => {
       if (!isModuleInNavigation(module.id)) return false;
       const allowedModuleIds: readonly string[] = allowedByRole === "all" ? [] : allowedByRole;
       const supportedModes: readonly CompanyMode[] = module.modes;
@@ -361,6 +366,9 @@ export function PrototypeShell({
       const modeMatch = !modeScoped || supportedModes.includes(companyMode);
       return roleMatch && modeMatch && isModuleVisible(module.id, permissionSet);
     });
+    return modules.sort(
+      (a, b) => Number(b.id === aiAssistantRoute.moduleId) - Number(a.id === aiAssistantRoute.moduleId),
+    );
   }, [companyMode, currentRole.visibleModuleIds, modeScoped, permissionSet, roleScoped]);
 
   const searchResults = useMemo(() => {
@@ -515,6 +523,7 @@ export function PrototypeShell({
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const saved = readPreferences();
+    setPreferencesRestored(true);
     if (!saved) {
       if (window.innerWidth >= 768 && window.innerWidth < 1200) setSidebarCollapsed(true);
       return;
@@ -530,8 +539,9 @@ export function PrototypeShell({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
+    if (!preferencesRestored) return;
     writePreferences({ density, roleId, companyMode, roleScoped, modeScoped, sidebarCollapsed });
-  }, [density, roleId, companyMode, roleScoped, modeScoped, sidebarCollapsed]);
+  }, [preferencesRestored, density, roleId, companyMode, roleScoped, modeScoped, sidebarCollapsed]);
 
   // Portalled controls share the workspace's presentation density.
   useEffect(() => {
@@ -707,6 +717,10 @@ export function PrototypeShell({
   };
 
   const openModule = (module: PrototypeModule) => {
+    if (module.id === aiAssistantRoute.moduleId) {
+      navigate(aiAssistantRoute.moduleId, aiAssistantRoute.pageId);
+      return;
+    }
     if (module.id === "reports") {
       setExpandedModule(null);
       setDrawerModuleId(null);
@@ -784,7 +798,8 @@ export function PrototypeShell({
                         <ul className="nx-module-list">
                           {modules.map((module) => {
                             const active = module.id === current.module.id;
-                            const hasInlineMenu = module.id !== "reports";
+                            const isAiAssistant = module.id === aiAssistantRoute.moduleId;
+                            const hasInlineMenu = module.id !== "reports" && !isAiAssistant;
                             const expanded = hasInlineMenu && expandedModule === module.id && !sidebarCollapsed;
                             return (
                               <li className="nx-module-item" key={module.id}>
@@ -800,9 +815,11 @@ export function PrototypeShell({
                                     <ModuleIcon moduleId={module.id} />
                                   </span>
                                   <span className="nx-module-button__label text-[13px]!">{module.shortLabel}</span>
-                                  <span className="nx-module-button__meta">
-                                    <i className="nx-module-button__chevron" />
-                                  </span>
+                                  {!isAiAssistant ? (
+                                    <span className="nx-module-button__meta">
+                                      <i className="nx-module-button__chevron" />
+                                    </span>
+                                  ) : null}
                                 </button>
                                 {expanded ? (
                                   <ul className="nx-submenu">
@@ -985,7 +1002,7 @@ export function PrototypeShell({
                   className="nx-intelligence-trigger nx-intelligence-trigger--ai max-lg:hidden!"
                   type="button"
                   aria-label="Nexora AI"
-                  onClick={() => setIntelligenceSurface({ kind: "assistant" })}
+                  onClick={() => navigate(aiAssistantRoute.moduleId, aiAssistantRoute.pageId)}
                 >
                   <Sparkles className="h-[1em] w-[1em] shrink-0 text-[var(--nx-sidebar-text)]!" aria-hidden="true" />
                   <span className="max-lg:hidden!">Nexora AI</span>
@@ -1109,14 +1126,16 @@ export function PrototypeShell({
                             Workspace
                           </button>
                         </li>
-                        <li>
-                          <button
-                            type="button"
-                            onClick={() => navigate(current.module.id, current.module.groups[0].pages[0].id)}
-                          >
-                            {current.module.shortLabel}
-                          </button>
-                        </li>
+                        {!isAiAssistantLanding ? (
+                          <li>
+                            <button
+                              type="button"
+                              onClick={() => navigate(current.module.id, current.module.groups[0].pages[0].id)}
+                            >
+                              {current.module.shortLabel}
+                            </button>
+                          </li>
+                        ) : null}
                         {current.module.id === "hr" &&
                         current.group.id === "organisation" &&
                         current.page.id !== "organisation-masters" ? (
@@ -1125,7 +1144,8 @@ export function PrototypeShell({
                               {current.group.label}
                             </button>
                           </li>
-                        ) : !current.group.inline &&
+                        ) : !isAiAssistantLanding &&
+                          !current.group.inline &&
                           !["purchases", "inventory"].includes(current.module.id) &&
                           current.group.label !== current.page.label &&
                           current.group.label !== current.module.shortLabel &&
@@ -1262,8 +1282,6 @@ export function PrototypeShell({
           roleId={currentRole.id}
           roleLabel={currentRole.label}
           companyName={currentCompany.name}
-          moduleLabel={current.module.label}
-          pageLabel={current.page.label}
           onClose={() => setIntelligenceSurface(null)}
           onNavigate={navigate}
           onAction={handleAction}
