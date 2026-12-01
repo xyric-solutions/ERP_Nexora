@@ -4,6 +4,14 @@ import {
   businessSetupResultSchema,
   businessSetupStatusSchema,
 } from "./finance/business-setup.js";
+import {
+  organisationRegistrationAcceptedSchema,
+  registrationEmailRequestSchema,
+  registrationEmailResponseSchema,
+  registerLinkedOrganisationRequestSchema,
+  registerOrganisationRequestSchema,
+  registerOrganisationResponseSchema,
+} from "./administration/registration.js";
 import { fleetPaths } from "./fleet/openapi.js";
 import {
   fleetCompaniesSchema,
@@ -1299,6 +1307,65 @@ export function buildOpenApiDocument() {
         },
       },
       ...fleetPaths(),
+      "/auth/registration-email": {
+        post: {
+          operationId: "checkRegistrationEmail",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/RegistrationEmailRequest" } } },
+          },
+          responses: {
+            "200": {
+              description: "Whether this email should use the current-password registration flow.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/RegistrationEmailResponse" } } },
+            },
+            "400": problemResponse,
+            "403": problemResponse,
+            "429": { ...problemResponse, headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } } },
+            "503": problemResponse,
+          },
+        },
+      },
+      "/auth/register": {
+        post: {
+          operationId: "registerOrganisation",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterOrganisationRequest" } } },
+          },
+          responses: {
+            "202": {
+              description: "Registration accepted or the address already has an account and requires its current password.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterOrganisationResponse" } } },
+            },
+            "400": problemResponse,
+            "403": problemResponse,
+            "429": { ...problemResponse, headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } } },
+            "503": problemResponse,
+          },
+        },
+      },
+      "/auth/register-linked": {
+        post: {
+          operationId: "registerLinkedOrganisation",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterLinkedOrganisationRequest" } } },
+          },
+          responses: {
+            "202": {
+              description: "Organisation created with the verified existing account's password.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/OrganisationRegistrationAccepted" } } },
+            },
+            "400": problemResponse,
+            "401": problemResponse,
+            "403": problemResponse,
+            "409": problemResponse,
+            "429": { ...problemResponse, headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } } },
+            "503": problemResponse,
+          },
+        },
+      },
       "/auth/login": {
         post: {
           operationId: "loginWithPassword",
@@ -8810,6 +8877,12 @@ export function buildOpenApiDocument() {
         ChangeFinanceNominalStatusRequest: schema(changeFinanceNominalStatusRequestSchema),
         PasswordLoginRequest: schema(passwordLoginRequestSchema),
         PasswordLoginResponse: schema(passwordLoginResponseSchema),
+        RegisterOrganisationRequest: schema(registerOrganisationRequestSchema),
+        RegistrationEmailRequest: schema(registrationEmailRequestSchema),
+        RegistrationEmailResponse: schema(registrationEmailResponseSchema),
+        RegisterOrganisationResponse: schema(registerOrganisationResponseSchema),
+        RegisterLinkedOrganisationRequest: schema(registerLinkedOrganisationRequestSchema),
+        OrganisationRegistrationAccepted: schema(organisationRegistrationAcceptedSchema),
         PasswordChangeRequiredResponse: schema(passwordChangeRequiredResponseSchema),
         AuthenticationCompletionResponse: schema(authenticationCompletionResponseSchema),
         ChangeInitialPasswordRequest: schema(changeInitialPasswordRequestSchema),

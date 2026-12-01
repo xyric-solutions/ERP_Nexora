@@ -66,7 +66,7 @@ npm ci
 npm run dev:web
 ```
 
-The npm web development and build commands compile the shared contracts before starting Next.js. After editing the contracts while the dev server is running, rebuild them with `npm run build --workspace @nexora/contracts`.
+The npm web development and build commands compile the shared contracts before starting Next.js. After changing a contract export, restart the development server with `npm run dev:web` so Next.js loads the rebuilt package. Reload any tabs open from the previous session.
 
 Then open <http://127.0.0.1:3000/>. The web application can run by itself for visual review. API and worker processes require the environment values documented in [`.env.example`](./.env.example).
 

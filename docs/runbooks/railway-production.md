@@ -62,9 +62,17 @@ The 23 November 2026 release used GitHub `main` at `f1667c2` plus the Railway de
 
 The database upgrade preserved its mounted data directory. The worker passed its dependency check and processed a synthetic job after one retry. The private bucket passed the application adapter's upload, checksum verification, download, and anonymous-access checks. The synthetic storage object was removed, and the test job's execution record was retained as evidence. All five Railway services reported `SUCCESS`. Both private and public readiness returned HTTP 200 with all 13 checks passing. Chrome verification at 1440, 768, and 390 pixels covered dashboard-to-login redirects and password visibility. Also verified were invalid-login and anonymous-company denial, clearing of an invalid session with a Secure, HttpOnly, SameSite=Strict cookie, and rejection of an untrusted origin.
 
-## First tenant and administrator
+## Organisation signup
 
-The operator command creates one tenant, its first company, its initial fiscal calendar, and the first company-authorized Super Administrator in a single audited transaction. The calendar starts with no posting periods. Use the existing Finance setup flows to configure periods, currencies, and posting controls. The public registration page remains a prototype. Re-running the command with the same tenant profile returns the existing IDs without rotating the password, adding grants, or sending another credential.
+Deploy the API with Security migrations 0031 through 0033 and Platform migration 0013 before switching the web service to the updated build. The browser posts `/api/v1/auth/registration-email`, `/api/v1/auth/register`, and `/api/v1/auth/register-linked` through the existing same-origin proxy. The rate-limited email check returns only whether the address is registered and runs before the form shows password fields. Registration uses the API runtime database role, Redis, and the existing login-directory secret. The optional organisation field is saved on the tenant record.
+
+The registration transaction creates the tenant, its first company, its initial fiscal calendar, and a company-authorized Super Administrator. If the work email is already registered, the form asks for its current password and uses it to verify the link. Linked organisations share one password verifier and appear in the organisation chooser after sign-in. The chooser supports up to 16 organisations for one email. Password changes apply across linked organisations and invalidate previous sessions in each. Tenant-level administrators can still manage local company access and account status. The account owner manages the shared password.
+
+The verified registration flow links new memberships. Memberships created independently use their own credentials. A linked membership requires an API release that understands Security 0032. After links have been created, keep that support when rolling back or roll forward. Posting periods, company currencies, and posting controls use the existing Finance setup flows.
+
+## Operator provisioning
+
+The operator command remains available for operator-managed organisations. It creates the same initial workspace with a temporary password. Re-running the command with the same tenant profile returns the existing IDs without rotating the password, adding grants, or sending another credential.
 
 Add these variables to the **`api`** service in Railway and apply the changes. Keep credentials in Railway and use a new, unique temporary password if you choose out-of-band delivery.
 

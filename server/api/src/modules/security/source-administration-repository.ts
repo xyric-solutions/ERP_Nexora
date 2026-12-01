@@ -2163,7 +2163,10 @@ export class SourceSecurityAdministrationRepository {
             String(current.target_user_id),
           );
           const target = await client.query<{ session_version: number }>(
-            `select session_version from security_user_account where tenant_id=$1 and id=$2`,
+            `select account.session_version + coalesce(shared.version - 1, 0) as session_version
+             from security_user_account account
+             left join lateral read_shared_organisation_password(account.tenant_id, account.id) shared on true
+             where account.tenant_id=$1 and account.id=$2`,
             [context.tenantId, current.target_user_id],
           );
           await client.query(
@@ -3267,6 +3270,16 @@ export class SourceSecurityAdministrationRepository {
     const account = await this.lockUser(client, context.tenantId, request.target_user_id);
     if (Number(account.row_version) !== request.expected_user_version) {
       throw this.conflict("The user account version has changed.");
+    }
+    if (request.requested_action === "reset_password" ||
+        (request.requested_action === "edit" && request.proposal.email.toLocaleLowerCase("en-US") !== String(account.email).toLocaleLowerCase("en-US"))) {
+      const linked = await client.query(
+        `select 1 from security_password_credential where tenant_id=$1 and user_id=$2 and shared_password_id is not null`,
+        [context.tenantId, request.target_user_id],
+      );
+      if (linked.rowCount) {
+        throw this.conflict("This account uses a shared organisation login. Its owner manages the password across linked organisations.");
+      }
     }
     if (request.requested_action === "edit") {
       const secret = this.requireLoginDirectorySecret();

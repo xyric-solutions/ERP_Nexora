@@ -23,6 +23,7 @@ interface CredentialRow {
   argon2_hash: string | null;
   must_change_password: boolean;
   password_version: number;
+  shared_password_id?: string | null;
 }
 
 interface AccountRow {
@@ -78,11 +79,13 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
       const result = await client.query<CredentialRow>(
         `select account.tenant_id, account.id as user_id, account.email, account.status,
                 credential.iterations, credential.salt, credential.password_hash,
-                credential.argon2_hash, credential.must_change_password,
-                credential.password_version
+                coalesce(shared.argon2_hash, credential.argon2_hash) as argon2_hash, credential.must_change_password,
+                credential.password_version + coalesce(shared.version - 1, 0) as password_version,
+                shared.shared_id as shared_password_id
          from security_user_account account
          join security_password_credential credential
            on credential.tenant_id = account.tenant_id and credential.user_id = account.id
+         left join lateral read_shared_organisation_password(account.tenant_id, account.id) shared on true
          where account.tenant_id = $1
            and account.id = $2`,
         [tenantId, userId],
@@ -97,6 +100,7 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
         encodedPasswordHash: encodeCredential(row),
         mustChangePassword: row.must_change_password,
         passwordVersion: Number(row.password_version),
+        ...(row.shared_password_id ? { sharedPasswordId: row.shared_password_id } : {}),
       };
     } catch (error) {
       await client.query("rollback").catch(() => undefined);
@@ -117,10 +121,11 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
       const accountResult = await client.query<AccountRow>(
         `select account.id, account.tenant_id, account.email, account.status,
                 tenant.name as organization_name, account.display_name,
-                account.session_version
+                account.session_version + coalesce(shared.version - 1, 0) as session_version
          from security_user_account account
          join tenant on tenant.id = account.tenant_id
-         where account.tenant_id = $1 and account.id = $2`,
+         left join lateral read_shared_organisation_password(account.tenant_id, account.id) shared on true
+         where account.tenant_id = $1 and account.id = $2 and tenant.status = 'active'`,
         [tenantId, userId],
       );
       const account = accountResult.rows[0];
@@ -220,7 +225,7 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
          from security_user_account account
          join security_password_credential credential
            on credential.tenant_id = account.tenant_id and credential.user_id = account.id
-         where account.tenant_id = $1 and account.id = $2
+         where account.tenant_id = $1 and account.id = $2 and credential.shared_password_id is null
          for update of credential`,
         [input.tenantId, input.userId],
       );
@@ -280,9 +285,11 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
     try {
       await beginTenantTransaction(client, tenantId, true);
       const result = await client.query<{ session_version: number }>(
-        `select session_version
-           from security_user_account
-          where tenant_id=$1 and id=$2 and status='active'`,
+        `select account.session_version + coalesce(shared.version - 1, 0) as session_version
+           from security_user_account account
+           join tenant on tenant.id = account.tenant_id
+           left join lateral read_shared_organisation_password(account.tenant_id, account.id) shared on true
+          where account.tenant_id=$1 and account.id=$2 and account.status='active' and tenant.status='active'`,
         [tenantId, userId],
       );
       await client.query("commit");
@@ -373,7 +380,7 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
   /**
    * Self-service password change: swaps in the new Argon2id hash, bumps password_version and session_version (every
    * existing session fails its version check on next use) and appends a hash-chained security_audit_event row, all
-   * in one serializable transaction. Uses only existing tables; the password hashes are never part of the audit.
+   * in one serializable transaction. Linked memberships use the shared password version to invalidate their sessions.
    */
   async changePassword(input: {
     tenantId: string;
@@ -393,12 +400,16 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
         credential_status: string;
         password_version: number;
         session_version: number;
+        shared_password_id: string | null;
       }>(
         `select account.status as account_status, credential.credential_status,
-                credential.password_version, account.session_version
+                credential.password_version + coalesce(shared.version - 1, 0) as password_version,
+                account.session_version + coalesce(shared.version - 1, 0) as session_version,
+                shared.shared_id as shared_password_id
            from security_user_account account
            join security_password_credential credential
              on credential.tenant_id=account.tenant_id and credential.user_id=account.id
+           left join lateral read_shared_organisation_password(account.tenant_id, account.id) shared on true
           where account.tenant_id=$1 and account.id=$2
           for update of account,credential`,
         [input.tenantId, input.userId],
@@ -413,25 +424,30 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
         await client.query("rollback");
         return false;
       }
-      const credential = await client.query(
-        `update security_password_credential
-            set algorithm=null, iterations=null, salt=null, password_hash=null,
-                argon2_hash=$3, argon2_updated_at=$4,
-                password_version=password_version+1,
-                password_changed_at=$4, updated_at=$4
-          where tenant_id=$1 and user_id=$2 and password_version=$5`,
-        [input.tenantId, input.userId, input.argon2Hash, input.changedAt, input.expectedPasswordVersion],
-      );
-      if (credential.rowCount !== 1) {
-        await client.query("rollback");
-        return false;
+      if (row.shared_password_id) {
+        const { rows } = await client.query<{ changed: boolean }>(
+          "select change_shared_organisation_password($1,$2,$3,$4,$5) as changed",
+          [input.tenantId, input.userId, input.expectedPasswordVersion, input.argon2Hash, input.changedAt],
+        );
+        if (!rows[0]?.changed) {
+          await client.query("rollback");
+          return false;
+        }
+      } else {
+        await client.query(
+          `update security_password_credential
+              set algorithm=null, iterations=null, salt=null, password_hash=null,
+                  argon2_hash=$3, argon2_updated_at=$4, password_version=password_version+1,
+                  password_changed_at=$4, updated_at=$4
+            where tenant_id=$1 and user_id=$2`,
+          [input.tenantId, input.userId, input.argon2Hash, input.changedAt],
+        );
+        await client.query(
+          `update security_user_account set session_version=session_version+1, updated_at=$3
+            where tenant_id=$1 and id=$2`,
+          [input.tenantId, input.userId, input.changedAt],
+        );
       }
-      await client.query(
-        `update security_user_account
-            set session_version=session_version+1, updated_at=$3
-          where tenant_id=$1 and id=$2`,
-        [input.tenantId, input.userId, input.changedAt],
-      );
       await appendSecurityAuditEvent(client, {
         tenantId: input.tenantId,
         actorId: input.userId,
@@ -454,6 +470,7 @@ export class SourceTenantAuthenticationRepository implements TenantAuthenticatio
       return true;
     } catch (error) {
       await client.query("rollback").catch(() => undefined);
+      if ((error as { code?: string }).code === "40001") return false;
       throw error;
     } finally {
       client.release();

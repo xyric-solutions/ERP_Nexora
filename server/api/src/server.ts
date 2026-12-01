@@ -21,6 +21,7 @@ import { createLogger, createMetrics } from "@nexora/observability";
 
 import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { OrganisationRegistrationService } from "./modules/administration/organisation-registration.js";
 import { RedisLoginThrottleStore } from "./modules/auth/redis-throttle-store.js";
 import { RedisPasswordChangeTicketStore } from "./modules/auth/redis-password-change-store.js";
 import { RedisTenantSessionStore } from "./modules/auth/redis-session-store.js";
@@ -112,6 +113,12 @@ const app = createApp({
   logger,
   metrics,
   authService,
+  registrationService: new OrganisationRegistrationService(
+    pool,
+    new RedisLoginThrottleStore(redis, "nexora:auth:registration:v1"),
+    config.authThrottleSecret,
+    config.authLoginDirectorySecret,
+  ),
   tenantSelectionService,
   passwordChangeService,
   sessionService,
@@ -162,6 +169,20 @@ const app = createApp({
   bankSelfApprovalRepository: new SourceBankSelfApprovalRepository(pool),
   hrRepository: new SourceHrRepository(pool, "production", objectStorage),
   readiness: {
+    organisation_registration: async () => {
+      const result = await pool.query<{ available: boolean }>(
+        `select has_function_privilege(current_user,
+                   to_regprocedure('public.register_organisation_login_identifiers(text,text,text,text,text,text)'), 'EXECUTE')
+                and exists (select 1 from nexora_schema_migration where module_name='platform' and version=13
+                            and name='organisation_field')
+                and has_function_privilege(current_user,
+                    to_regprocedure('public.register_linked_organisation_password(text,text,text,text,text,text,text,text,text,bigint)'),
+                    'EXECUTE')
+                and has_function_privilege(current_user, to_regprocedure('public.registration_email_exists(text)'), 'EXECUTE')
+                as available`,
+      );
+      if (!result.rows[0]?.available) throw new Error("Organisation registration migration is required");
+    },
     customer_profiles: async () => {
       const result = await pool.query<{ available: boolean }>(
         "select to_regclass('public.sales_customer_profile') is not null and exists(select 1 from nexora_schema_migration where module_name='sales' and version=5 and name='customer_profiles') as available",
