@@ -45,6 +45,7 @@ for (const theme of ["light", "dark"] as const)
             json: {
               status: "authenticated",
               tenant_id: "work-list-tenant",
+              active_company: { id: company, code: "WORK", name: "Synthetic company" },
               csrf_token: "c".repeat(43),
               idle_expires_at: "2099-01-01T00:00:00Z",
               absolute_expires_at: "2099-01-01T00:00:00Z",

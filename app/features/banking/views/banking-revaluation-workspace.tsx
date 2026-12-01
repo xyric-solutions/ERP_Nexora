@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
@@ -261,7 +264,7 @@ function RevaluationRegister({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="sr-only">Banking &amp; Treasury</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Bank Revaluation</h1>
+          <h1 className="mt-1 tracking-tight text-page leading-tight font-semibold">Bank Revaluation</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Governed foreign-currency bank balance remeasurement in each company&apos;s base currency.
           </p>
@@ -285,9 +288,9 @@ function RevaluationRegister({
       <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
         <div className="grid gap-3 border-b border-border bg-muted/20 p-3 sm:grid-cols-2 xl:grid-cols-7">
           <Filter label="Currency">
-            <select
+            <NativeSelect
               aria-label="Currency"
-              className="h-9 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-3"
               value={currency}
               onChange={(event) => setCurrency(event.target.value)}
             >
@@ -297,12 +300,12 @@ function RevaluationRegister({
                   {item.currency_code}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Filter>
           <Filter label="Bank">
-            <select
+            <NativeSelect
               aria-label="Bank account"
-              className="h-9 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-3"
               value={bankAccountId}
               onChange={(event) => setBankAccountId(event.target.value)}
             >
@@ -312,12 +315,12 @@ function RevaluationRegister({
                   {account.account_name} ({account.currency})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Filter>
           <Filter label="Status">
-            <select
+            <NativeSelect
               aria-label="Status"
-              className="h-9 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-3"
               value={state}
               onChange={(event) => setState(event.target.value as BankRevaluationState | "")}
             >
@@ -327,7 +330,7 @@ function RevaluationRegister({
                   {stateLabel(item)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Filter>
           <Filter label="From date">
             <Input
@@ -694,7 +697,7 @@ function RevaluationForm({
             Bank / Bank Revaluation
           </button>
           <div className="mt-1 flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-semibold tracking-tight">
+            <h1 className="tracking-tight text-page leading-tight font-semibold">
               {detail?.voucher_number ?? "Add Bank Revaluation"}
             </h1>
             {detail ? <Badge variant={stateVariant(detail.state)}>{stateLabel(detail.state)}</Badge> : null}
@@ -721,12 +724,12 @@ function RevaluationForm({
       ) : null}
 
       <section className="rounded-lg border border-border bg-card p-3 shadow-sm">
-        <h2 className="border-b border-border pb-3 text-lg font-semibold">Search</h2>
+        <h2 className="border-b border-border pb-3 text-section leading-tight font-semibold">Search</h2>
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Currency" htmlFor="revaluation-currency" required>
-            <select
+            <NativeSelect
               id="revaluation-currency"
-              className="h-9 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-3"
               value={currency}
               disabled={!editable}
               onChange={(event) => {
@@ -740,7 +743,7 @@ function RevaluationForm({
                   {item.currency_name} ({item.currency_code})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Date" htmlFor="revaluation-date" required>
             <Input
@@ -796,9 +799,9 @@ function RevaluationForm({
             />
           </Field>
           <Field label="Approver" htmlFor="revaluation-approver" required>
-            <select
+            <NativeSelect
               id="revaluation-approver"
-              className="h-9 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-3"
               value={approverId}
               disabled={!editable}
               required
@@ -811,7 +814,7 @@ function RevaluationForm({
                   {approver.self_approval ? " (audited override)" : ""}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
         </div>
 
@@ -834,7 +837,7 @@ function RevaluationForm({
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[960px] text-sm">
+              <NativeTable className="w-full min-w-[960px] text-sm">
                 <thead className="bg-muted text-muted-foreground">
                   <tr>
                     {[
@@ -912,7 +915,7 @@ function RevaluationForm({
                     </td>
                   </tr>
                 </tfoot>
-              </table>
+              </NativeTable>
             </div>
           </>
         ) : (
@@ -990,12 +993,12 @@ function RevaluationForm({
 
       {detail?.accounting_preview ? (
         <section className="rounded-lg border border-border bg-card p-3 shadow-sm">
-          <h2 className="text-lg font-semibold">Accounting preview</h2>
+          <h2 className="text-section leading-tight font-semibold">Accounting preview</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Posting date {detail.accounting_preview.posting_date} · period {detail.accounting_preview.period_id}
           </p>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[680px] text-sm">
+            <NativeTable className="w-full min-w-[680px] text-sm">
               <thead className="bg-muted/50">
                 <tr>
                   <th className="px-3 py-1.5 text-left">Nominal</th>
@@ -1014,14 +1017,14 @@ function RevaluationForm({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </div>
         </section>
       ) : null}
 
       {detail ? (
         <section className="rounded-lg border border-border bg-card p-3 shadow-sm">
-          <h2 className="text-lg font-semibold">Audit history</h2>
+          <h2 className="text-section leading-tight font-semibold">Audit history</h2>
           {events.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">No lifecycle events were returned.</p>
           ) : null}

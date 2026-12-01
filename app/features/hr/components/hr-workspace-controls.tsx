@@ -77,9 +77,9 @@ export function Metric({ title, value, hint }: { title: string; value: string | 
 export function History({ items, title = "History" }: { items: HrOvertimeDetail["history"]; title?: string }) {
   return (
     <section aria-label={title} className="grid min-w-0 gap-3">
-      <h3 className="m-0! flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
+      <h3 className="m-0! flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
         {title}
-        <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tracking-normal tabular-nums">
+        <span className="rounded-full bg-muted px-1.5 text-xs font-semibold tracking-normal tabular-nums">
           {items.length}
         </span>
       </h3>

@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Plus, Settings2, X } from "lucide-react";
 import { taxConfigurationInputSchema, type TaxConfiguration, type TaxConfigurationInput } from "@nexora/contracts";
@@ -89,9 +91,9 @@ export function TaxConfigurationPanel({
             </p>
           </div>
           <section className="min-w-0" aria-label="Tax display settings">
-            <h2 className="mb-3 text-sm font-semibold">Tax Display Settings</h2>
+            <h2 className="mb-3 text-section leading-tight font-semibold">Tax Display Settings</h2>
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className={`${tableClass} min-w-[540px]`}>
+              <NativeTable className={`${tableClass} min-w-[540px]`}>
                 <thead>
                   <tr>
                     <th scope="col">Description</th>
@@ -141,12 +143,12 @@ export function TaxConfigurationPanel({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
           </section>
           <section aria-label="Tax regions" className="min-w-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Tax Regions</h2>
+              <h2 className="text-section leading-tight font-semibold">Tax Regions</h2>
               <Button
                 type="button"
                 variant="outline"
@@ -165,7 +167,7 @@ export function TaxConfigurationPanel({
             </p>
             {form.regions.length ? (
               <div className="overflow-x-auto rounded-lg border border-border">
-                <table className={`${tableClass} min-w-[640px]`}>
+                <NativeTable className={`${tableClass} min-w-[640px]`}>
                   <thead>
                     <tr>
                       {["Record code", "Region name", "Region code", "Status", "Actions"].map((label) => (
@@ -215,7 +217,7 @@ export function TaxConfigurationPanel({
                           />
                         </td>
                         <td>
-                          <select
+                          <NativeSelect
                             aria-label={`Region ${index + 1} status`}
                             className={workSelectClass}
                             value={region.status}
@@ -232,7 +234,7 @@ export function TaxConfigurationPanel({
                           >
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
-                          </select>
+                          </NativeSelect>
                         </td>
                         <td>
                           {!region.code && (
@@ -250,7 +252,7 @@ export function TaxConfigurationPanel({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </NativeTable>
               </div>
             ) : (
               <div className="rounded-lg border border-dashed border-border p-5 text-center text-sm text-muted-foreground">

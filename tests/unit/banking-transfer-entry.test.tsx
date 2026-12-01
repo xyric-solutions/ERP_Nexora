@@ -413,6 +413,8 @@ describe("BankingTransferEntry", () => {
     const onOpen = vi.fn();
     await act(async () => root.render(<BankingTransferEntry onBack={vi.fn()} onOpen={onOpen} />));
     await settleWorkflow();
+    expect(container.querySelector('[aria-label="Transfer line date"]')?.getAttribute("type")).toBe("date");
+    expect(container.querySelector('[aria-label="Transfer reference number"]')?.getAttribute("maxlength")).toBe("128");
     expect(container.querySelectorAll('[aria-label="Details"]')).toHaveLength(1);
     expect(container.querySelector('[aria-label="Details"]')?.tagName).toBe("TEXTAREA");
     expect(container.querySelector('[aria-label="Bank charge"]')).toBeNull();

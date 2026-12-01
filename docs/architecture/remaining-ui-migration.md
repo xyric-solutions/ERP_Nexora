@@ -1,5 +1,84 @@
 # Remaining UI migration checklist
 
+## 2026-12-01 - PR #14 integration
+
+- Registration uses the shared NativeSelect for all four dropdowns. The work
+  email check, new-account and linked-account password flows, field validation,
+  and organisation-field value are retained.
+- Chrome verified login-to-registration navigation, keyboard focus, dropdown
+  selection, and both work-email states at 390, 768, and 1440 pixels in light
+  and dark themes. The browser used synthetic API responses. Evidence is in
+  `tmp/pr-14-browser-evidence/`.
+- The web production build, typecheck, generated API check, theme audit, 1,686
+  unit tests, 29 contract tests, and 39 focused PostgreSQL/Redis integration
+  tests passed. The Finance 0045 upgrade also passed under the restricted
+  migration role. Use the route coverage register below for the broader UI
+  migration scope and remaining exceptions.
+
+## 2026-11-30 - Application-wide UI consistency implementation
+
+- Audited all 680 catalogue routes across 30 modules/122 groups and 498 initial
+  application sources before implementation. Owner approved the visual contract.
+  See [audit](ui-consistency-audit-2026-11-30.md),
+  [coverage register](ui-consistency-coverage.csv), and
+  [runtime design system](../design-system.md).
+- Centralized typography, control/table geometry, density, radii, semantic text
+  colors and portal layers. Updated shared primitives and module presentations;
+  introduced native-select and native-table presentation wrappers. Removed
+  competing module descendant overrides. No stylesheet was retired; legacy
+  component rules remain below Tailwind utilities in the cascade. A4/paper tables,
+  chart encodings, artwork and print data attributes remain deliberate exceptions.
+- Preserved feature callbacks, bound values, native validation, route handlers,
+  permissions, posting safeguards and data contracts. Server/API/database sources
+  were not changed. Browser requests use synthetic fixtures; business writes and
+  external requests are blocked.
+- Verification passed: full production build and final web build; 1,686 unit
+  tests in 214 files; 17 final field/native-control tests; all 64 populated
+  browser cases. The corrected route pass covers every catalogue route at
+  390/768/1440px in both themes (4,080 checks), with no JavaScript errors,
+  document overflow or missing fixture paths. All 98 affected light/dark Axe
+  checks, 42 entry/system-page checks, eight touch/error-retry checks and the
+  theme/density/portal checks passed. See the audit for exact commands, initial
+  resolved failures and the scope of the 398 final route-level Axe runs.
+- Theme --write/--check, catalogue consistency and diff checks passed. Existing
+  HR lint debt and legacy formatting remain documented; no new lint finding
+  was introduced. Thirty-five pre-existing design heuristics were reviewed in
+  context, including status/selection accents and existing width transitions.
+- Handoff: keep the verified local build immutable under
+  tmp/ui-consistency-20261130/final-accessibility-release. Build future changes
+  separately. Follow the runtime design-system contract for new screens. The
+  register distinguishes rendered prototype/fixture data, empty states and
+  retained roadmap pages. It does not certify exhaustive live domain states or
+  posting behavior. No stylesheet was retired, and business logic, backend/API,
+  contracts, database, permissions and workflows remain unchanged.
+
+## 2026-11-27 - Finance-created Bank nominal visibility
+
+- Bank & Cash Accounts / Account Balances now display and filter nominal-created
+  accounts using their saved account name when no separate bank name exists.
+  The server applies the same fallback. Detailed bank names remain unchanged,
+  and a selected Bank filter is retained when another filter produces no rows.
+- Preserved existing nominal/bank identities, company and tenant authorization,
+  lifecycle controls, posting rules and financial history. No CSS was retired.
+  Read-only verification found Cash on hand 230901 active and available through
+  the named Bank filter and both Payment/Receipt account selectors.
+- Verification passed: 29 focused unit tests, nine isolated PostgreSQL nominal
+  integration tests, API build, `npm.cmd run build:web`, focused ESLint/Prettier,
+  `git diff --check`, and theme audit `--write` / `--check`. Six Chromium cases
+  passed on preview and local port 3000 at 390/768/1440px in light/dark modes,
+  covering Finance creation, Bank filtering, detail navigation and reload.
+  Browser API responses are synthetic; the existing-account selector checks
+  used the real database without business writes.
+- Replaced the stale local web runtime, which referenced missing JavaScript
+  chunks returning HTTP 500, with the verified isolated build under
+  `tmp/bank-nominal-visibility-build`. The rebuilt API passed readiness with
+  automatic migrations disabled. All 23 referenced web assets returned 200.
+  Evidence: `tmp/bank-nominal-visibility/`, including responsive screenshots in
+  `browser-live/`, `asset-verification.json` and `real-account-readback.json`.
+- Safe resume: keep the running build directory immutable; build future
+  candidates in a different directory before switching services. Other
+  prototype Banking surfaces remain outside this focused visibility repair.
+
 ## 2026-11-27 - Check work email before showing signup passwords
 
 - The signup form looks up a valid work email before rendering its password

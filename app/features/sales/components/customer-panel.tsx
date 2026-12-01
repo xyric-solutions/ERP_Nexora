@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Right-side customer panel: view and edit a customer, change its status
  * and opening balance, then Save. A successful save closes the panel and
@@ -60,7 +62,7 @@ function RecentDocuments({ customer, nav }: { customer: SalesCustomer; nav: Sale
       </div>
       {docs.length ? (
         <div className="relative overflow-x-auto rounded border border-border">
-          <table className={tableClass}>
+          <NativeTable className={tableClass}>
             <thead>
               <tr>
                 <th>Document</th>
@@ -93,7 +95,7 @@ function RecentDocuments({ customer, nav }: { customer: SalesCustomer; nav: Sale
                 );
               })}
             </tbody>
-          </table>
+          </NativeTable>
         </div>
       ) : (
         <span className="text-sm text-muted-foreground">No documents yet.</span>

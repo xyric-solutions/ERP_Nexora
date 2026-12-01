@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
 import type { ReactNode } from "react";
@@ -111,7 +113,7 @@ export function PurchasePaymentDetailsForm({
   }
   return (
     <WorkFormLayout><section aria-label="Payment details" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-      <h2 className="m-0 px-4 pt-4 text-base font-semibold">Payment details</h2>
+      <h2 className="m-0 px-4 pt-4 text-section leading-tight font-semibold">Payment details</h2>
       <div className="grid min-w-0 gap-4 p-4 lg:grid-cols-5 lg:gap-6">
         <fieldset
           aria-label="Supplier and approval"
@@ -233,7 +235,7 @@ export function PurchasePaymentDetailsForm({
                   ) : null}
                   <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                     <LabeledField label="Mode *">
-                      <select
+                      <NativeSelect
                         aria-label={`Payment mode ${index + 1}`}
                         className={purchaseSelectClass}
                         value={entry.mode}
@@ -262,7 +264,7 @@ export function PurchasePaymentDetailsForm({
                             {label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </LabeledField>
                     <LabeledField label="Ref. No.">
                       <Input

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useState } from "react";
@@ -236,7 +238,7 @@ function CentralTemplateBrowser({ initialKind = "category", onCompanyAccounts }:
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex min-w-0 flex-1 basis-full flex-col gap-2 sm:basis-0">
             <Label htmlFor="chart-revision">Template revision</Label>
-            <select
+            <NativeSelect
               id="chart-revision"
               className={selectClass}
               value={revisionId}
@@ -255,7 +257,7 @@ function CentralTemplateBrowser({ initialKind = "category", onCompanyAccounts }:
                   {item.name} · {item.revision} · {item.state}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           {revision && <Badge variant="secondary">{revision.state}</Badge>}
           <Button
@@ -345,7 +347,7 @@ function CentralTemplateBrowser({ initialKind = "category", onCompanyAccounts }:
                         </div>
                         <div className="flex flex-col gap-2">
                           <Label htmlFor={`chart-category-${kind}`}>Category</Label>
-                          <select
+                          <NativeSelect
                             id={`chart-category-${kind}`}
                             className={selectClass}
                             value={filters.category}
@@ -358,12 +360,12 @@ function CentralTemplateBrowser({ initialKind = "category", onCompanyAccounts }:
                                 {item.name}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         </div>
                         {kind === "nominal" && (
                           <div className="flex flex-col gap-2">
                             <Label htmlFor="chart-section">Section</Label>
-                            <select
+                            <NativeSelect
                               id="chart-section"
                               className={selectClass}
                               value={filters.section}
@@ -378,7 +380,7 @@ function CentralTemplateBrowser({ initialKind = "category", onCompanyAccounts }:
                                     {item.code} · {item.name}
                                   </option>
                                 ))}
-                            </select>
+                            </NativeSelect>
                           </div>
                         )}
                       </div>

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm } from "@/shared/ui/work-form";
 
 import { IdentitySheet } from "./identity-sheet";
@@ -265,25 +267,25 @@ export default function AccessReviewPanel({ permissions }: { permissions: Readon
             </Label>
             <Label className="grid gap-2 text-sm">
               Scope
-              <select value={companyId} onChange={(event) => setCompanyId(event.target.value)}>
+              <NativeSelect value={companyId} onChange={(event) => setCompanyId(event.target.value)}>
                 <option value="">Entire tenant</option>
                 {companies.map((company) => (
                   <option key={company.id} value={company.id}>
                     {company.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label className="grid gap-2 text-sm">
               Reviewer
-              <select value={reviewerId} onChange={(event) => setReviewerId(event.target.value)} required>
+              <NativeSelect value={reviewerId} onChange={(event) => setReviewerId(event.target.value)} required>
                 <option value="">Select an independent reviewer</option>
                 {users.map((user) => (
                   <option key={String(user.id)} value={String(user.id)}>
                     {String(user.display_name)} · {String(user.email)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label className="grid gap-2 text-sm">
               Starts
@@ -439,7 +441,7 @@ export default function AccessReviewPanel({ permissions }: { permissions: Readon
                         selected.lifecycle_state === "active" &&
                         permissions.has("security.access_review.decide") ? (
                           <div className="grid gap-2 sm:grid-cols-[160px_minmax(180px,1fr)_auto]">
-                            <select
+                            <NativeSelect
                               aria-label={`Decision for ${itemId}`}
                               value={current.decision}
                               onChange={(event) =>
@@ -452,7 +454,7 @@ export default function AccessReviewPanel({ permissions }: { permissions: Readon
                               <option value="retain">Retain</option>
                               <option value="revoke">Revoke</option>
                               <option value="remediate">Remediate</option>
-                            </select>
+                            </NativeSelect>
                             <Input
                               aria-label={`Reason for ${itemId}`}
                               placeholder="Reason when revoking or remediating"

@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import {
   customerMasterInputSchema,
@@ -82,24 +83,19 @@ export function CustomerMasterWorkspace({
         <>
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
             <div className="grid gap-1">
-              <h1 className="m-0 text-xl font-semibold">Customers</h1>
+              <h1 className="m-0 text-page leading-tight font-semibold">Customers</h1>
               <p className="m-0 text-sm text-muted-foreground">Manage customers for this company within Sales.</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
-                className="rounded-full"
+                className=""
                 onClick={() => onNavigate("sales", "customers", "ledger?")}
               >
                 Receivables
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-full"
-                onClick={() => onNavigate("sales", "quotations")}
-              >
+              <Button type="button" variant="outline" className="" onClick={() => onNavigate("sales", "quotations")}>
                 Back to Sales
               </Button>
             </div>
@@ -117,7 +113,7 @@ export function CustomerMasterWorkspace({
               }}
             />
             {canManage ? (
-              <Button type="button" className="rounded-full" onClick={() => onNavigate("sales", "customers", "new")}>
+              <Button type="button" className="" onClick={() => onNavigate("sales", "customers", "new")}>
                 Add Customer
               </Button>
             ) : null}
@@ -341,7 +337,7 @@ function CustomerEditor({
                 label="Default currency *"
                 hint={record ? "Assigned when the financial account was created." : errors.default_currency}
               >
-                <select
+                <NativeSelect
                   className={workSelectClass}
                   value={input.default_currency}
                   disabled={!!record}
@@ -356,7 +352,7 @@ function CustomerEditor({
                       {code} · {name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </LabeledField>
             }
           />
@@ -365,7 +361,7 @@ function CustomerEditor({
           <Button
             type="button"
             variant="outline"
-            className="rounded-full"
+            className=""
             disabled={saving}
             onClick={() =>
               guard(() => {
@@ -376,7 +372,7 @@ function CustomerEditor({
           >
             Cancel
           </Button>
-          <Button type="submit" className="rounded-full" disabled={saving}>
+          <Button type="submit" className="" disabled={saving}>
             {saving ? "Saving…" : "Save Customer"}
           </Button>
         </ProfileFormFooter>

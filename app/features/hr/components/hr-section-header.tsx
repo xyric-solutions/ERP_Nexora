@@ -12,7 +12,7 @@ export function HrGroupHeading({ number, label }: { number: number; label: strin
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold text-primary">
         {number}
       </span>
-      <h2 className="m-0! text-lg font-semibold">{label}</h2>
+      <h2 className="m-0! text-section leading-tight font-semibold">{label}</h2>
     </div>
   );
 }
@@ -46,7 +46,7 @@ export function HrSectionHeader({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <HrBackButton label={backLabel} onClick={onBack} />
-          <h1 className="m-0! min-w-0 text-2xl font-bold tracking-tight">{title}</h1>
+          <h1 className="m-0! min-w-0 tracking-tight text-page leading-tight font-semibold">{title}</h1>
         </div>
         {actions}
       </div>

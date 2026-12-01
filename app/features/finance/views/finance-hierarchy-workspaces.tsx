@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 
@@ -372,7 +374,7 @@ function FinanceHierarchyDirectory({
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Status
-              <select
+              <NativeSelect
                 aria-label="Hierarchy status"
                 className={selectClass}
                 value={status}
@@ -384,7 +386,7 @@ function FinanceHierarchyDirectory({
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="rejected">Rejected</option>
-              </select>
+              </NativeSelect>
             </label>
             <div className="flex items-end">
               <Button
@@ -431,7 +433,7 @@ function FinanceHierarchyDirectory({
           )}
 
           {kind === "categories" ? (
-            <div className="flex flex-col gap-1" aria-label="Category hierarchy">
+            <div className="flex flex-col gap-1" role="group" aria-label="Category hierarchy">
               {visibleCategories.map((category) => {
                 const expanded = expandedCategories.has(category.id);
                 const sections = sectionsByCategory.get(category.id) ?? [];
@@ -573,7 +575,7 @@ function SectionsDirectory({
       {groups.map(({ category, sections }) => (
         <section key={category.id} className="flex flex-col gap-1" aria-label={category.name}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-bold text-foreground">{category.name}</h2>
+            <h2 className="text-foreground text-section leading-tight font-semibold">{category.name}</h2>
             <Badge variant="outline">
               {sections.length} of {category.section_count} Sections
             </Badge>
@@ -985,7 +987,7 @@ export function FinanceHierarchyForm({
             {kind === "category" ? (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="hierarchy-type">Accounting type</Label>
-                <select
+                <NativeSelect
                   id="hierarchy-type"
                   className={selectClass}
                   value={type}
@@ -1000,12 +1002,12 @@ export function FinanceHierarchyForm({
                   <option value="equity">Capital (Equity)</option>
                   <option value="revenue">Revenue</option>
                   <option value="expense">Expense</option>
-                </select>
+                </NativeSelect>
               </div>
             ) : (
               <div className="flex flex-col gap-2 md:col-span-2">
                 <Label htmlFor="hierarchy-parent">Category</Label>
-                <select
+                <NativeSelect
                   id="hierarchy-parent"
                   className={selectClass}
                   value={parent}
@@ -1022,7 +1024,7 @@ export function FinanceHierarchyForm({
                       {category.name} · {category.type}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             )}
             <div className="rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground md:col-span-2">

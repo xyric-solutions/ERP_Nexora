@@ -547,7 +547,7 @@ describe("BankingPaymentEntry", () => {
     expect(control("Value date").closest("details")).toBeNull();
     expect(control("Line 1 narration")).toBeInstanceOf(HTMLTextAreaElement);
     expect(container.querySelector('[aria-label="Line 1 document reference"]')).toBeNull();
-    expect(control("Line 1 narration").classList.contains("h-10")).toBe(true);
+    expect(control("Line 1 narration").classList.contains("h-(--nx-control-height)")).toBe(true);
     expect(table?.classList.contains("table-fixed")).toBe(true);
     change("Value date", "2026-10-21");
     expect(control("Value date").value).toBe("2026-10-21");

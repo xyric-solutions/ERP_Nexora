@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 /**
@@ -186,10 +188,10 @@ export function BankingReconciliation({
       <header className="flex flex-wrap items-start justify-between gap-4 rounded-md border border-primary/30 bg-primary/10 px-4 py-3.5 shadow-[inset_4px_0_0_var(--color-primary)] shadow-xs [&_h1]:mb-0 [&_h1]:mt-1 [&_h1]:text-xl [&_h1]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:max-w-prose [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
         <div>
           <span className="nx-eyebrow">Banking & Treasury · Period close</span>
-          <h1>{mode === "matching" ? "Statement Matching" : "Bank Reconciliation"}</h1>
+          <h1 className="text-page leading-tight font-semibold">{mode === "matching" ? "Statement Matching" : "Bank Reconciliation"}</h1>
           <p>Match imported statement lines to ledger transactions, resolve exceptions and send a balanced reconciliation for approval.</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            <span className={`nx-status nx-status-${(record?.status ?? "In progress").toLowerCase().replaceAll(" ", "-")}`}>{record?.status ?? "In progress"}</span>
+            <span className={`nx-status nx-status-${(record?.status ?? "In progress").toLowerCase().replaceAll("", "-")}`}>{record?.status ?? "In progress"}</span>
             {record ? <span className="nx-role-badge">{record.id}</span> : null}
             <span className="nx-role-badge">{statementCode}</span>
             <span className="nx-role-badge">{periodLabel}</span>
@@ -230,14 +232,14 @@ export function BankingReconciliation({
       <section className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3.5 shadow-xs [&>label]:grid [&>label]:min-w-42 [&>label]:gap-1.5 [&_label>span]:text-xs [&_label>span]:font-semibold [&_select]:min-h-10 [&_select]:rounded-md [&_select]:border [&_select]:border-border [&_select]:bg-card [&_select]:px-3 [&_select]:text-sm">
         <label>
           <span>Bank account</span>
-          <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+          <NativeSelect value={accountId} onChange={(event) => setAccountId(event.target.value)}>
             {bankAccounts.filter((item) => item.status !== "Closed").map((item) => (
               <option key={item.id} value={item.id}>{item.name} · {item.number} ({item.currency})</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
-        <label><span>Statement period</span><select defaultValue={periodLabel}>{periodOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
-        <label><span>Match tolerance</span><select defaultValue="3 days · 0.50"><option>3 days · 0.50</option><option>5 days · 1.00</option><option>Exact only</option></select></label>
+        <label><span>Statement period</span><NativeSelect defaultValue={periodLabel}>{periodOptions.map((option) => <option key={option}>{option}</option>)}</NativeSelect></label>
+        <label><span>Match tolerance</span><NativeSelect defaultValue="3 days · 0.50"><option>3 days · 0.50</option><option>5 days · 1.00</option><option>Exact only</option></NativeSelect></label>
         <Button variant="outline" type="button" onClick={() => onAction("Recalculate", account.name)}>Refresh matches</Button>
       </section>
 
@@ -258,7 +260,7 @@ export function BankingReconciliation({
 
       <section className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(18rem,.7fr)] gap-3.5 max-xl:grid-cols-1">
         <div className="min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-xs">
-          <header className="flex justify-between gap-3 border-b border-border bg-muted px-4 py-3 [&_span]:text-xs [&_span]:font-bold [&_span]:uppercase [&_span]:tracking-wider [&_span]:text-muted-foreground [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&>small]:max-w-70 [&>small]:text-right [&>small]:text-xs [&>small]:text-muted-foreground"><div><span>Imported bank statement</span><h2>{tab === "Review" ? "Lines requiring review" : tab}</h2></div><small>Select a line to inspect its best ledger candidates.</small></header>
+          <header className="flex justify-between gap-3 border-b border-border bg-muted px-4 py-3 [&_span]:text-xs [&_span]:font-bold [&_span]:uppercase [&_span]:tracking-wider [&_span]:text-muted-foreground [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&>small]:max-w-70 [&>small]:text-right [&>small]:text-xs [&>small]:text-muted-foreground"><div><span>Imported bank statement</span><h2 className="text-section leading-tight font-semibold">{tab === "Review" ? "Lines requiring review" : tab}</h2></div><small>Select a line to inspect its best ledger candidates.</small></header>
           <div className="nx-table-wrap">
             <WorkTable tableId="app/features/banking/views/banking-reconciliation:1" className="nx-data-table">
               <thead><tr><th>Date</th><th>Bank reference</th><th>Narrative</th><th className="amount">Amount</th><th>Match</th></tr></thead>
@@ -282,7 +284,7 @@ export function BankingReconciliation({
         <aside className="min-w-0 self-start overflow-hidden rounded-md border border-border bg-card shadow-xs xl:sticky xl:top-3">
           <header className="border-b border-border bg-primary/10 p-4 [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-muted-foreground [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&>strong]:mt-2.5 [&>strong]:block [&>strong]:text-2xl [&>strong]:font-bold [&>strong]:tabular-nums [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
             <span>Selected statement line</span>
-            <h2>{selected.bankReference}</h2>
+            <h2 className="text-section leading-tight font-semibold">{selected.bankReference}</h2>
             <strong className={selected.amount >= 0 ? "nx-pos" : "nx-neg"}>{formatMoney(selected.amount, account.currency)}</strong>
             <p>{selected.date} · {selected.narrative}</p>
           </header>

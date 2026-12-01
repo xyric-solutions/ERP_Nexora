@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -532,10 +534,10 @@ export function HrConfiguredMasterSheetWorkspace({ definition }: { definition: H
                             onChange={setValue}
                           />
                         ) : field.options ? (
-                          <select
+                          <NativeSelect
                             id={id}
                             required
-                            className="h-10 rounded-md border border-input bg-background px-3"
+                            className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
                             value={value}
                             onChange={(event) => setValue(event.target.value)}
                           >
@@ -544,7 +546,7 @@ export function HrConfiguredMasterSheetWorkspace({ definition }: { definition: H
                                 {option.label}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         ) : (
                           <Input
                             id={id}
@@ -616,9 +618,9 @@ function LiveOptionSelect({
   const offered =
     value && !options.some((option) => option.value === value) ? [{ value, label: value }, ...options] : options;
   return (
-    <select
+    <NativeSelect
       id={id}
-      className="h-10 rounded-md border border-input bg-background px-3 disabled:opacity-50"
+      className="h-(--nx-control-height) rounded-md border border-input bg-background px-3 disabled:opacity-50"
       value={value}
       disabled={!loaded}
       onChange={(event) => onChange(event.target.value)}
@@ -629,7 +631,7 @@ function LiveOptionSelect({
           {option.label}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 

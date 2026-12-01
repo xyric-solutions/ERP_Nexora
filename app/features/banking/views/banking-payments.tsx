@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -251,7 +253,7 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
     <div className="space-y-3" aria-busy={loadingCompanies || loading || loadingMore}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Bank Payments</h1>
+          <h1 className="tracking-tight text-foreground text-page leading-tight font-semibold">Bank Payments</h1>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <div className="flex flex-wrap gap-2">
@@ -267,8 +269,8 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
       <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm" aria-label="Bank payments">
         <div className="grid gap-3 border-b border-border bg-muted/25 p-3 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Bank account">
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
+            <NativeSelect
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
               value={bankAccountId}
               disabled={!companyId || loadingCompanies}
               onChange={(event) => {
@@ -282,12 +284,12 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
                   {account.account_name} · {account.account_number_masked}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
 
           <Field label="Payment state">
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
+            <NativeSelect
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
               value={state}
               onChange={(event) => {
                 invalidateDirectory();
@@ -300,12 +302,12 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
                   {label(paymentState)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
 
           <Field label="Search payments" className="md:col-span-2">
             <Input
-              className="h-9"
+              className="h-(--nx-control-height-sm)"
               maxLength={160}
               placeholder="Reference, narration or account…"
               value={search}
@@ -318,7 +320,7 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
 
           <Field label="Posting date from">
             <Input
-              className="h-9"
+              className="h-(--nx-control-height-sm)"
               type="date"
               value={postingDateFrom}
               onChange={(event) => {
@@ -330,7 +332,7 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
 
           <Field label="Posting date to">
             <Input
-              className="h-9"
+              className="h-(--nx-control-height-sm)"
               type="date"
               value={postingDateTo}
               onChange={(event) => {
@@ -341,8 +343,8 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
           </Field>
 
           <Field label="Sort payments">
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
+            <NativeSelect
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
               value={sortBy}
               onChange={(event) => {
                 invalidateDirectory();
@@ -353,7 +355,7 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
               <option value="reference">Reference</option>
               <option value="total_amount">Total amount</option>
               <option value="state">State</option>
-            </select>
+            </NativeSelect>
           </Field>
 
           <div className="flex items-end gap-2">

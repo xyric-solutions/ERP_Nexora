@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { administrationModuleCatalogue, adminUserStatusSchema, type AdminUser } from "@nexora/contracts";
 import { Pencil, Plus, Search, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -68,9 +70,9 @@ function FilterSelect({
   return (
     <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
       {label}
-      <select className={`${workSelectClass} w-full`} value={value} onChange={(event) => onChange(event.target.value)}>
+      <NativeSelect className={`${workSelectClass} w-full`} value={value} onChange={(event) => onChange(event.target.value)}>
         {children}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -182,7 +184,7 @@ export function AdminUsersView({ recordRef }: { recordRef?: string }) {
               <Input
                 id="administration-user-search"
                 type="search"
-                className="h-9 bg-card pl-8"
+                className="h-(--nx-control-height-sm) bg-card pl-8"
                 placeholder="Name, email or username"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -219,7 +221,7 @@ export function AdminUsersView({ recordRef }: { recordRef?: string }) {
             type="button"
             variant="ghost"
             size="sm"
-            className="h-9 justify-self-start"
+            className="h-(--nx-control-height-sm) justify-self-start"
             disabled={!filtered}
             onClick={clearFilters}
           >

@@ -122,9 +122,9 @@ export function ConnectedReportView({
     <section className="space-y-3" aria-label={title} aria-busy={busy}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         {compact ? (
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 className="text-section leading-tight font-semibold">{title}</h2>
         ) : (
-          <h1 className="text-xl font-semibold">{title}</h1>
+          <h1 className="text-page leading-tight font-semibold">{title}</h1>
         )}
         <div className="flex gap-2 print:hidden">
           <Button type="button" size="sm" variant="outline" disabled={!data || exporting || busy} onClick={exportCsv}>
@@ -141,7 +141,7 @@ export function ConnectedReportView({
           <Input
             type="date"
             id={`${fieldId}-from`}
-            className="h-8 w-40"
+            className="h-(--nx-control-height-sm) w-40"
             value={from}
             max={asOf}
             onChange={(e) => change(() => setFrom(e.target.value))}
@@ -153,7 +153,7 @@ export function ConnectedReportView({
             type="date"
             id={`${fieldId}-asof`}
             required
-            className="h-8 w-40"
+            className="h-(--nx-control-height-sm) w-40"
             value={asOf}
             min={from}
             onChange={(e) => {
@@ -164,7 +164,7 @@ export function ConnectedReportView({
         <label htmlFor={`${fieldId}-currency`} className="grid gap-1 text-xs">
           Currency
           <Input
-            className="h-8 w-28"
+            className="h-(--nx-control-height-sm) w-28"
             id={`${fieldId}-currency`}
             value={currency}
             maxLength={3}

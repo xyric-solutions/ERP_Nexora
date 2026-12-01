@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import {
   assetCreateSchema,
@@ -157,8 +159,8 @@ export function AssetRegistrationForm({
       <fieldset disabled={busy || uploadBusy} className="min-w-0 space-y-4">
         <Section title="Acquisition source">
           <Field label="Posted Purchase invoice or Bank Payment">
-            <select
-              className="h-9 min-w-0 rounded-md border border-input bg-card px-2 text-sm"
+            <NativeSelect
+              className="h-(--nx-control-height-sm) min-w-0 rounded-md border border-input bg-card px-2 text-sm"
               required
               value={sourceId}
               onChange={(event) => {
@@ -177,7 +179,7 @@ export function AssetRegistrationForm({
                     {row.reference} · {row.account_name} · available {moneyLabel(row.available, dp)} {row.base_currency}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Asset category">
             <Select

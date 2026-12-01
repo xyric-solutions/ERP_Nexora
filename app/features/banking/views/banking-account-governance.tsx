@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -192,8 +194,8 @@ export function BankAccountSetup({ onCreated }: { onCreated?: (accountId: string
             </Alert>
           ) : null}
           <Field label="Account type">
-            <select
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            <NativeSelect
+              className="h-(--nx-control-height) w-full rounded-md border border-input bg-background px-3 text-sm"
               disabled={saving}
               value={accountType}
               onChange={(event) => setAccountType(event.target.value as typeof accountType)}
@@ -203,7 +205,7 @@ export function BankAccountSetup({ onCreated }: { onCreated?: (accountId: string
                   {value[0].toUpperCase() + value.slice(1)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Account name">
             <Input
@@ -264,8 +266,8 @@ export function BankAccountSetup({ onCreated }: { onCreated?: (accountId: string
             />
           </Field>
           <Field label="Mapped nominal account">
-            <select
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            <NativeSelect
+              className="h-(--nx-control-height) w-full rounded-md border border-input bg-background px-3 text-sm"
               disabled={saving || ledgers.length === 0}
               value={ledgerAccountId}
               onChange={(event) => setLedgerAccountId(event.target.value)}
@@ -276,7 +278,7 @@ export function BankAccountSetup({ onCreated }: { onCreated?: (accountId: string
                   {ledger.code} · {ledger.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Field>
           <Field label="Opening balance">
             <AmountInput

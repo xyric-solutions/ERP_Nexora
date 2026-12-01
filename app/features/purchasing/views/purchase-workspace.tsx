@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkTable } from "@/shared/ui/work-table";
 
@@ -192,7 +194,7 @@ export function PurchaseWorkspace({
     <div className="grid min-w-0 gap-4 text-foreground">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
         <div>
-          <h1 className="m-0 text-xl font-semibold">
+          <h1 className="m-0 text-page leading-tight font-semibold">
             {supplierPage
               ? "Suppliers"
               : editing && !["payment", "multi_payment"].includes(step.kind)
@@ -258,12 +260,16 @@ export function PurchaseWorkspace({
               />
             </LabeledField>
             <LabeledField label="Status">
-              <select className={purchaseSelectClass} value={state} onChange={(event) => setState(event.target.value)}>
+              <NativeSelect
+                className={purchaseSelectClass}
+                value={state}
+                onChange={(event) => setState(event.target.value)}
+              >
                 <option value="">All statuses</option>
                 {["draft", "submitted", "approved", "rejected", "cancelled"].map((value) => (
                   <option key={value}>{value}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </LabeledField>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setRefresh((value) => value + 1)}>
               Refresh
@@ -314,6 +320,7 @@ export function PurchaseWorkspace({
         >
           <div className="overflow-x-auto">
             <WorkTable
+              keyboardScroll
               continuation={{ cursor: cursor, hasMore: !!cursor, busy: !!busy, loadMore: () => void more() }}
               tableId="app/features/purchasing/views/purchase-workspace:1"
               className="w-full min-w-[760px] border-collapse text-sm"

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Printable voucher for a receipt, customer payment or return (Receipts page
  * Print / Preview). Prototype specimen: it is not a posted accounting
@@ -59,7 +61,7 @@ function VoucherSheet({ doc, customer, state, zoom }: { doc: CustomerReceipt; cu
           <span className="block text-[0.9em] text-[var(--nx-paper-muted)]">{INVOICE_ISSUER.registration}</span>
         </div>
         <div className="text-right">
-          <h2 className="m-0 text-[2em] font-semibold tracking-tight">{meta.label}</h2>
+          <h2 className="m-0 tracking-tight text-section leading-tight font-semibold">{meta.label}</h2>
           <span className="mt-[0.4em] inline-block rounded-[2em] border border-[var(--nx-paper-rule)] px-[0.7em] py-[0.15em] text-[0.82em] font-semibold uppercase tracking-[0.08em] text-[var(--nx-paper-muted)]">Prototype specimen</span>
         </div>
       </header>
@@ -81,7 +83,7 @@ function VoucherSheet({ doc, customer, state, zoom }: { doc: CustomerReceipt; cu
         </dl>
       </section>
       {doc.alloc.length ? (
-        <table data-print-lines className="mt-[1.6em] w-full border-collapse tabular-nums [&_td]:border-b [&_td]:border-[var(--nx-paper-rule)] [&_td]:px-[0.6em] [&_td]:py-[0.7em] [&_th]:border-b [&_th]:border-[var(--nx-paper-ink)] [&_th]:px-[0.6em] [&_th]:py-[0.7em] [&_th]:text-left [&_th]:text-[0.82em] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-[0.08em]">
+        <NativeTable data-print-lines className="mt-[1.6em] w-full border-collapse tabular-nums [&_td]:border-b [&_td]:border-[var(--nx-paper-rule)] [&_td]:px-[0.6em] [&_td]:py-[0.7em] [&_th]:border-b [&_th]:border-[var(--nx-paper-ink)] [&_th]:px-[0.6em] [&_th]:py-[0.7em] [&_th]:text-left [&_th]:text-[0.82em] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-[0.08em]">
           <thead>
             <tr>
               <th scope="col">{doc.type === "Return receipt" ? "Reversed from invoice" : "Allocated to invoice"}</th>
@@ -96,7 +98,7 @@ function VoucherSheet({ doc, customer, state, zoom }: { doc: CustomerReceipt; cu
               </tr>
             ))}
           </tbody>
-        </table>
+        </NativeTable>
       ) : null}
       <section data-print-close className="grid grid-cols-[1fr_minmax(15em,0.75fr)] gap-[2.6em] pt-[1.4em]">
         <div>

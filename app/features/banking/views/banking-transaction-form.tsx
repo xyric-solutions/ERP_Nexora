@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
 /**
@@ -147,7 +150,7 @@ function FormSection({
   return (
     <section className="min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-xs">
       <header className="border-b border-border px-3 py-2.5">
-        <h2 className="m-0 text-sm font-semibold">{title}</h2>
+        <h2 className="m-0 text-section leading-tight font-semibold">{title}</h2>
         {description ? <p className="mb-0 mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p> : null}
       </header>
       <div className="grid grid-cols-1 items-start gap-3 p-3 sm:grid-cols-2 2xl:grid-cols-3 [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-md [&_select]:border [&_select]:border-border [&_select]:bg-card [&_select]:px-3 [&_select]:text-sm [&_textarea]:min-h-18 [&_textarea]:w-full">
@@ -328,7 +331,7 @@ export function BankingTransactionForm({
               />
             </Field>
             <Field label="Account type" htmlFor="ba-kind">
-              <select
+              <NativeSelect
                 id="ba-kind"
                 value={draft.accountKind}
                 onChange={(event) => set("accountKind", event.target.value)}
@@ -336,14 +339,14 @@ export function BankingTransactionForm({
                 {accountKinds.map((kind) => (
                   <option key={kind}>{kind}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Bank" htmlFor="ba-bank" required error={errorFor("bankName")}>
-              <select id="ba-bank" value={draft.bankName} onChange={(event) => set("bankName", event.target.value)}>
+              <NativeSelect id="ba-bank" value={draft.bankName} onChange={(event) => set("bankName", event.target.value)}>
                 {bankNames.map((bank) => (
                   <option key={bank}>{bank}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="Branch" htmlFor="ba-branch">
               <Input
@@ -362,7 +365,7 @@ export function BankingTransactionForm({
               />
             </Field>
             <Field label="Currency" htmlFor="ba-currency">
-              <select
+              <NativeSelect
                 id="ba-currency"
                 value={draft.currency}
                 onChange={(event) => set("currency", event.target.value as BankCurrency)}
@@ -370,7 +373,7 @@ export function BankingTransactionForm({
                 {currencyOptions.map((currency) => (
                   <option key={currency}>{currency}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="IBAN" htmlFor="ba-iban">
               <Input id="ba-iban" value={draft.iban} onChange={(event) => set("iban", event.target.value)} />
@@ -411,7 +414,7 @@ export function BankingTransactionForm({
                   : undefined
               }
             >
-              <select
+              <NativeSelect
                 id="txn-bank"
                 value={draft.bankAccountId}
                 onChange={(event) => {
@@ -433,7 +436,7 @@ export function BankingTransactionForm({
                       {account.name} — {account.number} ({account.currency})
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </Field>
 
             {type.needsCounterBank ? (
@@ -444,7 +447,7 @@ export function BankingTransactionForm({
                 error={errorFor("counterBankAccountId")}
                 helper={counterBankAccount ? accountLabel(counterBankAccount.glCode) : undefined}
               >
-                <select
+                <NativeSelect
                   id="txn-counter-bank"
                   value={draft.counterBankAccountId}
                   onChange={(event) => set("counterBankAccountId", event.target.value)}
@@ -457,41 +460,41 @@ export function BankingTransactionForm({
                         {account.name} — {account.number} ({account.currency})
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </Field>
             ) : null}
 
             {type.partyKind !== "none" ? (
               <Field label={type.partyLabel} htmlFor="txn-party" required error={errorFor("partyId")}>
                 {parties.length > 0 ? (
-                  <select id="txn-party" value={draft.partyId} onChange={(event) => set("partyId", event.target.value)}>
+                  <NativeSelect id="txn-party" value={draft.partyId} onChange={(event) => set("partyId", event.target.value)}>
                     <option value="">Select {type.partyKind}…</option>
                     {parties.map((party) => (
                       <option key={party.id} value={party.name}>
                         {party.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 ) : (
-                  <select id="txn-party" value={draft.partyId} onChange={(event) => set("partyId", event.target.value)}>
+                  <NativeSelect id="txn-party" value={draft.partyId} onChange={(event) => set("partyId", event.target.value)}>
                     <option value="">Select bank…</option>
                     {bankNames.map((bank) => (
                       <option key={bank} value={bank}>
                         {bank}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 )}
               </Field>
             ) : null}
 
             {type.methodOptions ? (
               <Field label={type.methodLabel ?? "Method"} htmlFor="txn-method">
-                <select id="txn-method" value={draft.method} onChange={(event) => set("method", event.target.value)}>
+                <NativeSelect id="txn-method" value={draft.method} onChange={(event) => set("method", event.target.value)}>
                   {type.methodOptions.map((method) => (
                     <option key={method}>{method}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             ) : null}
 
@@ -519,7 +522,7 @@ export function BankingTransactionForm({
                   />
                 </Field>
                 <Field label="Drawee bank" htmlFor="txn-cheque-bank">
-                  <select
+                  <NativeSelect
                     id="txn-cheque-bank"
                     value={draft.chequeBank}
                     onChange={(event) => set("chequeBank", event.target.value)}
@@ -527,7 +530,7 @@ export function BankingTransactionForm({
                     {bankNames.map((bank) => (
                       <option key={bank}>{bank}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
               </>
             ) : null}
@@ -548,7 +551,7 @@ export function BankingTransactionForm({
           </Field>
           {!type.isMasterData ? (
             <Field label="Currency" htmlFor="txn-currency">
-              <select
+              <NativeSelect
                 id="txn-currency"
                 value={draft.currency}
                 onChange={(event) => {
@@ -560,7 +563,7 @@ export function BankingTransactionForm({
                 {currencyOptions.map((currency) => (
                   <option key={currency}>{currency}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           ) : null}
           {isForeign ? (
@@ -622,7 +625,7 @@ export function BankingTransactionForm({
           {!type.isMasterData ? (
             <>
               <Field label="Cost centre" htmlFor="txn-cost-centre">
-                <select
+                <NativeSelect
                   id="txn-cost-centre"
                   value={draft.costCentre}
                   onChange={(event) => set("costCentre", event.target.value)}
@@ -630,10 +633,10 @@ export function BankingTransactionForm({
                   {costCentres.map((centre) => (
                     <option key={centre}>{centre}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Approval route" htmlFor="txn-approval">
-                <select
+                <NativeSelect
                   id="txn-approval"
                   value={draft.approvalRoute}
                   onChange={(event) => set("approvalRoute", event.target.value)}
@@ -641,7 +644,7 @@ export function BankingTransactionForm({
                   {approvalRoutes.map((route) => (
                     <option key={route}>{route}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             </>
           ) : null}
@@ -690,8 +693,8 @@ export function BankingTransactionForm({
 
       <aside className="min-w-0 xl:sticky xl:top-3">
         <section className="min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-xs">
-          <header className="border-b border-border px-3 py-2.5 [&>span]:block [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-primary [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
-            <h2>Double entry preview</h2>
+          <header className="border-b border-border px-3 py-2.5 [&>span]:block [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-brand-strong [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
+            <h2 className="text-section leading-tight font-semibold">Double entry preview</h2>
             <p>Updates as you type. A transaction cannot be submitted while the entry is unbalanced.</p>
           </header>
 
@@ -712,7 +715,7 @@ export function BankingTransactionForm({
             ) : null}
           </div>
 
-          <table className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:text-foreground [&_td]:border-b [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_.amount]:text-right [&_tfoot_th]:bg-muted [&_tfoot_td]:bg-muted">
+          <NativeTable className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:text-foreground [&_td]:border-b [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_.amount]:text-right [&_tfoot_th]:bg-muted [&_tfoot_td]:bg-muted">
             <thead>
               <tr>
                 <th>Account</th>
@@ -750,7 +753,7 @@ export function BankingTransactionForm({
                 <td className="amount">{formatMoney(preview.totalCredit, draft.currency)}</td>
               </tr>
             </tfoot>
-          </table>
+          </NativeTable>
 
           <p
             className={`m-0 px-4 py-2 text-xs font-semibold ${preview.balanced ? "bg-[var(--nx-success-soft)] text-[var(--nx-success-text)]" : "bg-[var(--nx-warning-soft)] text-[var(--nx-warning)]"}`}

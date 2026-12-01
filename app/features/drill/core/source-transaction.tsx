@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 import type { FactRow } from "./types.ts";
 import { formatMinor } from "./types.ts";
 import { Button } from "@/components/ui/button";
@@ -40,7 +42,7 @@ export function SourceTransaction({
       </header>
       <div className="nx-drill__journey-status"><span>Layer {currentLayer} of {totalLayers}</span><strong>Source transaction reached</strong><small>Dashboard → analysis → dimension → document → transaction</small></div>
       <div className="nx-drill-transaction__title">
-        <div><span className="nx-eyebrow">Source transaction</span><h2>{row.documentId}</h2><p>Complete mock transaction evidence reached from the dashboard drill path.</p></div>
+        <div><span className="nx-eyebrow">Source transaction</span><h2 className="text-section leading-tight font-semibold">{row.documentId}</h2><p>Complete mock transaction evidence reached from the dashboard drill path.</p></div>
         <span className="nx-drill-transaction__status">Posted</span>
       </div>
       <section className="nx-drill-transaction__summary" aria-label="Transaction summary">
@@ -52,13 +54,13 @@ export function SourceTransaction({
       <div className="nx-drill-transaction__layout">
         <section className="nx-drill-transaction__card">
           <header><span>Accounting impact</span><h3>Posting lines</h3></header>
-          <table>
+          <NativeTable>
             <thead><tr><th>Account / dimension</th><th>Description</th><th className="nx-num">Debit</th><th className="nx-num">Credit</th></tr></thead>
             <tbody>
               <tr><td>Primary posting account</td><td>{row.documentType} source value</td><td className="nx-num">{row.amount >= 0 ? formatMinor(row.amount, currency, minorUnits) : "—"}</td><td className="nx-num">{row.amount < 0 ? formatMinor(Math.abs(row.amount), currency, minorUnits) : "—"}</td></tr>
               <tr><td>Control account</td><td>Balanced control-side posting</td><td className="nx-num">{row.amount < 0 ? formatMinor(Math.abs(row.amount), currency, minorUnits) : "—"}</td><td className="nx-num">{row.amount >= 0 ? formatMinor(row.amount, currency, minorUnits) : "—"}</td></tr>
             </tbody>
-          </table>
+          </NativeTable>
         </section>
         <aside className="nx-drill-transaction__card">
           <header><span>Audit evidence</span><h3>Source and control</h3></header>

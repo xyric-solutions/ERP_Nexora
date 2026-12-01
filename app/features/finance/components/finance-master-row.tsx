@@ -35,7 +35,7 @@ export function FinanceMasterRow({
           type="button"
           variant="ghost"
           data-finance-master-trigger=""
-          className="h-auto min-h-8 w-full min-w-0 flex-none justify-start gap-2 rounded-sm px-1.5 py-1 text-left whitespace-normal text-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground dark:hover:bg-muted sm:w-auto sm:flex-1"
+          className="h-auto min-h-(--nx-control-height-sm) w-full min-w-0 flex-none justify-start gap-2 px-1.5 py-1 text-left whitespace-normal text-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground dark:hover:bg-muted sm:w-auto sm:flex-1"
           aria-expanded={expanded}
           aria-controls={controls}
           onClick={onOpen}

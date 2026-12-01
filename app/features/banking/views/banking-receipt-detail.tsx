@@ -320,7 +320,7 @@ export function BankingReceiptDetail({ receiptId, onBack, onEdit }: BankingRecei
               <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--nx-emphasis-muted)]">Persisted receipt</span>
             </div>
             <p className="text-sm text-[var(--nx-emphasis-muted)]">Banking &amp; Treasury / Transaction detail</p>
-            <h1 className="mt-1 truncate font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h1 className="mt-1 truncate font-serif tracking-tight sm: text-page leading-tight font-semibold">
               {receipt.reference}
             </h1>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--nx-emphasis-muted)]">
@@ -826,7 +826,7 @@ function DetailState({
       role={busy ? "status" : "alert"}
     >
       {busy ? <RefreshCw className="mx-auto mb-4 size-6 animate-spin text-[var(--nx-info)]" aria-hidden="true" /> : null}
-      <h2 className="font-serif text-2xl font-semibold text-foreground">{title}</h2>
+      <h2 className="font-serif text-foreground text-section leading-tight font-semibold">{title}</h2>
       <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{detail}</p>
       {onRetry ? (
         <Button type="button" className="mt-5" onClick={onRetry}>

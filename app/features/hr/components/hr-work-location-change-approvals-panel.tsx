@@ -190,7 +190,7 @@ export function HrWorkLocationChangeApprovalsPanel({
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Maker / checker control
           </p>
-          <h2 className="mt-1 text-lg font-semibold text-foreground">Work-location-change approvals</h2>
+          <h2 className="mt-1 text-foreground text-section leading-tight font-semibold">Work-location-change approvals</h2>
         </div>
       </div>
       {notice && (
@@ -212,7 +212,7 @@ export function HrWorkLocationChangeApprovalsPanel({
         </p>
       )}
       {state === "ready" && (
-        <div className="grid min-w-0 gap-4 ">
+        <div className="grid min-w-0 gap-4">
           <div className="relative min-w-0 overflow-x-auto rounded-md border border-border">
             <WorkTable paging={false} tableId="app/features/hr/components/hr-work-location-change-approvals-panel:1" className="w-full min-w-180 text-left text-sm">
               <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

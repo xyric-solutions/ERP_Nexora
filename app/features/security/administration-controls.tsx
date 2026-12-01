@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef } from "react";
 import { Button } from "../../components/ui/button";
 
@@ -20,8 +21,8 @@ export function ActionSelect({
   onAction(action: string): void;
 }) {
   return (
-    <select
-      className="min-h-8 min-w-37.5 rounded-lg border border-input bg-transparent px-2 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+    <NativeSelect
+      className="min-h-(--nx-control-height-sm) min-w-37.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
       aria-label={label}
       value=""
       disabled={disabled || actions.length === 0}
@@ -33,7 +34,7 @@ export function ActionSelect({
           {action.label}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 

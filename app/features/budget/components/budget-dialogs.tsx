@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -153,7 +155,7 @@ export function GenerateBudgetDialog({
         </BudgetField>
         <div className="grid gap-3 sm:grid-cols-2">
           <BudgetField label="Calculation method">
-            <select
+            <NativeSelect
               className={workSelectClass}
               value={method}
               onChange={(e) => setMethod(e.target.value as BudgetGenerate["method"])}
@@ -165,10 +167,10 @@ export function GenerateBudgetDialog({
                   <option value="rolling">Rolling historical forecast</option>
                 </>
               )}
-            </select>
+            </NativeSelect>
           </BudgetField>
           <BudgetField label="Scenario">
-            <select
+            <NativeSelect
               className={workSelectClass}
               value={scenario}
               onChange={(e) => setScenario(e.target.value as BudgetGenerate["case"])}
@@ -176,7 +178,7 @@ export function GenerateBudgetDialog({
               <option value="expected">Expected case</option>
               <option value="best">Best case</option>
               <option value="worst">Worst case</option>
-            </select>
+            </NativeSelect>
           </BudgetField>
           <BudgetField label="Growth / adjustment %">
             <Input inputMode="decimal" value={growth} onChange={(e) => setGrowth(e.target.value)} />
@@ -266,7 +268,7 @@ export function BudgetPolicyDialog({
           </label>
         </div>
         <BudgetField label="Over-budget handling">
-          <select
+          <NativeSelect
             className={workSelectClass}
             value={mode}
             onChange={(e) => setMode(e.target.value as BudgetPolicyInput["mode"])}
@@ -274,7 +276,7 @@ export function BudgetPolicyDialog({
             <option value="warning">Warn and allow</option>
             <option value="approval">Require independent exception</option>
             <option value="block">Block until budget is available</option>
-          </select>
+          </NativeSelect>
         </BudgetField>
         <BudgetField label="Utilization warning threshold %">
           <Input inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />

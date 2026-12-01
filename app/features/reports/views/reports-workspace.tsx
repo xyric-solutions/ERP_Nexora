@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useMemo, useState, useId } from "react";
@@ -78,7 +80,7 @@ function LegacyCatalogue({ context, onNavigate, onAction }: ReportsWorkspaceProp
     <div className="nx-report-centre">
       <header className="nx-report-centre__hero">
         <div>
-          <h1>{context.pageId === "analytics-dashboard" ? "Enterprise reporting centre" : "Report catalogue"}</h1>
+          <h1 className="text-page leading-tight font-semibold">{context.pageId === "analytics-dashboard" ? "Enterprise reporting centre" : "Report catalogue"}</h1>
         </div>
         <div className="nx-report-centre__hero-actions">
           <Button variant="outline" type="button" onClick={() => onNavigate("reports", "report-schedules")}>Schedules</Button>
@@ -103,12 +105,12 @@ function LegacyCatalogue({ context, onNavigate, onAction }: ReportsWorkspaceProp
           <span>Search reports</span>
           <Input id={searchId} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Invoice, customer statement, ageing, variance..." />
         </label>
-        <label><span>Access</span><select><option>My permitted reports</option><option>Shared with me</option><option>Created by me</option></select></label>
+        <label><span>Access</span><NativeSelect><option>My permitted reports</option><option>Shared with me</option><option>Created by me</option></NativeSelect></label>
         <button className={`nx-report-centre__favourite-toggle${favouritesOnly ? " is-active" : ""}`} type="button" aria-pressed={favouritesOnly} onClick={() => setFavouritesOnly((value) => !value)}>★ Favourites</button>
       </section>
 
       <div className="nx-report-centre__section-head">
-        <div><span>Module library</span><h2>{favouritesOnly ? "Favourite report groups" : "Reports by module"}</h2></div>
+        <div><span>Module library</span><h2 className="text-section leading-tight font-semibold">{favouritesOnly ? "Favourite report groups" : "Reports by module"}</h2></div>
         <small>{visibleGroups.length} collections shown</small>
       </div>
 
@@ -135,7 +137,7 @@ function LegacyCatalogue({ context, onNavigate, onAction }: ReportsWorkspaceProp
       )}
 
       <section className="nx-report-centre__recent">
-        <div className="nx-report-centre__section-head"><div><span>Recent activity</span><h2>Continue reporting work</h2></div><button type="button" onClick={() => onAction("View activity", "Report activity")}>View activity</button></div>
+        <div className="nx-report-centre__section-head"><div><span>Recent activity</span><h2 className="text-section leading-tight font-semibold">Continue reporting work</h2></div><button type="button" onClick={() => onAction("View activity", "Report activity")}>View activity</button></div>
         <div className="nx-report-centre__recent-grid">
           {["Invoice Details Report", "Customer Statement", "Inventory Valuation", "Budget vs Actual"].map((label, index) => <button type="button" key={label} onClick={() => onAction("Open report", label)}><span>{label}</span><small>{index === 0 ? "Run 18 minutes ago" : `Run ${index + 1} days ago`}</small><b>Open ›</b></button>)}
         </div>
@@ -180,7 +182,7 @@ function Catalogue({ context, onNavigate, onAction }: ReportsWorkspaceProps) {
     <div className="nx-report-centre">
       <header className="nx-report-centre__hero">
         <div>
-          <h1>{context.pageId === "analytics-dashboard" ? "Enterprise reporting centre" : "Report catalogue"}</h1>
+          <h1 className="text-page leading-tight font-semibold">{context.pageId === "analytics-dashboard" ? "Enterprise reporting centre" : "Report catalogue"}</h1>
         </div>
         <div className="nx-report-centre__hero-actions">
           <Button variant="outline" type="button" onClick={() => onNavigate("reports", "report-schedules")}>Schedules</Button>
@@ -198,7 +200,7 @@ function Catalogue({ context, onNavigate, onAction }: ReportsWorkspaceProps) {
           <span>Search any report</span>
           <Input id={searchId} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Invoice, statement, ageing, tax, variance..." />
         </label>
-        <label><span>Access</span><select><option>My permitted reports</option><option>Shared with me</option><option>Created by me</option></select></label>
+        <label><span>Access</span><NativeSelect><option>My permitted reports</option><option>Shared with me</option><option>Created by me</option></NativeSelect></label>
         <Button variant="outline" className={`nx-report-centre__favourite-toggle${selectedGroupId === "favourites" && !query ? " is-active" : ""}`} type="button" onClick={() => { setQuery(""); setSelectedGroupId("favourites"); }}>{"\u2605"} Favourites</Button>
       </section>
 
@@ -221,7 +223,7 @@ function Catalogue({ context, onNavigate, onAction }: ReportsWorkspaceProps) {
 
         <main className="nx-report-browser__results">
           <header>
-            <div><span>{query ? "Library search" : "Selected collection"}</span><h2>{activeTitle}</h2><p>{activeDescription}</p></div>
+            <div><span>{query ? "Library search" : "Selected collection"}</span><h2 className="text-section leading-tight font-semibold">{activeTitle}</h2><p>{activeDescription}</p></div>
             <small>{visibleReports.length} report{visibleReports.length === 1 ? "" : "s"}</small>
           </header>
           {visibleReports.length ? (
@@ -244,7 +246,7 @@ function Catalogue({ context, onNavigate, onAction }: ReportsWorkspaceProps) {
       </section>
 
       <section className="nx-report-centre__recent">
-        <div className="nx-report-centre__section-head"><div><span>Recent activity</span><h2>Continue reporting work</h2></div><Button variant="outline" type="button" onClick={() => onAction("View activity", "Report activity")}>View activity</Button></div>
+        <div className="nx-report-centre__section-head"><div><span>Recent activity</span><h2 className="text-section leading-tight font-semibold">Continue reporting work</h2></div><Button variant="outline" type="button" onClick={() => onAction("View activity", "Report activity")}>View activity</Button></div>
         <div className="nx-report-centre__recent-grid">
           {["Invoice Details Report", "Customer Statement", "Inventory Valuation", "Budget vs Actual"].map((label, index) => <button type="button" key={label} onClick={() => onAction("Open report", label)}><span>{label}</span><small>{index === 0 ? "Run 18 minutes ago" : `Run ${index + 1} days ago`}</small><b>Open {"\u203a"}</b></button>)}
         </div>
@@ -278,7 +280,7 @@ function ReportDetail({ context, onNavigate, onAction }: ReportsWorkspaceProps) 
       <header className="nx-report-workspace__header">
         <div>
           <Button variant="ghost" className="nx-report-workspace__back" type="button" onClick={() => onNavigate("reports", "report-catalogue")}>‹ Report catalogue</Button>
-          <h1>{context.pageLabel}</h1>
+          <h1 className="text-page leading-tight font-semibold">{context.pageLabel}</h1>
           <span className="nx-status nx-status-prototype">Prototype only</span>
         </div>
         <div className="nx-report-workspace__actions">
@@ -292,17 +294,17 @@ function ReportDetail({ context, onNavigate, onAction }: ReportsWorkspaceProps) 
       <ReportingPeriodControls value={period} onChange={setPeriod} viewBy={viewBy} onViewByChange={setViewBy} balanceForward={balanceForward} onBalanceForwardChange={setBalanceForward} contextLabel={context.pageLabel} onApply={() => onAction("Run report", `${context.pageLabel} · ${periodLabel} · ${viewBy}${balanceForward ? " · balance brought forward" : ""}`)} />
 
       <section className="nx-report-workspace__controlbar">
-        <label><span>Compare with</span><select value={compare} onChange={(event) => setCompare(event.target.value)}><option>Prior year</option><option>Prior period</option><option>Budget</option><option>No comparison</option></select></label>
+        <label><span>Compare with</span><NativeSelect value={compare} onChange={(event) => setCompare(event.target.value)}><option>Prior year</option><option>Prior period</option><option>Budget</option><option>No comparison</option></NativeSelect></label>
         <Button variant="outline" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>Filters {filtersOpen ? "▴" : "▾"}</Button>
         <Button type="button" onClick={() => onAction("Run report", context.pageLabel)}>Run report</Button>
       </section>
 
       {filtersOpen ? <section className="nx-report-workspace__filters" aria-label="Advanced report filters">
-        <label><span>Branch</span><select><option>All branches</option><option>Islamabad</option><option>Lahore</option></select></label>
-        <label><span>Currency</span><select><option>Reporting currency</option><option>USD</option><option>PKR</option><option>GBP</option></select></label>
-        <label><span>Status</span><select><option>All statuses</option><option>Approved</option><option>Outstanding</option><option>Paid</option></select></label>
-        <label><span>Department</span><select><option>All departments</option><option>Sales</option><option>Operations</option><option>Finance</option></select></label>
-        <label><span>Created by</span><select><option>All authorised users</option><option>Amna Malik</option><option>Omar Siddiqui</option></select></label>
+        <label><span>Branch</span><NativeSelect><option>All branches</option><option>Islamabad</option><option>Lahore</option></NativeSelect></label>
+        <label><span>Currency</span><NativeSelect><option>Reporting currency</option><option>USD</option><option>PKR</option><option>GBP</option></NativeSelect></label>
+        <label><span>Status</span><NativeSelect><option>All statuses</option><option>Approved</option><option>Outstanding</option><option>Paid</option></NativeSelect></label>
+        <label><span>Department</span><NativeSelect><option>All departments</option><option>Sales</option><option>Operations</option><option>Finance</option></NativeSelect></label>
+        <label><span>Created by</span><NativeSelect><option>All authorised users</option><option>Amna Malik</option><option>Omar Siddiqui</option></NativeSelect></label>
       </section> : null}
 
       <section className="nx-report-workspace__kpis" aria-label="Report headline values">
@@ -314,14 +316,14 @@ function ReportDetail({ context, onNavigate, onAction }: ReportsWorkspaceProps) 
 
       <section className="nx-report-workspace__analysis">
         <article className="nx-report-workspace__chart">
-          <header><div><span>Trend &amp; comparison</span><h2>{periodLabel} by {viewBy} against {compare}</h2></div><Button variant="outline" type="button" onClick={() => onAction("View chart data", context.pageLabel)}>View data</Button></header>
+          <header><div><span>Trend &amp; comparison</span><h2 className="text-section leading-tight font-semibold">{periodLabel} by {viewBy} against {compare}</h2></div><Button variant="outline" type="button" onClick={() => onAction("View chart data", context.pageLabel)}>View data</Button></header>
           <div className="nx-report-workspace__plot" aria-label={`${periodLabel} ${viewBy} comparison chart`}>
             {chartHeights.map((height, index) => <i key={chartLabels[index]} style={{ height: `${height}%` }}><b style={{ height: `${Math.max(30, height - 14)}%` }} /><span>{chartLabels[index]}</span></i>)}
           </div>
           <footer><span><i className="current" />Current period</span><span><i />{compare}</span><b>{balanceForward ? "Opening balance included" : "Period movement only"}</b></footer>
         </article>
         <aside className="nx-report-workspace__insights">
-          <header><span>Management reading</span><h2>What needs attention</h2></header>
+          <header><span>Management reading</span><h2 className="text-section leading-tight font-semibold">What needs attention</h2></header>
           <button type="button" onClick={() => onAction("Drill down", "Outstanding items")}><b>18</b><span>Outstanding items exceed the selected control threshold.</span><em>Review ›</em></button>
           <button type="button" onClick={() => onAction("Drill down", "Largest variance")}><b>7.8%</b><span>Largest variance is concentrated in one business segment.</span><em>Explain ›</em></button>
           <button type="button" onClick={() => onAction("Drill down", "Positive movement")}><b>+12.4%</b><span>Current period movement is ahead of the comparison baseline.</span><em>Explore ›</em></button>
@@ -329,7 +331,7 @@ function ReportDetail({ context, onNavigate, onAction }: ReportsWorkspaceProps) 
       </section>
 
       <section className="nx-report-workspace__table">
-        <header><div><span>Report detail</span><h2>Source-level records</h2></div><div><Input aria-label="Search report results" placeholder="Search results..." /><Button variant="outline" type="button" onClick={() => onAction("Columns", context.pageLabel)}>Columns</Button></div></header>
+        <header><div><span>Report detail</span><h2 className="text-section leading-tight font-semibold">Source-level records</h2></div><div><Input aria-label="Search report results" placeholder="Search results..." /><Button variant="outline" type="button" onClick={() => onAction("Columns", context.pageLabel)}>Columns</Button></div></header>
         <div className="nx-report-workspace__table-scroll"><WorkTable tableId="app/features/reports/views/reports-workspace:1"><thead><tr><th>Date</th><th>Document</th><th>Customer / account</th><th>Description</th><th className="amount">Gross value</th><th className="amount">Outstanding</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row[1]} onClick={() => onAction("Drill down", row[1])}><td>{row[0]}</td><td><button type="button" onClick={(event) => { event.stopPropagation(); onAction("View source transaction", row[1]); }}>{row[1]}</button></td><td>{row[2]}</td><td>{row[3]}</td><td className="amount">{row[4]}</td><td className="amount">{row[5]}</td><td><span data-status={row[6].toLowerCase().replace(" ", "-")}>{row[6]}</span></td></tr>)}</tbody></WorkTable></div>
         <footer><span>Showing 1–6 of 128 records</span><div><Button variant="outline" type="button" disabled>Previous</Button><b>1</b><Button variant="outline" type="button" onClick={() => onAction("Next page", context.pageLabel)}>Next</Button></div></footer>
       </section>

@@ -72,7 +72,7 @@ export function AttendancePeriodBar({
         className="m-0 flex min-w-0 flex-1 cursor-pointer appearance-none flex-wrap items-center gap-x-6 gap-y-3 border-0 bg-transparent px-4 py-3 text-left font-sans text-sm! text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="grid min-w-0 gap-0.5">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
             Attendance period
           </span>
           <span className="flex flex-wrap items-center gap-2">
@@ -259,12 +259,12 @@ export function AttendanceEmployeeDetails({
         <HrDetailTile label="Corrections" value={String(item.correction_count)} />
       </HrDetailGroup>
       <section className="grid min-w-0 gap-2" aria-label="Daily trace">
-        <h3 className="m-0! flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
+        <h3 className="m-0! flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground after:h-px after:flex-1 after:bg-border">
           Daily trace
         </h3>
         <div className="overflow-x-auto rounded-lg border border-border">
           <WorkTable tableId="app/features/hr/components/hr-attendance-month-end:2" className="w-full min-w-120 text-left text-sm">
-            <thead className="border-b border-border bg-muted/60 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Status</th>

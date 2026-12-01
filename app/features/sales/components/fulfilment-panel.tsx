@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 /**
  * Delivery panel for one sales order (prototype).
  *
@@ -155,9 +157,9 @@ function FulfilmentBody({ order, nav, onClose }: { order: SalesDocument; nav: Sa
                   <Input type="date" value={delivery.date} aria-invalid={Boolean(errors.date)} onChange={(event) => { setDelivery({ ...delivery, date: event.target.value }); setErrors((current) => ({ ...current, date: "" })); }} />
                 </Field>
                 <Field label="Ship from">
-                  <select className={selectClass} value={delivery.warehouse} onChange={(event) => setDelivery({ ...delivery, warehouse: event.target.value })}>
+                  <NativeSelect className={selectClass} value={delivery.warehouse} onChange={(event) => setDelivery({ ...delivery, warehouse: event.target.value })}>
                     {SALES_WAREHOUSES.map((warehouse) => <option key={warehouse}>{warehouse}</option>)}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Received by">
                   <Input value={delivery.receivedBy} placeholder="Optional" onChange={(event) => setDelivery({ ...delivery, receivedBy: event.target.value })} />

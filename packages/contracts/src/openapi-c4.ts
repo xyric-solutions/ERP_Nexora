@@ -12,6 +12,7 @@ import {
   registerOrganisationRequestSchema,
   registerOrganisationResponseSchema,
 } from "./administration/registration.js";
+import { systemChartMappingRequestSchema, systemChartMappingResultSchema } from "./finance/chart-templates.js";
 import { fleetPaths } from "./fleet/openapi.js";
 import {
   fleetCompaniesSchema,
@@ -1260,6 +1261,26 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      "/finance/business_setup/system_chart_mapping": {
+        post: {
+          operationId: "mapSystemChart",
+          summary: "Link compatible existing company accounts to permanent system definitions",
+          description:
+            "Requires live global Super Admin with company chart adoption authority. Preserves account IDs, policies and historical transactions. Reports missing or ambiguous records; retries never duplicate bindings.",
+          security: [{ cookieAuth: [] }],
+          parameters: [{ in: "header", name: "x-csrf-token", required: true, schema: { type: "string" } }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: schema(systemChartMappingRequestSchema) } },
+          },
+          responses: {
+            "200": {
+              description: "Permanent bindings and unresolved records",
+              content: { "application/json": { schema: schema(systemChartMappingResultSchema) } },
+            },
+          },
+        },
+      },
       "/finance/business_setup": {
         get: {
           operationId: "getBusinessSetup",
@@ -1335,8 +1356,11 @@ export function buildOpenApiDocument() {
           },
           responses: {
             "202": {
-              description: "Registration accepted or the address already has an account and requires its current password.",
-              content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterOrganisationResponse" } } },
+              description:
+                "Registration accepted or the address already has an account and requires its current password.",
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/RegisterOrganisationResponse" } },
+              },
             },
             "400": problemResponse,
             "403": problemResponse,
@@ -1350,12 +1374,16 @@ export function buildOpenApiDocument() {
           operationId: "registerLinkedOrganisation",
           requestBody: {
             required: true,
-            content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterLinkedOrganisationRequest" } } },
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/RegisterLinkedOrganisationRequest" } },
+            },
           },
           responses: {
             "202": {
               description: "Organisation created with the verified existing account's password.",
-              content: { "application/json": { schema: { $ref: "#/components/schemas/OrganisationRegistrationAccepted" } } },
+              content: {
+                "application/json": { schema: { $ref: "#/components/schemas/OrganisationRegistrationAccepted" } },
+              },
             },
             "400": problemResponse,
             "401": problemResponse,

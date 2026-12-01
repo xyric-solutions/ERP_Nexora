@@ -47,9 +47,7 @@ export function HrMasterSheet({
         side="right"
       >
         <SheetHeader className="gap-0 border-b border-border px-5 py-3 pr-14 sm:px-6">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-            {section ?? eyebrow}
-          </span>
+          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{section ?? eyebrow}</span>
           <SheetTitle className="m-0! truncate text-lg font-semibold leading-snug">{title}</SheetTitle>
           <SheetDescription className="sr-only">{description || title}</SheetDescription>
         </SheetHeader>

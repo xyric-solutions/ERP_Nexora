@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { decimal, decimalText, type SubledgerOperation, type SubledgerWorkspace } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -142,11 +144,11 @@ export function CustomerReceiptForm(props: Props) {
           void save(action === "print" || action === "close" ? action : "new");
         }}
       >
-        <h2 className="m-0 border-b border-border py-3 text-2xl! font-normal!">Add Receipts</h2>
+        <h2 className="m-0 border-b border-border py-3 text-section leading-tight font-semibold">Add Receipts</h2>
         <fieldset disabled={busy} className="m-0 grid min-w-0 gap-5 border-0 p-0 lg:grid-cols-[1.25fr_1fr_1.15fr]">
           <div className="grid content-start gap-3">
             <ReceiptField label="Customer *">
-              <select
+              <NativeSelect
                 required
                 className={workSelectClass}
                 value={party}
@@ -160,7 +162,7 @@ export function CustomerReceiptForm(props: Props) {
                       {item.code} / {item.name}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </ReceiptField>
             <ReceiptField label="Mailing Address">
               <Textarea
@@ -172,7 +174,7 @@ export function CustomerReceiptForm(props: Props) {
           </div>
           <div className="grid content-start gap-3">
             <ReceiptField label="Bank *">
-              <select
+              <NativeSelect
                 aria-label="Bank account"
                 required
                 className={workSelectClass}
@@ -185,7 +187,7 @@ export function CustomerReceiptForm(props: Props) {
                     {item.name} / {item.currency}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </ReceiptField>
             <ReceiptField label="Date *">
               <Input required type="date" value={props.date} onChange={(event) => props.onDate(event.target.value)} />
@@ -201,16 +203,16 @@ export function CustomerReceiptForm(props: Props) {
               />
             </ReceiptField>
             <ReceiptField label="WHT Rate">
-              <select className={workSelectClass} disabled>
+              <NativeSelect className={workSelectClass} disabled>
                 <option>Select WHT Rate</option>
-              </select>
+              </NativeSelect>
             </ReceiptField>
           </div>
           <div className="grid content-start gap-3">
             <ReceiptField label="Mode" wide>
-              <select className={workSelectClass} disabled title={unavailable}>
+              <NativeSelect className={workSelectClass} disabled title={unavailable}>
                 <option>Select Mode</option>
-              </select>
+              </NativeSelect>
             </ReceiptField>
             <ReceiptField label="Ref. No." wide>
               <Input
@@ -237,7 +239,7 @@ export function CustomerReceiptForm(props: Props) {
           </div>
         </fieldset>
         <div className="min-w-0 overflow-x-auto">
-          <table
+          <NativeTable
             aria-label="Outstanding Invoices"
             className="w-full min-w-[1000px] border-collapse text-sm [&_th]:border-r [&_th]:border-border [&_td]:border-r [&_td]:border-border"
           >
@@ -336,7 +338,7 @@ export function CustomerReceiptForm(props: Props) {
                 ))
               )}
             </tfoot>
-          </table>
+          </NativeTable>
         </div>
         <div className="grid gap-1.5 lg:w-1/2">
           <label htmlFor="receipt-notes" className="text-sm">
@@ -384,19 +386,16 @@ export function CustomerReceiptForm(props: Props) {
           </Button>
         </details>
         <footer className="mt-1 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5 print:hidden">
-          <Button
-            type="button"
-            variant="outline"
-            className="min-w-28 rounded-full!"
-            disabled={busy}
-            onClick={props.onCancel}
-          >
+          <Button type="button" variant="outline" className="min-w-28" disabled={busy} onClick={props.onCancel}>
             Cancel
           </Button>
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <select aria-label="Receipt print format" className={`${workSelectClass} w-52! min-w-44! rounded-full!`}>
+            <NativeSelect
+              aria-label="Receipt print format"
+              className={`${workSelectClass} w-52! min-w-44! rounded-full!`}
+            >
               <option>SR Detailed</option>
-            </select>
+            </NativeSelect>
             {(
               [
                 ["print", "Save and Print"],
@@ -409,7 +408,7 @@ export function CustomerReceiptForm(props: Props) {
                 type="submit"
                 name="receipt-action"
                 value={action}
-                className="min-w-32 rounded-full! px-5"
+                className="min-w-32 px-5"
                 disabled={busy || !props.canManage || !party || !selectedBank}
               >
                 {label}
@@ -447,7 +446,7 @@ export function CustomerReceiptForm(props: Props) {
                   Close preview
                 </Button>
               </div>
-              <h1 className="text-2xl font-semibold">Receipt {printed.code}</h1>
+              <h1 className="text-page leading-tight font-semibold">Receipt {printed.code}</h1>
               <p className="mt-2 font-semibold">Draft - pending review and approval</p>
               <dl className="my-5 grid grid-cols-2 gap-2 text-sm">
                 <dt>Date</dt>
@@ -463,7 +462,7 @@ export function CustomerReceiptForm(props: Props) {
                 <dt>Reference</dt>
                 <dd>{printedInput.reference}</dd>
               </dl>
-              <table className="w-full border-collapse text-sm">
+              <NativeTable className="w-full border-collapse text-sm">
                 <thead>
                   <tr>
                     <th className="border-b border-border p-2 text-left">Invoice</th>
@@ -483,7 +482,7 @@ export function CustomerReceiptForm(props: Props) {
                     );
                   })}
                 </tbody>
-              </table>
+              </NativeTable>
               <p className="mt-5 whitespace-pre-wrap text-sm">{printedInput.reason}</p>
             </article>
           </DialogContent>

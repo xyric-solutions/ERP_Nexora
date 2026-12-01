@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -238,7 +240,7 @@ export function ProductForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">{record ? record.name : "New product"}</h2>
+          <h2 className="text-section leading-tight font-semibold">{record ? record.name : "New product"}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{record?.code ?? "Code assigned when saved"}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -312,7 +314,7 @@ export function ProductForm({
                 {field(
                   "type",
                   "Product type",
-                  <select
+                  <NativeSelect
                     className={productSelectClass}
                     value={input.type}
                     onChange={(e) => {
@@ -330,7 +332,7 @@ export function ProductForm({
                   >
                     <option value="goods">Goods</option>
                     <option value="service">Service</option>
-                  </select>,
+                  </NativeSelect>,
                 )}
                 <div className="grid gap-1.5">
                   <ProductLookup
@@ -354,7 +356,7 @@ export function ProductForm({
                 {field(
                   "unit",
                   "Unit",
-                  <select
+                  <NativeSelect
                     className={productSelectClass}
                     value={input.unit}
                     onChange={(e) => {
@@ -373,7 +375,7 @@ export function ProductForm({
                     {[...new Set([input.unit, ...options.units])].map((u) => (
                       <option key={u}>{u}</option>
                     ))}
-                  </select>,
+                  </NativeSelect>,
                 )}
                 {field(
                   "reference",
@@ -403,26 +405,26 @@ export function ProductForm({
                 {field(
                   "invoice_policy",
                   "Invoicing policy",
-                  <select
+                  <NativeSelect
                     className={productSelectClass}
                     value={input.invoice_policy}
                     onChange={(e) => change("invoice_policy", e.target.value === "delivered" ? "delivered" : "ordered")}
                   >
                     <option value="ordered">Ordered quantities</option>
                     <option value="delivered">Delivered quantities</option>
-                  </select>,
+                  </NativeSelect>,
                 )}
                 {field(
                   "status",
                   "Status",
-                  <select
+                  <NativeSelect
                     className={productSelectClass}
                     value={input.status}
                     onChange={(e) => change("status", e.target.value === "inactive" ? "inactive" : "active")}
                   >
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
-                  </select>,
+                  </NativeSelect>,
                 )}
               </FormSection>
               <FormSection title="Location">
@@ -516,7 +518,7 @@ export function ProductForm({
                 {field(
                   "currency",
                   "Currency *",
-                  <select
+                  <NativeSelect
                     className={productSelectClass}
                     value={input.currency}
                     onChange={(e) => change("currency", e.target.value)}
@@ -531,7 +533,7 @@ export function ProductForm({
                         {c.code} · {c.name}
                       </option>
                     ))}
-                  </select>,
+                  </NativeSelect>,
                 )}
                 {decimal("sale_price", "Sale price / unit")}
                 {decimal("cost", "Cost / unit")}
@@ -555,7 +557,7 @@ export function ProductForm({
               {(input.packaging_rules ?? []).map((rule, index) => (
                 <div key={index} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
                   <LabeledField label={`Packaging unit ${index + 1}`}>
-                    <select
+                    <NativeSelect
                       className={productSelectClass}
                       value={rule.unit_id}
                       disabled={saving || !canSave}
@@ -581,7 +583,7 @@ export function ProductForm({
                             {u.status === "inactive" ? " (inactive)" : ""}
                           </option>
                         ))}
-                    </select>
+                    </NativeSelect>
                   </LabeledField>
                   <LabeledField label={`Contents in ${input.unit} ${index + 1}`}>
                     <Input

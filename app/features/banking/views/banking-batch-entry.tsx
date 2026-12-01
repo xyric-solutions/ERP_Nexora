@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
 /**
@@ -172,7 +175,7 @@ export function BankingBatchEntry({
         </div>
       ) : null}
 
-      <nav className="flex items-center gap-2 text-xs text-muted-foreground [&>button]:bg-transparent [&>button]:p-0 [&>button]:text-primary [&>button:hover]:underline [&>em]:not-italic [&>em]:text-foreground" aria-label="Breadcrumb">
+      <nav className="flex items-center gap-2 text-xs text-muted-foreground [&>button]:bg-transparent [&>button]:p-0 [&>button]:text-brand-strong [&>button:hover]:underline [&>em]:not-italic [&>em]:text-foreground" aria-label="Breadcrumb">
         <button type="button" onClick={() => onAction("Home", "Workspace")}>Home</button>
         <span aria-hidden="true">/</span>
         <button type="button" onClick={() => onBack?.()}>{kind === "payment" ? "Bank Payments" : "Bank Receipts"}</button>
@@ -180,10 +183,10 @@ export function BankingBatchEntry({
         <em>{settings.title}</em>
       </nav>
 
-      <header className="flex items-start justify-between gap-4 rounded-md border border-primary/30 bg-primary/10 px-4 py-3.5 shadow-[inset_4px_0_0_var(--color-primary)] shadow-xs max-sm:flex-col [&>div>span]:text-xs [&>div>span]:font-bold [&>div>span]:uppercase [&>div>span]:tracking-wider [&>div>span]:text-primary [&_h1]:mb-0 [&_h1]:mt-1 [&_h1]:text-xl [&_h1]:font-semibold [&_p]:mb-0 [&_p]:mt-1 [&_p]:max-w-prose [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
+      <header className="flex items-start justify-between gap-4 rounded-md border border-primary/30 bg-primary/10 px-4 py-3.5 shadow-[inset_4px_0_0_var(--color-primary)] shadow-xs max-sm:flex-col [&>div>span]:text-xs [&>div>span]:font-bold [&>div>span]:uppercase [&>div>span]:tracking-wider [&>div>span]:text-brand-strong [&_h1]:mb-0 [&_h1]:mt-1 [&_h1]:text-xl [&_h1]:font-semibold [&_p]:mb-0 [&_p]:mt-1 [&_p]:max-w-prose [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-muted-foreground">
         <div>
           <span>{kind === "payment" ? "Money out" : "Money in"} · Batch entry</span>
-          <h1>{settings.title}</h1>
+          <h1 className="text-page leading-tight font-semibold">{settings.title}</h1>
         </div>
         <span className="nx-status nx-status-draft">Draft</span>
       </header>
@@ -201,11 +204,11 @@ export function BankingBatchEntry({
         </label>
         <label>
           <span>Approval route</span>
-          <select value={approvalRoute} onChange={(event) => setApprovalRoute(event.target.value)}>
+          <NativeSelect value={approvalRoute} onChange={(event) => setApprovalRoute(event.target.value)}>
             <option>Finance review → Final approval</option>
             <option>Single approver (under 25,000)</option>
             <option>Dual signature (over 250,000)</option>
-          </select>
+          </NativeSelect>
           <small>Determined by value and bank mandate</small>
         </label>
         <label>
@@ -216,11 +219,11 @@ export function BankingBatchEntry({
       </section>
 
       <section className="grid grid-cols-[minmax(7.5rem,.4fr)_minmax(15rem,1fr)_minmax(0,.7fr)] items-end gap-3 rounded-md border border-border bg-card p-4 shadow-xs max-lg:grid-cols-[minmax(7.5rem,.4fr)_minmax(15rem,1fr)] max-sm:grid-cols-1 [&>select]:min-h-10 [&>select]:rounded-md [&>select]:border [&>select]:border-border [&>select]:bg-card [&>select]:px-3 [&>select]:text-sm">
-        <div className="grid gap-1.5 [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-primary [&>label]:text-xs [&>label]:font-semibold">
+        <div className="grid gap-1.5 [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-brand-strong [&>label]:text-xs [&>label]:font-semibold">
           <span>{kind === "payment" ? "Funding account" : "Deposit account"}</span>
           <label htmlFor="batch-bank">{kind === "payment" ? "Pay through" : "Receive into"}</label>
         </div>
-        <select
+        <NativeSelect
           id="batch-bank"
           value={bankAccountId}
           onChange={(event) => { setBankAccountId(event.target.value); setSavedState(null); }}
@@ -230,14 +233,14 @@ export function BankingBatchEntry({
               {account.name} ({account.glCode.replace(/-/g, "").slice(-6)}) ({account.currency})
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {bank ? <span className="text-xs leading-snug text-muted-foreground max-lg:col-span-full max-sm:col-span-auto">{accountLabel(bank.glCode)} · available {formatMoney(bank.availableBalance, bank.currency)}</span> : null}
       </section>
 
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-md border border-border bg-card px-4 py-3 shadow-xs max-sm:grid-cols-1 [&>div:first-child>span]:text-xs [&>div:first-child>span]:font-bold [&>div:first-child>span]:uppercase [&>div:first-child>span]:tracking-wider [&>div:first-child>span]:text-primary [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-base [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:text-muted-foreground">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-md border border-border bg-card px-4 py-3 shadow-xs max-sm:grid-cols-1 [&>div:first-child>span]:text-xs [&>div:first-child>span]:font-bold [&>div:first-child>span]:uppercase [&>div:first-child>span]:tracking-wider [&>div:first-child>span]:text-brand-strong [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-base [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:text-muted-foreground">
         <div>
           <span>Transaction lines</span>
-          <h2>{kind === "payment" ? "Payment details" : "Receipt details"}</h2>
+          <h2 className="text-section leading-tight font-semibold">{kind === "payment" ? "Payment details" : "Receipt details"}</h2>
         </div>
         <div>
           <strong>{lines.length}</strong>
@@ -246,7 +249,7 @@ export function BankingBatchEntry({
       </header>
 
       <section className="min-w-0 overflow-x-auto rounded-b-md border border-border bg-card shadow-xs">
-        <table className={`w-full min-w-330 border-collapse ${kind === "payment" ? "min-w-280" : ""} [&_thead_th]:border-b [&_thead_th]:border-r [&_thead_th]:border-border [&_thead_th]:bg-primary [&_thead_th]:px-2.5 [&_thead_th]:py-2.5 [&_thead_th]:text-left [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:text-primary-foreground [&_thead_th:first-child]:shadow-[inset_3px_0_0_var(--color-primary-foreground)] [&_tbody_td]:border-b [&_tbody_td]:border-r [&_tbody_td]:border-border [&_tbody_td]:px-1 [&_tbody_td]:py-0.75 [&_tbody_td]:align-middle [&_tbody_td:last-child]:border-r-0 [&_tbody_tr.is-invalid]:bg-destructive/5 [&_tfoot_th]:border-t [&_tfoot_th]:border-border [&_tfoot_th]:px-2.5 [&_tfoot_th]:py-2.5 [&_tfoot_th]:text-left [&_tfoot_th]:text-sm [&_tfoot_th]:font-bold [&_tfoot_td]:border-t [&_tfoot_td]:border-border [&_tfoot_td]:px-2.5 [&_tfoot_td]:py-2.5 [&_tfoot_td]:text-sm [&_tfoot_td]:font-bold [&_input]:min-h-8.5 [&_input]:border-transparent [&_input]:bg-transparent [&_select]:min-h-8.5 [&_select]:border-transparent [&_select]:bg-transparent [&_input:hover]:border-border [&_input:hover]:bg-card [&_select:hover]:border-border [&_select:hover]:bg-card`}>
+        <NativeTable className={`w-full min-w-330 border-collapse ${kind === "payment" ? "min-w-280" : ""} [&_thead_th]:border-b [&_thead_th]:border-r [&_thead_th]:border-border [&_thead_th]:bg-primary [&_thead_th]:px-2.5 [&_thead_th]:py-2.5 [&_thead_th]:text-left [&_thead_th]:text-xs [&_thead_th]:font-bold [&_thead_th]:text-primary-foreground [&_thead_th:first-child]:shadow-[inset_3px_0_0_var(--color-primary-foreground)] [&_tbody_td]:border-b [&_tbody_td]:border-r [&_tbody_td]:border-border [&_tbody_td]:px-1 [&_tbody_td]:py-0.75 [&_tbody_td]:align-middle [&_tbody_td:last-child]:border-r-0 [&_tbody_tr.is-invalid]:bg-destructive/5 [&_tfoot_th]:border-t [&_tfoot_th]:border-border [&_tfoot_th]:px-2.5 [&_tfoot_th]:py-2.5 [&_tfoot_th]:text-left [&_tfoot_th]:text-sm [&_tfoot_th]:font-bold [&_tfoot_td]:border-t [&_tfoot_td]:border-border [&_tfoot_td]:px-2.5 [&_tfoot_td]:py-2.5 [&_tfoot_td]:text-sm [&_tfoot_td]:font-bold [&_input]:min-h-8.5 [&_input]:border-transparent [&_input]:bg-transparent [&_select]:min-h-8.5 [&_select]:border-transparent [&_select]:bg-transparent [&_input:hover]:border-border [&_input:hover]:bg-card [&_select:hover]:border-border [&_select:hover]:bg-card`}>
           <thead>
             <tr>
               <th className="w-33">Date <em aria-hidden="true">*</em></th>
@@ -273,17 +276,17 @@ export function BankingBatchEntry({
                     <Input aria-label={`Line ${index + 1} reference`} value={line.reference} onChange={(event) => updateLine(line.id, { reference: event.target.value })} placeholder="e.g. 137" />
                   </td>
                   <td>
-                    <select aria-label={`Line ${index + 1} mode`} value={line.mode} onChange={(event) => updateLine(line.id, { mode: event.target.value })}>
+                    <NativeSelect aria-label={`Line ${index + 1} mode`} value={line.mode} onChange={(event) => updateLine(line.id, { mode: event.target.value })}>
                       <option value="">—</option>
                       {settings.modes.map((mode) => <option key={mode}>{mode}</option>)}
-                    </select>
+                    </NativeSelect>
                   </td>
                   {kind === "receipt" ? (
                     <td>
-                      <select aria-label={`Line ${index + 1} received from`} value={line.party} onChange={(event) => updateLine(line.id, { party: event.target.value })}>
+                      <NativeSelect aria-label={`Line ${index + 1} received from`} value={line.party} onChange={(event) => updateLine(line.id, { party: event.target.value })}>
                         <option value="">Select…</option>
                         {parties.map((party) => <option key={party.id} value={party.name}>{party.name}</option>)}
-                      </select>
+                      </NativeSelect>
                     </td>
                   ) : null}
                   <td className="[&_label]:sr-only">
@@ -329,7 +332,7 @@ export function BankingBatchEntry({
               <td />
             </tr>
           </tfoot>
-        </table>
+        </NativeTable>
 
         {submitted && issueCount > 0 ? (
           <ul className="m-0 px-4 pb-3.5 pl-8 text-xs leading-relaxed text-destructive" aria-label="Line validation issues">
@@ -347,12 +350,12 @@ export function BankingBatchEntry({
       </div>
 
       <section className="min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-xs">
-        <header className="border-b border-primary/30 bg-primary/10 px-4 py-3 shadow-[inset_4px_0_0_var(--color-primary)] [&>span]:block [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-primary [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:text-muted-foreground">
+        <header className="border-b border-primary/30 bg-primary/10 px-4 py-3 shadow-[inset_4px_0_0_var(--color-primary)] [&>span]:block [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-brand-strong [&_h2]:mb-0 [&_h2]:mt-1 [&_h2]:text-sm [&_h2]:font-bold [&_p]:mb-0 [&_p]:mt-1 [&_p]:text-xs [&_p]:text-muted-foreground">
           <span>Accounting effect</span>
-          <h2>Journal this batch will post</h2>
+          <h2 className="text-section leading-tight font-semibold">Journal this batch will post</h2>
           <p>{settings.bankSideLabel} · {settings.summaryNote}</p>
         </header>
-        <table className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-border [&_th]:bg-primary [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-primary-foreground [&_td]:border-b [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_.amount]:text-right [&_tfoot_th]:bg-muted [&_tfoot_td]:bg-muted">
+        <NativeTable className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-border [&_th]:bg-primary [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-primary-foreground [&_td]:border-b [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_.amount]:text-right [&_tfoot_th]:bg-muted [&_tfoot_td]:bg-muted">
           <thead><tr><th>Account</th><th className="amount">Debit</th><th className="amount">Credit</th></tr></thead>
           <tbody>
             {lines.map((line, index) => {
@@ -386,7 +389,7 @@ export function BankingBatchEntry({
               <td className="amount">{formatMoney(total, bank?.currency ?? "USD")}</td>
             </tr>
           </tfoot>
-        </table>
+        </NativeTable>
         <p className={`m-0 px-4 py-2 text-xs font-semibold ${total > 0 ? "bg-[var(--nx-success-soft)] text-[var(--nx-success-text)]" : "bg-[var(--nx-warning-soft)] text-[var(--nx-warning)]"}`} role="status">
           {total > 0 ? "Balanced — debits equal credits." : "Enter a line amount to complete the entry."}
         </p>

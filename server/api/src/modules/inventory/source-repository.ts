@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { resolveSystemAccount } from "../finance/templates/system-chart.js";
 import {
   warehouseInputSchema,
   warehouseSchema,
@@ -422,6 +423,19 @@ export class SourceInventoryRepository {
         );
         if (used.rowCount)
           fail("This product is referenced by documents. Its base unit and packaging rules must retain their meaning.");
+      }
+      if (!before) {
+        parsed.stock_account_id ??=
+          parsed.type === "goods" && parsed.track_inventory
+            ? await resolveSystemAccount(client, context.tenantId, parsed.company_id, "inventory_stock")
+            : null;
+        parsed.income_account_id ??= await resolveSystemAccount(client, context.tenantId, parsed.company_id, "revenue");
+        parsed.expense_account_id ??= await resolveSystemAccount(
+          client,
+          context.tenantId,
+          parsed.company_id,
+          "expense",
+        );
       }
       await this.validateReferences(client, context.tenantId, parsed);
       const {

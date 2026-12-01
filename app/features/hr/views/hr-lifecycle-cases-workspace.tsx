@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -340,7 +342,7 @@ function LifecycleCaseForm({
           ) : null}
           {kind === "probation" ? (
             <Field title="Rating">
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={rating}
                 disabled={busy}
@@ -351,12 +353,12 @@ function LifecycleCaseForm({
                     {value} / 5
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
           ) : null}
           {kind === "probation" ? (
             <Field title="Outcome">
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={recommendation}
                 disabled={busy}
@@ -364,7 +366,7 @@ function LifecycleCaseForm({
               >
                 <option value="confirm">Confirm employment</option>
                 <option value="extend">Extend probation</option>
-              </select>
+              </NativeSelect>
             </Field>
           ) : null}
           {kind === "probation" && recommendation === "extend" ? (

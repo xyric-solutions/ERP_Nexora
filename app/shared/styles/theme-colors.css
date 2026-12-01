@@ -16,6 +16,7 @@
   --nx-surface-hover: #f0f1e9;
   --nx-surface-sunken: #eceee5;
   --nx-control-background: #ffffff;
+  --nx-control-border: #89917e;
 
   --nx-text: #252721;
   --nx-text-strong: #252721;
@@ -75,6 +76,7 @@
   --nx-warning-soft: #fff6df;
   --nx-warning-border: #e5ca8d;
   --nx-danger: #a94f3b;
+  --nx-danger-text: #8e3d2c;
   --nx-danger-soft: #fbefeb;
   --nx-danger-border: #e4bfb4;
   --nx-neutral-soft: #eff0e9;
@@ -127,6 +129,7 @@
   --nx-surface-hover: #34392e;
   --nx-surface-sunken: #191c17;
   --nx-control-background: #24281f;
+  --nx-control-border: #77836b;
 
   --nx-text: #eceee5;
   --nx-text-strong: #f7f8f1;
@@ -181,6 +184,7 @@
   --nx-warning-soft: #382e18;
   --nx-warning-border: #806329;
   --nx-danger: #f1aa95;
+  --nx-danger-text: var(--nx-danger);
   --nx-danger-soft: #39251e;
   --nx-danger-border: #81523f;
   --nx-neutral-soft: #30362a;

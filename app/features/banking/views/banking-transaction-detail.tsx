@@ -474,7 +474,7 @@ export function BankingTransactionDetail({
             {onBack ? <button className="nx-record-link" type="button" onClick={onBack}>← Back to list</button> : null}
             <span>{type?.label ?? "Bank transaction"}</span>
           </div>
-          <h1>{transaction.reference}</h1>
+          <h1 className="text-page leading-tight font-semibold">{transaction.reference}</h1>
           <p>{transaction.description}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <span className={`nx-status nx-status-${statusTone[transaction.status]}`}>{transaction.status}</span>
@@ -518,7 +518,7 @@ export function BankingTransactionDetail({
       <div className="nx-content-grid nx-detail-layout">
         <section className="nx-card nx-detail-main">
           <div className="nx-card-head">
-            <div><span>{tab}</span><h2>{tab === "Accounting effect" ? "General ledger impact" : tab}</h2></div>
+            <div><span>{tab}</span><h2 className="text-section leading-tight font-semibold">{tab === "Accounting effect" ? "General ledger impact" : tab}</h2></div>
             {tab === "Accounting effect" ? (
               <span className={`nx-status nx-status-${balanced ? "posted" : "rejected"}`}>{balanced ? "Balanced" : "Out of balance"}</span>
             ) : null}
@@ -601,7 +601,7 @@ export function BankingTransactionDetail({
         </section>
 
         <aside className="nx-card nx-activity-panel">
-          <div className="nx-card-head"><div><span>Status</span><h2>Lifecycle</h2></div></div>
+          <div className="nx-card-head"><div><span>Status</span><h2 className="text-section leading-tight font-semibold">Lifecycle</h2></div></div>
           <ol className="nx-approval-timeline">
             {transaction.approvals.map((step, index) => (
               <li className={step.state} key={`side-${step.label}`}>
@@ -641,7 +641,7 @@ export function BankAccountDetail({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground"><span>Bank & cash accounts</span></div>
-          <h1>{account.name}</h1>
+          <h1 className="text-page leading-tight font-semibold">{account.name}</h1>
           <p>{account.bank} · {account.branch} · {account.number}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <span className={`nx-status nx-status-${account.status.toLowerCase()}`}>{account.status}</span>
@@ -684,7 +684,7 @@ export function BankAccountDetail({
 
       <div className="nx-content-grid nx-detail-layout">
         <section className="nx-card nx-detail-main">
-          <div className="nx-card-head"><div><span>Activity</span><h2>Recent transactions</h2></div></div>
+          <div className="nx-card-head"><div><span>Activity</span><h2 className="text-section leading-tight font-semibold">Recent transactions</h2></div></div>
           <div className="nx-table-wrap">
             <WorkTable keyboardScroll tableId="app/features/banking/views/banking-transaction-detail:2" className="nx-data-table">
               <thead><tr><th>Reference</th><th>Date</th><th>Party</th><th className="amount">Amount</th><th>Status</th></tr></thead>
@@ -706,7 +706,7 @@ export function BankAccountDetail({
         </section>
 
         <aside className="nx-card nx-activity-panel">
-          <div className="nx-card-head"><div><span>Account</span><h2>Banking details</h2></div></div>
+          <div className="nx-card-head"><div><span>Account</span><h2 className="text-section leading-tight font-semibold">Banking details</h2></div></div>
           <div className="nx-field-grid">
             {[
               ["IBAN", account.iban],

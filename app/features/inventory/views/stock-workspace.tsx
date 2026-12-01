@@ -231,7 +231,7 @@ function CompanyStockWorkspace({
     <section className="min-w-0 space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="m-0 text-xl font-semibold">Stock movements & valuation</h1>
+          <h1 className="m-0 text-page leading-tight font-semibold">Stock movements & valuation</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Actual stock, manufacturing cost and linked accounting. Drafts do not change balances.
           </p>
@@ -405,7 +405,7 @@ function CompanyStockWorkspace({
       {tab === "movements" && selected ? (
         <article className="space-y-4 rounded-lg border border-border bg-card p-4">
           <header className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="m-0 text-lg font-semibold">
+            <h2 className="m-0 text-section leading-tight font-semibold">
               {selected.code} · {selected.kind.replaceAll("_", " ")}
             </h2>
             <Badge variant="outline">

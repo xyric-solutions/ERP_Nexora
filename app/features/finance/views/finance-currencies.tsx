@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -192,7 +194,7 @@ export function FinanceCurrencies() {
     <div className="space-y-5" aria-busy={loading || Boolean(busy)}>
       <header className="rounded-lg border border-border bg-card p-5 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Accounting</p>
-        <h1 className="mt-1 text-2xl font-semibold">Currencies &amp; Transfer FX</h1>
+        <h1 className="mt-1 text-page leading-tight font-semibold">Currencies &amp; Transfer FX</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Adopt from the governed 20-currency catalog, maintain effective-dated rates, and connect Transfer differences
           and charges to Chart of Accounts nominals.
@@ -201,7 +203,7 @@ export function FinanceCurrencies() {
       {error ? <Notice title="Configuration could not be completed" detail={error} destructive /> : null}
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="border-b border-border p-4">
-          <h2 className="font-semibold">Major currency catalog</h2>
+          <h2 className="text-section leading-tight font-semibold">Major currency catalog</h2>
           <p className="text-sm text-muted-foreground">
             Currencies are available globally but become usable only after explicit tenant adoption.
           </p>
@@ -253,7 +255,7 @@ export function FinanceCurrencies() {
       </section>
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="border-b border-border p-4">
-          <h2 className="font-semibold">Tenant currencies</h2>
+          <h2 className="text-section leading-tight font-semibold">Tenant currencies</h2>
           <p className="text-sm text-muted-foreground">
             Base currency: {base?.code ?? "Not configured"}. Active Bank Accounts and rates prevent unsafe deactivation.
           </p>
@@ -317,7 +319,7 @@ export function FinanceCurrencies() {
       </section>
       <section className="rounded-lg border border-border bg-card">
         <div className="border-b border-border p-4">
-          <h2 className="font-semibold">Effective-dated rates</h2>
+          <h2 className="text-section leading-tight font-semibold">Effective-dated rates</h2>
           <p className="text-sm text-muted-foreground">
             Rates express one source currency in {base?.code ?? "the tenant base currency"}. Corrections preserve
             revision history.
@@ -327,8 +329,8 @@ export function FinanceCurrencies() {
           <div className="grid gap-3 border-b border-border p-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
             <label className="grid gap-1 text-sm font-medium">
               Source currency
-              <select
-                className="h-10 rounded-md border border-input bg-background px-3"
+              <NativeSelect
+                className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
                 value={sourceCurrency}
                 onChange={(event) => setSourceCurrency(event.target.value)}
               >
@@ -338,7 +340,7 @@ export function FinanceCurrencies() {
                   .map((item) => (
                     <option key={item.code}>{item.code}</option>
                   ))}
-              </select>
+              </NativeSelect>
             </label>
             <label htmlFor="currency-rate-value" className="grid gap-1 text-sm font-medium">
               Rate *
@@ -523,7 +525,7 @@ export function FinanceCurrencies() {
       </section>
       {canReadPolicy ? (
         <section className="rounded-lg border border-border bg-card p-4">
-          <h2 className="font-semibold">Bank Transfer FX policy</h2>
+          <h2 className="text-section leading-tight font-semibold">Bank Transfer FX policy</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Choose active, posting-capable Chart of Accounts nominals for differences, rounding and bank charges.
           </p>
@@ -543,8 +545,8 @@ export function FinanceCurrencies() {
             ).map(([key, label]) => (
               <label key={key} className="grid gap-1 text-sm font-medium">
                 {label} *
-                <select
-                  className="h-10 rounded-md border border-input bg-background px-3"
+                <NativeSelect
+                  className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
                   value={policyForm[key]}
                   onChange={(event) => setPolicyForm((current) => ({ ...current, [key]: event.target.value }))}
                 >
@@ -554,7 +556,7 @@ export function FinanceCurrencies() {
                       {nominal.code} · {nominal.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             ))}
             <label htmlFor="transfer-rounding-tolerance" className="grid gap-1 text-sm font-medium">

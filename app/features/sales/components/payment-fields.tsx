@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 /**
  * Money fields shared by every Receipts form (receipt, customer payment,
  * return receipt, return payment) and the batch sheets: amount, date,
@@ -46,15 +48,15 @@ export function PaymentFields({
         <Input type="date" value={payment.date} aria-invalid={Boolean(errors.date)} onChange={(event) => onChange({ date: event.target.value })} />
       </Field>
       <Field label="Payment method" required error={errors.method}>
-        <select className={selectClass} value={payment.method} onChange={(event) => onChange({ method: event.target.value })}>
+        <NativeSelect className={selectClass} value={payment.method} onChange={(event) => onChange({ method: event.target.value })}>
           {RECEIPT_METHODS.map((method) => <option key={method}>{method}</option>)}
-        </select>
+        </NativeSelect>
       </Field>
       {payment.method !== "Cash" ? (
         <Field label={incoming ? "Received into" : "Paid from"}>
-          <select className={selectClass} value={payment.account} onChange={(event) => onChange({ account: event.target.value })}>
+          <NativeSelect className={selectClass} value={payment.account} onChange={(event) => onChange({ account: event.target.value })}>
             {RECEIPT_ACCOUNTS.map((account) => <option key={account}>{account}</option>)}
-          </select>
+          </NativeSelect>
         </Field>
       ) : null}
       <Field label="Reference / transaction ID" required={payment.method !== "Cash"} error={errors.reference}>

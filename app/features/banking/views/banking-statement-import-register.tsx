@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -215,12 +217,12 @@ export function BankingStatementImportRegister({ onAddNew, onOpen }: BankingStat
     <section aria-labelledby="statement-import-register-heading" className="space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 id="statement-import-register-heading" className="text-2xl font-semibold tracking-tight">
+          <h1 id="statement-import-register-heading" className="tracking-tight text-page leading-tight font-semibold">
             Import Statement
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Review imported Bank Statements or start a new upload.</p>
         </div>
-        <Button type="button" disabled={!canCreate} className="h-9 rounded-full" onClick={onAddNew}>
+        <Button type="button" disabled={!canCreate} className="h-(--nx-control-height-sm)" onClick={onAddNew}>
           <Plus aria-hidden="true" className="size-4" />
           Add New
         </Button>
@@ -249,9 +251,9 @@ export function BankingStatementImportRegister({ onAddNew, onOpen }: BankingStat
         >
           <label className="min-w-56 flex-1 space-y-1 text-sm">
             <span>Bank</span>
-            <select
+            <NativeSelect
               aria-label="Bank"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-3 text-sm"
               value={bankAccountId}
               onChange={(event) => setBankAccountId(event.target.value)}
             >
@@ -261,7 +263,7 @@ export function BankingStatementImportRegister({ onAddNew, onOpen }: BankingStat
                   {account.account_name} · {account.currency}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label htmlFor="statement-import-reference-filter" className="min-w-56 flex-1 space-y-1 text-sm">
             <span>Ref No.</span>

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkForm } from "@/shared/ui/work-form";
 
 import { IdentitySheet } from "./identity-sheet";
@@ -173,24 +175,27 @@ export default function ImpersonationPanel({ permissions }: { permissions: Reado
           <WorkForm className="grid gap-4 border-b border-border bg-muted/40 p-5 md:grid-cols-2" onSubmit={create}>
             <Label className="grid gap-2 text-sm">
               Target user
-              <select value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} required>
+              <NativeSelect value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} required>
                 <option value="">Select an active user</option>
                 {users.map((user) => (
                   <option key={String(user.id)} value={String(user.id)}>
                     {String(user.display_name)} · {String(user.email)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label className="grid gap-2 text-sm">
               Duration
-              <select value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))}>
+              <NativeSelect
+                value={durationMinutes}
+                onChange={(event) => setDurationMinutes(Number(event.target.value))}
+              >
                 {[5, 10, 15, 30, 45, 60].map((minutes) => (
                   <option key={minutes} value={minutes}>
                     {minutes} minutes
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label className="grid gap-2 text-sm md:col-span-2">
               Purpose

@@ -79,7 +79,7 @@ export function FleetFormShell({
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-[1.625rem] font-semibold tracking-tight">{title}</h1>
+          <h1 className="m-0 tracking-tight text-page leading-tight font-semibold">{title}</h1>
           {description ? <p className="m-0 mt-1 text-sm text-muted-foreground">{description}</p> : null}
         </div>
         <Badge variant="outline">{status}</Badge>

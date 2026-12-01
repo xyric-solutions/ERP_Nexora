@@ -3,6 +3,8 @@ import type {
   BusinessSetupInput,
   BusinessSetupResult,
   BusinessSetupStatus,
+  SystemChartMappingResult,
+  SystemChartMappingRequest,
 } from "@nexora/contracts";
 import type {
   AssetOptions,
@@ -1541,6 +1543,13 @@ export class NexoraApiClient {
   }
   getBusinessSetup(companyId: string): Promise<BusinessSetupStatus> {
     return this.request("/api/v1/finance/business_setup?company_id=" + encodeURIComponent(companyId));
+  }
+  mapSystemChart(payload: SystemChartMappingRequest, csrfToken: string): Promise<SystemChartMappingResult> {
+    return this.request("/api/v1/finance/business_setup/system_chart_mapping", {
+      method: "POST",
+      headers: { "x-csrf-token": csrfToken },
+      body: JSON.stringify(payload),
+    });
   }
   initializeBusiness(
     payload: BusinessSetupInput,

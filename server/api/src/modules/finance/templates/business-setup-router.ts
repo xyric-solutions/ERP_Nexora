@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { businessSetupInputSchema } from "@nexora/contracts";
+import { businessSetupInputSchema, systemChartMappingRequestSchema } from "@nexora/contracts";
 import { HttpError } from "../../../http/errors.js";
 import { currentRequestContext } from "../../../http/request-context.js";
 import { loadBankingSessionContext, type BankingSessionContextDependencies } from "../../banking/session-context.js";
@@ -11,7 +11,8 @@ import { CoaMasterError } from "../coa-master-change.js";
 export type BusinessSetupRepository = Pick<
   SourceChartTemplateRepository,
   "businessNatures" | "businessSetup" | "initializeBusiness"
->;
+> &
+  Partial<Pick<SourceChartTemplateRepository, "mapSystemChart">>;
 export function createBusinessSetupRouter(
   dependencies: BankingSessionContextDependencies & {
     repository: BusinessSetupRepository;
@@ -54,6 +55,16 @@ export function createBusinessSetupRouter(
       dependencies.repository.initializeBusiness(ctx, input, key, currentRequestContext().correlationId),
     );
     res.status(result.replayed ? 200 : 201).json(result);
+  });
+  router.post("/system_chart_mapping", async (req, res) => {
+    const origin = req.get("origin");
+    if (origin && !dependencies.allowedOrigins.has(origin))
+      throw new HttpError(403, "ORIGIN_VALIDATION_FAILED", "Request origin validation failed.");
+    const mapChart = dependencies.repository.mapSystemChart?.bind(dependencies.repository);
+    if (!mapChart) throw new HttpError(503, "SYSTEM_CHART_UNAVAILABLE", "System chart mapping is unavailable.");
+    const ctx = await loadBankingSessionContext(req, dependencies, true);
+    const input = systemChartMappingRequestSchema.parse(req.body);
+    res.json(await handle(() => mapChart(ctx, input.company_id, currentRequestContext().correlationId, input)));
   });
   return router;
 }

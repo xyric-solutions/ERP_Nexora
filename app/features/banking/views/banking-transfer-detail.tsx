@@ -156,7 +156,7 @@ export function BankingTransferDetail({
           <button type="button" className="text-sm text-primary hover:underline" onClick={onBack}>
             ← Back to Transfers
           </button>
-          <h1 className="mt-2 text-2xl font-semibold">{transfer.reference}</h1>
+          <h1 className="mt-2 text-page leading-tight font-semibold">{transfer.reference}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Posting date {transfer.posting_date} · Base currency {transfer.base_currency}
           </p>
@@ -192,7 +192,7 @@ export function BankingTransferDetail({
       </section>
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="font-semibold">Transfer lines</h2>
+          <h2 className="text-section leading-tight font-semibold">Transfer lines</h2>
           <p className="text-sm text-muted-foreground">Resolved Bank controls and governed currency-rate evidence.</p>
         </div>
         <div className="overflow-x-auto">
@@ -263,7 +263,7 @@ export function BankingTransferDetail({
       </section>
       <section className="grid gap-5 lg:grid-cols-2">
         <div className="rounded-lg border border-border bg-card p-3">
-          <h2 className="font-semibold">Accounting preview</h2>
+          <h2 className="text-section leading-tight font-semibold">Accounting preview</h2>
           <div className="mt-3 space-y-2">
             {transfer.accounting_preview.lines.map((line) => (
               <div
@@ -285,7 +285,7 @@ export function BankingTransferDetail({
           </div>
         </div>
         <div className="rounded-lg border border-border bg-card p-3">
-          <h2 className="font-semibold">Audit timeline</h2>
+          <h2 className="text-section leading-tight font-semibold">Audit timeline</h2>
           <ol className="mt-3 space-y-3">
             {transfer.timeline.map((event) => (
               <li key={event.id} className="border-l-2 border-primary/30 pl-3 text-sm">

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -230,8 +232,8 @@ export function HrEmployeeHistoryWorkspace({ initialEmployeeId }: { initialEmplo
       <div className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-3 shadow-sm md:grid-cols-[minmax(0,28rem)]">
         <label className="grid content-start min-w-0 gap-1.5 text-sm font-medium">
           Employee
-          <select
-            className="h-9 w-full min-w-0 max-w-full rounded-md border border-input bg-background px-2.5 text-sm"
+          <NativeSelect
+            className="h-(--nx-control-height-sm) w-full min-w-0 max-w-full rounded-md border border-input bg-background px-2.5 text-sm"
             value={employeeId}
             onChange={(event) => chooseEmployee(event.target.value)}
             disabled={directoryState !== "ready"}
@@ -242,7 +244,7 @@ export function HrEmployeeHistoryWorkspace({ initialEmployeeId }: { initialEmplo
                 {employee.employee_number} - {employee.display_name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       {directoryState === "error" && (

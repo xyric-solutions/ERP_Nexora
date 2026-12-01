@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { HrRecordCodeField, HrFormRows } from "../components/hr-create-form";
@@ -163,8 +165,8 @@ export function HrEmployeeContactsWorkspace({
       <div className="grid gap-3 rounded-lg border border-border bg-card p-3 shadow-sm md:grid-cols-[minmax(0,28rem)]">
         <label className="grid content-start gap-1.5 text-sm font-medium">
           Employee
-          <select
-            className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+          <NativeSelect
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2.5 text-sm"
             value={employeeId}
             onChange={(event) => setEmployeeId(event.target.value)}
             disabled={state !== "ready"}
@@ -175,7 +177,7 @@ export function HrEmployeeContactsWorkspace({
                 {employee.employee_number} — {employee.display_name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       {notice && (
@@ -213,7 +215,7 @@ export function HrEmployeeContactsWorkspace({
         </Alert>
       )}
       {employeeId && contactState === "ready" && (
-        <div className="grid gap-4 ">
+        <div className="grid gap-4">
           <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
             <WorkTable tableId="app/features/hr/views/hr-employee-contacts-workspace:1" className="w-full min-w-150 text-left text-sm">
               <thead className="border-b bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -275,26 +277,26 @@ export function HrEmployeeContactsWorkspace({
                   </label>
                   <label className="grid content-start gap-1.5 text-sm font-medium">
                     Channel
-                    <select
-                      className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                    <NativeSelect
+                      className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2.5 text-sm"
                       value={channel}
                       onChange={(event) => setChannel(event.target.value as "email" | "phone")}
                     >
                       {<option value="email">Email</option>}
                       {<option value="phone">Phone</option>}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label className="grid content-start gap-1.5 text-sm font-medium">
                     Usage
-                    <select
-                      className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                    <NativeSelect
+                      className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2.5 text-sm"
                       value={usage}
                       onChange={(event) => setUsage(event.target.value as "work" | "personal" | "other")}
                     >
                       <option value="work">Work</option>
                       <option value="personal">Personal</option>
                       <option value="other">Other</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label htmlFor="hr-contact-label" className="grid content-start gap-1.5 text-sm font-medium">
                     Label

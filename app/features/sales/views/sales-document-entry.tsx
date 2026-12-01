@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { WorkFormLayout } from "@/shared/ui/work-form";
@@ -233,10 +234,8 @@ export function DocumentEntry({
       <Card>
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3.5">
           <div>
-            <span className="text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted-foreground">
-              {meta.label}
-            </span>
-            <h2 className="m-0 mt-0.5 text-base font-semibold">
+            <span className="text-xs font-bold uppercase tracking-[0.06em] text-muted-foreground">{meta.label}</span>
+            <h2 className="m-0 mt-0.5 text-section leading-tight font-semibold">
               {isNew ? "Customer & commercial details" : draft.code}
             </h2>
             <p className="m-0 mt-0.5 text-xs text-muted-foreground">
@@ -263,7 +262,7 @@ export function DocumentEntry({
               error={errors.customerId}
               hint={sourceCode ? `Billed to the customer of ${sourceCode}.` : undefined}
             >
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={draft.customerId}
                 disabled={Boolean(sourceCode)}
@@ -278,7 +277,7 @@ export function DocumentEntry({
                       {item.code} · {item.display}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </Field>
             <ProjectLocationFields value={draft} errors={errors} onChange={update} />
             {kind === "quotation" ? (
@@ -345,7 +344,7 @@ export function DocumentEntry({
               />
             </Field>
             <Field label="Payment terms">
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={draft.terms}
                 onChange={(event) => update({ terms: event.target.value })}
@@ -353,11 +352,11 @@ export function DocumentEntry({
                 {SALES_TERMS.map((term) => (
                   <option key={term}>{term}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             {kind === "order" ? (
               <Field label="Ship from">
-                <select
+                <NativeSelect
                   className={selectClass}
                   value={draft.warehouse}
                   onChange={(event) => update({ warehouse: event.target.value })}
@@ -365,7 +364,7 @@ export function DocumentEntry({
                   {SALES_WAREHOUSES.map((warehouse) => (
                     <option key={warehouse}>{warehouse}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             ) : null}
             <CurrencyFields
@@ -435,7 +434,7 @@ export function DocumentEntry({
           ) : (
             <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
               <Field label="Salesperson">
-                <select
+                <NativeSelect
                   className={selectClass}
                   value={draft.owner || customer?.salesperson || SALESPEOPLE[0]}
                   onChange={(event) => update({ owner: event.target.value })}
@@ -443,7 +442,7 @@ export function DocumentEntry({
                   {SALESPEOPLE.map((person) => (
                     <option key={person}>{person}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Notes printed on the document" className="md:col-span-2">
                 <Textarea

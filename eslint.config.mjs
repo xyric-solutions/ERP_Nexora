@@ -27,6 +27,22 @@ const eslintConfig = defineConfig([
   jsxA11y.flatConfigs.recommended,
   next.configs["core-web-vitals"],
   {
+    rules: {
+      "jsx-a11y/label-has-associated-control": [
+        "error",
+        {
+          controlComponents: [
+            "Input",
+            "AmountInput",
+            "Textarea",
+            "Checkbox",
+            "NativeSelect",
+            "SharedInput",
+            "SharedTextarea",
+          ],
+        },
+      ],
+    },
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -35,6 +51,14 @@ const eslintConfig = defineConfig([
       },
     },
     settings: {
+      "jsx-a11y": {
+        components: {
+          NativeSelect: "select",
+          NativeTable: "table",
+          SharedInput: "input",
+          SharedTextarea: "textarea",
+        },
+      },
       react: {
         version: "detect",
       },

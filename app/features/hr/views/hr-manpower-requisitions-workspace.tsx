@@ -1,4 +1,8 @@
 "use client";
+import { Textarea as SharedTextarea } from "@/components/ui/textarea";
+
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { HrDrawerActions } from "../components/hr-drawer-context";
@@ -449,7 +453,7 @@ export function HrManpowerRequisitionsWorkspace() {
       {loading ? (
         <Skeleton className="h-80 w-full" />
       ) : (
-        <div className="grid min-w-0 items-start gap-4 ">
+        <div className="grid min-w-0 items-start gap-4">
           <div className="relative min-w-0 overflow-x-auto rounded-lg border bg-card border-border">
             <WorkTable tableId="app/features/hr/views/hr-manpower-requisitions-workspace:1" className="w-full min-w-210 text-sm">
               <thead className="border-b bg-muted/60 border-border">
@@ -556,7 +560,7 @@ export function HrManpowerRequisitionsWorkspace() {
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Designation
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.designationId}
                           onChange={(event) => setEditor({ ...editor, designationId: event.target.value })}
@@ -567,11 +571,11 @@ export function HrManpowerRequisitionsWorkspace() {
                               {item.name}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Job grade
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.gradeId}
                           onChange={(event) => {
@@ -591,11 +595,11 @@ export function HrManpowerRequisitionsWorkspace() {
                               {gradeLabel(item)}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Cost centre
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.costCenterId}
                           onChange={(event) => setEditor({ ...editor, costCenterId: event.target.value })}
@@ -606,11 +610,11 @@ export function HrManpowerRequisitionsWorkspace() {
                               {costCentreOptionLabel(item)}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Hiring basis
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.hiringBasis}
                           onChange={(event) =>
@@ -626,7 +630,7 @@ export function HrManpowerRequisitionsWorkspace() {
                               {option.label}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Headcount
@@ -650,7 +654,7 @@ export function HrManpowerRequisitionsWorkspace() {
                     <HrFormRows className="gap-3">
                       <label className="grid content-start gap-1 text-sm">
                         Department
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.departmentId}
                           onChange={(event) => setEditor({ ...editor, departmentId: event.target.value })}
@@ -661,11 +665,11 @@ export function HrManpowerRequisitionsWorkspace() {
                               {item.name}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Project
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.projectId}
                           onChange={(event) => setEditor({ ...editor, projectId: event.target.value })}
@@ -676,11 +680,11 @@ export function HrManpowerRequisitionsWorkspace() {
                               {item.code} · {item.name}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Location
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.workLocationId}
                           onChange={(event) => setEditor({ ...editor, workLocationId: event.target.value })}
@@ -691,11 +695,11 @@ export function HrManpowerRequisitionsWorkspace() {
                               {workLocationLabel(item)}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <label className="grid content-start gap-1 text-sm">
                         Job type
-                        <select
+                        <NativeSelect
                           className={selectClass}
                           value={editor.workArrangement}
                           onChange={(event) =>
@@ -711,14 +715,14 @@ export function HrManpowerRequisitionsWorkspace() {
                               {option.label}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                     </HrFormRows>
                   </HrDetailSection>
                   <HrDetailSection title="Salary range">
                     <label className="grid content-start gap-1 text-sm">
                       Currency
-                      <select
+                      <NativeSelect
                         className={selectClass}
                         value={editor.currency}
                         onChange={(event) => setEditor({ ...editor, currency: event.target.value })}
@@ -729,7 +733,7 @@ export function HrManpowerRequisitionsWorkspace() {
                             {option.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <HrFormRows className="gap-3">
                       <label className="grid content-start min-w-0 gap-1 text-sm">
@@ -760,7 +764,7 @@ export function HrManpowerRequisitionsWorkspace() {
                     </label>
                     <label className="grid content-start gap-1 text-sm">
                       Business reason
-                      <textarea
+                      <SharedTextarea
                         className="min-h-24 rounded-md border border-input bg-background p-2"
                         value={editor.reason}
                         onChange={(event) => setEditor({ ...editor, reason: event.target.value })}
@@ -772,7 +776,7 @@ export function HrManpowerRequisitionsWorkspace() {
                   <HrDetailSection title="Status">
                     <label className="grid content-start gap-1 text-sm">
                       Status
-                      <select
+                      <NativeSelect
                         className={selectClass}
                         value={editor.nextState}
                         onChange={(event) =>
@@ -784,7 +788,7 @@ export function HrManpowerRequisitionsWorkspace() {
                             {stateLabel(state)}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                   </HrDetailSection>
                 ) : null}

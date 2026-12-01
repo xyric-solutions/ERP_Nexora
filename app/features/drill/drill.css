@@ -1,3 +1,4 @@
+@layer components {
 /*
  * Drill engine styling.
  *
@@ -9,14 +10,14 @@
 .nx-drill {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .nx-drill__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
@@ -31,7 +32,7 @@
 .nx-drill__crumbs button {
   max-width: 210px;
   overflow: hidden;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border: 0;
   border-radius: var(--nx-radius-sm);
   background: transparent;
@@ -68,7 +69,7 @@
 .nx-drill__back {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: var(--nx-control-height);
   padding: 0 12px;
   border: 1px solid var(--nx-border-strong);
@@ -92,7 +93,7 @@
   justify-content: space-between;
   gap: 20px;
   flex-wrap: wrap;
-  padding: 14px 16px;
+  padding: 16px 16px;
   border: 1px solid var(--nx-border);
   border-left: 3px solid var(--nx-brand);
   border-radius: var(--nx-radius-md);
@@ -112,7 +113,7 @@
 .nx-drill__compare small {
   display: block;
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 
 .nx-drill__compare {
@@ -135,7 +136,7 @@
 .nx-drill__source-note,
 .nx-drill__zero-note {
   margin: 0;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-sm);
   background: var(--nx-surface-soft);
@@ -165,7 +166,7 @@
   grid-template-columns: minmax(110px, 1.1fr) minmax(0, 2.4fr) 96px;
   align-items: center;
   gap: 12px;
-  padding: 7px 10px;
+  padding: 8px 8px;
   border: 1px solid transparent;
   border-radius: var(--nx-radius-sm);
   background: transparent;
@@ -282,7 +283,7 @@
 /* ---- Cumulative (single child) ----------------------------------------- */
 
 .nx-drill-cumulative {
-  padding: 14px 16px;
+  padding: 16px 16px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-md);
   background: var(--nx-surface);
@@ -305,11 +306,11 @@
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 16px;
 }
 
 .nx-drill-cumulative__periods li {
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   color: var(--nx-text-muted);
 }
 
@@ -327,7 +328,7 @@
 .nx-drill-cumulative__descend {
   margin-top: 12px;
   min-height: var(--nx-control-height);
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--nx-brand);
   border-radius: var(--nx-radius-sm);
   background: var(--nx-brand);
@@ -339,7 +340,7 @@
 /* ---- Trend ------------------------------------------------------------- */
 
 .nx-drill-trend {
-  padding: 12px 16px 10px;
+  padding: 12px 16px 8px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-md);
   background: var(--nx-surface);
@@ -382,7 +383,7 @@
 
 .nx-drill-trend__period {
   color: var(--nx-text-subtle);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   text-align: center;
 }
 
@@ -394,13 +395,13 @@
 .nx-drill-trend__footnote {
   margin: 8px 0 0;
   color: var(--nx-text-subtle);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 
 /* ---- Leaf detail ------------------------------------------------------- */
 
 .nx-drill__leaf {
-  padding: 14px 16px;
+  padding: 16px 16px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-md);
   background: var(--nx-surface);
@@ -410,21 +411,21 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 10px;
 }
 
 .nx-drill__leaf-head h3 {
   margin: 0;
   font-family: var(--nx-font-serif);
-  font-size: var(--nx-size-subhead);
+  font-size: var(--nx-size-body);
   font-weight: 600;
   color: var(--nx-text-strong);
 }
 
 .nx-drill__leaf-head span {
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
 }
 
 .nx-drill__table {
@@ -433,10 +434,10 @@
 }
 
 .nx-drill__table th {
-  padding: 7px 9px;
+  padding: 8px 8px;
   border-bottom: 1px solid var(--nx-border-strong);
   color: var(--nx-text-muted);
-  font-size: var(--nx-size-micro);
+  font-size: var(--nx-size-small);
   font-weight: 600;
   letter-spacing: var(--nx-tracking-caps);
   text-align: left;
@@ -445,7 +446,7 @@
 }
 
 .nx-drill__table td {
-  padding: 8px 9px;
+  padding: 8px 8px;
   border-bottom: 1px solid var(--nx-rule);
   font-size: var(--nx-size-small);
 }
@@ -457,7 +458,7 @@
 }
 
 .nx-drill__pager button {
-  min-height: 30px;
+  min-height: var(--nx-control-height);
   padding: 0 12px;
   border: 1px solid var(--nx-border-strong);
   border-radius: var(--nx-radius-sm);
@@ -509,7 +510,7 @@
   }
 
   .nx-drill__back {
-    padding: 0 10px;
+    padding: 0 8px;
   }
 
   .nx-drill-trend__plot {
@@ -571,7 +572,7 @@
   margin: 5px 0 7px;
   color: var(--nx-text-strong);
   font-family: var(--nx-font-display);
-  font-size: clamp(26px, 3vw, 36px);
+  font-size: var(--nx-size-page);
   line-height: 1.08;
   letter-spacing: -.035em;
 }
@@ -603,7 +604,7 @@
 
 .nx-dashboard-drill-shell__path {
   min-width: min(100%, 310px);
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: grid;
   gap: 4px;
   border: 1px solid var(--nx-brand-line);
@@ -624,11 +625,11 @@
 
 .nx-drill__journey-status {
   margin: 0 18px 16px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-sm);
   background: var(--nx-surface-soft);
@@ -691,7 +692,7 @@
   margin: 4px 0 6px;
   color: var(--nx-text-strong);
   font-family: var(--nx-font-display);
-  font-size: 26px;
+  font-size: var(--nx-size-subhead);
   letter-spacing: -.025em;
 }
 
@@ -701,7 +702,7 @@
 }
 
 .nx-drill-transaction__status {
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 1px solid color-mix(in srgb, var(--nx-status-good) 35%, var(--nx-border));
   border-radius: 999px;
   background: color-mix(in srgb, var(--nx-status-good) 10%, var(--nx-surface));
@@ -714,14 +715,14 @@
   padding: 0 18px 18px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .nx-drill-transaction__summary article {
   min-width: 0;
-  padding: 13px;
+  padding: 12px;
   display: grid;
-  gap: 5px;
+  gap: 4px;
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius-sm);
   background: var(--nx-surface-soft);
@@ -753,7 +754,7 @@
 }
 
 .nx-drill-transaction__card > header {
-  padding: 13px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--nx-border);
   background: var(--nx-surface-soft);
 }
@@ -766,7 +767,7 @@
 .nx-drill-transaction__card > header h3 {
   margin: 3px 0 0;
   color: var(--nx-text-strong);
-  font-size: 15px;
+  font-size: var(--nx-size-body);
 }
 
 .nx-drill-transaction__card table {
@@ -776,7 +777,7 @@
 
 .nx-drill-transaction__card th,
 .nx-drill-transaction__card td {
-  padding: 11px 13px;
+  padding: 12px 12px;
   border-bottom: 1px solid var(--nx-border);
   text-align: left;
 }
@@ -789,11 +790,11 @@
 
 .nx-drill-transaction__card dl {
   margin: 0;
-  padding: 5px 14px;
+  padding: 4px 16px;
 }
 
 .nx-drill-transaction__card dl div {
-  padding: 10px 0;
+  padding: 8px 0;
   display: grid;
   gap: 3px;
   border-bottom: 1px solid var(--nx-border);
@@ -812,11 +813,11 @@
 }
 
 .nx-drill-transaction__footer {
-  padding: 14px 18px;
+  padding: 16px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   border-top: 1px solid var(--nx-border);
   background: var(--nx-surface-soft);
 }
@@ -884,4 +885,5 @@
   .nx-drill-transaction__footer div {
     flex-wrap: wrap;
   }
+}
 }

@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
 import { BankEntryHeader } from "../components/bank-entry-header";
@@ -579,7 +582,7 @@ export function BankingTransferEntry({
           aria-label="Transfer lines"
         >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] table-fixed border-collapse text-xs">
+            <NativeTable className="w-full min-w-[1080px] table-fixed border-collapse text-xs">
               <colgroup>
                 <col className="w-[12%]" />
                 <col className="w-[18%]" />
@@ -613,6 +616,7 @@ export function BankingTransferEntry({
                       <tr className="border-b border-border align-top last:border-b-0">
                         <td className="p-2">
                           <Input
+                            aria-label="Transfer line date"
                             className="min-w-0"
                             type="date"
                             value={line.date}
@@ -652,6 +656,7 @@ export function BankingTransferEntry({
                         </td>
                         <td className="p-2">
                           <Input
+                            aria-label="Transfer reference number"
                             className="min-w-0"
                             value={line.reference}
                             disabled={!editable}
@@ -660,9 +665,9 @@ export function BankingTransferEntry({
                           />
                         </td>
                         <td className="p-2">
-                          <select
+                          <NativeSelect
                             aria-label="Transfer mode"
-                            className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-2"
+                            className="h-(--nx-control-height) w-full min-w-0 rounded-md border border-input bg-background px-2"
                             value={line.mode}
                             disabled={!editable}
                             onChange={(event) => changeLine(line.id, { mode: event.target.value as BankTransferMode })}
@@ -672,7 +677,7 @@ export function BankingTransferEntry({
                                 {mode.label}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         </td>
                         <td className="p-2">
                           <div className="min-w-0">
@@ -705,7 +710,7 @@ export function BankingTransferEntry({
                         <td className="p-2">
                           <Textarea
                             aria-label="Details"
-                            className="h-10 min-h-10 min-w-0 resize-y"
+                            className="h-(--nx-control-height) min-h-(--nx-control-height) min-w-0 resize-y"
                             value={line.details}
                             disabled={!editable}
                             maxLength={500}
@@ -839,7 +844,7 @@ export function BankingTransferEntry({
                   <td />
                 </tr>
               </tfoot>
-            </table>
+            </NativeTable>
           </div>
           <div className="border-t border-border p-3">
             <Button

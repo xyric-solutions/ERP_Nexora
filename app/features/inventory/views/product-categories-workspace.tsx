@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import type { ProductCategory, ProductCategoryDirectory } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -183,7 +185,7 @@ function CompanyCategories({
                 />
               </LabeledField>
               <LabeledField label="Category status">
-                <select
+                <NativeSelect
                   className={productSelectClass}
                   value={status}
                   disabled={busy}
@@ -194,7 +196,7 @@ function CompanyCategories({
                 >
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
-                </select>
+                </NativeSelect>
               </LabeledField>
               <LabeledField label="Reason">
                 <Textarea

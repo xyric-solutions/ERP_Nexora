@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Invoice panel (prototype). Invoices are read-only once issued. The panel
  * shows the invoice, its payment history (posted receipts and return
@@ -118,7 +120,7 @@ function InvoiceBody({ invoice, nav }: { invoice: SalesDocument; nav: SalesNav }
             ]}
           />
           <div className="relative overflow-x-auto px-4 pb-4">
-            <table className={tableClass}>
+            <NativeTable className={tableClass}>
               <thead><tr><th>Item</th><th className="text-right!">Qty</th><th className="text-right!">Returned</th><th className="text-right!">Amount</th></tr></thead>
               <tbody>
                 {invoice.lines.map((item, index) => (
@@ -130,14 +132,14 @@ function InvoiceBody({ invoice, nav }: { invoice: SalesDocument; nav: SalesNav }
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </div>
         </Section>
 
         <Section title="Payment history" aside={<span className="text-xs text-muted-foreground">{receipts.length + reversals.length} entr{receipts.length + reversals.length === 1 ? "y" : "ies"}</span>}>
           {receipts.length || reversals.length ? (
             <div className="relative overflow-x-auto px-4 pb-4 pt-2">
-              <table className={tableClass}>
+              <NativeTable className={tableClass}>
                 <thead><tr><th>Document</th><th>Date</th><th>Method</th><th>Reference</th><th className="text-right!">Amount</th></tr></thead>
                 <tbody>
                   {receipts.map((receipt) => (
@@ -159,7 +161,7 @@ function InvoiceBody({ invoice, nav }: { invoice: SalesDocument; nav: SalesNav }
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
           ) : (
             <p className="m-0 px-4 py-4 text-[0.8125rem] text-muted-foreground">No payments yet. Use Receive Payment to record one in Receipts.</p>
@@ -169,7 +171,7 @@ function InvoiceBody({ invoice, nav }: { invoice: SalesDocument; nav: SalesNav }
         <Section title="Sale returns" aside={<span className="text-xs text-muted-foreground">{returns.length} return(s)</span>}>
           {returns.length ? (
             <div className="relative overflow-x-auto px-4 pb-4 pt-2">
-              <table className={tableClass}>
+              <NativeTable className={tableClass}>
                 <thead><tr><th>Return</th><th>Date</th><th>Items</th><th>Reason</th><th className="text-right!">Value</th></tr></thead>
                 <tbody>
                   {returns.map((item) => (
@@ -182,7 +184,7 @@ function InvoiceBody({ invoice, nav }: { invoice: SalesDocument; nav: SalesNav }
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
           ) : (
             <p className="m-0 px-4 py-4 text-[0.8125rem] text-muted-foreground">No returns against this invoice. Record one with Add New › Sale Return on the Invoices page.</p>

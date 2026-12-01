@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -127,7 +129,7 @@ export function BankingTransfers({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="sr-only">Banking &amp; Treasury</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Bank Transfers</h1>
+          <h1 className="mt-1 tracking-tight text-page leading-tight font-semibold">Bank Transfers</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Same-company Bank Account movements with governed FX evidence and separate approval and posting.
           </p>
@@ -148,9 +150,9 @@ export function BankingTransfers({
         <div className="grid gap-3 border-b border-border bg-muted/25 p-3 md:grid-cols-2">
           <label htmlFor="transfer-directory-state" className="grid gap-1 text-sm font-medium">
             State
-            <select
+            <NativeSelect
               id="transfer-directory-state"
-              className="h-9 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-3"
               value={state}
               onChange={(event) => setState(event.target.value as BankTransferState | "")}
             >
@@ -160,7 +162,7 @@ export function BankingTransfers({
                   {bankTransferStateLabel(item)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label htmlFor="transfer-search" className="grid gap-1 text-sm font-medium">
             Search

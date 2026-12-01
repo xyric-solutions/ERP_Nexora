@@ -68,7 +68,7 @@ export function AdminPanel({
     >
       {title ? (
         <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-          <h2 className="m-0 text-sm font-semibold text-foreground">{title}</h2>
+          <h2 className="m-0 text-foreground text-section leading-tight font-semibold">{title}</h2>
           {actions}
         </header>
       ) : null}

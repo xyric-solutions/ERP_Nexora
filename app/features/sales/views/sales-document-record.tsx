@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -164,7 +166,7 @@ export function DocumentRecord({ code, nav }: { code: string; nav: SalesNav }) {
 
       {next.type === "action" ? (
         <NextActionBar tone="action" eyebrow="Next action" title={next.label} text={next.text}>
-          <Button type="button" className="h-10 px-4.5" onClick={runAction}>{next.label}</Button>
+          <Button type="button" className="h-(--nx-control-height) px-4.5" onClick={runAction}>{next.label}</Button>
         </NextActionBar>
       ) : next.type === "done" ? (
         <NextActionBar tone="done" eyebrow="Complete" title="No action needed" text={next.text}>
@@ -185,7 +187,7 @@ export function DocumentRecord({ code, nav }: { code: string; nav: SalesNav }) {
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem]">
         <Card title="Products and services" aside={doc.reference ? <span className="text-xs text-muted-foreground">Reference {doc.reference}</span> : undefined}>
           <div className="relative overflow-x-auto">
-            <table className={tableClass}>
+            <NativeTable className={tableClass}>
               <thead>
                 <tr>
                   <th>#</th>
@@ -210,7 +212,7 @@ export function DocumentRecord({ code, nav }: { code: string; nav: SalesNav }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </NativeTable>
           </div>
           <footer className="grid grid-cols-1 gap-4 rounded-b-lg border-t border-border bg-muted p-4 md:grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)]">
             {doc.notes ? (

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkFormLayout } from "@/shared/ui/work-form";
 
 import type { ReactNode } from "react";
@@ -69,7 +71,7 @@ export function PurchaseBillDetailsForm({
             disabled={disabled}
             className="m-0 grid min-w-0 content-start gap-3 border-0 bg-muted/30 p-4 lg:col-span-2 lg:border-r lg:border-solid lg:border-border"
           >
-            <h2 className="m-0 mb-1 text-base font-semibold">Supplier and bill reference</h2>
+            <h2 className="m-0 mb-1 text-section leading-tight font-semibold">Supplier and bill reference</h2>
             <Field label="Supplier *">
               <Input
                 readOnly
@@ -99,7 +101,7 @@ export function PurchaseBillDetailsForm({
             disabled={disabled}
             className="m-0 grid min-w-0 content-start gap-3 border-0 p-4 lg:col-span-3"
           >
-            <h2 className="m-0 mb-1 text-base font-semibold">Dates and payment terms</h2>
+            <h2 className="m-0 mb-1 text-section leading-tight font-semibold">Dates and payment terms</h2>
             <div className="grid min-w-0 gap-3 xl:grid-cols-2">
               <Field label="Document date *">
                 <Input
@@ -118,7 +120,7 @@ export function PurchaseBillDetailsForm({
                 />
               </Field>
               <Field label="Payment term">
-                <select
+                <NativeSelect
                   className={purchaseSelectClass}
                   value={
                     input.payment_term === undefined && allowSupplierDefaults
@@ -143,7 +145,7 @@ export function PurchaseBillDetailsForm({
                       {term.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Due date">
                 <Input
@@ -154,7 +156,7 @@ export function PurchaseBillDetailsForm({
                 />
               </Field>
               <Field label="Currency *">
-                <select
+                <NativeSelect
                   required
                   className={purchaseSelectClass}
                   value={input.currency}
@@ -169,7 +171,7 @@ export function PurchaseBillDetailsForm({
                   {input.currency && !options.currencies.some((currency) => currency.code === input.currency) ? (
                     <option value={input.currency}>{input.currency} · saved currency</option>
                   ) : null}
-                </select>
+                </NativeSelect>
               </Field>
             </div>
             {schedule.length > 1 ? (

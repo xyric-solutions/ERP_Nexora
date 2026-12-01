@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -317,7 +319,7 @@ export function FinanceCurrencies({ embedded = false }: { embedded?: boolean }) 
           {!embedded && (
             <div>
               <p className="text-sm text-primary">Home / Accounting / Currencies</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight">Company currencies</h1>
+              <h1 className="mt-2 tracking-tight text-page leading-tight font-semibold">Company currencies</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Maintain one reporting base currency and the foreign currencies used by this company’s bank accounts.
               </p>
@@ -374,16 +376,16 @@ export function FinanceCurrencies({ embedded = false }: { embedded?: boolean }) 
           </div>
           <div className="grid gap-2">
             <Label htmlFor="company-currency-status">Status</Label>
-            <select
+            <NativeSelect
               id="company-currency-status"
-              className="h-10 rounded-md border border-input bg-background px-3"
+              className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
               value={status}
               onChange={(event) => setStatus(event.target.value as typeof status)}
             >
               <option value="">All statuses</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-            </select>
+            </NativeSelect>
           </div>
           <Button
             variant="outline"
@@ -515,7 +517,7 @@ export function FinanceCurrencies({ embedded = false }: { embedded?: boolean }) 
         <section className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border p-4">
             <div>
-              <h2 className="font-semibold">{detailCurrency} rate history</h2>
+              <h2 className="text-section leading-tight font-semibold">{detailCurrency} rate history</h2>
               <p className="text-sm text-muted-foreground">
                 Immutable revisions expressed as 1 {detailCurrency} = X {profile?.base_currency}.
               </p>
@@ -606,7 +608,7 @@ export function FinanceCurrencies({ embedded = false }: { embedded?: boolean }) 
         <section className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="font-semibold">
+              <h2 className="text-section leading-tight font-semibold">
                 Correct {correctingRate.source_currency}/{correctingRate.target_currency} rate
               </h2>
               <p className="text-sm text-muted-foreground">The original revision remains immutable.</p>
@@ -709,9 +711,9 @@ export function FinanceCurrencies({ embedded = false }: { embedded?: boolean }) 
               ) : null}
               <div className="grid gap-2">
                 <Label htmlFor="company-currency-code">Currency *</Label>
-                <select
+                <NativeSelect
                   id="company-currency-code"
-                  className="h-10 rounded-md border border-input bg-background px-3"
+                  className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
                   value={currencyCode}
                   disabled={formMode === "rate" || !countryCode}
                   onChange={(event) => setCurrencyCode(event.target.value)}
@@ -723,7 +725,7 @@ export function FinanceCurrencies({ embedded = false }: { embedded?: boolean }) 
                     </option>
                   ))}
                   {formMode === "rate" && currencyCode ? <option value={currencyCode}>{currencyCode}</option> : null}
-                </select>
+                </NativeSelect>
                 {mappedCurrencies.length > 1 ? (
                   <p className="text-xs text-muted-foreground">
                     This country has multiple valid currency mappings; confirm the required one.

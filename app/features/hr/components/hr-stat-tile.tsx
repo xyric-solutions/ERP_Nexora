@@ -73,8 +73,8 @@ export function HrInsightHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <p className="m-0! text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{eyebrow}</p>
-        <h1 className="m-0! mt-0.5! text-xl font-semibold leading-tight text-foreground">{title}</h1>
+        <p className="m-0! text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{eyebrow}</p>
+        <h1 className="m-0! mt-0.5! text-foreground text-page leading-tight font-semibold">{title}</h1>
       </div>
       {children}
     </header>

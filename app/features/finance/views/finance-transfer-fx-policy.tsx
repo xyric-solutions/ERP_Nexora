@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useState } from "react";
 import type { FinanceNominalSummary, TransferFxPolicy } from "@nexora/contracts";
 import { Button } from "@/components/ui/button";
@@ -136,9 +137,9 @@ export function FinanceTransferFxPolicy({ companyId }: { companyId: string }) {
           ).map(([field, label]) => (
             <div key={field} className="grid gap-2">
               <Label htmlFor={`transfer-policy-${field}`}>{label} *</Label>
-              <select
+              <NativeSelect
                 id={`transfer-policy-${field}`}
-                className="h-10 rounded-md border border-input bg-background px-3"
+                className="h-(--nx-control-height) rounded-md border border-input bg-background px-3"
                 value={form[field]}
                 onChange={(event) => setForm((current) => ({ ...current, [field]: event.target.value }))}
               >
@@ -148,7 +149,7 @@ export function FinanceTransferFxPolicy({ companyId }: { companyId: string }) {
                     {nominal.code} · {nominal.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           ))}
           <div className="grid gap-2">

@@ -26,7 +26,7 @@ export function ActionMenu({ label, options, tone = "primary" }: { label: string
           <Button
             type="button"
             variant={tone === "primary" ? "default" : "secondary"}
-            className="rounded-full px-4 data-popup-open:ring-3 data-popup-open:ring-ring/50"
+            className="px-4 data-popup-open:ring-3 data-popup-open:ring-ring/50"
           />
         }
       >

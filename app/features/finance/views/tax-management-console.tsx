@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useEffect, useState, useId, useRef } from "react";
 import { Plus, ShieldCheck, RefreshCw, Search, Percent } from "lucide-react";
 import {
@@ -142,7 +143,7 @@ function CompanyTaxConsole() {
             <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Accounting / Taxes
             </p>
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Unified Tax Management Console</h1>
+            <h1 className="tracking-tight sm: text-page leading-tight font-semibold">Unified Tax Management Console</h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
               One controlled register for tax rates, transaction contexts and nominal posting rules.
             </p>
@@ -243,7 +244,7 @@ function CompanyTaxConsole() {
           </div>
         </label>
         <LabeledField className="grid gap-1.5 text-xs font-medium" label="ERP module">
-          <select
+          <NativeSelect
             className={workSelectClass}
             value={module}
             onChange={(e) => {
@@ -257,10 +258,10 @@ function CompanyTaxConsole() {
                 {taxModuleLabels[key]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField className="grid gap-1.5 text-xs font-medium" label="Tax type">
-          <select
+          <NativeSelect
             className={workSelectClass}
             value={type}
             onChange={(e) => {
@@ -272,10 +273,10 @@ function CompanyTaxConsole() {
             {taxTypeSchema.options.map((key) => (
               <option key={key}>{key}</option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
         <LabeledField className="grid gap-1.5 text-xs font-medium" label="Status">
-          <select
+          <NativeSelect
             className={workSelectClass}
             value={status}
             onChange={(e) => {
@@ -286,7 +287,7 @@ function CompanyTaxConsole() {
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
-          </select>
+          </NativeSelect>
         </LabeledField>
         <Button type="button" variant="outline" className="self-end" disabled={busy} onClick={reload}>
           <RefreshCw className={busy ? "animate-spin" : ""} />
@@ -295,7 +296,7 @@ function CompanyTaxConsole() {
       </div>
       <div className="min-w-0 rounded-xl border border-border bg-card" aria-busy={busy}>
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-          <h2 className="font-semibold">Tax definitions</h2>
+          <h2 className="text-section leading-tight font-semibold">Tax definitions</h2>
           <span className="text-xs text-muted-foreground">
             {data ? `${data.total} matching definitions` : "Loading register…"}
           </span>

@@ -32,7 +32,7 @@ export function RoleDashboardVisuals({ pageId, onDrill }: RoleDashboardVisualsPr
     <>
       <article className="nx-role-panel nx-role-panel--distribution" data-dashboard-chart="distribution-snapshot">
         <div className="nx-role-panel__head">
-          <div><span>Composition</span><h2>{visuals.distribution.title}</h2><p>{visuals.distribution.subtitle}</p></div>
+          <div><span>Composition</span><h2 className="text-section leading-tight font-semibold">{visuals.distribution.title}</h2><p>{visuals.distribution.subtitle}</p></div>
           <Badge variant="outline">Current snapshot</Badge>
         </div>
         <div className="nx-distribution-layout">
@@ -54,7 +54,7 @@ export function RoleDashboardVisuals({ pageId, onDrill }: RoleDashboardVisualsPr
 
       <article className="nx-role-panel nx-role-panel--drivers" data-dashboard-chart="driver-benchmark">
         <div className="nx-role-panel__head">
-          <div><span>Performance drivers</span><h2>{visuals.drivers.title}</h2><p>{visuals.drivers.subtitle}</p></div>
+          <div><span>Performance drivers</span><h2 className="text-section leading-tight font-semibold">{visuals.drivers.title}</h2><p>{visuals.drivers.subtitle}</p></div>
           <Badge variant="outline">Snapshot · {visuals.drivers.unit}</Badge>
         </div>
         <div className="nx-driver-chart" role="group" aria-label={visuals.drivers.accessibleSummary}>
@@ -86,7 +86,7 @@ export function RoleDashboardVisuals({ pageId, onDrill }: RoleDashboardVisualsPr
 
       <article className="nx-role-panel nx-role-panel--insights">
         <div className="nx-role-panel__head">
-          <div><span>Decision intelligence</span><h2>Management insights</h2><p>Role-specific interpretation of the mock operating signals.</p></div>
+          <div><span>Decision intelligence</span><h2 className="text-section leading-tight font-semibold">Management insights</h2><p>Role-specific interpretation of the mock operating signals.</p></div>
         </div>
         <div className="nx-role-insights" role="group" aria-label="Management insights">
           {visuals.insights.map((insight) => (

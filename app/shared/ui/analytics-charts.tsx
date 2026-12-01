@@ -1,5 +1,6 @@
 "use client";
 
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Dependency-free SVG chart kit for the isolated Nexora UI/UX prototype.
  *
@@ -113,7 +114,7 @@ function ChartTable({
   rows: readonly (readonly string[])[];
 }) {
   return (
-    <table className="nx-sr-only">
+    <NativeTable className="nx-sr-only">
       <caption>{caption}</caption>
       <thead>
         <tr>
@@ -139,7 +140,7 @@ function ChartTable({
           </tr>
         ))}
       </tbody>
-    </table>
+    </NativeTable>
   );
 }
 
@@ -917,7 +918,11 @@ export function HeatmapChart({
                   }}
                   title={`${row} · ${column}: ${value === undefined ? "No data" : formatValue(value)}`}
                 >
-                  {value === undefined ? "" : formatValue(value)}
+                  {value === undefined ? (
+                    ""
+                  ) : (
+                    <span className="rounded-sm bg-card px-1 py-0.5 text-foreground">{formatValue(value)}</span>
+                  )}
                 </span>
               );
             })}

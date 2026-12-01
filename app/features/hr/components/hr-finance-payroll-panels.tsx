@@ -51,7 +51,7 @@ export function PayrollLatestPeriod({ latest, sample }: { latest: Period | null;
     return (
       <article className={card}>
         <p className={eyebrow}>Latest period</p>
-        <h2 className="m-0! mt-0.5! text-base font-semibold">No payroll period yet</h2>
+        <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">No payroll period yet</h2>
         <p className="m-0! mt-2 text-sm text-muted-foreground">
           Figures appear here after the first payroll period is calculated.
         </p>
@@ -70,7 +70,7 @@ export function PayrollLatestPeriod({ latest, sample }: { latest: Period | null;
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className={eyebrow}>Latest period{sample ? " · sample" : ""}</p>
-          <h2 className="m-0! mt-0.5! text-base font-semibold">{payrollMonth(latest.month)} payroll</h2>
+          <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">{payrollMonth(latest.month)} payroll</h2>
         </div>
         <PayrollStatePill state={latest.state} />
       </div>
@@ -153,7 +153,7 @@ export function PayrollHealth({
   return (
     <article className={card} aria-label="Payroll health">
       <p className={eyebrow}>Controls</p>
-      <h2 className="m-0! mt-0.5! text-base font-semibold">Payroll health</h2>
+      <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Payroll health</h2>
       <ul className="m-0! mt-2 grid list-none p-0!">
         <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border/70 py-2.5">
           <span className="min-w-0">
@@ -222,7 +222,7 @@ export function PayrollNetTrend({ periods, sample }: { periods: readonly Period[
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className={eyebrow}>Trend{sample ? " · sample" : ""}</p>
-          <h2 className="m-0! mt-0.5! text-base font-semibold">Net payroll, last {series.length} months</h2>
+          <h2 className="m-0! mt-0.5! text-section leading-tight font-semibold">Net payroll, last {series.length} months</h2>
         </div>
         <span className="text-xs text-muted-foreground">{currency}</span>
       </div>
@@ -231,7 +231,7 @@ export function PayrollNetTrend({ periods, sample }: { periods: readonly Period[
           {ticks.map((tick) => (
             <span
               key={tick}
-              className="absolute right-2 translate-y-1/2 text-[11px] text-muted-foreground tabular-nums"
+              className="absolute right-2 translate-y-1/2 text-xs text-muted-foreground tabular-nums"
               style={{ bottom: `${(tick / top) * 100}%` }}
             >
               {compact(tick)}
@@ -270,7 +270,7 @@ export function PayrollNetTrend({ periods, sample }: { periods: readonly Period[
                   />
                   {last ? (
                     <span
-                      className="absolute -translate-y-full pb-1 text-[11px] font-semibold tabular-nums"
+                      className="absolute -translate-y-full pb-1 text-xs font-semibold tabular-nums"
                       style={{ bottom: `${(net / top) * 100}%` }}
                     >
                       {compact(net)}
@@ -284,7 +284,7 @@ export function PayrollNetTrend({ periods, sample }: { periods: readonly Period[
         <span />
         <div className="grid auto-cols-fr grid-flow-col px-[4%] pt-1">
           {series.map((period) => (
-            <span key={period.id} className="truncate text-center text-[11px] text-muted-foreground">
+            <span key={period.id} className="truncate text-center text-xs text-muted-foreground">
               {payrollMonth(period.month)}
             </span>
           ))}

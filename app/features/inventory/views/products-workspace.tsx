@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkTable } from "@/shared/ui/work-table";
 
@@ -192,7 +194,7 @@ function ProductDirectoryWorkspace({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!editing ? (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="m-0 text-lg font-semibold">Products</h1>
+            <h1 className="m-0 text-page leading-tight font-semibold">Products</h1>
             <p className="m-0 text-sm text-muted-foreground">Manage goods, services, prices and stock settings.</p>
           </div>
         ) : (
@@ -216,7 +218,7 @@ function ProductDirectoryWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9"
+                className="h-(--nx-control-height-sm)"
                 disabled={busy}
                 onClick={() => setRefresh((n) => n + 1)}
               >
@@ -225,7 +227,7 @@ function ProductDirectoryWorkspace({
               {canCreate ? (
                 <Button
                   type="button"
-                  className="h-9"
+                  className="h-(--nx-control-height-sm)"
                   disabled={!company || optionsCompany !== company || !options?.currencies.length}
                   onClick={() => open()}
                 >
@@ -310,7 +312,7 @@ function ProductDirectoryWorkspace({
                   className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground"
                 />
                 <Input
-                  className="h-9 pl-9"
+                  className="h-(--nx-control-height-sm) pl-9"
                   aria-label="Search products"
                   maxLength={160}
                   value={search}
@@ -320,22 +322,26 @@ function ProductDirectoryWorkspace({
               </div>
             </LabeledField>
             <LabeledField label="Product type">
-              <select className={cn(productSelectClass, "h-9")} value={type} onChange={(e) => setType(e.target.value)}>
+              <NativeSelect
+                className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+              >
                 <option value="">All types</option>
                 <option value="goods">Goods</option>
                 <option value="service">Services</option>
-              </select>
+              </NativeSelect>
             </LabeledField>
             <LabeledField label="Status">
-              <select
-                className={cn(productSelectClass, "h-9")}
+              <NativeSelect
+                className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
               >
                 <option value="">All statuses</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-              </select>
+              </NativeSelect>
             </LabeledField>
             <div className="grid gap-1">
               <ProductLookup
@@ -395,7 +401,7 @@ function ProductDirectoryWorkspace({
           {!loading && !shown.length ? (
             <div className="space-y-3 rounded-xl border border-dashed border-border px-5 py-12 text-center">
               <Package aria-hidden="true" className="mx-auto size-7 text-muted-foreground" />
-              <h2 className="text-base font-semibold">
+              <h2 className="text-section leading-tight font-semibold">
                 {search || type || category || status !== "active"
                   ? "No matching products"
                   : "Create your first product"}
@@ -426,7 +432,9 @@ function ProductDirectoryWorkspace({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h2 className="m-0 break-words text-sm font-semibold leading-5">{product.name}</h2>
+                      <h2 className="m-0 break-words leading-5 text-section leading-tight font-semibold">
+                        {product.name}
+                      </h2>
                       <p className="m-0 mt-0.5 break-words text-xs text-muted-foreground">
                         {product.code}
                         {product.reference ? ` · ${product.reference}` : ""}

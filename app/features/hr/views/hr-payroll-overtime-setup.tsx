@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -192,7 +194,7 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
   );
   const select = (key: string, title: string, options: { id: string; label: string }[], required = true) => (
     <Field title={title}>
-      <select
+      <NativeSelect
         className={selectClass}
         value={form?.values[key] ?? ""}
         onChange={(e) => change(key, e.target.value)}
@@ -204,7 +206,7 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
             {o.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </Field>
   );
   const enumOptions = (values: string[]) => values.map((id) => ({ id, label: label(id) }));
@@ -435,7 +437,7 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
                     {form.values.basis_source === "selected_components" && (
                       <>
                         <Field title="Overtime basis components">
-                          <select
+                          <NativeSelect
                             multiple
                             required
                             size={4}
@@ -451,7 +453,7 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
                                 {c.label}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         </Field>
                         {field("ordinary_hours", "Ordinary hours for monthly basis")}
                       </>

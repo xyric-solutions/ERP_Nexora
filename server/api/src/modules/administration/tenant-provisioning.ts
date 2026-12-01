@@ -9,6 +9,7 @@ import {
 } from "@nexora/db";
 import type { PoolClient } from "pg";
 import { appendSecurityAuditEvent, securityStateHash } from "../auth/security-audit.js";
+import { SourceChartTemplateRepository } from "../finance/templates/source-repository.js";
 
 const role = "super_administrator";
 
@@ -267,6 +268,49 @@ export async function provisionTenant(
         [tenantId, userId, registration.base_currency],
       );
       if (adopted.rowCount !== 1) throw new UnsupportedRegistrationCurrencyError("Choose a supported base currency.");
+    }
+    if (!isRegistration) {
+      await client.query("select set_config('nexora.user_id',$1,true)", [userId]);
+      const base = (
+        await client.query<{ currency_code: string }>(
+          "select currency_code from country_currency_catalog where country_code=$1 and status='active' order by is_primary desc,currency_code limit 1",
+          [profile.country],
+        )
+      ).rows[0];
+      if (!base) throw new TenantBootstrapError("The country has no supported base currency");
+      const permissions = (
+        await client.query<{ permission_key: string }>(
+          "select permission_key from security_permission_definition where status='active'",
+        )
+      ).rows.map((p) => p.permission_key);
+      await new SourceChartTemplateRepository(pool).initializeBusinessWithinTransaction(
+        client,
+        {
+          tenantId,
+          actor: {
+            tenantId,
+            userId,
+            email,
+            displayName: name,
+            organizationName: organisation,
+            roles: [role],
+            permissions,
+            sessionVersion: 1,
+          },
+        },
+        {
+          company_id: companyId,
+          company_name: organisation,
+          business_nature_key: ["non_profit", "government"].includes(profile.type) ? profile.type : "other",
+          organisation_type: profile.type,
+          country_code: profile.country,
+          base_currency: base.currency_code,
+          financial_year_start_month: month,
+          accounting_method: "accrual",
+        },
+        `bootstrap-chart-${companyId}`,
+        commandId,
+      );
     }
     if (config.emailDelivery && !config.linkedAccount) {
       await enqueueCredentialEmail(client, config.emailDelivery, {

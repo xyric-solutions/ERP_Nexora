@@ -63,7 +63,7 @@ export function DashboardDrillJourney({ roleId, dashboardTitle, request, onClose
         <div>
           <Button variant="ghost" className="nx-dashboard-drill-shell__back" type="button" onClick={onClose}>← Back to {dashboardTitle}</Button>
           <span className="nx-eyebrow">Universal dashboard drill</span>
-          <h1>{request.subject}</h1>
+          <h1 className="text-page leading-tight font-semibold">{request.subject}</h1>
           <p>{spec.domain} analysis connected to a complete source-transaction journey. Select any visual child to continue.</p>
         </div>
         <div className="nx-dashboard-drill-shell__path"><span>Minimum journey</span><strong>Dashboard → analysis → detail → document → transaction</strong><small>Every layer uses the same governed fact view.</small></div>

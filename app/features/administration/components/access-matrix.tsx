@@ -113,7 +113,7 @@ export function AccessMatrix({
                 <span id={labelId} className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-foreground">
                   {entry.label}
                   {!entry.live ? (
-                    <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+                    <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
                       Prototype — UI only
                     </Badge>
                   ) : null}

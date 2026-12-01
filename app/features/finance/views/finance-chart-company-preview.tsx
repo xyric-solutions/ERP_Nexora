@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -182,7 +184,7 @@ export function FinanceChartCompanyPreview({ templateId, onClose }: { templateId
             )}
             <div className="flex flex-col gap-2 sm:max-w-sm">
               <Label htmlFor="adoption-currency">Preview account currency</Label>
-              <select
+              <NativeSelect
                 id="adoption-currency"
                 className={selectClass}
                 value={currency}
@@ -201,7 +203,7 @@ export function FinanceChartCompanyPreview({ templateId, onClose }: { templateId
                     {item.code} · {item.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <Button disabled={busy || !company || !currency} onClick={() => void preview()}>
               {busy ? "Loading preview…" : "Run company preview"}

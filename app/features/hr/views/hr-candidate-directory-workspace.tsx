@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -371,7 +373,7 @@ export function HrCandidateDirectoryWorkspace() {
               <div className="grid grid-cols-1 gap-4">
                 <label className="grid content-start gap-1 text-sm font-medium">
                   Source
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     value={editor.source}
                     onChange={(event) => setEditor({ ...editor, source: event.target.value as CandidateSource })}
@@ -381,18 +383,18 @@ export function HrCandidateDirectoryWorkspace() {
                         {sourceLabel[source]}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="grid content-start gap-1 text-sm font-medium">
                   Status
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     value={editor.status}
                     onChange={(event) => setEditor({ ...editor, status: event.target.value as Candidate["status"] })}
                   >
                     <option value="active">Active</option>
                     <option value="archived">Deactivated</option>
-                  </select>
+                  </NativeSelect>
                 </label>
               </div>
             </HrDetailSection>

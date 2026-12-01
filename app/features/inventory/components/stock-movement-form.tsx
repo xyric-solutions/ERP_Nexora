@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import {
   stockMovementInputSchema,
@@ -193,7 +195,7 @@ export function StockMovementForm({
         <legend className="px-1 font-medium">New stock movement</legend>
         <div className="grid gap-4 md:grid-cols-2">
           <LabeledField label="Movement type">
-            <select
+            <NativeSelect
               className={productSelectClass}
               value={kind}
               onChange={(event) => {
@@ -212,7 +214,7 @@ export function StockMovementForm({
                   {labels[kind]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </LabeledField>
           <LabeledField label="Posting date">
             <Input type="date" required value={date} onChange={(event) => setDate(event.target.value)} />

@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkspaceHeader } from "@/shared/ui/module-design";
 import { WorkTable } from "@/shared/ui/work-table";
 import { BudgetWorkspace } from "@/features/budget/views/budget-workspace";
@@ -319,7 +322,7 @@ function PageIntro({
     <div className="nx-page-intro">
       <div>
         <div className="nx-title-row">
-          <h1>{context.pageLabel}</h1>
+          <h1 className="text-page leading-tight font-semibold">{context.pageLabel}</h1>
           {statusNotice && <StatusChip status={statusNotice} />}
         </div>
       </div>
@@ -450,7 +453,7 @@ function DashboardView({ context, rows, onAction }: Omit<PrototypeContentProps, 
           <div className="nx-card-head">
             <div>
               <span>Performance</span>
-              <h2>{context.moduleLabel} trend</h2>
+              <h2 className="text-section leading-tight font-semibold">{context.moduleLabel} trend</h2>
             </div>
             <div className="nx-segmented">
               <button type="button">6M</button>
@@ -477,7 +480,7 @@ function DashboardView({ context, rows, onAction }: Omit<PrototypeContentProps, 
           <div className="nx-card-head">
             <div>
               <span>Action centre</span>
-              <h2>Needs attention</h2>
+              <h2 className="text-section leading-tight font-semibold">Needs attention</h2>
             </div>
             <button type="button" onClick={() => onAction("View all", "Action centre")}>
               View all
@@ -506,7 +509,7 @@ function DashboardView({ context, rows, onAction }: Omit<PrototypeContentProps, 
           <div className="nx-card-head">
             <div>
               <span>Portfolio</span>
-              <h2>Operational health</h2>
+              <h2 className="text-section leading-tight font-semibold">Operational health</h2>
             </div>
             <ActionButton onClick={() => onAction("Open report", context.moduleLabel)}>Open report</ActionButton>
           </div>
@@ -718,7 +721,7 @@ function ListView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
         <div className="nx-premium-viewbar">
           <label>
             <span>Saved view</span>
-            <select
+            <NativeSelect
               aria-label={`Saved view for ${context.pageLabel}`}
               value={savedView}
               onChange={(event) => {
@@ -734,15 +737,15 @@ function ListView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
               <option value="open">Open workflow</option>
               <option value="attention">Needs attention</option>
               <option value="highest">Highest value</option>
-            </select>
+            </NativeSelect>
           </label>
           <label>
             <span>Sort by</span>
-            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
+            <NativeSelect value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
               <option value="date">Document date</option>
               <option value="amount">Amount</option>
               <option value="document">Document number</option>
-            </select>
+            </NativeSelect>
           </label>
           <button type="button" onClick={() => setDescending((value) => !value)}>
             {descending ? "Descending ↓" : "Ascending ↑"}
@@ -1004,7 +1007,9 @@ function DetailView({ context, rows, onAction }: Omit<PrototypeContentProps, "vi
           <div className="nx-card-head">
             <div>
               <span>{tab}</span>
-              <h2>{tab === "Overview" ? "Record information" : `${tab} details`}</h2>
+              <h2 className="text-section leading-tight font-semibold">
+                {tab === "Overview" ? "Record information" : `${tab} details`}
+              </h2>
             </div>
           </div>
           {tab === "Overview" ? (
@@ -1062,7 +1067,7 @@ function DetailView({ context, rows, onAction }: Omit<PrototypeContentProps, "vi
           <div className="nx-card-head">
             <div>
               <span>Timeline</span>
-              <h2>Recent activity</h2>
+              <h2 className="text-section leading-tight font-semibold">Recent activity</h2>
             </div>
           </div>
           <AuditTimeline compact />
@@ -1089,11 +1094,11 @@ function BlueprintInput({ field }: { field: BlueprintField }) {
         {field.automatic ? <small>Automatic</small> : null}
       </span>
       {field.type === "select" ? (
-        <select defaultValue={field.value} required={field.required}>
+        <NativeSelect defaultValue={field.value} required={field.required}>
           {(field.options ?? [field.value]).map((option) => (
             <option key={option}>{option}</option>
           ))}
-        </select>
+        </NativeSelect>
       ) : field.type === "textarea" ? (
         <Textarea defaultValue={field.value} required={field.required} rows={3} />
       ) : (
@@ -1109,13 +1114,13 @@ function BlueprintInput({ field }: { field: BlueprintField }) {
 const formContextStripClass =
   "grid min-w-0 grid-cols-4 overflow-hidden rounded-md border border-border bg-card shadow-xs max-md:grid-cols-2 max-sm:grid-cols-1 [&>div]:min-w-0 [&>div]:border-r [&>div]:border-border [&>div]:px-4 [&>div]:py-3 [&>div:nth-child(2)]:max-md:border-r-0 [&>div:nth-child(-n+2)]:max-md:border-b [&>div:last-child]:border-r-0 [&>div]:max-sm:border-r-0 [&>div]:max-sm:border-b [&>div:last-child]:max-sm:border-b-0 [&_span]:block [&_span]:text-xs [&_span]:font-bold [&_span]:uppercase [&_span]:tracking-wide [&_span]:text-muted-foreground [&_strong]:mt-1 [&_strong]:block [&_strong]:truncate [&_strong]:text-xs [&_strong]:font-bold [&_small]:mt-0.5 [&_small]:block [&_small]:truncate [&_small]:text-xs [&_small]:text-muted-foreground [&_strong_i]:mr-1.5 [&_strong_i]:inline-block [&_strong_i]:size-1.75 [&_strong_i]:rounded-full [&_strong_i]:bg-[var(--nx-warning)] [&_strong_i]:align-middle [&_strong_i]:shadow-[0_0_0_3px_var(--nx-warning-soft)]";
 const formNavigatorClass =
-  "nx-card !grid !gap-1 !rounded-md !border-border !bg-card !p-2 shadow-xs [&>span]:px-2 [&>span]:pb-2 [&>span]:pt-1 [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wide [&>span]:text-muted-foreground [&>button]:grid [&>button]:min-h-10 [&>button]:grid-cols-[1.75rem_minmax(0,1fr)_auto] [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-md [&>button]:border [&>button]:border-transparent [&>button]:bg-transparent [&>button]:p-2 [&>button]:text-left [&>button]:text-sm [&>button]:font-semibold [&>button:hover]:border-primary/30 [&>button:hover]:bg-primary/10 [&>button_b]:grid [&>button_b]:size-7 [&>button_b]:place-items-center [&>button_b]:rounded-sm [&>button_b]:border [&>button_b]:border-border [&>button_b]:bg-card [&>button_b]:text-xs [&>button_b]:text-primary [&>button_i]:text-xs [&>button_i]:not-italic [&>button_i]:text-muted-foreground";
+  "nx-card !grid !gap-1 !rounded-md !border-border !bg-card !p-2 shadow-xs [&>span]:px-2 [&>span]:pb-2 [&>span]:pt-1 [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wide [&>span]:text-muted-foreground [&>button]:grid [&>button]:min-h-10 [&>button]:grid-cols-[1.75rem_minmax(0,1fr)_auto] [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-md [&>button]:border [&>button]:border-transparent [&>button]:bg-transparent [&>button]:p-2 [&>button]:text-left [&>button]:text-sm [&>button]:font-semibold [&>button:hover]:border-primary/30 [&>button:hover]:bg-primary/10 [&>button_b]:grid [&>button_b]:size-7 [&>button_b]:place-items-center [&>button_b]:rounded-sm [&>button_b]:border [&>button_b]:border-border [&>button_b]:bg-card [&>button_b]:text-xs [&>button_b]:text-brand-strong [&>button_i]:text-xs [&>button_i]:not-italic [&>button_i]:text-muted-foreground";
 const formHealthClass =
-  "nx-card !overflow-hidden !rounded-md !border-border !bg-card !p-0 shadow-xs [&>header]:border-b [&>header]:border-border [&>header]:bg-primary/10 [&>header]:p-3.5 [&_header_span]:block [&_header_span]:text-xs [&_header_span]:font-bold [&_header_span]:uppercase [&_header_span]:tracking-wider [&_header_span]:text-primary [&_header_strong]:mt-1 [&_header_strong]:block [&_header_strong]:text-xs [&>ul]:m-0 [&>ul]:list-none [&>ul]:px-3 [&>ul]:pb-2.5 [&>ul]:pt-1 [&>ul>li]:flex [&>ul>li]:gap-2 [&>ul>li]:border-b [&>ul>li]:border-border [&>ul>li]:py-2 [&>ul>li:last-child]:border-b-0 [&_li>b]:grid [&_li>b]:size-5.5 [&_li>b]:shrink-0 [&_li>b]:place-items-center [&_li>b]:rounded-full [&_li>b]:bg-muted [&_li>b]:text-xs [&_li>b]:text-muted-foreground [&_li.pass>b]:bg-[var(--nx-success-soft)] [&_li.pass>b]:text-[var(--nx-success-text)] [&_li.warn>b]:bg-[var(--nx-warning-soft)] [&_li.warn>b]:text-[var(--nx-warning)] [&_li_span]:min-w-0 [&_li_strong]:block [&_li_strong]:text-xs [&_li_small]:mt-0.5 [&_li_small]:block [&_li_small]:text-xs [&_li_small]:leading-snug [&_li_small]:text-muted-foreground";
+  "nx-card !overflow-hidden !rounded-md !border-border !bg-card !p-0 shadow-xs [&>header]:border-b [&>header]:border-border [&>header]:bg-primary/10 [&>header]:p-3.5 [&_header_span]:block [&_header_span]:text-xs [&_header_span]:font-bold [&_header_span]:uppercase [&_header_span]:tracking-wider [&_header_span]:text-brand-strong [&_header_strong]:mt-1 [&_header_strong]:block [&_header_strong]:text-xs [&>ul]:m-0 [&>ul]:list-none [&>ul]:px-3 [&>ul]:pb-2.5 [&>ul]:pt-1 [&>ul>li]:flex [&>ul>li]:gap-2 [&>ul>li]:border-b [&>ul>li]:border-border [&>ul>li]:py-2 [&>ul>li:last-child]:border-b-0 [&_li>b]:grid [&_li>b]:size-5.5 [&_li>b]:shrink-0 [&_li>b]:place-items-center [&_li>b]:rounded-full [&_li>b]:bg-muted [&_li>b]:text-xs [&_li>b]:text-muted-foreground [&_li.pass>b]:bg-[var(--nx-success-soft)] [&_li.pass>b]:text-[var(--nx-success-text)] [&_li.warn>b]:bg-[var(--nx-warning-soft)] [&_li.warn>b]:text-[var(--nx-warning)] [&_li_span]:min-w-0 [&_li_strong]:block [&_li_strong]:text-xs [&_li_small]:mt-0.5 [&_li_small]:block [&_li_small]:text-xs [&_li_small]:leading-snug [&_li_small]:text-muted-foreground";
 const formIntelligenceClass =
-  "nx-card !overflow-hidden !rounded-md !border-border !bg-card !p-3.5 shadow-xs [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-primary [&>h3]:mb-0 [&>h3]:mt-1 [&>h3]:text-sm [&>p]:mb-0 [&>p]:mt-1.5 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-muted-foreground [&>button]:mt-3 [&>button]:w-full [&>button]:rounded-md [&>button]:border [&>button]:border-primary/30 [&>button]:bg-primary/10 [&>button]:px-2 [&>button]:py-2 [&>button]:text-xs [&>button]:font-bold [&>button]:text-primary";
+  "nx-card !overflow-hidden !rounded-md !border-border !bg-card !p-3.5 shadow-xs [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-brand-strong [&>h3]:mb-0 [&>h3]:mt-1 [&>h3]:text-sm [&>p]:mb-0 [&>p]:mt-1.5 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-muted-foreground [&>button]:mt-3 [&>button]:w-full [&>button]:rounded-md [&>button]:border [&>button]:border-primary/30 [&>button]:bg-primary/10 [&>button]:px-2 [&>button]:py-2 [&>button]:text-xs [&>button]:font-bold [&>button]:text-brand-strong";
 const formAuditPreviewClass =
-  "nx-card !overflow-hidden !rounded-md !border-border !bg-card !p-3.5 shadow-xs [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-primary [&>div]:flex [&>div]:gap-2 [&>div]:border-t [&>div]:border-border [&>div]:py-2 [&>div:first-of-type]:mt-2 [&>div>b]:grid [&>div>b]:size-6 [&>div>b]:place-items-center [&>div>b]:rounded-sm [&>div>b]:bg-primary/10 [&>div>b]:text-xs [&>div>b]:text-primary [&_p]:m-0 [&_p_strong]:block [&_p_strong]:text-xs [&_p_small]:mt-0.5 [&_p_small]:block [&_p_small]:text-xs [&_p_small]:text-muted-foreground";
+  "nx-card !overflow-hidden !rounded-md !border-border !bg-card !p-3.5 shadow-xs [&>span]:text-xs [&>span]:font-bold [&>span]:uppercase [&>span]:tracking-wider [&>span]:text-brand-strong [&>div]:flex [&>div]:gap-2 [&>div]:border-t [&>div]:border-border [&>div]:py-2 [&>div:first-of-type]:mt-2 [&>div>b]:grid [&>div>b]:size-6 [&>div>b]:place-items-center [&>div>b]:rounded-sm [&>div>b]:bg-primary/10 [&>div>b]:text-xs [&>div>b]:text-brand-strong [&_p]:m-0 [&_p_strong]:block [&_p_strong]:text-xs [&_p_small]:mt-0.5 [&_p_small]:block [&_p_small]:text-xs [&_p_small]:text-muted-foreground";
 const formMetricsClass =
   "my-3 grid overflow-hidden rounded-md border border-border [&>div]:grid [&>div]:grid-cols-[minmax(0,1fr)_auto] [&>div]:gap-x-2 [&>div]:gap-y-1 [&>div]:border-b [&>div]:border-border [&>div]:px-2.5 [&>div]:py-2 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:text-muted-foreground [&_dd]:m-0 [&_dd]:text-right [&_dd]:text-xs [&_dd]:font-bold [&_small]:col-span-full [&_small]:text-xs [&_small]:text-muted-foreground";
 const formWorkflowCopyClass =
@@ -1226,7 +1231,7 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
             <div className="nx-section-title">
               <span>01</span>
               <div>
-                <h2>{blueprint.recordLabel} essentials</h2>
+                <h2 className="text-section leading-tight font-semibold">{blueprint.recordLabel} essentials</h2>
                 <p>Identity, ownership, commercial context and control values for this {blueprint.family} record.</p>
               </div>
               <em>Required first</em>
@@ -1254,7 +1259,7 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
             <div className="nx-section-title">
               <span>02</span>
               <div>
-                <h2>{blueprint.lineLabel} lines</h2>
+                <h2 className="text-section leading-tight font-semibold">{blueprint.lineLabel} lines</h2>
                 <p>
                   Inline entry exposes the operational value, unit, discount, tax, dimension and calculated amount
                   together.
@@ -1262,7 +1267,7 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
               </div>
               <ActionButton onClick={() => onAction("Add line", context.pageLabel)}>+ Add line</ActionButton>
             </div>
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-3.5 py-2 [&>button]:h-7 [&>button]:rounded-sm [&>button]:border [&>button]:border-border [&>button]:bg-card [&>button]:px-2.5 [&>button]:text-xs [&>button]:font-bold [&>button]:text-foreground [&>button:hover]:border-primary/30 [&>button:hover]:bg-primary/10 [&>button:hover]:text-primary [&>span]:ml-auto [&>span]:text-xs [&>span]:text-muted-foreground max-sm:[&>span]:ml-0 max-sm:[&>span]:w-full">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-3.5 py-2 [&>button]:h-7 [&>button]:rounded-sm [&>button]:border [&>button]:border-border [&>button]:bg-card [&>button]:px-2.5 [&>button]:text-xs [&>button]:font-bold [&>button]:text-foreground [&>button:hover]:border-primary/30 [&>button:hover]:bg-primary/10 [&>button:hover]:text-brand-strong [&>span]:ml-auto [&>span]:text-xs [&>span]:text-muted-foreground max-sm:[&>span]:ml-0 max-sm:[&>span]:w-full">
               <button type="button" onClick={() => onAction("Import lines", context.pageLabel)}>
                 Import lines
               </button>
@@ -1278,7 +1283,7 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
               <span>Keyboard ready · Tab moves across cells · Enter adds a line</span>
             </div>
             <div className="nx-table-wrap">
-              <table className="nx-data-table nx-edit-table min-w-310 [&_th]:border-primary/70 [&_th]:bg-primary [&_th]:text-primary-foreground [&_td]:align-top [&_td:nth-child(2)]:min-w-52.5 [&_td:nth-child(3)]:min-w-47.5 [&_td:nth-child(4)]:min-w-37.5 [&_input]:min-h-9 [&_select]:min-h-9">
+              <NativeTable className="nx-data-table nx-edit-table min-w-310 [&_th]:border-primary/70 [&_th]:bg-primary [&_th]:text-primary-foreground [&_td]:align-top [&_td:nth-child(2)]:min-w-52.5 [&_td:nth-child(3)]:min-w-47.5 [&_td:nth-child(4)]:min-w-37.5 [&_input]:min-h-9 [&_select]:min-h-9">
                 <thead>
                   <tr>
                     <th>#</th>
@@ -1299,14 +1304,14 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                     <tr key={row.id}>
                       <td>{index + 1}</td>
                       <td>
-                        <select
+                        <NativeSelect
                           defaultValue={blueprint.lineOptions[index % blueprint.lineOptions.length]}
                           aria-label={blueprint.lineLabel + " line " + (index + 1)}
                         >
                           {blueprint.lineOptions.map((option) => (
                             <option key={option}>{option}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                         <small className="mt-1 block whitespace-nowrap text-xs text-muted-foreground">
                           {index ? "Previous rate available" : "Preferred selection"}
                         </small>
@@ -1315,14 +1320,14 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                         <Input defaultValue={row.reference} aria-label={"Description line " + (index + 1)} />
                       </td>
                       <td>
-                        <select
+                        <NativeSelect
                           defaultValue={blueprint.dimensions[index % blueprint.dimensions.length]}
                           aria-label={blueprint.dimensionLabel + " line " + (index + 1)}
                         >
                           {blueprint.dimensions.map((option) => (
                             <option key={option}>{option}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </td>
                       <td>
                         <Input
@@ -1334,12 +1339,12 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                         />
                       </td>
                       <td>
-                        <select defaultValue="Each" aria-label={"Unit line " + (index + 1)}>
+                        <NativeSelect defaultValue="Each" aria-label={"Unit line " + (index + 1)}>
                           <option>Each</option>
                           <option>Hour</option>
                           <option>Day</option>
                           <option>Lot</option>
-                        </select>
+                        </NativeSelect>
                       </td>
                       <td>
                         <AmountInput
@@ -1358,11 +1363,11 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                         />
                       </td>
                       <td>
-                        <select defaultValue="18% GST" aria-label={"Tax line " + (index + 1)}>
+                        <NativeSelect defaultValue="18% GST" aria-label={"Tax line " + (index + 1)}>
                           <option>18% GST</option>
                           <option>Exempt</option>
                           <option>Zero rated</option>
-                        </select>
+                        </NativeSelect>
                       </td>
                       <td className="amount">{row.amount}</td>
                       <td>
@@ -1377,7 +1382,7 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
             <div className="grid grid-cols-4 border-t border-border bg-muted max-md:grid-cols-2 max-sm:grid-cols-1 [&>div]:border-l [&>div]:border-border [&>div]:px-3.5 [&>div]:py-3 [&>div]:text-right [&>div:first-child]:border-l-0 [&_span]:block [&_span]:text-xs [&_span]:font-bold [&_span]:text-muted-foreground [&_strong]:mt-1 [&_strong]:block [&_strong]:text-xs [&_strong]:font-bold [&_strong]:tabular-nums max-md:[&>div:nth-child(3)]:border-t max-sm:[&>div]:border-l-0 max-sm:[&>div]:border-t max-sm:[&>div:first-child]:border-t-0">
               <div>
@@ -1417,25 +1422,25 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
               <div className="grid grid-cols-12 gap-x-4 gap-y-3.5 p-4 max-sm:grid-cols-1 [&>label]:grid [&>label]:gap-1.5 [&>label>span]:text-xs [&>label>span]:font-semibold [&>label>select]:h-10.5 [&>label>select]:text-xs [&>label>textarea]:min-h-23 [&>label>textarea]:text-xs">
                 <label className="col-span-4 max-md:col-span-6 max-sm:col-span-1">
                   <span>Branch *</span>
-                  <select defaultValue="Karachi Head Office" required>
+                  <NativeSelect defaultValue="Karachi Head Office" required>
                     <option>Karachi Head Office</option>
                     <option>Lahore Branch</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="col-span-4 max-md:col-span-6 max-sm:col-span-1">
                   <span>Department *</span>
-                  <select defaultValue="Operations" required>
+                  <NativeSelect defaultValue="Operations" required>
                     <option>Operations</option>
                     <option>Finance</option>
                     <option>Professional Services</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="col-span-4 max-md:col-span-6 max-sm:col-span-1">
                   <span>Cost centre</span>
-                  <select defaultValue="CC-220 — Operations">
+                  <NativeSelect defaultValue="CC-220 — Operations">
                     <option>CC-220 — Operations</option>
                     <option>CC-100 — Corporate</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 {context.moduleId === "projects" ? (
                   <ProjectServiceField
@@ -1445,10 +1450,10 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                 ) : (
                   <label className="col-span-4 max-md:col-span-6 max-sm:col-span-1">
                     <span>Project / contract</span>
-                    <select defaultValue="PRJ-1042 — Atlas rollout">
+                    <NativeSelect defaultValue="PRJ-1042 — Atlas rollout">
                       <option>PRJ-1042 — Atlas rollout</option>
                       <option>No project</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                 )}
                 <label htmlFor="transaction-source-document" className="col-span-4 max-md:col-span-6 max-sm:col-span-1">
@@ -1457,11 +1462,11 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                 </label>
                 <label className="col-span-4 max-md:col-span-6 max-sm:col-span-1">
                   <span>Approval route</span>
-                  <select defaultValue="Value-based approval">
+                  <NativeSelect defaultValue="Value-based approval">
                     <option>Value-based approval</option>
                     <option>Standard approval</option>
                     <option>Management approval</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label htmlFor="transaction-supporting-attachments" className="col-span-6 max-sm:col-span-1">
                   <span>Supporting attachments</span>
@@ -1516,7 +1521,7 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
               ))}
             </ul>
             <button
-              className="mx-3 mb-3 w-[calc(100%-1.5rem)] rounded-md border border-primary/30 bg-primary/10 px-2 py-2 text-xs font-bold text-primary"
+              className="mx-3 mb-3 w-[calc(100%-1.5rem)] rounded-md border border-primary/30 bg-primary/10 px-2 py-2 text-xs font-bold text-brand-strong"
               type="button"
               onClick={() => onAction("Validate", context.pageLabel)}
             >
@@ -1531,7 +1536,9 @@ function FormView({ context, rows, onAction }: Omit<PrototypeContentProps, "view
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd>{value}</dd>
-                  <small>{note}</small>
+                  <dd className="col-span-full text-left! font-normal!">
+                    <small>{note}</small>
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -1647,7 +1654,7 @@ function ApprovalView({ context, rows, onAction }: Omit<PrototypeContentProps, "
           <div className="nx-card-head">
             <div>
               <span>Approval request</span>
-              <h2>{rows[0].document}</h2>
+              <h2 className="text-section leading-tight font-semibold">{rows[0].document}</h2>
             </div>
             <StatusChip status="Pending approval" />
           </div>
@@ -1685,7 +1692,7 @@ function ApprovalView({ context, rows, onAction }: Omit<PrototypeContentProps, "
           <div className="nx-card-head">
             <div>
               <span>Workflow</span>
-              <h2>Approval progress</h2>
+              <h2 className="text-section leading-tight font-semibold">Approval progress</h2>
             </div>
           </div>
           <ApprovalTimeline />
@@ -1694,7 +1701,7 @@ function ApprovalView({ context, rows, onAction }: Omit<PrototypeContentProps, "
           <div className="nx-card-head">
             <div>
               <span>Decision history</span>
-              <h2>Comments and evidence</h2>
+              <h2 className="text-section leading-tight font-semibold">Comments and evidence</h2>
             </div>
             <ActionButton onClick={() => onAction("Add comment", rows[0].document)}>Add comment</ActionButton>
           </div>
@@ -1732,7 +1739,7 @@ function WorkflowView({ context, rows, onAction, onOpenPage }: Omit<PrototypeCon
         <div className="nx-card-head">
           <div>
             <span>End-to-end journey</span>
-            <h2>{context.pageLabel}</h2>
+            <h2 className="text-section leading-tight font-semibold">{context.pageLabel}</h2>
           </div>
           <StatusChip status="In progress" />
         </div>
@@ -1756,7 +1763,7 @@ function WorkflowView({ context, rows, onAction, onOpenPage }: Omit<PrototypeCon
           <div className="nx-card-head">
             <div>
               <span>Current step</span>
-              <h2>Purchase order review</h2>
+              <h2 className="text-section leading-tight font-semibold">Purchase order review</h2>
             </div>
             <ActionButton tone="primary" onClick={() => onAction("Continue", "Purchase order review")}>
               Continue
@@ -1785,7 +1792,7 @@ function WorkflowView({ context, rows, onAction, onOpenPage }: Omit<PrototypeCon
           <div className="nx-card-head">
             <div>
               <span>Exceptions</span>
-              <h2>Items to resolve</h2>
+              <h2 className="text-section leading-tight font-semibold">Items to resolve</h2>
             </div>
           </div>
           <div className="nx-exception-list">
@@ -1831,25 +1838,25 @@ function ReportView({ context, rows, onAction }: Omit<PrototypeContentProps, "vi
         </label>
         <label>
           <span>Company</span>
-          <select>
+          <NativeSelect>
             <option>Nexora Services Ltd.</option>
-          </select>
+          </NativeSelect>
         </label>
         <label>
           <span>Dimension</span>
-          <select>
+          <NativeSelect>
             <option>All dimensions</option>
             <option>Operations</option>
             <option>Professional Services</option>
-          </select>
+          </NativeSelect>
         </label>
         <label>
           <span>Status</span>
-          <select>
+          <NativeSelect>
             <option>All statuses</option>
             <option>Approved</option>
             <option>Posted</option>
-          </select>
+          </NativeSelect>
         </label>
         <ActionButton tone="primary" onClick={() => onAction("Run report", context.pageLabel)}>
           Run report
@@ -1892,7 +1899,7 @@ function ReportView({ context, rows, onAction }: Omit<PrototypeContentProps, "vi
           <div className="nx-card-head">
             <div>
               <span>Trend analysis</span>
-              <h2>{context.pageLabel}</h2>
+              <h2 className="text-section leading-tight font-semibold">{context.pageLabel}</h2>
             </div>
             <StatusChip status="Mock report" />
           </div>
@@ -1908,7 +1915,7 @@ function ReportView({ context, rows, onAction }: Omit<PrototypeContentProps, "vi
           <div className="nx-card-head">
             <div>
               <span>Composition</span>
-              <h2>By status</h2>
+              <h2 className="text-section leading-tight font-semibold">By status</h2>
             </div>
           </div>
           <div className="nx-donut">
@@ -1941,7 +1948,7 @@ function ReportView({ context, rows, onAction }: Omit<PrototypeContentProps, "vi
         <div className="nx-card-head">
           <div>
             <span>Report results</span>
-            <h2>Detailed records</h2>
+            <h2 className="text-section leading-tight font-semibold">Detailed records</h2>
           </div>
         </div>
         <div className="nx-table-wrap">
@@ -2030,7 +2037,7 @@ function SettingsView({
           <div className="nx-card-head">
             <div>
               <span>{section}</span>
-              <h2>{section} settings</h2>
+              <h2 className="text-section leading-tight font-semibold">{section} settings</h2>
             </div>
             <StatusChip status="Prototype only" />
           </div>
@@ -2056,21 +2063,21 @@ function SettingsView({
                 <strong>Require approval</strong>
                 <small>Route material changes through the prototype approval workflow.</small>
               </span>
-              <Checkbox defaultChecked />
+              <Checkbox aria-label="Require approval" defaultChecked />
             </div>
             <div className="nx-setting-toggle nx-field-wide">
               <span>
                 <strong>Record audit history</strong>
                 <small>Show before-and-after evidence in the prototype audit timeline.</small>
               </span>
-              <Checkbox defaultChecked />
+              <Checkbox aria-label="Record audit history" defaultChecked />
             </div>
             <div className="nx-setting-toggle nx-field-wide">
               <span>
                 <strong>Enable notifications</strong>
                 <small>Display in-app reminders and exception alerts.</small>
               </span>
-              <Checkbox defaultChecked />
+              <Checkbox aria-label="Enable notifications" defaultChecked />
             </div>
           </div>
         </section>
@@ -2139,7 +2146,9 @@ function MaturedDashboardView({
             <div className="nx-role-panel__head">
               <div>
                 <span>Action centre</span>
-                <h2>{profile.attentionTitle ?? "Needs attention"}</h2>
+                <h2 className="text-section leading-tight font-semibold">
+                  {profile.attentionTitle ?? "Needs attention"}
+                </h2>
                 <p>Open the source workspace to investigate each item.</p>
               </div>
             </div>
@@ -2363,7 +2372,9 @@ function MaturedDetailView({
             <div className="nx-card-head">
               <div>
                 <span>360-degree record</span>
-                <h2>Operational, compliance and financial context</h2>
+                <h2 className="text-section leading-tight font-semibold">
+                  Operational, compliance and financial context
+                </h2>
               </div>
               <StatusChip status={status} />
             </div>
@@ -2380,7 +2391,7 @@ function MaturedDetailView({
             <div className="nx-card-head">
               <div>
                 <span>Connected controls</span>
-                <h2>Traceability</h2>
+                <h2 className="text-section leading-tight font-semibold">Traceability</h2>
               </div>
             </div>
             <div className="nx-exception-list">
@@ -2413,7 +2424,9 @@ function MaturedDetailView({
           <div className="nx-card-head">
             <div>
               <span>{tab}</span>
-              <h2>{tab === "Activity & cost" ? "Connected source activity" : "Record evidence and traceability"}</h2>
+              <h2 className="text-section leading-tight font-semibold">
+                {tab === "Activity & cost" ? "Connected source activity" : "Record evidence and traceability"}
+              </h2>
             </div>
             <ActionButton onClick={() => onAction("Export", primaryValue)}>Export</ActionButton>
           </div>
@@ -2457,17 +2470,17 @@ function MaturedReportView({
         </label>
         <label>
           <span>Company</span>
-          <select>
+          <NativeSelect>
             <option>Nexora Services Ltd.</option>
-          </select>
+          </NativeSelect>
         </label>
         <label>
           <span>Account</span>
-          <select>
+          <NativeSelect>
             <option>All accounts</option>
             <option>Operating USD — 4471</option>
             <option>Collections EUR — 8814</option>
-          </select>
+          </NativeSelect>
         </label>
         <ActionButton tone="primary" onClick={() => onAction("Run report", context.pageLabel)}>
           Run report
@@ -2483,7 +2496,7 @@ function MaturedReportView({
         <div className="nx-card-head">
           <div>
             <span>Report results</span>
-            <h2>Detailed records</h2>
+            <h2 className="text-section leading-tight font-semibold">Detailed records</h2>
           </div>
         </div>
         <ModuleDataTable
@@ -2517,7 +2530,7 @@ function MaturedWorkflowView({
         <div className="nx-card-head">
           <div>
             <span>End-to-end journey</span>
-            <h2>{context.pageLabel}</h2>
+            <h2 className="text-section leading-tight font-semibold">{context.pageLabel}</h2>
           </div>
           <StatusChip status="In progress" />
         </div>
@@ -2543,7 +2556,7 @@ function MaturedWorkflowView({
           <div className="nx-card-head">
             <div>
               <span>Current step</span>
-              <h2>{profile.currentTitle}</h2>
+              <h2 className="text-section leading-tight font-semibold">{profile.currentTitle}</h2>
             </div>
             <ActionButton tone="primary" onClick={() => onAction("Continue", profile.currentTitle)}>
               Continue
@@ -2562,7 +2575,7 @@ function MaturedWorkflowView({
           <div className="nx-card-head">
             <div>
               <span>Exceptions</span>
-              <h2>Items to resolve</h2>
+              <h2 className="text-section leading-tight font-semibold">Items to resolve</h2>
             </div>
           </div>
           <div className="nx-exception-list">
@@ -2643,7 +2656,7 @@ function MaturedFormView({
               <div className="nx-section-title">
                 <span>{String(sectionIndex + 1).padStart(2, "0")}</span>
                 <div>
-                  <h2>{section.title}</h2>
+                  <h2 className="text-section leading-tight font-semibold">{section.title}</h2>
                   <p>Complete the relevant information; required controls are checked automatically.</p>
                 </div>
                 <em>{section.fields.length} fields</em>
@@ -2658,11 +2671,11 @@ function MaturedFormView({
                     {field.type === "textarea" ? (
                       <Textarea defaultValue={field.value} rows={3} />
                     ) : field.type === "select" ? (
-                      <select defaultValue={field.value}>
+                      <NativeSelect defaultValue={field.value}>
                         {(field.options ?? [field.value]).map((option) => (
                           <option key={option}>{option}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     ) : (
                       <Input defaultValue={field.value} type={field.type === "date" ? "date" : "text"} />
                     )}
@@ -2957,7 +2970,7 @@ function PrototypeContentBody(props: PrototypeContentProps) {
   if (context.moduleId === "finance" && context.pageId === "retired-module")
     return (
       <section className="rounded-xl border border-border bg-card p-6">
-        <h1 className="text-xl font-semibold">Module unavailable</h1>
+        <h1 className="text-page leading-tight font-semibold">Module unavailable</h1>
         <p className="mt-2 text-muted-foreground">The Costing module has been removed from this ERP workspace.</p>
       </section>
     );

@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, type ReactNode } from "react";
 import type { SupplierInput, SupplierProfile, SupplierBankAccount } from "@nexora/contracts";
 import { Building2, Landmark, MapPin, NotebookPen, ReceiptText, Wallet } from "lucide-react";
@@ -210,7 +211,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
         >
           <Field label={`${party} type`} field="profile.entity_type">
             {(id) => (
-              <select
+              <NativeSelect
                 id={id}
                 className={purchaseSelectClass}
                 value={profile.entity_type}
@@ -220,7 +221,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
               >
                 <option value="company">Company</option>
                 <option value="individual">Individual</option>
-              </select>
+              </NativeSelect>
             )}
           </Field>
           <TextField
@@ -236,7 +237,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
           {text("website", "Website", 500, "url")}
           <Field label="Status" field="status">
             {(id) => (
-              <select
+              <NativeSelect
                 id={id}
                 className={purchaseSelectClass}
                 value={input.status}
@@ -244,7 +245,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-              </select>
+              </NativeSelect>
             )}
           </Field>
           {overviewExtra}
@@ -347,7 +348,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
           {text("tax_registration", "Sales tax / VAT registration", 128)}
           <Field label="Tax status" field="profile.tax_status">
             {(id) => (
-              <select
+              <NativeSelect
                 id={id}
                 className={purchaseSelectClass}
                 value={profile.tax_status}
@@ -360,7 +361,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
                 <option value="unregistered">Unregistered</option>
                 <option value="registered">Registered</option>
                 <option value="exempt">Exempt</option>
-              </select>
+              </NativeSelect>
             )}
           </Field>
           {text("withholding_reference", "Withholding tax / exemption reference", 128)}
@@ -373,7 +374,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
         >
           <Field label="Preferred payment method" field="profile.payment_method">
             {(id) => (
-              <select
+              <NativeSelect
                 id={id}
                 className={purchaseSelectClass}
                 value={profile.payment_method}
@@ -394,7 +395,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
                 <option value="cheque">Cheque</option>
                 <option value="cash">Cash</option>
                 <option value="other">Other</option>
-              </select>
+              </NativeSelect>
             )}
           </Field>
           <Field label="Credit days" field="profile.credit_days" error={errors["profile.credit_days"]}>
@@ -417,7 +418,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
           </Field>
           <Field label="Preferred currency" field="profile.currency" error={errors["profile.currency"]}>
             {(id, description) => (
-              <select
+              <NativeSelect
                 id={id}
                 className={purchaseSelectClass}
                 aria-invalid={!!errors["profile.currency"]}
@@ -426,7 +427,7 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
                 onChange={(event) => patch({ currency: event.target.value })}
               >
                 {currencyOptions(profile.currency)}
-              </select>
+              </NativeSelect>
             )}
           </Field>
           {text("payment_reference", `${party} payment reference`, 128)}
@@ -550,14 +551,14 @@ export function BusinessProfileFields<T extends SupplierFormInput>({
               ))}
               <Field label="Account currency" field={`profile.bank_accounts.${index}.currency`}>
                 {(id) => (
-                  <select
+                  <NativeSelect
                     id={id}
                     className={purchaseSelectClass}
                     value={account.currency}
                     onChange={(event) => bankChange(index, { currency: event.target.value })}
                   >
                     {currencyOptions(account.currency)}
-                  </select>
+                  </NativeSelect>
                 )}
               </Field>
             </div>

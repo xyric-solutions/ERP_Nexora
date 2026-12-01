@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -271,7 +273,7 @@ export function HrPayrollPaymentWorkspace({
                     />
                   </HrDetailGroup>
                   <Field title="Posted matching Bank Payment line">
-                    <select
+                    <NativeSelect
                       className={selectClass}
                       value={line}
                       onChange={(e) => setLine(e.target.value)}
@@ -284,7 +286,7 @@ export function HrPayrollPaymentWorkspace({
                           {l.reference} · {l.amount} {l.currency_code} · {l.posting_date}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   {!lines.length && (
                     <p className="text-sm text-muted-foreground">

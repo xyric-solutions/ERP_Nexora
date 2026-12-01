@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { HrRecordCodeField, HrFormRows } from "../components/hr-create-form";
@@ -175,8 +177,8 @@ export function HrEmployeeEmergencyContactsWorkspace({
       <div className="grid gap-3 rounded-lg border border-border bg-card p-3 shadow-sm md:grid-cols-[minmax(0,28rem)]">
         <label className="grid content-start gap-1.5 text-sm font-medium">
           Employee
-          <select
-            className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+          <NativeSelect
+            className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2.5 text-sm"
             value={employeeId}
             onChange={(event) => setEmployeeId(event.target.value)}
             disabled={state !== "ready"}
@@ -187,7 +189,7 @@ export function HrEmployeeEmergencyContactsWorkspace({
                 {employee.employee_number} — {employee.display_name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       {notice && (
@@ -225,7 +227,7 @@ export function HrEmployeeEmergencyContactsWorkspace({
         </Alert>
       )}
       {employeeId && contactState === "ready" && (
-        <div className="grid gap-4 ">
+        <div className="grid gap-4">
           <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
             <WorkTable tableId="app/features/hr/views/hr-employee-emergency-contacts-workspace:1" className="w-full min-w-170 text-left text-sm">
               <thead className="border-b bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

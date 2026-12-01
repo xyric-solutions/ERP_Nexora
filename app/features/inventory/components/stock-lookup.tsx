@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import type { StockLookupQuery, StockLookupDirectory } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -65,7 +67,7 @@ function ScopedStockLookup({ company, kind, label, value, onChange, disabled, ac
         }}
       />
       <LabeledField label={label}>
-        <select
+        <NativeSelect
           className={productSelectClass}
           value={value}
           disabled={disabled || busy}
@@ -84,7 +86,7 @@ function ScopedStockLookup({ company, kind, label, value, onChange, disabled, ac
               {item.code} · {item.name || item.type}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </LabeledField>
       {error ? (
         <p role="alert" className="m-0 text-sm text-destructive">

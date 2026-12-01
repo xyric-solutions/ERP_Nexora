@@ -19,16 +19,27 @@ export function LabeledField({
 }) {
   const generatedId = useId();
   const inWorkForm = useWorkForm();
-  const child = isValidElement(children) ? (children as ReactElement<{ id?: string }>) : null;
+  const child = isValidElement(children)
+    ? (children as ReactElement<{ id?: string; "aria-describedby"?: string }>)
+    : null;
   const controlId = child?.props.id ?? generatedId;
+  const hintId = `${controlId}-hint`;
   const content = (
     <>
-      <label className={cn("text-sm font-medium leading-tight text-foreground", labelClassName)} htmlFor={controlId}>
+      <label className={cn("text-label font-medium leading-tight text-foreground", labelClassName)} htmlFor={controlId}>
         {label}
       </label>
-      {child ? cloneElement(child, child.props.id ? undefined : { id: controlId }) : children}
+      {child
+        ? cloneElement(child, {
+            id: controlId,
+            ...(hint
+              ? { "aria-describedby": [child.props["aria-describedby"], hintId].filter(Boolean).join(" ") }
+              : {}),
+          })
+        : children}
       {hint ? (
         <p
+          id={hintId}
           className={cn(
             "m-0 text-xs font-normal leading-snug text-muted-foreground",
             inWorkForm && "@[22rem]/work-field:col-start-2",

@@ -11,6 +11,8 @@
 
 @source "./";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* Amber fills need dark ink; accent text uses a darker, accessible brand role. */
 .text-primary,
 .hover\:text-primary:hover,
@@ -22,6 +24,13 @@
   --font-sans: var(--nx-font-sans);
   --font-serif: var(--nx-font-sans);
   --font-mono: var(--nx-font-mono);
+  --text-body: var(--nx-size-body);
+  --text-label: var(--nx-size-label);
+  --text-record: var(--nx-size-record);
+  --text-page: var(--nx-size-page);
+  --text-section: var(--nx-size-subhead);
+  --text-dialog: var(--nx-size-dialog);
+  --text-micro: var(--nx-size-micro);
   --color-background: var(--nx-canvas);
   --color-foreground: var(--nx-text);
   --color-card: var(--nx-surface);
@@ -29,6 +38,8 @@
   --color-popover: var(--nx-surface-raised);
   --color-popover-foreground: var(--nx-text);
   --color-primary: var(--nx-primary);
+  --color-brand: var(--nx-brand);
+  --color-brand-strong: var(--nx-brand-strong);
   --color-primary-foreground: var(--nx-action-text);
   --color-secondary: var(--nx-surface-sunken);
   --color-secondary-foreground: var(--nx-text);
@@ -37,19 +48,32 @@
   --color-accent: var(--nx-brand-soft);
   --color-accent-foreground: var(--nx-text);
   --color-destructive: var(--nx-danger);
+  --color-success: var(--nx-success-text);
+  --color-warning: var(--nx-warning);
+  --color-info: var(--nx-info);
   --color-destructive-foreground: var(--nx-text-inverse);
   --color-border: var(--nx-border);
-  --color-input: var(--nx-border);
+  --color-input: var(--nx-control-border);
   --color-ring: var(--nx-focus-color);
   --radius-sm: var(--nx-radius-sm);
   --radius-md: var(--nx-radius-md);
   --radius-lg: var(--nx-radius-lg);
+  --radius-xl: var(--nx-radius-lg);
 }
 
 /* Shared form legibility belongs in the Tailwind entry rather than a feature
  * stylesheet. It preserves the established token-based states for the few
  * native controls that remain while feature layouts move to utilities. */
 @layer base {
+  :where(h1, h2, h3) {
+    margin: 0;
+    font-weight: var(--nx-weight-semibold);
+    line-height: var(--nx-leading-tight);
+  }
+  :where(h1) { font-size: var(--nx-size-page); }
+  :where(h2) { font-size: var(--nx-size-subhead); }
+  :where(h3) { font-size: var(--nx-size-body); }
+
   select:not([multiple]):not([size]) {
     min-height: var(--nx-control-height);
   }

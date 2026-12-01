@@ -14,6 +14,50 @@ import type { FinanceNominalActorContext } from "../nominals/source-repository.j
 import { ChartTemplateError, chartTemplateHash } from "./template-shared.js";
 import { hasLiveCoaMasterAuthority } from "../coa-master-authority.js";
 type Context = FinanceNominalActorContext;
+const setupAuthority = Symbol("company-chart-setup-authority");
+export interface CompanyChartSetupAuthority {
+  readonly [setupAuthority]: true;
+  readonly client: PoolClient;
+  readonly context: Context;
+  readonly company: string;
+  readonly transaction: string;
+}
+
+/** Permission changes require the exclusive authorization lock; the shared lock
+ * held by companyChartPermission protects these checks until this transaction ends. */
+export async function authorizeCompanyChartSetup(
+  client: PoolClient,
+  context: Context,
+  company: string,
+): Promise<CompanyChartSetupAuthority> {
+  for (const permission of [
+    "finance.nominal.create",
+    "finance.nominal.update",
+    "finance.chart_template.adopt",
+    "finance.chart_template.classify",
+  ])
+    await companyChartPermission(client, context, company, permission);
+  const transaction = (await client.query<{ id: string }>("select pg_current_xact_id()::text as id")).rows[0]!.id;
+  return { [setupAuthority]: true, client, context, company, transaction };
+}
+export async function hasCompanyChartSetupAuthority(
+  proof: CompanyChartSetupAuthority | undefined,
+  client: PoolClient,
+  context: Context,
+  company: string,
+): Promise<boolean> {
+  if (
+    !proof ||
+    !proof[setupAuthority] ||
+    proof.client !== client ||
+    proof.context !== context ||
+    proof.company !== company
+  )
+    return false;
+  return (
+    (await client.query<{ id: string }>("select pg_current_xact_id()::text as id")).rows[0]?.id === proof.transaction
+  );
+}
 
 export async function companyChartPermission(
   client: PoolClient,
@@ -323,6 +367,7 @@ export async function classifyCompanyNominal(
   input: ClassifyChartNominalRequest,
   key: string,
   correlation: string,
+  setupProof?: CompanyChartSetupAuthority,
 ): Promise<ClassifyChartNominalResult> {
   const mapping = await client.query<{
     company_id: string;
@@ -337,8 +382,10 @@ export async function classifyCompanyNominal(
   if (mapping.rowCount !== 1)
     throw new ChartTemplateError(404, "CHART_NOMINAL_NOT_FOUND", "The adopted nominal was not found.");
   const row = mapping.rows[0]!;
-  await companyChartPermission(client, context, row.company_id, "finance.chart_template.classify");
-  await companyChartPermission(client, context, row.company_id, "finance.nominal.update");
+  if (!(await hasCompanyChartSetupAuthority(setupProof, client, context, row.company_id))) {
+    await companyChartPermission(client, context, row.company_id, "finance.chart_template.classify");
+    await companyChartPermission(client, context, row.company_id, "finance.nominal.update");
+  }
   const fingerprint = chartTemplateHash({ nominal_id: nominalId, ...input });
   const prior = await companyReplay(client, context, "classified", key, fingerprint);
   if (prior) return { ...classifyChartNominalResultSchema.parse(prior), replayed: true };

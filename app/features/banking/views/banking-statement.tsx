@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { FilterBar } from "../../../shared/ui/filter-bar";
@@ -251,7 +253,7 @@ export function BankStatementFixture({
             {onBack ? <button className="nx-record-link" type="button" onClick={onBack}>← Account balances</button> : null}
             <span>Bank statement</span>
           </div>
-          <h1>{account.name}</h1>
+          <h1 className="text-page leading-tight font-semibold">{account.name}</h1>
           <p>{account.bank} · {account.branch} · {account.number} · {accountLabel(account.glCode)}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <span className={`nx-status nx-status-${account.status.toLowerCase()}`}>{account.status}</span>
@@ -277,9 +279,9 @@ export function BankStatementFixture({
       <section className="flex min-w-0 flex-wrap items-end gap-3.5 rounded-md border border-border bg-card px-4 py-3.5 shadow-xs max-sm:flex-col max-sm:items-stretch max-sm:[&>div]:min-w-0">
         <div className="grid min-w-42 gap-1.5 [&>label]:text-xs [&>label]:font-semibold [&>select]:min-h-10 [&>select]:w-full [&>select]:rounded-md [&>select]:border [&>select]:border-border [&>select]:bg-card [&>select]:px-3 [&>select]:text-sm">
           <label htmlFor="stmt-account">Bank account</label>
-          <select id="stmt-account" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+          <NativeSelect id="stmt-account" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
             {bankAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.number} ({item.currency})</option>)}
-          </select>
+          </NativeSelect>
         </div>
         <div className="grid min-w-42 gap-1.5 [&>label]:text-xs [&>label]:font-semibold [&>select]:min-h-10 [&>select]:w-full [&>select]:rounded-md [&>select]:border [&>select]:border-border [&>select]:bg-card [&>select]:px-3 [&>select]:text-sm">
           <label htmlFor="stmt-from">Date from</label>
@@ -295,11 +297,11 @@ export function BankStatementFixture({
         </div>
         <div className="grid min-w-42 gap-1.5 [&>label]:text-xs [&>label]:font-semibold [&>select]:min-h-10 [&>select]:w-full [&>select]:rounded-md [&>select]:border [&>select]:border-border [&>select]:bg-card [&>select]:px-3 [&>select]:text-sm">
           <label htmlFor="stmt-type">Transaction type</label>
-          <select id="stmt-type" value={transactionType} onChange={(event) => setTransactionType(event.target.value)}><option value="">All types</option>{types.map((type) => <option key={type}>{type}</option>)}</select>
+          <NativeSelect id="stmt-type" value={transactionType} onChange={(event) => setTransactionType(event.target.value)}><option value="">All types</option>{types.map((type) => <option key={type}>{type}</option>)}</NativeSelect>
         </div>
         <div className="grid min-w-42 gap-1.5 [&>label]:text-xs [&>label]:font-semibold [&>select]:min-h-10 [&>select]:w-full [&>select]:rounded-md [&>select]:border [&>select]:border-border [&>select]:bg-card [&>select]:px-3 [&>select]:text-sm">
           <label htmlFor="stmt-nominal">Nominal account</label>
-          <select id="stmt-nominal" value={nominal} onChange={(event) => setNominal(event.target.value)}><option value="">All nominals</option>{nominals.map((item) => <option key={item}>{item}</option>)}</select>
+          <NativeSelect id="stmt-nominal" value={nominal} onChange={(event) => setNominal(event.target.value)}><option value="">All nominals</option>{nominals.map((item) => <option key={item}>{item}</option>)}</NativeSelect>
         </div>
         <div className="grid min-w-42 gap-1.5 [&>label]:text-xs [&>label]:font-semibold [&>select]:min-h-10 [&>select]:w-full [&>select]:rounded-md [&>select]:border [&>select]:border-border [&>select]:bg-card [&>select]:px-3 [&>select]:text-sm">
           <label htmlFor="stmt-min">Minimum amount</label>

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Plus, Trash2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -134,7 +136,7 @@ export function BudgetEntry({
     <section className={budgetPanel} aria-label="Budget allocation editor">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
         <div>
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section leading-tight font-semibold">
             {detail ? `${detail.record.plan_code} / Version ${detail.record.number}` : "New budget version"}
           </h2>
           <p className="text-xs text-muted-foreground">
@@ -172,7 +174,7 @@ export function BudgetEntry({
             <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} required />
           </BudgetField>
           <BudgetField label="Purpose">
-            <select
+            <NativeSelect
               className={workSelectClass}
               value={kind}
               onChange={(e) => setKind(e.target.value === "forecast" ? "forecast" : "baseline")}
@@ -181,7 +183,7 @@ export function BudgetEntry({
               <option value="baseline">Budget baseline</option>
               <option value="forecast">Manual forecast</option>
               {detail && !["baseline", "forecast"].includes(kind) && <option value={kind}>{kind}</option>}
-            </select>
+            </NativeSelect>
           </BudgetField>
           {kind === "forecast" && (
             <BudgetField label="Actuals cutoff">
@@ -201,21 +203,25 @@ export function BudgetEntry({
             onChange={setSpreadLine}
           />
           <BudgetField label="Allocation">
-            <select className={workSelectClass} value={spreadMode} onChange={(e) => setSpreadMode(e.target.value)}>
+            <NativeSelect
+              className={workSelectClass}
+              value={spreadMode}
+              onChange={(e) => setSpreadMode(e.target.value)}
+            >
               <option value="annual">Annual · even spread</option>
               <option value="quarterly">Quarterly · even spread</option>
               <option value="weighted">Annual · weighted spread</option>
-            </select>
+            </NativeSelect>
           </BudgetField>
           {spreadMode === "quarterly" && (
             <BudgetField label="Fiscal quarter">
-              <select className={workSelectClass} value={quarter} onChange={(e) => setQuarter(e.target.value)}>
+              <NativeSelect className={workSelectClass} value={quarter} onChange={(e) => setQuarter(e.target.value)}>
                 {[1, 2, 3, 4].map((v) => (
                   <option key={v} value={v}>
                     Q{v}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </BudgetField>
           )}
           <BudgetField label="Total to allocate">
@@ -262,7 +268,7 @@ export function BudgetEntry({
                     <label className="sr-only" htmlFor={`budget-account-${line.key}`}>
                       Account for line {index + 1}
                     </label>
-                    <select
+                    <NativeSelect
                       id={`budget-account-${line.key}`}
                       className={`${workSelectClass} w-full`}
                       value={line.account_id}
@@ -280,7 +286,7 @@ export function BudgetEntry({
                           {a.code} · {a.name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <details className="mt-2 text-xs">
                       <summary className="cursor-pointer text-muted-foreground">
                         Dimensions & notes{" "}
@@ -312,7 +318,7 @@ export function BudgetEntry({
                             ? "Posted GL actuals through the cutoff are authoritative."
                             : undefined
                         }
-                        className="h-8 w-28 text-right tabular-nums"
+                        className="h-(--nx-control-height-sm) w-28 text-right tabular-nums"
                         inputMode="decimal"
                         value={line.allocations.find((a) => a.period_id === p.id)?.amount ?? ""}
                         onChange={(e) =>

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -195,7 +197,7 @@ function OfferEditor({
           ).map(([key, type, title]) => (
             <label key={key} className="grid content-start gap-1.5 text-sm">
               {title}
-              <select required className={selectClass} value={terms[key]} onChange={(e) => field(key, e.target.value)}>
+              <NativeSelect required className={selectClass} value={terms[key]} onChange={(e) => field(key, e.target.value)}>
                 <option value="">Select {title.toLowerCase()}</option>
                 {masters
                   .filter((item) => item.type === type)
@@ -204,12 +206,12 @@ function OfferEditor({
                       {item.type === "cost_center" ? costCentreOptionLabel(item) : `${item.name} (${item.code})`}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </label>
           ))}
           <label className="grid content-start gap-1.5 text-sm">
             Reporting manager
-            <select
+            <NativeSelect
               className={selectClass}
               value={terms.reporting_manager_id ?? ""}
               onChange={(e) => field("reporting_manager_id", e.target.value || null)}
@@ -220,7 +222,7 @@ function OfferEditor({
                   {item.display_name} · {item.employee_number}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         </HrFormRows>
       </HrDetailSection>
@@ -657,7 +659,7 @@ export function HrOfferManagementWorkspace({ onNavigate }: { onNavigate?: Naviga
           <HrDetailSection title="Candidate">
             <label className="grid content-start gap-1.5 text-sm" htmlFor="offer-application">
               Candidate and application
-              <select
+              <NativeSelect
                 id="offer-application"
                 required
                 className={selectClass}
@@ -676,7 +678,7 @@ export function HrOfferManagementWorkspace({ onNavigate }: { onNavigate?: Naviga
                     {app.candidate_name} · {app.opening_title} · {app.reference}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             {context?.blockers.length ? (
               <Alert>

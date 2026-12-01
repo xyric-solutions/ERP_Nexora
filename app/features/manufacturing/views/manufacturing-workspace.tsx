@@ -1,4 +1,8 @@
 "use client";
+import { Input as SharedInput } from "@/components/ui/input";
+
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkspaceHeader } from "@/shared/ui/module-design";
 import { manufacturingDesignClass } from "../components/manufacturing-presentation";
 import { WorkTable } from "@/shared/ui/work-table";
@@ -659,7 +663,7 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
             <header>
               <span>01</span>
               <div>
-                <h2>Production plan and responsibility</h2>
+                <h2 className="text-section leading-tight font-semibold">Production plan and responsibility</h2>
                 <p>The approved BOM is scaled and locked when the order is released.</p>
               </div>
               <Status value={status} />
@@ -675,17 +679,17 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
               </label>
               <label>
                 <span>UOM</span>
-                <select defaultValue="EA">
+                <NativeSelect defaultValue="EA">
                   <option>EA</option>
                   <option>SET</option>
-                </select>
+                </NativeSelect>
               </label>
               <label className="wide">
                 <span>Bill of materials *</span>
-                <select defaultValue="BOM-10042-V3">
+                <NativeSelect defaultValue="BOM-10042-V3">
                   <option>BOM-10042-V3 · Effective</option>
                   <option>BOM-10042-V2 · Superseded</option>
-                </select>
+                </NativeSelect>
               </label>
               <label htmlFor="manufacturing-control-4">
                 <span>Planned start *</span>
@@ -697,31 +701,31 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
               </label>
               <label>
                 <span>Responsible planner *</span>
-                <select defaultValue="Ali Raza">
+                <NativeSelect defaultValue="Ali Raza">
                   <option>Ali Raza</option>
                   <option>Sana Ahmed</option>
-                </select>
+                </NativeSelect>
               </label>
               <label>
                 <span>Production site *</span>
-                <select defaultValue="PLANT-KHI-01">
+                <NativeSelect defaultValue="PLANT-KHI-01">
                   <option>PLANT-KHI-01 · Karachi</option>
                   <option>PLANT-LHE-01 · Lahore</option>
-                </select>
+                </NativeSelect>
               </label>
               <label>
                 <span>Material warehouse *</span>
-                <select defaultValue="RM-KHI-01">
+                <NativeSelect defaultValue="RM-KHI-01">
                   <option>RM-KHI-01 · Raw materials</option>
                   <option>SUB-KHI-01 · Subcontract</option>
-                </select>
+                </NativeSelect>
               </label>
               <label>
                 <span>Finished goods warehouse</span>
-                <select defaultValue="FG-KHI-01">
+                <NativeSelect defaultValue="FG-KHI-01">
                   <option>FG-KHI-01 · Finished goods</option>
                   <option>QC-KHI-01 · Quality hold</option>
-                </select>
+                </NativeSelect>
               </label>
               <label htmlFor="manufacturing-control-6">
                 <span>Source demand</span>
@@ -761,7 +765,7 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
                 <header>
                   <div>
                     <span>BOM comparison</span>
-                    <h2>Planned material issue versus approved quantity</h2>
+                    <h2 className="text-section leading-tight font-semibold">Planned material issue versus approved quantity</h2>
                     <p>
                       Red lines exceed the permitted tolerance; amber lines have consumed at least 80% of their limit.
                     </p>
@@ -805,7 +809,7 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
                             </small>
                           </td>
                           <td className="amount">
-                            <input
+                            <SharedInput
                               aria-label={`Planned issue for ${line.name}`}
                               type="number"
                               value={line.actual}
@@ -859,13 +863,13 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
                 <div>
                   <label>
                     <span>Reason code</span>
-                    <select>
+                    <NativeSelect>
                       <option>Engineering trial / process adjustment</option>
                       <option>Material quality loss</option>
                       <option>Machine setup loss</option>
                       <option>Substitution</option>
                       <option>Unplanned scrap</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label>
                     <span>Evidence</span>
@@ -879,7 +883,7 @@ function ManufacturingOrder({ context, onNavigate, onAction }: ManufacturingWork
               <header>
                 <div>
                   <span>{activeTab}</span>
-                  <h2>
+                  <h2 className="text-section leading-tight font-semibold">
                     {activeTab === "Components"
                       ? "Material availability and reservations"
                       : `${activeTab} execution view`}
@@ -1051,7 +1055,7 @@ function VarianceRegister({ onNavigate, onAction }: ManufacturingWorkspaceProps)
         <header>
           <div>
             <span>Exception queue</span>
-            <h2>Orders requiring variance review</h2>
+            <h2 className="text-section leading-tight font-semibold">Orders requiring variance review</h2>
           </div>
           <small>Highest impact first</small>
         </header>

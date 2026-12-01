@@ -246,7 +246,7 @@ export function OrganisationMastersDemo() {
               <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-primary">Organisation & Masters</p>
-                  <h1 className="mt-2 text-3xl font-bold tracking-tight">{active.label}</h1>
+                  <h1 className="mt-2 tracking-tight text-page leading-tight font-semibold">{active.label}</h1>
                   <p className="mt-2 text-muted-foreground">{active.description}</p>
                 </div>
                 <span className="rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground">
@@ -324,7 +324,7 @@ export function OrganisationMastersDemo() {
               <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-primary">Company setup</p>
-                  <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Organisation & Masters</h1>
+                  <h1 className="mt-2 tracking-tight sm: text-page leading-tight font-semibold">Organisation & Masters</h1>
                   <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">
                     Your structure, roles and employment settings. Everything in one place, with a shorter left menu.
                   </p>
@@ -339,7 +339,7 @@ export function OrganisationMastersDemo() {
                   <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
                   <Input
                     aria-label="Find a master page"
-                    className="h-10 pl-10"
+                    className="h-(--nx-control-height) pl-10"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Find a master page…"
@@ -391,7 +391,7 @@ export function OrganisationMastersDemo() {
                         {sections.findIndex((item) => item.id === section.id) + 1}
                       </span>
                       <div>
-                        <h2 className="text-lg font-semibold">{section.label}</h2>
+                        <h2 className="text-section leading-tight font-semibold">{section.label}</h2>
                         <p className="text-sm text-muted-foreground">{section.description}</p>
                       </div>
                     </div>

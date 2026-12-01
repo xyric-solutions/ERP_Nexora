@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useState } from "react";
 import type { PurchaseDocument, SubledgerWorkspace, TaxDefinition, PurchaseAccountingPrepare } from "@nexora/contracts";
 import { Button } from "@/components/ui/button";
@@ -207,7 +209,7 @@ export function PurchaseAccounting({
             {accountFields.map((field) => (
               <label key={field.key} className="grid gap-1 text-xs">
                 {field.label}
-                <select
+                <NativeSelect
                   className={purchaseSelectClass}
                   value={mapping[field.key] ?? ""}
                   onChange={(event) => setMapping({ ...mapping, [field.key]: event.target.value || undefined })}
@@ -220,13 +222,13 @@ export function PurchaseAccounting({
                         {account.code} · {account.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </label>
             ))}
             {(["tax_definition_id", "additional_tax_definition_id"] as const).map((key, index) => (
               <label key={key} className="grid gap-1 text-xs">
                 {index ? "Additional withholding definition" : "Withholding definition"}
-                <select
+                <NativeSelect
                   className={purchaseSelectClass}
                   value={mapping[key] ?? ""}
                   onChange={(event) => setMapping({ ...mapping, [key]: event.target.value || undefined })}
@@ -239,7 +241,7 @@ export function PurchaseAccounting({
                         {tax.code} · {tax.print_label || tax.name} · {tax.name} · {tax.rate}%
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </label>
             ))}
             <label htmlFor={`${labelId}-fee`} className="grid gap-1 text-xs">
@@ -253,7 +255,7 @@ export function PurchaseAccounting({
             </label>
             <label className="grid gap-1 text-xs">
               Advance classification
-              <select
+              <NativeSelect
                 className={purchaseSelectClass}
                 value={mapping.advance_monetary === undefined ? "" : String(mapping.advance_monetary)}
                 onChange={(event) =>
@@ -266,7 +268,7 @@ export function PurchaseAccounting({
                 <option value="">Select when an advance exists</option>
                 <option value="true">Refundable monetary advance</option>
                 <option value="false">Goods/services prepayment</option>
-              </select>
+              </NativeSelect>
             </label>
           </div>
           <p className="mb-0 text-xs text-muted-foreground">

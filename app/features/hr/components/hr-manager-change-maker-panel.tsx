@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { HrFormRows, HrRecordCodeField } from "./hr-create-form";
 import { HrRecordDrawer } from "./hr-record-drawer";
 import { HrDetailList, HrDetailTile } from "./hr-detail-tile";
@@ -157,9 +159,9 @@ export function HrManagerChangeMakerPanel({
             className="grid min-w-0 content-start gap-1.5 text-sm font-medium text-foreground"
           >
             Proposed reporting manager
-            <select
+            <NativeSelect
               id="manager-change-proposed-manager"
-              className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
+              className="h-(--nx-control-height-sm) w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
               value={managerChoice}
               disabled={submitting}
               onChange={(event) => {
@@ -174,7 +176,7 @@ export function HrManagerChangeMakerPanel({
                   {employee.employee_number} — {employee.display_name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label
             htmlFor="manager-change-effective-on"

@@ -9,9 +9,10 @@ import { ThemeProvider } from "./shared/theme/provider";
 import { application } from "./shared/constants/application";
 
 /* Load order is deliberate and must be preserved:
- *   1. reset            2. color, typography, and geometry tokens
- *   3. shared controls  4. component layers  5. print
- * There is no override layer: the component CSS consumes tokens directly. */
+ *   1. base reset       2. color, typography, and geometry tokens
+ *   3. component-layer legacy styles  4. print  5. Tailwind utilities
+ * Base/components/utilities have an explicit cascade order. This lets shared
+ * controls consume tokens without module-wide important descendant overrides. */
 import "./shared/styles/globals.css";
 import "./shared/styles/theme-colors.css";
 import "./shared/styles/typography.css";

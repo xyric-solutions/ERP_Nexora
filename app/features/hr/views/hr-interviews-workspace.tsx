@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
@@ -123,13 +125,13 @@ function ScheduleForm({
           {!interview ? (
             <label className="grid content-start gap-1.5 text-sm">
               Interview type
-              <select className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+              <NativeSelect className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
                 {["screening", "technical", "panel", "hr", "final"].map((item) => (
                   <option key={item} value={item}>
                     {label(item)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           ) : null}
           <label className="grid content-start gap-1.5 text-sm">
@@ -149,13 +151,13 @@ function ScheduleForm({
           </label>
           <label className="grid content-start gap-1.5 text-sm">
             Interview mode
-            <select className={selectClass} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+            <NativeSelect className={selectClass} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
               {["video", "on_site", "telephone"].map((item) => (
                 <option key={item} value={item}>
                   {label(item)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid content-start gap-1.5 text-sm">
             Location or meeting reference
@@ -264,7 +266,7 @@ function EvaluationForm({
               {criterion.label}
               <span className="ml-2 text-xs text-muted-foreground">{criterion.weight}%</span>
             </span>
-            <select
+            <NativeSelect
               required
               aria-label={`${criterion.label} rating`}
               className={selectClass}
@@ -278,14 +280,14 @@ function EvaluationForm({
                   {n} / 5
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ))}
       </HrDetailSection>
       <HrDetailSection title="Recommendation">
         <label className="grid content-start gap-1.5 text-sm">
           Recommendation
-          <select
+          <NativeSelect
             className={selectClass}
             value={recommendation}
             onChange={(e) => setRecommendation(e.target.value as typeof recommendation)}
@@ -295,7 +297,7 @@ function EvaluationForm({
                 {label(value)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="grid content-start gap-1.5 text-sm">
           Strengths
@@ -347,7 +349,7 @@ function StatusForm({
       <HrDetailSection title="Outcome">
         <label className="grid content-start gap-1.5 text-sm">
           Record interview outcome
-          <select
+          <NativeSelect
             className={selectClass}
             value={action}
             disabled={busy}
@@ -358,7 +360,7 @@ function StatusForm({
                 {label(value)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="grid content-start gap-1.5 text-sm">
           Outcome reason
@@ -404,14 +406,14 @@ function AssessmentDecision({
       <HrDetailSection title="Decision">
         <label className="grid content-start gap-1 text-sm">
           Assessment outcome
-          <select
+          <NativeSelect
             className={selectClass}
             value={outcome}
             onChange={(e) => setOutcome(e.target.value as typeof outcome)}
           >
             <option value="passed">Passed</option>
             <option value="failed">Failed</option>
-          </select>
+          </NativeSelect>
         </label>
         <label className="grid content-start gap-1 text-sm">
           Decision evidence

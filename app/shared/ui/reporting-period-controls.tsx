@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -125,20 +127,20 @@ export function ReportingPeriodControls({
         <strong className="text-sm text-foreground">{periodDescription}</strong>
         <small className="text-xs text-muted-foreground">{scopeSummary ?? `View by ${viewBy} · As of 31 Aug 2026`}</small>
       </div>
-      <Label className="grid min-w-32 gap-1.5 text-xs text-muted-foreground"><span>Period</span><select className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={value} onChange={(event) => onChange(event.target.value as ReportingPeriodKey)}>{Object.entries(reportingPeriodLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Label>
-      <Label className="grid min-w-32 gap-1.5 text-xs text-muted-foreground"><span>View by</span><select className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={viewBy} onChange={(event) => onViewByChange(event.target.value as ReportingViewBy)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></select></Label>
+      <Label className="grid min-w-32 gap-1.5 text-xs text-muted-foreground"><span>Period</span><NativeSelect className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={value} onChange={(event) => onChange(event.target.value as ReportingPeriodKey)}>{Object.entries(reportingPeriodLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect></Label>
+      <Label className="grid min-w-32 gap-1.5 text-xs text-muted-foreground"><span>View by</span><NativeSelect className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={viewBy} onChange={(event) => onViewByChange(event.target.value as ReportingViewBy)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></NativeSelect></Label>
       {comparing ? (
         <>
           <Label className="grid min-w-32 gap-1.5 text-xs text-muted-foreground">
             <span>Compare</span>
-            <select className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={comparison} onChange={(event) => onComparisonChange?.(event.target.value as ComparisonMode)}>
+            <NativeSelect className="h-(--nx-control-height-sm) rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={comparison} onChange={(event) => onComparisonChange?.(event.target.value as ComparisonMode)}>
               {COMPARISON_MODES.map((mode) => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
-            </select>
+            </NativeSelect>
           </Label>
           {comparison === "sequential" && value !== "custom" ? (
             <Label className="grid min-w-32 gap-1.5 text-xs text-muted-foreground">
               <span>How many {viewBy === "day" ? "days" : `${viewBy}s`}</span>
-              <Input className="h-9"
+              <Input className="h-(--nx-control-height-sm)"
                 type="number" min={MIN_PERIODS} max={MAX_PERIODS} value={compareCount ?? 6}
                 onChange={(event) => onCompareCountChange?.(Math.max(MIN_PERIODS, Math.min(MAX_PERIODS, Number(event.target.value) || MIN_PERIODS)))}
               />
@@ -146,7 +148,7 @@ export function ReportingPeriodControls({
           ) : null}
         </>
       ) : null}
-      {value === "custom" ? <div className="flex gap-2"><Label className="grid flex-1 gap-1.5 text-xs text-muted-foreground"><span>From</span><Input className="h-9" type="date" value={customFrom} onChange={(event) => setRange(event.target.value, customTo)} /></Label><Label className="grid flex-1 gap-1.5 text-xs text-muted-foreground"><span>To</span><Input className="h-9" type="date" value={customTo} min={customFrom} onChange={(event) => setRange(customFrom, event.target.value)} /></Label></div> : null}
+      {value === "custom" ? <div className="flex gap-2"><Label className="grid flex-1 gap-1.5 text-xs text-muted-foreground"><span>From</span><Input className="h-(--nx-control-height-sm)" type="date" value={customFrom} onChange={(event) => setRange(event.target.value, customTo)} /></Label><Label className="grid flex-1 gap-1.5 text-xs text-muted-foreground"><span>To</span><Input className="h-(--nx-control-height-sm)" type="date" value={customTo} min={customFrom} onChange={(event) => setRange(customFrom, event.target.value)} /></Label></div> : null}
       {partialNote ? <p className="w-full rounded-r-lg border-l-3 border-[var(--nx-warning)] bg-[var(--nx-warning-soft)] px-3 py-2 text-sm" role="note">{partialNote}</p> : null}
       <Label className="flex min-h-10 min-w-59.5 items-center gap-2 rounded-lg border border-border bg-muted/60 px-3 py-1.5 text-xs"><Checkbox id="nx-balance-forward" aria-label="Include balance brought forward" checked={balanceForward} onCheckedChange={(checked) => onBalanceForwardChange(checked === true)} /><span><strong className="block text-foreground">Include balance brought forward</strong><small className="mt-0.5 block text-muted-foreground">Carry the opening balance into cumulative totals.</small></span></Label>
       <div className="flex gap-2"><Button variant="outline" type="button" onClick={reset}>Reset</Button><Button type="button" onClick={onApply}>Apply period</Button></div>

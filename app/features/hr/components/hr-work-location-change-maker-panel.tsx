@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { HrFormRows, HrRecordCodeField } from "./hr-create-form";
 import { HrRecordDrawer } from "./hr-record-drawer";
 import { HrDetailList, HrDetailTile } from "./hr-detail-tile";
@@ -177,9 +179,9 @@ export function HrWorkLocationChangeMakerPanel({
                 className="grid min-w-0 content-start gap-1.5 text-sm font-medium text-foreground"
               >
                 Proposed work location
-                <select
+                <NativeSelect
                   id="work-location-change-proposed-location"
-                  className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
+                  className="h-(--nx-control-height-sm) w-full min-w-0 truncate rounded-md border border-input bg-background px-2.5 text-sm"
                   value={locationId}
                   disabled={submitting}
                   onChange={(event) => {
@@ -193,7 +195,7 @@ export function HrWorkLocationChangeMakerPanel({
                       {location.code} — {location.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label
                 htmlFor="work-location-change-effective-on"

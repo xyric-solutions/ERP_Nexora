@@ -15,7 +15,7 @@ export function AssetCategoryFieldEditor({
     onChange(fields.map((field, i) => (i === index ? { ...field, ...patch } : field)));
   return (
     <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
-      <h2 className="text-base font-semibold">Additional category fields</h2>
+      <h2 className="text-section leading-tight font-semibold">Additional category fields</h2>
       <p className="text-sm text-muted-foreground">
         These fields appear only for this category. Existing assets keep their approved field definitions.
       </p>

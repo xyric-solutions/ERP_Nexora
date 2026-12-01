@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useEffect, useMemo, useState } from "react";
@@ -227,7 +229,7 @@ export function LiveBankStatement({ accountId, onAction, onReconcile, onBack }: 
             ) : null}
             <span>Bank Statement</span>
           </div>
-          <h1 className="mt-1 text-2xl font-semibold">{account?.account_name ?? "Bank Statement"}</h1>
+          <h1 className="mt-1 text-page leading-tight font-semibold">{account?.account_name ?? "Bank Statement"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {account
               ? `${account.bank_name ?? "Bank"} · ${account.account_number_masked ?? account.reference} · ${account.currency}`
@@ -265,9 +267,9 @@ export function LiveBankStatement({ accountId, onAction, onReconcile, onBack }: 
       ) : null}
 
       <section className="grid gap-3 rounded-lg border border-border bg-card p-3 md:grid-cols-3 xl:grid-cols-6">
-        <select
+        <NativeSelect
           aria-label="Bank account"
-          className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+          className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
           value={selectedAccountId}
           onChange={(event) => void changeAccount(event.target.value)}
         >
@@ -276,10 +278,10 @@ export function LiveBankStatement({ accountId, onAction, onReconcile, onBack }: 
               {item.account_name} · {item.currency}
             </option>
           ))}
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
           aria-label="Finalized statement import"
-          className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+          className="h-(--nx-control-height-sm) rounded-md border border-input bg-background px-2 text-sm"
           value={selectedImportId}
           onChange={(event) => void changeImport(event.target.value)}
         >
@@ -289,7 +291,7 @@ export function LiveBankStatement({ accountId, onAction, onReconcile, onBack }: 
               {item.statement_reference} · {item.original_filename}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <Input
           aria-label="Statement date from"
           type="date"

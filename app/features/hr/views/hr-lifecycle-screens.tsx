@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 /**
@@ -673,7 +675,7 @@ export function HrLifecycleScreen({
           <span className="text-xs font-bold uppercase tracking-wider text-[var(--nx-emphasis-muted)]">
             {model.family}
           </span>
-          <h2 className="my-1 text-2xl font-bold tracking-tight">{model.title}</h2>
+          <h2 className="my-1 tracking-tight text-section leading-tight font-semibold">{model.title}</h2>
           <p className="m-0 text-sm leading-relaxed text-[var(--nx-emphasis-muted)]">{model.description}</p>
         </div>
         <div className="flex flex-wrap justify-end gap-2 max-sm:w-full">
@@ -779,24 +781,24 @@ export function HrLifecycleScreen({
             </label>
             <label className="grid content-start min-w-0 gap-1">
               <span className="text-xs font-bold uppercase text-muted-foreground">Status</span>
-              <select
-                className="h-8 rounded border border-border bg-card px-2 text-sm"
+              <NativeSelect
+                className="h-(--nx-control-height-sm) rounded border border-border bg-card px-2 text-sm"
                 value={status}
                 onChange={(event) => setStatus(event.target.value)}
               >
                 {statuses.map((item) => (
                   <option key={item}>{item}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className="grid content-start min-w-0 gap-1">
               <span className="text-xs font-bold uppercase text-muted-foreground">Period</span>
-              <select className="h-8 rounded border border-border bg-card px-2 text-sm" defaultValue="Current year">
+              <NativeSelect className="h-(--nx-control-height-sm) rounded border border-border bg-card px-2 text-sm" defaultValue="Current year">
                 <option>Current year</option>
                 <option>Current quarter</option>
                 <option>Last 30 days</option>
                 <option>Custom range</option>
-              </select>
+              </NativeSelect>
             </label>
             <Button
               variant="outline"

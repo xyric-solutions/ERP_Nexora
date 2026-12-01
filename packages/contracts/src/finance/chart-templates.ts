@@ -79,7 +79,7 @@ export const importChartTemplateRequestSchema = z
               : role === "revenue" || role.endsWith("gain")
                 ? "revenue"
                 : "expense";
-        if (type !== expected)
+        if (type !== expected && !(role.endsWith("gain") && type === "expense"))
           ctx.addIssue({
             code: "custom",
             path: ["initialization_roles", role],
@@ -181,6 +181,40 @@ export type ChartTemplateDirectory = z.infer<typeof chartTemplateDirectorySchema
 export type ChartTemplateNodes = z.infer<typeof chartTemplateNodesSchema>;
 export type ChartTemplateMutation = z.infer<typeof chartTemplateMutationSchema>;
 export type PublishChartTemplateRequest = z.infer<typeof publishChartTemplateRequestSchema>;
+
+export const systemChartMappingRequestSchema = z
+  .strictObject({
+    company_id: key,
+    mappings: z
+      .array(z.strictObject({ node_key: nodeKey, account_id: key }))
+      .max(1000)
+      .default([]),
+    reason: z.string().trim().min(3).max(500).optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (input.mappings.length && !input.reason)
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "Explain the legacy mapping decision." });
+    if (
+      new Set(input.mappings.map((m) => m.node_key)).size !== input.mappings.length ||
+      new Set(input.mappings.map((m) => m.account_id)).size !== input.mappings.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["mappings"],
+        message: "Each system definition and company account may be mapped only once.",
+      });
+  });
+export type SystemChartMappingRequest = z.infer<typeof systemChartMappingRequestSchema>;
+export const systemChartMappingResultSchema = z.strictObject({
+  release_id: key,
+  mapped: z.number().int().nonnegative(),
+  existing: z.number().int().nonnegative(),
+  issues: z.array(
+    z.strictObject({ node_key: nodeKey, code: key.nullable(), status: z.enum(["missing", "review_required"]) }),
+  ),
+  audit_event_id: key.nullable(),
+});
+export type SystemChartMappingResult = z.infer<typeof systemChartMappingResultSchema>;
 
 export const chartCompanyPreviewQuerySchema = chartTemplateQuerySchema.extend({
   company_id: key,

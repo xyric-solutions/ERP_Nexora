@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { decimal, type SalesDetail, type SalesKind, type SalesAction } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -314,7 +316,7 @@ export function PersistentSalesRecord({
             {record.kind === "recurring" ? (
               <>
                 <Field label="Billing customer">
-                  <select
+                  <NativeSelect
                     aria-label="Billing customer"
                     className={selectClass}
                     value={customer}
@@ -326,7 +328,7 @@ export function PersistentSalesRecord({
                         {party.code} · {party.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field
                   label="Billing period start"

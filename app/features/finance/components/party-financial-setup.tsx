@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { billPaymentTerms, type SubledgerParty, type SubledgerPartyConfigurationInput } from "@nexora/contracts";
 import { Button } from "@/components/ui/button";
@@ -42,10 +43,10 @@ export function PartyFinancialSetup({
           });
       }}
     >
-      <h2 className="font-semibold">Financial terms &amp; credit</h2>
+      <h2 className="text-section leading-tight font-semibold">Financial terms &amp; credit</h2>
       <label className="grid gap-1 text-sm" htmlFor={`${id}-party`}>
         Financial customer / supplier
-        <select
+        <NativeSelect
           id={`${id}-party`}
           className={workSelectClass}
           value={partyId}
@@ -67,7 +68,7 @@ export function PartyFinancialSetup({
                 {p.code} · {p.name}
               </option>
             ))}
-        </select>
+        </NativeSelect>
       </label>
       {party && (
         <>
@@ -85,7 +86,7 @@ export function PartyFinancialSetup({
           )}
           <label className="grid gap-1 text-sm" htmlFor={`${id}-term`}>
             Default payment terms
-            <select
+            <NativeSelect
               id={`${id}-term`}
               className={workSelectClass}
               value={term ?? ""}
@@ -105,7 +106,7 @@ export function PartyFinancialSetup({
                   {t.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {party.kind === "customer" && (
             <label className="grid gap-1 text-sm" htmlFor={`${id}-limit`}>

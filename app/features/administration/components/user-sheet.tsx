@@ -85,7 +85,7 @@ export function UserSheet({
         className="z-[1301]! w-full! gap-0 overflow-hidden border-border p-0 sm:max-w-[40rem]!"
       >
         <SheetHeader className="gap-0 border-b border-border px-5 py-3 pr-14 sm:px-6">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Users &amp; Access</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Users &amp; Access</span>
           <SheetTitle className="m-0! truncate text-lg font-semibold leading-snug">
             {user ? user.display_name : "Create user"}
           </SheetTitle>

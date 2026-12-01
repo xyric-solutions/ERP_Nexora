@@ -57,7 +57,7 @@ export function DashboardComparison({
           <span className="text-xs font-semibold tracking-[0.12em] text-primary uppercase">
             {mode === "year-over-year" ? "Same period last year" : `${unit} by ${unit}`}
           </span>
-          <h2 id="nx-period-compare-title" className="mt-1 font-serif text-xl font-semibold text-foreground">Period comparison</h2>
+          <h2 id="nx-period-compare-title" className="mt-1 font-serif text-foreground text-section leading-tight font-semibold">Period comparison</h2>
           <p className="mt-1 text-sm text-muted-foreground">{scopeSummary}</p>
         </div>
         <span className="shrink-0 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">

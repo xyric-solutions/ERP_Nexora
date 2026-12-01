@@ -1,13 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { resolve, dirname } from "node:path";
 import type { PoolClient } from "pg";
 import {
   businessSetupSchema,
   businessSetupResultSchema,
   businessTemplateRolesSchema,
-  importChartTemplateRequestSchema,
   type BusinessSetupInput,
   type BusinessSetupResult,
   type ChartCompanyPreview,
@@ -18,9 +14,15 @@ import {
 } from "@nexora/contracts";
 import type { FinanceNominalActorContext } from "../nominals/source-repository.js";
 import { changeCoaMaster } from "../coa-master-change.js";
-import { adoptCompanyChart, classifyCompanyNominal, companyChartPermission } from "./company-adoption.js";
+import {
+  adoptCompanyChart,
+  classifyCompanyNominal,
+  companyChartPermission,
+  authorizeCompanyChartSetup,
+} from "./company-adoption.js";
 import { ChartTemplateError, chartTemplateHash } from "./template-shared.js";
 import { operationalAudit } from "../../shared/operational-transaction.js";
+import { mapSystemChart, systemBusinessTemplate } from "./system-chart.js";
 
 type Context = FinanceNominalActorContext;
 interface TemplateOperations {
@@ -150,13 +152,7 @@ export async function initializeBusinessCompany(
       [tenant, `access-${randomUUID()}`, actor, company],
     );
   }
-  for (const permission of [
-    "finance.nominal.create",
-    "finance.nominal.update",
-    "finance.chart_template.adopt",
-    "finance.chart_template.classify",
-  ])
-    await companyChartPermission(client, ctx, company, permission);
+  const setupAuthority = await authorizeCompanyChartSetup(client, ctx, company);
   await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
     `nexora:chart-adoption:${tenant}:${company}`,
   ]);
@@ -193,24 +189,25 @@ export async function initializeBusinessCompany(
   ]);
   let templateId = (
     await client.query<{ id: string }>(
-      "select id from finance_chart_template where tenant_id=$1 and business_nature_key=$2 and state='published' order by published_at desc,id limit 1",
-      [tenant, input.business_nature_key],
+      `select t.id from finance_chart_template t
+       left join finance_system_chart_snapshot s on s.tenant_id=t.tenant_id and s.template_id=t.id
+       where t.tenant_id=$1 and t.business_nature_key=$2 and t.state='published'
+       and ($3::boolean or s.release_id is not null)
+       and not(t.catalog_key='nexora-business-'||$2 and t.revision='1' and t.source_filename='business-natures-v1.json')
+       and (s.release_id is null or s.release_id=(select id from finance_system_chart_release where catalog_key='nexora-standard-coa' order by created_at desc,id desc limit 1))
+       order by t.published_at desc,t.id limit 1`,
+      [tenant, input.business_nature_key, Boolean(input.company_id)],
     )
   ).rows[0]?.id;
   if (!templateId) {
-    const cataloguePath = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      "../../../../../../packages/db/catalogs/business-natures-v1.json",
-    );
-    const raw: unknown = JSON.parse(await readFile(cataloguePath, "utf8"));
-    if (!Array.isArray(raw)) throw new Error("Business template catalogue is invalid");
-    const manifest = raw
-      .map((item) => importChartTemplateRequestSchema.parse(item))
-      .find((item) => item.business_nature_key === input.business_nature_key);
-    if (!manifest)
-      conflict("Import and publish a chart template for this business nature before creating its company.");
+    const { manifest, releaseId } = await systemBusinessTemplate(client, input.business_nature_key);
     const imported = await operations.import(manifest);
     templateId = imported.template.id;
+    await client.query("insert into finance_system_chart_snapshot(tenant_id,template_id,release_id) values($1,$2,$3)", [
+      tenant,
+      templateId,
+      releaseId,
+    ]);
     await operations.publish(templateId);
   }
   const metadata = (
@@ -269,8 +266,9 @@ export async function initializeBusinessCompany(
       },
       `business-classify-${company}-${nominal.code}`,
       correlation,
+      setupAuthority,
     );
-    await changeCoaMaster(client, ctx, nominal.account_id, "activated", 2, correlation);
+    await changeCoaMaster(client, ctx, nominal.account_id, "activated", 2, correlation, {}, undefined, setupAuthority);
   }
   const mappings = new Map(nominals.map((n) => [n.code, n.account_id]));
   const controlRoles = [
@@ -399,5 +397,6 @@ export async function initializeBusinessCompany(
     values($1,$2,'POST',$3,$4,$5,201,$6,$7)`,
     [tenant, actor, path, key, fingerprint, JSON.stringify(result), chartTemplateHash(result)],
   );
+  await mapSystemChart(client, ctx, company, correlation);
   return result;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { HrOrganizationUnitDirectory } from "@nexora/contracts";
 
@@ -456,7 +458,7 @@ export function HrOrganizationStructureSheetWorkspace() {
                 {editor.mode === "create" ? (
                   <label className="grid content-start gap-1.5 text-sm font-medium" htmlFor="organization-unit-type">
                     Unit type
-                    <select
+                    <NativeSelect
                       id="organization-unit-type"
                       className={selectClass}
                       value={editor.type}
@@ -476,7 +478,7 @@ export function HrOrganizationStructureSheetWorkspace() {
                           {typeLabels[value]}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : null}
               </HrFormRows>
@@ -486,7 +488,7 @@ export function HrOrganizationStructureSheetWorkspace() {
                 <HrFormRows>
                   <label className="grid content-start gap-1.5 text-sm font-medium" htmlFor="organization-location">
                     Location
-                    <select
+                    <NativeSelect
                       id="organization-location"
                       className={selectClass}
                       value={editor.locationId}
@@ -512,12 +514,12 @@ export function HrOrganizationStructureSheetWorkspace() {
                           {unit.name} · {unit.code}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   {editor.type === "department" ? (
                     <label className="grid content-start gap-1.5 text-sm font-medium" htmlFor="organization-project">
                       Project
-                      <select
+                      <NativeSelect
                         id="organization-project"
                         className={selectClass}
                         value={editor.projectId}
@@ -537,7 +539,7 @@ export function HrOrganizationStructureSheetWorkspace() {
                               {unit.name} · {unit.code}
                             </option>
                           ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                   ) : null}
                 </HrFormRows>
@@ -546,7 +548,7 @@ export function HrOrganizationStructureSheetWorkspace() {
               <HrDetailSection title="Hierarchy">
                 <label className="grid content-start gap-1.5 text-sm font-medium" htmlFor="organization-parent">
                   Reports into
-                  <select
+                  <NativeSelect
                     id="organization-parent"
                     className={selectClass}
                     value={editor.parentId}
@@ -565,7 +567,7 @@ export function HrOrganizationStructureSheetWorkspace() {
                           {typeLabels[unit.type]} · {unit.name}
                         </option>
                       ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               </HrDetailSection>
             ) : null}

@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { ArrowRightIcon, LandmarkIcon, Trash2Icon } from "lucide-react";
 import type { BankTransferMode, BankTransferOptions } from "@nexora/contracts";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,9 @@ export function BankFxTransferLine({
     <section aria-label={`FX transfer ${index + 1}`} className="min-w-0 rounded-lg border border-border bg-card">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold">{count === 1 ? "Transfer details" : `Transfer ${index + 1}`}</h2>
+          <h2 className="text-section leading-tight font-semibold">
+            {count === 1 ? "Transfer details" : `Transfer ${index + 1}`}
+          </h2>
           {source && destination ? (
             <Badge variant="outline">
               {source.currency} → {destination.currency}
@@ -240,10 +243,10 @@ export function BankFxTransferLine({
       <div className="grid min-w-0 gap-3 p-4 sm:grid-cols-2">
         <label htmlFor={`${prefix}-mode`} className="grid gap-1.5 text-xs font-semibold">
           Mode
-          <select
+          <NativeSelect
             id={`${prefix}-mode`}
             aria-label="Transfer mode"
-            className="h-10 min-w-0 rounded-md border border-input bg-background px-3 font-normal"
+            className="h-(--nx-control-height) min-w-0 rounded-md border border-input bg-background px-3 font-normal"
             value={line.mode}
             disabled={!editable}
             onChange={(event) => onChange({ mode: event.target.value as BankTransferMode })}
@@ -253,7 +256,7 @@ export function BankFxTransferLine({
                 {mode.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label htmlFor={`${prefix}-reference`} className="grid gap-1.5 text-xs font-semibold">
           Ref. No.
@@ -285,7 +288,7 @@ export function BankFxTransferLine({
           <Textarea
             id={`${prefix}-details`}
             aria-label="Details"
-            className="h-10 min-h-10 min-w-0 resize-y font-normal"
+            className="h-(--nx-control-height) min-h-(--nx-control-height) min-w-0 resize-y font-normal"
             rows={1}
             maxLength={500}
             placeholder="Reason for this transfer (optional)"

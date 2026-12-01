@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkTable } from "@/shared/ui/work-table";
 
@@ -159,7 +161,7 @@ export function InventoryOperationsWorkspace({
       <header className="flex flex-wrap items-center justify-between gap-2">
         {!editing ? (
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="m-0 text-lg font-semibold">{title}</h1>
+            <h1 className="m-0 text-page leading-tight font-semibold">{title}</h1>
             <p className="m-0 text-sm text-muted-foreground">
               {warehouse
                 ? "Manage warehouse locations and contact details."
@@ -187,14 +189,14 @@ export function InventoryOperationsWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9"
+                className="h-(--nx-control-height-sm)"
                 disabled={busy}
                 onClick={() => setRefresh((n) => n + 1)}
               >
                 Refresh
               </Button>
               {canCreate ? (
-                <Button type="button" className="h-9" disabled={!company} onClick={() => open()}>
+                <Button type="button" className="h-(--nx-control-height-sm)" disabled={!company} onClick={() => open()}>
                   <Plus aria-hidden="true" />
                   Add New
                 </Button>
@@ -250,7 +252,7 @@ export function InventoryOperationsWorkspace({
           >
             <LabeledField label={`Search ${title.toLowerCase()}`} className="w-full sm:max-w-md sm:flex-1">
               <Input
-                className="h-9"
+                className="h-(--nx-control-height-sm)"
                 maxLength={160}
                 value={search}
                 placeholder={warehouse ? "Code, name or location" : "Code, reference or warehouse"}
@@ -259,15 +261,15 @@ export function InventoryOperationsWorkspace({
             </LabeledField>
             {warehouse ? (
               <LabeledField label="Status" className="w-full sm:w-40">
-                <select
-                  className={cn(productSelectClass, "h-9")}
+                <NativeSelect
+                  className={cn(productSelectClass, "h-(--nx-control-height-sm)")}
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
                 >
                   <option value="">All statuses</option>
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
-                </select>
+                </NativeSelect>
               </LabeledField>
             ) : null}
           </section>
@@ -278,7 +280,7 @@ export function InventoryOperationsWorkspace({
           </p>
           {!loading && !shown.length ? (
             <section className="space-y-2 rounded-xl border border-dashed border-border px-4 py-6 text-center">
-              <h2 className="m-0 text-base font-semibold">
+              <h2 className="m-0 text-section leading-tight font-semibold">
                 {search
                   ? "No matching records"
                   : warehouse

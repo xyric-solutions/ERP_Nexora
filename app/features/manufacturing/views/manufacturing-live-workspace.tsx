@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Bom,
@@ -184,14 +186,14 @@ export function ManufacturingLiveWorkspace({
       </LabeledField>
       {stateFilters[surface] ? (
         <LabeledField label="Status" className="w-full sm:w-56">
-          <select className={manufacturingSelectClass} value={state} onChange={(e) => setState(e.target.value)}>
+          <NativeSelect className={manufacturingSelectClass} value={state} onChange={(e) => setState(e.target.value)}>
             <option value="">All statuses</option>
             {stateFilters[surface]!.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </LabeledField>
       ) : null}
     </>
@@ -201,10 +203,10 @@ export function ManufacturingLiveWorkspace({
       <header className="flex flex-wrap items-end justify-between gap-4">
         {!editing ? (
           <div>
-            <p className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--nx-brand)]">
+            <p className="m-0 mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--nx-brand)]">
               Manufacturing
             </p>
-            <h1 className="m-0 text-[1.625rem] font-semibold tracking-tight">{section.title}</h1>
+            <h1 className="m-0 tracking-tight text-page leading-tight font-semibold">{section.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{section.description}</p>
           </div>
         ) : (
@@ -225,7 +227,7 @@ export function ManufacturingLiveWorkspace({
         <div className="flex min-w-0 flex-wrap items-end gap-2">
           {companies.length > 1 ? (
             <LabeledField label="Company" className="w-full sm:w-72">
-              <select
+              <NativeSelect
                 className={manufacturingSelectClass}
                 value={company}
                 disabled={editing || dirty}
@@ -239,7 +241,7 @@ export function ManufacturingLiveWorkspace({
                     {c.code} · {c.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </LabeledField>
           ) : null}
           {!editing ? (
@@ -319,7 +321,7 @@ export function ManufacturingLiveWorkspace({
                 {filterControls}
               </div>
               <div className="space-y-3 px-5 py-10 text-center">
-                <h2 className="text-base font-semibold">
+                <h2 className="text-section leading-tight font-semibold">
                   {search || state ? "No matching records" : `Create your first ${section.singular}`}
                 </h2>
                 <p className="text-sm text-muted-foreground">

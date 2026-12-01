@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { WorkTable } from "@/shared/ui/work-table";
 
 /**
@@ -122,7 +125,7 @@ function SalaryStructures() {
               <header>
                 <div>
                   <span className="nx-eyebrow">{structure.code} · effective {structure.effectiveFrom}</span>
-                  <h2>{structure.name}</h2>
+                  <h2 className="text-section leading-tight font-semibold">{structure.name}</h2>
                 </div>
                 <span className={`nx-status nx-status-${structure.status.toLowerCase()}`}>{structure.status}</span>
               </header>
@@ -144,7 +147,7 @@ function SalaryStructures() {
       </div>
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Assignments</span><h2>Employee salary assignments</h2></div></header>
+        <header><div><span className="nx-eyebrow">Assignments</span><h2 className="text-section leading-tight font-semibold">Employee salary assignments</h2></div></header>
         <div className="nx-table-wrap">
           <WorkTable tableId="app/features/hr/views/hr-payroll-screens:3" className={hrDataTableClass}>
             <thead><tr><th>Reference</th><th>Employee</th><th>Structure</th><th>Overrides</th><th>Effective from</th><th>Effective to</th><th>Approval</th><th>Approved by</th></tr></thead>
@@ -288,7 +291,7 @@ function PayrollReview({ onAction }: { onAction: (action: string, subject?: stri
       </div>
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Department totals</span><h2>Where the cost sits</h2></div></header>
+        <header><div><span className="nx-eyebrow">Department totals</span><h2 className="text-section leading-tight font-semibold">Where the cost sits</h2></div></header>
         <WorkTable tableId="app/features/hr/views/hr-payroll-screens:6" className={hrDataTableClass}>
           <thead><tr><th>Department</th><th className="amount">Employees</th><th className="amount">Gross</th><th className="amount">Net</th></tr></thead>
           <tbody>
@@ -306,7 +309,7 @@ function PayrollReview({ onAction }: { onAction: (action: string, subject?: stri
       </section>
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Variance against {previousRun ? "August 2026" : "the prior period"}</span><h2>What moved, and why</h2></div></header>
+        <header><div><span className="nx-eyebrow">Variance against {previousRun ? "August 2026" : "the prior period"}</span><h2 className="text-section leading-tight font-semibold">What moved, and why</h2></div></header>
         <WorkTable tableId="app/features/hr/views/hr-payroll-screens:7" className={hrDataTableClass}>
           <thead><tr><th>Employee</th><th className="amount">Previous net</th><th className="amount">This period</th><th className="amount">Change</th><th className="amount">%</th><th>Explanation</th></tr></thead>
           <tbody>
@@ -327,7 +330,7 @@ function PayrollReview({ onAction }: { onAction: (action: string, subject?: stri
       </section>
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Exceptions</span><h2>Investigate before approving</h2></div></header>
+        <header><div><span className="nx-eyebrow">Exceptions</span><h2 className="text-section leading-tight font-semibold">Investigate before approving</h2></div></header>
         <WorkTable tableId="app/features/hr/views/hr-payroll-screens:8" className={hrDataTableClass}>
           <thead><tr><th>Employee</th><th>Exception</th><th /></tr></thead>
           <tbody>
@@ -345,7 +348,7 @@ function PayrollReview({ onAction }: { onAction: (action: string, subject?: stri
       </section>
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Approval</span><h2>Configurable approval levels</h2></div></header>
+        <header><div><span className="nx-eyebrow">Approval</span><h2 className="text-section leading-tight font-semibold">Configurable approval levels</h2></div></header>
         <WorkTable tableId="app/features/hr/views/hr-payroll-screens:9" className={hrDataTableClass}>
           <thead><tr><th className="amount">Level</th><th>Role</th><th>Approved by</th><th>On</th><th>Status</th></tr></thead>
           <tbody>
@@ -395,7 +398,7 @@ function Loans({ onAction }: { onAction: (action: string, subject?: string) => v
           <header>
             <div>
               <span className="nx-eyebrow">{loan.kind} · {loan.id}</span>
-              <h2>{fullName(employee(loan.employeeId)!)} — {formatMoney(loan.principal)}</h2>
+              <h2 className="text-section leading-tight font-semibold">{fullName(employee(loan.employeeId)!)} — {formatMoney(loan.principal)}</h2>
               <p>{loan.reason}</p>
             </div>
             <div className="nx-txn-detail__actions">
@@ -432,7 +435,7 @@ function Loans({ onAction }: { onAction: (action: string, subject?: string) => v
       ))}
 
       <section className="grid min-w-0 gap-3 rounded border border-border bg-card p-4 shadow-xs">
-        <header><div><span className="nx-eyebrow">Adjustments</span><h2>Bonus, arrears and recoveries</h2></div></header>
+        <header><div><span className="nx-eyebrow">Adjustments</span><h2 className="text-section leading-tight font-semibold">Bonus, arrears and recoveries</h2></div></header>
         <WorkTable tableId="app/features/hr/views/hr-payroll-screens:11" className={hrDataTableClass}>
           <thead><tr><th>Reference</th><th>Employee</th><th>Period</th><th>Kind</th><th>Component</th><th className="amount">Amount</th><th>Reason</th><th>Status</th></tr></thead>
           <tbody>
@@ -565,7 +568,7 @@ function Payslip({ result, onAction }: { result: PayrollResult; onAction: (actio
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-3">
         <div>
           <span className="nx-eyebrow">Nexora Services (Private) Limited</span>
-          <h2 className="mt-1 text-xl font-bold tracking-tight">Payslip — {period.name}</h2>
+          <h2 className="mt-1 tracking-tight text-section leading-tight font-semibold">Payslip — {period.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{result.employeeName} · {result.employeeNumber} · {result.department}</p>
         </div>
         <div className="nx-txn-detail__actions">
@@ -585,7 +588,7 @@ function Payslip({ result, onAction }: { result: PayrollResult; onAction: (actio
 
       <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,26.875rem),1fr))]">
         <div className="min-w-0 overflow-x-auto">
-        <table className={hrDataTableClass}>
+        <NativeTable className={hrDataTableClass}>
           <thead><tr><th>Earnings</th><th>Basis</th><th className="amount">Amount</th></tr></thead>
           <tbody>
             {earnings.map((item) => (
@@ -597,11 +600,11 @@ function Payslip({ result, onAction }: { result: PayrollResult; onAction: (actio
             ))}
             <tr><td colSpan={2}><strong>Gross earnings</strong></td><td className="amount"><strong>{formatMoney(result.grossEarnings, result.currency)}</strong></td></tr>
           </tbody>
-        </table>
+        </NativeTable>
         </div>
 
         <div className="min-w-0 overflow-x-auto">
-        <table className={hrDataTableClass}>
+        <NativeTable className={hrDataTableClass}>
           <thead><tr><th>Deductions</th><th>Basis</th><th className="amount">Amount</th></tr></thead>
           <tbody>
             {deductions.length === 0 ? (
@@ -615,7 +618,7 @@ function Payslip({ result, onAction }: { result: PayrollResult; onAction: (actio
             ))}
             <tr><td colSpan={2}><strong>Total deductions</strong></td><td className="amount"><strong>{formatMoney(result.totalDeductions, result.currency)}</strong></td></tr>
           </tbody>
-        </table>
+        </NativeTable>
         </div>
       </div>
 
@@ -637,11 +640,11 @@ function Payslips({ onAction }: { onAction: (action: string, subject?: string) =
       <div className="nx-worksheet__controls">
         <label>
           <span>Employee</span>
-          <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+          <NativeSelect value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
             {run.results.map((row) => (
               <option key={row.employeeId} value={row.employeeId}>{row.employeeNumber} — {row.employeeName}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label><span>Period</span><Input readOnly value={period.name} /></label>
       </div>

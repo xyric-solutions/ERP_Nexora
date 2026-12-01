@@ -27,6 +27,7 @@ for (const theme of ["light", "dark"] as const) {
               json: {
                 status: "authenticated",
                 tenant_id: "synthetic-reference-tenant",
+                active_company: { id: "company-one", code: "ONE", name: "Synthetic company" },
                 user: {
                   id: "synthetic-maker",
                   email: "maker@example.invalid",

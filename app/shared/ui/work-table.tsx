@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { cloneElement, useContext, useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { ChevronLeft, ChevronRight, Columns3, Filter, List, RotateCcw, X } from "lucide-react";
 import { cn } from "cn";
@@ -38,7 +41,7 @@ export type WorkContinuation = {
   loadMore: () => void | Promise<void>;
 };
 export const workSelectClass =
-  "h-9 min-w-0 rounded-md border border-input bg-card px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+  "h-(--nx-control-height) min-w-0 rounded-md border border-input bg-card px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 /** Adapts an existing server offset pager without changing its domain callbacks. */
 export function WorkOffsetPagination({
@@ -115,7 +118,7 @@ export function WorkPagination({
     >
       <label className="flex items-center gap-2">
         <span>Show</span>
-        <select
+        <NativeSelect
           aria-label="Rows per page"
           className={workSelectClass}
           value={size}
@@ -130,7 +133,7 @@ export function WorkPagination({
               {value}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <span>per page</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
@@ -387,9 +390,9 @@ export function WorkTable({
   }
   if (!supported) {
     const plain = (
-      <table {...props} className={className}>
+      <NativeTable {...props} className={className}>
         {children}
-      </table>
+      </NativeTable>
     );
     return keyboardScroll ? (
       <div
@@ -422,7 +425,7 @@ export function WorkTable({
               value={search}
               maxLength={160}
               placeholder={continuation || pagination || !paging ? "Filter loaded rows…" : "Search rows…"}
-              className="h-9 min-w-32 flex-1 sm:max-w-80"
+              className="min-w-32 flex-1 sm:max-w-80"
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(0);
@@ -490,7 +493,7 @@ export function WorkTable({
           <div className="flex min-w-0 flex-wrap items-end gap-2">
             <label className="grid min-w-0 gap-1 text-xs font-medium">
               Field
-              <select
+              <NativeSelect
                 aria-label="Filter field"
                 className={workSelectClass}
                 value={filterColumn}
@@ -503,11 +506,11 @@ export function WorkTable({
                       {column.label}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </label>
             <label className="grid gap-1 text-xs font-medium">
               Condition
-              <select
+              <NativeSelect
                 aria-label="Filter condition"
                 className={workSelectClass}
                 value={operator}
@@ -521,7 +524,7 @@ export function WorkTable({
                 <option value="equals">Equals</option>
                 <option value="excludes">Does not contain</option>
                 <option value="empty">Is empty</option>
-              </select>
+              </NativeSelect>
             </label>
             {operator !== "empty" ? (
               <label htmlFor={`${filterId}-value`} className="grid min-w-0 flex-1 gap-1 text-xs font-medium">
@@ -531,7 +534,7 @@ export function WorkTable({
                   aria-label="Filter value"
                   value={filterValue}
                   maxLength={160}
-                  className="h-9"
+                  className="h-(--nx-control-height-sm)"
                   onChange={(event) => setFilterValue(event.target.value)}
                 />
               </label>
@@ -580,7 +583,7 @@ export function WorkTable({
           keyboardScroll && "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         )}
       >
-        <table {...props} className={cn(className)}>
+        <NativeTable {...props} className={cn(className)}>
           {parts.map((part, partIndex) => {
             if (part.type === "thead")
               return cloneElement(part, {
@@ -613,7 +616,7 @@ export function WorkTable({
               });
             return cloneElement(part, { key: part.key ?? partIndex });
           })}
-        </table>
+        </NativeTable>
       </div>
       {paging ? (
         <WorkPagination

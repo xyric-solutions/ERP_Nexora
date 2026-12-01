@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination } from "@/shared/ui/work-table";
 
 import { useState } from "react";
@@ -63,7 +65,7 @@ export function HrPayrollRunComparison({
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field title="Compare with earlier run">
-          <select
+          <NativeSelect
             className={selectClass}
             value={baseline}
             disabled={disabled || state.loading}
@@ -80,10 +82,10 @@ export function HrPayrollRunComparison({
                   Run {r.run_number} · {r.employee_count} employee(s)
                 </option>
               ))}
-          </select>
+          </NativeSelect>
         </Field>
         <Field title="Comparison results">
-          <select
+          <NativeSelect
             className={selectClass}
             value={filter}
             disabled={disabled}
@@ -99,7 +101,7 @@ export function HrPayrollRunComparison({
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
       </div>
       {state.loading ? (

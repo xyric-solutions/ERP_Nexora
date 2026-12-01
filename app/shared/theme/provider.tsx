@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
@@ -149,7 +150,7 @@ export function ThemeSelector({ label = "Appearance", className = "" }: { label?
   return (
     <label className={`nx-theme-selector ${className}`.trim()}>
       <span>{label}</span>
-      <select
+      <NativeSelect
         aria-label={label}
         value={preference}
         onChange={(event) => setPreference(event.target.value as ThemePreference)}
@@ -157,7 +158,7 @@ export function ThemeSelector({ label = "Appearance", className = "" }: { label?
         <option value="system">System</option>
         <option value="light">Light</option>
         <option value="dark">Dark</option>
-      </select>
+      </NativeSelect>
     </label>
   );
 }

@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { convertUnitQuantity, type ProductUnits } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -61,7 +63,7 @@ export function ProductUnitSelect({
   }
   return (
     <div className="min-w-0 space-y-1">
-      <select
+      <NativeSelect
         aria-label={label}
         className={productSelectClass}
         disabled={disabled || !choices}
@@ -77,7 +79,7 @@ export function ProductUnitSelect({
             {c.unit.name} ({c.unit.symbol})
           </option>
         ))}
-      </select>
+      </NativeSelect>
       {equivalent ? (
         <p className="text-xs text-muted-foreground" aria-live="polite">
           {equivalent}

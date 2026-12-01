@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 /**
  * Receipts page forms (meeting of 11 Nov 2026 and the reference screenshots):
  * - Add New › Receipt: choose a customer and all their outstanding invoices
@@ -360,7 +362,7 @@ function MoneyDocBody({
         <Section title="Customer">
           <div className="grid gap-3 p-4 sm:grid-cols-2">
             <Field label="Customer" required error={errors.customerId}>
-              <select
+              <NativeSelect
                 className={selectClass}
                 value={input.customerId}
                 disabled={Boolean(preset.code || preset.against)}
@@ -373,12 +375,12 @@ function MoneyDocBody({
                     {customer.display} · {customer.code}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </Field>
             <ProjectLocationFields value={input} errors={errors} onChange={update} />
             {input.type === "Customer payment" ? (
               <Field label="Paid for" required error={errors.purpose}>
-                <select
+                <NativeSelect
                   className={selectClass}
                   value={input.purpose}
                   onChange={(event) => update({ purpose: event.target.value })}
@@ -386,7 +388,7 @@ function MoneyDocBody({
                   {PAYMENT_PURPOSES.map((purpose) => (
                     <option key={purpose}>{purpose}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             ) : null}
             {isReturn ? (
@@ -395,7 +397,7 @@ function MoneyDocBody({
                 required
                 error={errors.against}
               >
-                <select
+                <NativeSelect
                   className={selectClass}
                   value={input.against}
                   disabled={!input.customerId || Boolean(preset.against)}
@@ -414,7 +416,7 @@ function MoneyDocBody({
                       {doc.code} · {formatDate(doc.date)} · {docMoney(returnableOf(state, doc), doc)} returnable
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             ) : null}
           </div>
@@ -496,7 +498,7 @@ function MoneyDocBody({
               </p>
             ) : input.alloc.length ? (
               <div className="relative overflow-x-auto px-4 pt-2 pb-4">
-                <table className={cn(tableClass, "[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
+                <NativeTable className={cn(tableClass, "[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
                   <thead>
                     <tr>
                       <th>
@@ -535,7 +537,7 @@ function MoneyDocBody({
                           </td>
                           <td className="w-36">
                             <AmountInput
-                              className="h-8.5"
+                              className="h-(--nx-control-height-sm)"
                               value={item.amount || ""}
                               placeholder="0.00"
                               aria-label={`Amount allocated to ${item.inv}`}
@@ -548,7 +550,7 @@ function MoneyDocBody({
                       );
                     })}
                   </tbody>
-                </table>
+                </NativeTable>
                 {errors.alloc ? (
                   <p className="mt-2 mb-0 text-xs font-semibold text-[var(--nx-danger)]" role="alert">
                     {errors.alloc}
@@ -779,7 +781,7 @@ function InvoiceReceiptsBatch({
         >
           {invoices.length ? (
             <div className="relative overflow-x-auto px-4 pt-2 pb-4">
-              <table className={cn(tableClass, "[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
+              <NativeTable className={cn(tableClass, "[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2")}>
                 <thead>
                   <tr>
                     <th>
@@ -818,7 +820,7 @@ function InvoiceReceiptsBatch({
                         <td className="text-right tabular-nums">{docMoney(balance, invoice)}</td>
                         <td className="w-36">
                           <AmountInput
-                            className="h-8.5"
+                            className="h-(--nx-control-height-sm)"
                             value={value || ""}
                             placeholder="0.00"
                             aria-label={`Amount received for ${invoice.code}`}
@@ -836,7 +838,7 @@ function InvoiceReceiptsBatch({
                     );
                   })}
                 </tbody>
-              </table>
+              </NativeTable>
               {errors.rows ? (
                 <p className="mt-2 mb-0 text-xs font-semibold text-[var(--nx-danger)]" role="alert">
                   {errors.rows}
@@ -957,7 +959,7 @@ function RowsBatch({
           />
         </div>
         <div className="relative overflow-x-auto">
-          <table className={cn(tableClass, "min-w-215 [&_td]:px-1.5 [&_td]:py-1.5 [&_th]:px-1.5")}>
+          <NativeTable className={cn(tableClass, "min-w-215 [&_td]:px-1.5 [&_td]:py-1.5 [&_th]:px-1.5")}>
             <thead>
               <tr>
                 <th>Customer</th>
@@ -982,8 +984,8 @@ function RowsBatch({
                 return (
                   <tr key={index}>
                     <td className="min-w-48">
-                      <select
-                        className={cn(selectClass, "h-8.5")}
+                      <NativeSelect
+                        className={cn(selectClass, "h-(--nx-control-height-sm)")}
                         value={row.customerId}
                         aria-label={`Customer, line ${index + 1}`}
                         onChange={(event) => patch(index, { customerId: event.target.value })}
@@ -994,7 +996,7 @@ function RowsBatch({
                             {customer.display}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                       {errors[index] ? (
                         <small className="text-[var(--nx-danger)]!" role="alert">
                           {errors[index]}
@@ -1003,8 +1005,8 @@ function RowsBatch({
                     </td>
                     <td className="min-w-36">
                       {kind === "payments" ? (
-                        <select
-                          className={cn(selectClass, "h-8.5")}
+                        <NativeSelect
+                          className={cn(selectClass, "h-(--nx-control-height-sm)")}
                           value={row.purpose}
                           aria-label={`Paid for, line ${index + 1}`}
                           onChange={(event) => patch(index, { purpose: event.target.value })}
@@ -1012,14 +1014,14 @@ function RowsBatch({
                           {PAYMENT_PURPOSES.map((purpose) => (
                             <option key={purpose}>{purpose}</option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       ) : (
                         <span className="tabular-nums">{row.customerId ? money(outstanding) : "—"}</span>
                       )}
                     </td>
                     <td className="w-32">
                       <AmountInput
-                        className="h-8.5"
+                        className="h-(--nx-control-height-sm)"
                         value={row.amount || ""}
                         placeholder="0.00"
                         aria-label={`Amount, line ${index + 1}`}
@@ -1029,15 +1031,15 @@ function RowsBatch({
                     <td className="w-38">
                       <Input
                         type="date"
-                        className="h-8.5"
+                        className="h-(--nx-control-height-sm)"
                         value={row.date}
                         aria-label={`Date, line ${index + 1}`}
                         onChange={(event) => patch(index, { date: event.target.value })}
                       />
                     </td>
                     <td className="w-36">
-                      <select
-                        className={cn(selectClass, "h-8.5")}
+                      <NativeSelect
+                        className={cn(selectClass, "h-(--nx-control-height-sm)")}
                         value={row.method}
                         aria-label={`Method, line ${index + 1}`}
                         onChange={(event) => patch(index, { method: event.target.value })}
@@ -1045,11 +1047,11 @@ function RowsBatch({
                         {RECEIPT_METHODS.map((method) => (
                           <option key={method}>{method}</option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </td>
                     <td className="min-w-36">
                       <Input
-                        className="h-8.5"
+                        className="h-(--nx-control-height-sm)"
                         value={row.reference}
                         placeholder={row.method === "Cash" ? "Optional" : "Required"}
                         aria-label={`Reference, line ${index + 1}`}
@@ -1072,7 +1074,7 @@ function RowsBatch({
                 );
               })}
             </tbody>
-          </table>
+          </NativeTable>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Button
@@ -1139,7 +1141,7 @@ function OffsetBatch({
                 label="Customer with money on account"
                 hint={holders.length ? undefined : "No customer has money on account."}
               >
-                <select
+                <NativeSelect
                   className={selectClass}
                   value={customerId}
                   disabled={!holders.length}
@@ -1151,7 +1153,7 @@ function OffsetBatch({
                       {customer.display} · {money(onAccountCredit(state, customer.id))} on account
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Field>
             </div>
           </Section>
@@ -1159,7 +1161,7 @@ function OffsetBatch({
         <Section title="Offset preview" aside={<span className="text-xs text-muted-foreground">{totalLabel}</span>}>
           {lines.length ? (
             <div className="relative overflow-x-auto px-4 pt-2 pb-4">
-              <table className={tableClass}>
+              <NativeTable className={tableClass}>
                 <thead>
                   <tr>
                     <th>Customer</th>
@@ -1180,7 +1182,7 @@ function OffsetBatch({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </NativeTable>
             </div>
           ) : (
             <EmptyState

@@ -74,7 +74,7 @@ export function AttendanceRecordTiles({ summary }: { summary: HrAttendanceRecord
       {tiles.map(([name, value, tone]) => (
         <div key={name} className={`grid content-center gap-1 rounded-lg px-3 py-3 text-center ${tileTone[tone]}`}>
           <dd className="m-0 text-xl font-bold tabular-nums">{value}</dd>
-          <dt className="text-sm opacity-90">{name}</dt>
+          <dt className="text-sm">{name}</dt>
         </div>
       ))}
     </dl>
@@ -103,7 +103,7 @@ export function AttendanceRecordCalendar({
         <span
           key={day}
           aria-hidden="true"
-          className="py-1 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm"
+          className="py-1 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm"
         >
           {day}
         </span>

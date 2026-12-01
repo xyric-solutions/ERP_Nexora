@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useRef, useState } from "react";
 import type { SessionCompany } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
@@ -61,12 +62,12 @@ export function WorkspaceCompanySelect({
       <label className="sr-only" htmlFor={id}>
         Company
       </label>
-      <select
+      <NativeSelect
         id={id}
         aria-describedby={error ? `${id}-error` : undefined}
         aria-busy={loading || switching}
         title={activeCompany.name}
-        className="h-9 w-full min-w-0 truncate rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        className="h-(--nx-control-height-sm) w-full min-w-0 truncate rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         value={activeCompany.id}
         disabled={loading || switching || companies.length < 2}
         onChange={(event) => void switchCompany(event.target.value)}
@@ -81,7 +82,7 @@ export function WorkspaceCompanySelect({
             {company.code} · {company.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       {error ? (
         <div
           id={`${id}-error`}

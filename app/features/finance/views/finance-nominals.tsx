@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 
@@ -232,7 +234,7 @@ function CompanyNominalDirectory({
           {!approvals && (
             <label>
               Status
-              <select
+              <NativeSelect
                 aria-label="Nominal status"
                 className={selectClass}
                 value={state}
@@ -247,12 +249,12 @@ function CompanyNominalDirectory({
                     {item.replaceAll("_", " ")}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           <label>
             Sort
-            <select
+            <NativeSelect
               aria-label="Nominal sort"
               className={selectClass}
               value={sort}
@@ -266,7 +268,7 @@ function CompanyNominalDirectory({
                   {item}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <Button
             variant="outline"
@@ -291,7 +293,7 @@ function CompanyNominalDirectory({
           <div className="flex flex-col gap-5" aria-label="Nominal directory">
             {Array.from(groups, ([group, items]) => (
               <section key={group} className="flex flex-col gap-1" aria-label={group}>
-                <h2 className="font-bold text-foreground">{group}</h2>
+                <h2 className="text-foreground text-section leading-tight font-semibold">{group}</h2>
                 {items.map((row) => (
                   <FinanceNominalRow
                     key={row.id}
@@ -752,7 +754,7 @@ export function FinanceNominalForm({
           {!saved && isBank && !!options.bank_definitions?.length && (
             <div className="flex flex-col gap-2 md:col-span-2">
               <Label htmlFor="nominal-bank-definition">Approved Excel Bank definition</Label>
-              <select
+              <NativeSelect
                 id="nominal-bank-definition"
                 className={selectClass}
                 disabled={busy}
@@ -773,7 +775,7 @@ export function FinanceNominalForm({
                     {item.configured ? " (already configured)" : ""}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <p className="text-sm text-muted-foreground">
                 Selecting a definition preserves its Excel name and reserved code. Select the actual account currency
                 explicitly; no currency is inferred from the name.
@@ -782,7 +784,7 @@ export function FinanceNominalForm({
           )}
           <div className="flex flex-col gap-2">
             <Label htmlFor="nominal-section">Section *</Label>
-            <select
+            <NativeSelect
               id="nominal-section"
               className={selectClass}
               required
@@ -809,7 +811,7 @@ export function FinanceNominalForm({
                     {item.code} · {item.name}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
             {!!saved && isBank && (
               <p className="text-xs text-muted-foreground">Bank accounts retain their Cash &amp; Bank Section.</p>
             )}
@@ -845,7 +847,7 @@ export function FinanceNominalForm({
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="nominal-currency">Currency *</Label>
-            <select
+            <NativeSelect
               id="nominal-currency"
               className={selectClass}
               required
@@ -865,7 +867,7 @@ export function FinanceNominalForm({
                   {item.code} · {item.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="flex flex-col gap-2 sm:col-span-2">
             <Label htmlFor="nominal-description">Description</Label>
@@ -883,7 +885,7 @@ export function FinanceNominalForm({
           {original?.chart_template_id && original.posting_classification && original.state === "draft" && (
             <div className="flex flex-col gap-2 sm:col-span-2">
               <Label htmlFor="nominal-account-use">Account use</Label>
-              <select
+              <NativeSelect
                 id="nominal-account-use"
                 className={selectClass}
                 value={accountUse}
@@ -893,7 +895,7 @@ export function FinanceNominalForm({
                 <option value="">Select account use</option>
                 <option value="ordinary">General account</option>
                 <option value="module_controlled">Managed by another module</option>
-              </select>
+              </NativeSelect>
               {accountUse === "module_controlled" && (
                 <p className="text-sm text-muted-foreground">This account is activated through its owning module.</p>
               )}

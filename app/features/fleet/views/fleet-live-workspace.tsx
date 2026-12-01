@@ -1,4 +1,7 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table as NativeTable } from "@/components/ui/table";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   FleetCompanies,
@@ -153,10 +156,8 @@ export function FleetLiveWorkspace({
       <header className="flex flex-wrap items-end justify-between gap-4">
         {!editing ? (
           <div>
-            <p className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--nx-brand)]">
-              Fleet
-            </p>
-            <h1 className="m-0 text-[1.625rem] font-semibold tracking-tight">{section.title}</h1>
+            <p className="m-0 mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--nx-brand)]">Fleet</p>
+            <h1 className="m-0 tracking-tight text-page leading-tight font-semibold">{section.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{section.description}</p>
           </div>
         ) : (
@@ -174,7 +175,7 @@ export function FleetLiveWorkspace({
         <div className="flex min-w-0 flex-wrap items-end gap-2">
           {companies.length > 1 ? (
             <LabeledField label="Company" className="w-full sm:w-72">
-              <select
+              <NativeSelect
                 className={fleetSelectClass}
                 value={company}
                 disabled={editing || dirty}
@@ -188,7 +189,7 @@ export function FleetLiveWorkspace({
                     {c.code} · {c.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </LabeledField>
           ) : null}
           {!editing ? (
@@ -388,7 +389,7 @@ function Directory({
         <section className="overflow-hidden rounded-[10px] border border-border bg-card">
           <div className="flex flex-wrap items-end gap-3 border-b border-border p-4 text-left">{filter}</div>
           <div className="space-y-3 px-5 py-10 text-center">
-            <h2 className="text-base font-semibold">
+            <h2 className="text-section leading-tight font-semibold">
               {search ? "No matching records" : `No ${section.title.toLowerCase()} yet`}
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -412,6 +413,7 @@ function Directory({
       ) : (
         <div className="max-w-full overflow-x-auto rounded-[10px] border border-border bg-card">
           <WorkTable
+            keyboardScroll
             toolbar={filter}
             label={section.title}
             continuation={{ cursor, hasMore: !!cursor, busy, loadMore: () => void more() }}
@@ -640,7 +642,7 @@ function EfficiencyReport({
         {busy ? "Calculating…" : `${rows.length} vehicle${rows.length === 1 ? "" : "s"}`}
       </p>
       <div className="max-w-full overflow-x-auto rounded-[10px] border border-border bg-card">
-        <table className="w-full min-w-[640px] text-left text-[13px]">
+        <NativeTable className="w-full min-w-[640px] text-left text-[13px]">
           <caption className="sr-only">Fuel efficiency by vehicle</caption>
           <thead className="bg-muted text-muted-foreground">
             <tr>
@@ -673,7 +675,7 @@ function EfficiencyReport({
               </tr>
             ) : null}
           </tbody>
-        </table>
+        </NativeTable>
       </div>
     </>
   );

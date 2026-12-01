@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState, useId } from "react";
 import {
   salesDocumentInputSchema,
@@ -346,7 +348,7 @@ export function PersistentSalesForm({
             {kind === "invoice" ? (
               <>
                 <Field label="Payment terms">
-                  <select
+                  <NativeSelect
                     aria-label="Payment terms"
                     className={selectClass}
                     value={draft.payment_term ?? ""}
@@ -362,7 +364,7 @@ export function PersistentSalesForm({
                         {term.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Due date">
                   <Input
@@ -394,7 +396,7 @@ export function PersistentSalesForm({
           <Card title="Recurring billing" className="rounded-xl">
             <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
               <Field label="Frequency" required>
-                <select
+                <NativeSelect
                   aria-label="Frequency"
                   className={selectClass}
                   value={frequency}
@@ -405,7 +407,7 @@ export function PersistentSalesForm({
                   <option value="monthly">Monthly</option>
                   <option value="quarterly">Quarterly</option>
                   <option value="yearly">Annually</option>
-                </select>
+                </NativeSelect>
               </Field>
               <Field label="Start date" required>
                 <Input
@@ -472,7 +474,7 @@ export function PersistentSalesForm({
                 className="min-w-0 overflow-hidden rounded-lg border border-border bg-card"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-                  <h2 className="m-0 text-sm font-semibold">Products and services</h2>
+                  <h2 className="m-0 text-section leading-tight font-semibold">Products and services</h2>
                   {!["return", "credit", "delivery"].includes(kind) ? (
                     <div className="flex flex-wrap gap-2">
                       <Button

@@ -174,7 +174,9 @@ export function HrEmployeeRecordWorkspace({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-2xl font-semibold text-foreground">{employee.display_name}</h2>
+              <h2 className="truncate text-foreground text-section leading-tight font-semibold">
+                {employee.display_name}
+              </h2>
               <Badge variant={statusVariant(employee.status)}>{employee.status.replaceAll("_", " ")}</Badge>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -236,7 +238,7 @@ export function HrEmployeeRecordWorkspace({
               key={pageId}
               type="button"
               variant="outline"
-              className="h-auto min-h-9 w-full justify-start whitespace-normal text-left"
+              className="h-auto min-h-(--nx-control-height-sm) w-full justify-start whitespace-normal text-left"
               onClick={() => onNavigate("hr", pageId, employee.id)}
             >
               {label}

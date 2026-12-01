@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 /**
@@ -150,19 +152,19 @@ export function DrillRenderer(props: DrillRendererProps) {
           {hostControlsRange ? null : (
             <label className="nx-drill__range">
               <span className="nx-sr-only">Period from</span>
-              <select value={ownFrom} onChange={(event) => setOwnFrom(event.target.value)} aria-label="Period from">
+              <NativeSelect value={ownFrom} onChange={(event) => setOwnFrom(event.target.value)} aria-label="Period from">
                 <option value="">From: earliest</option>
                 {periods.map((period) => (
                   <option key={period} value={period}>{`From ${period}`}</option>
                 ))}
-              </select>
+              </NativeSelect>
               <span className="nx-sr-only">Period to</span>
-              <select value={ownTo} onChange={(event) => setOwnTo(event.target.value)} aria-label="Period to">
+              <NativeSelect value={ownTo} onChange={(event) => setOwnTo(event.target.value)} aria-label="Period to">
                 <option value="">To: latest</option>
                 {periods.map((period) => (
                   <option key={period} value={period}>{`To ${period}`}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
         {/* Labelled with the level it returns to, not "Back". Hidden at root. */}

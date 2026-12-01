@@ -235,6 +235,7 @@ describe("OpenAPI contract", () => {
       "/assets/depreciation",
       "/assets/depreciation/{id}/actions",
       "/finance/business_setup/natures",
+      "/finance/business_setup/system_chart_mapping",
       "/finance/business_setup",
       "/fleet/companies",
       "/fleet/lookups",

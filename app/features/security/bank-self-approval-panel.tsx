@@ -1,4 +1,6 @@
 "use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 
 import { IdentitySheet } from "./identity-sheet";
@@ -245,7 +247,7 @@ function Panel() {
         <fieldset disabled={busy} className="grid gap-3 md:grid-cols-3">
           <Label className="grid gap-1" htmlFor="bank-grant-company">
             Company
-            <select
+            <NativeSelect
               id="bank-grant-company"
               aria-label="Company"
               className={selectClass}
@@ -262,11 +264,11 @@ function Panel() {
                   {item.code} · {item.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </Label>
           <Label className="grid gap-1" htmlFor="bank-grant-kind">
             Transaction kind
-            <select
+            <NativeSelect
               id="bank-grant-kind"
               aria-label="Transaction kind"
               className={selectClass}
@@ -279,11 +281,11 @@ function Panel() {
             >
               <option value="payment">Bank Payments</option>
               <option value="receipt">Bank Receipts</option>
-            </select>
+            </NativeSelect>
           </Label>
           <Label className="grid gap-1" htmlFor="bank-grant-history">
             History
-            <select
+            <NativeSelect
               id="bank-grant-history"
               aria-label="History"
               className={selectClass}
@@ -299,7 +301,7 @@ function Panel() {
             >
               <option value="false">Latest grant versions</option>
               <option value="true">Immutable version history</option>
-            </select>
+            </NativeSelect>
           </Label>
         </fieldset>
         {error && (
@@ -338,7 +340,7 @@ function Panel() {
               </Label>
               <Label className="grid gap-1" htmlFor="bank-grant-user">
                 User
-                <select
+                <NativeSelect
                   id="bank-grant-user"
                   aria-label="User"
                   className={selectClass}
@@ -360,7 +362,7 @@ function Panel() {
                       {item.name} · {item.id}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </Label>
               {options.next_cursor && (
                 <Button

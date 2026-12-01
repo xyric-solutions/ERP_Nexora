@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Table as NativeTable } from "@/components/ui/table";
 import { useEffect, useState } from "react";
 import { Download, Minus, Plus, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,7 +80,7 @@ function InvoiceSheet({ invoice, customer, deliveryNo, received, balance, zoom }
         </dl>
       </section>
 
-      <table data-print-lines className="mt-[1.6em] w-full border-collapse tabular-nums [&_td]:border-b [&_td]:border-[var(--nx-paper-rule)] [&_td]:px-[0.6em] [&_td]:py-[0.8em] [&_td]:align-top [&_th]:border-b [&_th]:border-[var(--nx-paper-ink)] [&_th]:px-[0.6em] [&_th]:py-[0.7em] [&_th]:text-left [&_th]:text-[0.82em] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-[0.08em]">
+      <NativeTable presentation="document" data-print-lines className="mt-[1.6em] w-full border-collapse tabular-nums [&_td]:border-b [&_td]:border-[var(--nx-paper-rule)] [&_td]:px-[0.6em] [&_td]:py-[0.8em] [&_td]:align-top [&_th]:border-b [&_th]:border-[var(--nx-paper-ink)] [&_th]:px-[0.6em] [&_th]:py-[0.7em] [&_th]:text-left [&_th]:text-[0.82em] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-[0.08em]">
         <thead>
           <tr>
             <th scope="col">#</th>
@@ -106,7 +108,7 @@ function InvoiceSheet({ invoice, customer, deliveryNo, received, balance, zoom }
             </tr>
           ))}
         </tbody>
-      </table>
+      </NativeTable>
 
       <section data-print-close className="grid grid-cols-[1fr_minmax(15em,0.75fr)] gap-[2.6em] pt-[1.4em]">
         <div>
