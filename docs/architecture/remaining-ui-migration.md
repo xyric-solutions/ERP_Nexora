@@ -1,5 +1,20 @@
 # Remaining UI migration checklist
 
+## 2026-12-01 - PR #14 integration
+
+- Registration uses the shared NativeSelect for all four dropdowns. The work
+  email check, new-account and linked-account password flows, field validation,
+  and organisation-field value are retained.
+- Chrome verified login-to-registration navigation, keyboard focus, dropdown
+  selection, and both work-email states at 390, 768, and 1440 pixels in light
+  and dark themes. The browser used synthetic API responses. Evidence is in
+  `tmp/pr-14-browser-evidence/`.
+- The web production build, typecheck, generated API check, theme audit, 1,686
+  unit tests, 29 contract tests, and 39 focused PostgreSQL/Redis integration
+  tests passed. The Finance 0045 upgrade also passed under the restricted
+  migration role. Use the route coverage register below for the broader UI
+  migration scope and remaining exceptions.
+
 ## 2026-11-30 - Application-wide UI consistency implementation
 
 - Audited all 680 catalogue routes across 30 modules/122 groups and 498 initial
@@ -63,6 +78,66 @@
 - Safe resume: keep the running build directory immutable; build future
   candidates in a different directory before switching services. Other
   prototype Banking surfaces remain outside this focused visibility repair.
+
+## 2026-11-27 - Check work email before showing signup passwords
+
+- The signup form looks up a valid work email before rendering its password
+  fields. An existing email switches to Current password. A new email shows the
+  password and confirmation fields. Changes to the email invalidate the previous
+  result, and the form keeps the manual existing-account path available.
+- Security migration 0033 exposes a boolean-only lookup behind the registration
+  API's origin validation and per-address and network limits. API contract,
+  PostgreSQL integration and migration tests, the production build, and the UI
+  theme audit passed.
+- Chrome verified the pending, existing-email, and new-email states, case-insensitive
+  re-entry, and completing a linked registration on mobile and desktop. Evidence
+  is in `tmp/local-setup/registration-email-browser/`.
+
+## 2026-11-27 - Shared sign-in for newly linked organisations
+
+- The registration form keeps the organisation details when an existing email is
+  reported and switches to a current-password field. The existing chooser lists
+  the verified organisations before company selection. The form uses the shared
+  auth layout, buttons, and semantic theme tokens.
+- Security migration 0032 stores one verifier for linked memberships. The
+  integration suite verified retries, password rotation, stale-session and chooser
+  invalidation, and tenant isolation. API generation and contract checks, focused
+  auth tests, the production build, and the UI audit passed.
+- Chrome verified the duplicate email and incorrect password states on mobile and
+  both choices and workspace entry on desktop through the production proxy.
+  Evidence is in `tmp/local-setup/shared-organisations-browser/`. For Railway, run
+  Security migration 0032 with the API before updating the web build.
+
+## 2026-11-27 - Organisation registration field
+
+- The optional **Orgnasation Field** dropdown uses the existing registration form
+  controls and semantic theme tokens. Its selected value is saved on the tenant
+  through the registration API. Platform migration 0013 adds the nullable field.
+- Typecheck, the production web build, API generation and contract checks,
+  PostgreSQL onboarding and migration tests, and the UI theme audit passed.
+- Chrome verified the label, placement, and eleven options at 390, 768, and 1440
+  pixels in light and dark themes. A test signup submitted the selected value and
+  opened its new company. Evidence is in `tmp/local-setup/organisation-field-browser/`.
+- The dropdown renders from the typed option labels after a contract export update
+  left localhost with a stale development bundle. Chrome verified navigation from
+  sign-in, reload, selection, and the outgoing signup field on port 3000 after a
+  clean restart. Evidence is in `tmp/local-setup/registration-live-3000.png`.
+
+## 2026-11-27 - Organisation registration
+
+- `/register` submits via the generated client, displays pending and error states,
+  and moves focus to the acknowledgement on success. The form uses the shared
+  auth layout, fields, buttons, and semantic theme tokens.
+- The registration API creates the first company and Super Admin in a tenant-scoped
+  audited transaction. Existing sign-in and company selection were verified. The
+  API contract suite, PostgreSQL migration and onboarding tests, typecheck,
+  production web build, and UI theme audit passed.
+- Chrome verified the production build through the same-origin proxy with an
+  isolated PostgreSQL database. It covered 390, 768, and 1440 pixel layouts in
+  light and dark themes, field validation, disabled pending controls, registration,
+  and sign-in to the new company. Evidence is in `tmp/local-setup/registration-browser/`.
+- Railway rollout starts with API and Security migration 0031, followed by the web
+  build on the existing same-origin proxy.
 
 ## 2026-11-23 - Quotation creator approval save fix
 

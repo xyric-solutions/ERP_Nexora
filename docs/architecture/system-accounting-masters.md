@@ -66,10 +66,11 @@ Implementation details:
   definitions change through a new migration-owned release. Account codes and
   types become protected once bound; labels, status and other permitted fields
   retain their audited company workflows.
-- Public `/register` remains closed as before. The supported operator tenant
-  registration now provisions accounting in its existing atomic transaction;
-  authenticated company creation uses the existing business-setup API. New users
-  inherit their company's records through existing company access grants.
+- Operator tenant bootstrap provisions accounting in the same transaction as
+  the first company and administrator. Public `/register` supports new and
+  linked organisations, whose administrators configure their chart through
+  the existing Finance setup flow. New users inherit their company's records
+  through existing company access grants.
 
 Rollout: apply the normal source migration chain using the trusted migration
 connection, deploy the API and web application, then run

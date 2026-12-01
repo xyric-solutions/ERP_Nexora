@@ -37,8 +37,8 @@ describe("production PostgreSQL source migrations", () => {
   it("is deterministic and idempotent", async () => {
     await expect(migrateSourceSchema(pool)).resolves.toEqual([]);
     await expect(inspectSourceMigrationState(pool)).resolves.toEqual({
-      platform: 12,
-      security: 30,
+      platform: 13,
+      security: 33,
       workflow: 1,
       master_data: 2,
       finance: 45,
@@ -77,6 +77,9 @@ describe("production PostgreSQL source migrations", () => {
         { version: 28, name: "operational_stock_permissions" },
         { version: 29, name: "persistent_sales_permissions" },
         { version: 30, name: "product_category_permissions" },
+        { version: 31, name: "organisation_registration" },
+        { version: 32, name: "shared_organisation_login" },
+        { version: 33, name: "registration_email_lookup" },
       ]);
       await expect(migrateSourceSchema(upgrade)).resolves.toEqual([]);
     } finally {
@@ -95,8 +98,8 @@ describe("production PostgreSQL source migrations", () => {
     try {
       await migrateSourceSchema(fresh);
       await expect(inspectSourceMigrationState(fresh)).resolves.toMatchObject({
-        platform: 12,
-        security: 30,
+        platform: 13,
+        security: 33,
         finance: 45,
         budget: 3,
         fleet: 2,
@@ -356,11 +359,11 @@ describe("production PostgreSQL source migrations", () => {
       { module_name: "inventory", migration_count: "7", latest: 7 },
       { module_name: "manufacturing", migration_count: "5", latest: 5 },
       { module_name: "master_data", migration_count: "2", latest: 2 },
-      { module_name: "platform", migration_count: "12", latest: 12 },
+      { module_name: "platform", migration_count: "13", latest: 13 },
       { module_name: "procurement", migration_count: "8", latest: 8 },
       { module_name: "runtime", migration_count: "2", latest: 2 },
       { module_name: "sales", migration_count: "5", latest: 5 },
-      { module_name: "security", migration_count: "30", latest: 30 },
+      { module_name: "security", migration_count: "33", latest: 33 },
       { module_name: "workflow", migration_count: "1", latest: 1 },
     ]);
     const bankingMigrations = await pool.query<{ module_name: string; version: number; name: string }>(

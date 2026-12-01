@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 
 import {
   hashPassword,
+  passwordPolicy,
   passwordHashNeedsUpgrade,
   PasswordPolicyError,
   validatePassword,
@@ -49,6 +50,7 @@ export interface TenantPasswordCredential {
   encodedPasswordHash: string;
   mustChangePassword: boolean;
   passwordVersion: number;
+  sharedPasswordId?: string;
 }
 
 export interface LoginCandidate {
@@ -244,12 +246,13 @@ export class TenantAuthenticationService {
     }
 
     const verified: Array<{ credential: TenantPasswordCredential; account: PasswordVerifiedAccount }> = [];
+    const checkedSharedPasswords = new Map<string, boolean>();
     for (const candidate of candidates) {
       const credential = await this.repository.findPasswordCredential(candidate.tenantId, candidate.userId);
-      const passwordMatches = await verifyCompatiblePassword(
-        credential?.encodedPasswordHash ?? this.dummyPasswordHash,
-        input.password,
-      );
+      const hash = credential?.encodedPasswordHash ?? this.dummyPasswordHash;
+      const passwordMatches =
+        checkedSharedPasswords.get(hash) ?? (await verifyCompatiblePassword(hash, input.password));
+      if (credential?.sharedPasswordId) checkedSharedPasswords.set(hash, passwordMatches);
       if (!credential || credential.status !== "active" || !passwordMatches) continue;
       const account = await this.repository.loadAuthenticatedAccount(candidate.tenantId, candidate.userId, now);
       if (account) {
@@ -270,7 +273,7 @@ export class TenantAuthenticationService {
     }
 
     for (const { credential, account } of verified) {
-      if (passwordHashNeedsUpgrade(credential.encodedPasswordHash)) {
+      if (!credential.sharedPasswordId && passwordHashNeedsUpgrade(credential.encodedPasswordHash)) {
         await this.repository.upgradePasswordHash({
           tenantId: account.tenantId,
           userId: credential.userId,
@@ -368,20 +371,7 @@ export class TenantAuthenticationService {
     }
     await this.throttleStore.clear(keys);
 
-    const policy = await this.securityPolicyAuthority?.loadEffectiveSecurityPolicy(input.tenantId);
-    validatePassword(
-      input.newPassword,
-      account.email,
-      policy
-        ? {
-            minimumLength: policy.passwordMinimumLength,
-            requireUppercase: policy.passwordRequireUppercase,
-            requireLowercase: policy.passwordRequireLowercase,
-            requireNumber: policy.passwordRequireNumber,
-            requireSymbol: policy.passwordRequireSymbol,
-          }
-        : undefined,
-    );
+    await this.validateReplacementPassword(input.newPassword, account, credential.sharedPasswordId);
     if (await verifyCompatiblePassword(credential.encodedPasswordHash, input.newPassword)) {
       throw new PasswordPolicyError(["PASSWORD_REUSED"]);
     }
@@ -399,6 +389,37 @@ export class TenantAuthenticationService {
     const refreshed = await this.repository.loadAuthenticatedAccount(input.tenantId, input.userId, this.clock());
     if (!refreshed) return { status: "invalid_current_password" };
     return { status: "changed", account: refreshed };
+  }
+
+  private async validateReplacementPassword(password: string, account: AuthenticatedAccount, sharedId?: string) {
+    const authority = this.securityPolicyAuthority;
+    if (!authority) return validatePassword(password, account.email);
+    const tenantIds = new Set([account.tenantId]);
+    if (sharedId) {
+      const emailHmac = loginIdentifierHmac(this.loginDirectorySecret, "email", account.email);
+      const candidates = await this.repository.resolveLoginCandidates({
+        emailHmac,
+        usernameHmac: "",
+        limit: TenantAuthenticationService.maximumCandidates + 1,
+      });
+      const credentials = await Promise.all(
+        candidates.map(({ tenantId, userId }) => this.repository.findPasswordCredential(tenantId, userId)),
+      );
+      for (const item of credentials) if (item?.sharedPasswordId === sharedId) tenantIds.add(item.tenantId);
+    }
+    const policies = await Promise.all(
+      [...tenantIds].map((tenantId) => authority.loadEffectiveSecurityPolicy(tenantId)),
+    );
+    validatePassword(password, account.email, {
+      minimumLength: Math.max(
+        passwordPolicy.minimumLength,
+        ...policies.map((policy) => policy?.passwordMinimumLength ?? 0),
+      ),
+      requireUppercase: policies.some((policy) => policy?.passwordRequireUppercase),
+      requireLowercase: policies.some((policy) => policy?.passwordRequireLowercase),
+      requireNumber: policies.some((policy) => policy?.passwordRequireNumber),
+      requireSymbol: policies.some((policy) => policy?.passwordRequireSymbol),
+    });
   }
 
   private throttledChange(blockedUntil: Date, now: Date): SelfServicePasswordChangeResult {

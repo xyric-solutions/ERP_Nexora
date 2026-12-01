@@ -47,6 +47,12 @@ import type {
   ReferenceMasterKind, ReferenceMaster, ReferenceMasterDirectory, ReferenceMasterMutation,
   CreateReferenceMasterRequest, UpdateReferenceMasterRequest, ChangeReferenceMasterStatusRequest,
   AuthenticationCompletionResponse,
+  RegisterOrganisationRequest,
+  RegisterOrganisationResponse,
+  RegisterLinkedOrganisationRequest,
+  OrganisationRegistrationAccepted,
+  RegistrationEmailRequest,
+  RegistrationEmailResponse,
   ChangeInitialPasswordRequest,
   ChangePasswordRequest,
   AdminModuleCatalogueResponse,
@@ -405,7 +411,7 @@ export class NexoraApiClient {
         } catch {
           // A non-problem response still produces a safe generic API error.
         }
-        if (response.status === 401 && authenticationGeneration === this.authenticationGeneration && !["/api/v1/auth/login", "/api/v1/auth/select-tenant"].includes(path)) this.onSessionExpired?.();
+        if (response.status === 401 && authenticationGeneration === this.authenticationGeneration && !["/api/v1/auth/login", "/api/v1/auth/select-tenant", "/api/v1/auth/register-linked"].includes(path)) this.onSessionExpired?.();
         throw new ApiError(
           response.status,
           typeof problem?.detail === "string" ? problem.detail : "The Nexora API request failed.",
@@ -429,6 +435,15 @@ export class NexoraApiClient {
 
   getLiveness(): Promise<HealthStatus> { return this.request("/api/v1/health/live"); }
   getReadiness(): Promise<HealthStatus> { return this.request("/api/v1/health/ready"); }
+  checkRegistrationEmail(payload: RegistrationEmailRequest): Promise<RegistrationEmailResponse> {
+    return this.request("/api/v1/auth/registration-email", { method: "POST", body: JSON.stringify(payload) });
+  }
+  registerOrganisation(payload: RegisterOrganisationRequest): Promise<RegisterOrganisationResponse> {
+    return this.request("/api/v1/auth/register", { method: "POST", body: JSON.stringify(payload) });
+  }
+  registerLinkedOrganisation(payload: RegisterLinkedOrganisationRequest): Promise<OrganisationRegistrationAccepted> {
+    return this.request("/api/v1/auth/register-linked", { method: "POST", body: JSON.stringify(payload) });
+  }
   loginWithPassword(payload: PasswordLoginRequest): Promise<PasswordLoginResponse> {
     return this.request("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) });
   }
