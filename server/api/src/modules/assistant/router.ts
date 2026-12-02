@@ -1,11 +1,34 @@
-import { Router } from "express";
-import { assistantAnswerSchema, assistantQuestionSchema } from "@nexora/contracts";
+import { Router, type Request, type Response } from "express";
+import {
+  assistantAnswerSchema,
+  assistantConversationDetailSchema,
+  assistantConversationDirectorySchema,
+  assistantConversationListQuerySchema,
+  assistantConversationSchema,
+  assistantConversationScopeSchema,
+  assistantMessageTurnSchema,
+  assistantQuestionSchema,
+  createAssistantConversationRequestSchema,
+  postAssistantMessageRequestSchema,
+  updateAssistantConversationRequestSchema,
+  type AssistantQuestion,
+} from "@nexora/contracts";
+import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
+import type { BankingActorContext } from "../banking/source-repository.js";
 import { loadBankingSessionContext, type BankingSessionContextDependencies } from "../banking/session-context.js";
 import { InventoryError } from "../inventory/errors.js";
 import { ProcurementError } from "../procurement/source-repository.js";
+import {
+  ConversationLimitError,
+  type ConversationOwner,
+  type SourceAssistantConversationRepository,
+} from "./conversations.js";
 import type { AssistantRateLimiter } from "./rate-limit.js";
 import { answerAssistantQuestion, type AssistantSources } from "./service.js";
+
+const conversationId = z.uuid();
+const notFound = () => new HttpError(404, "ASSISTANT_CONVERSATION_NOT_FOUND", "The conversation was not found.");
 
 export function createAssistantRouter(
   dependencies: BankingSessionContextDependencies & {
@@ -13,37 +36,121 @@ export function createAssistantRouter(
     allowedOrigins: ReadonlySet<string>;
     /** Per-user question limit; without one (tests, local tools) questions are not limited. */
     rateLimiter?: AssistantRateLimiter | undefined;
+    /** Stored conversations; without them only the stateless question route is served. */
+    conversations?:
+      | Pick<SourceAssistantConversationRepository, "list" | "get" | "create" | "update" | "remove" | "context" | "append">
+      | undefined;
   },
 ) {
   const router = Router();
-  router.post("/questions", async (req, res) => {
+  router.use((req, res, next) => {
     res.setHeader("cache-control", "no-store");
     const origin = req.get("origin");
     if (origin && !dependencies.allowedOrigins.has(origin))
       throw new HttpError(403, "ORIGIN_VALIDATION_FAILED", "Request origin validation failed.");
-    const input = assistantQuestionSchema.parse(req.body);
-    const context = await loadBankingSessionContext(req, dependencies, false, input.company_id);
-    if (dependencies.rateLimiter) {
-      let retryAfter: number | null;
-      try {
-        retryAfter = await dependencies.rateLimiter.take(context.tenantId, context.actor.userId);
-      } catch {
-        // Like login throttling, an unreadable limit does not let requests through.
-        throw new HttpError(503, "ASSISTANT_RATE_LIMIT_UNAVAILABLE", "The assistant is temporarily unavailable.");
-      }
-      if (retryAfter !== null) {
-        res.setHeader("retry-after", String(retryAfter));
-        throw new HttpError(429, "ASSISTANT_RATE_LIMITED", "Too many questions. Try again shortly.");
-      }
-    }
+    next();
+  });
+
+  async function limit(context: BankingActorContext, res: Response) {
+    if (!dependencies.rateLimiter) return;
+    let retryAfter: number | null;
     try {
-      const answer = await answerAssistantQuestion(dependencies.sources, context, input);
-      res.json(assistantAnswerSchema.parse(answer));
+      retryAfter = await dependencies.rateLimiter.take(context.tenantId, context.actor.userId);
+    } catch {
+      // Like login throttling, an unreadable limit does not let requests through.
+      throw new HttpError(503, "ASSISTANT_RATE_LIMIT_UNAVAILABLE", "The assistant is temporarily unavailable.");
+    }
+    if (retryAfter !== null) {
+      res.setHeader("retry-after", String(retryAfter));
+      throw new HttpError(429, "ASSISTANT_RATE_LIMITED", "Too many questions. Try again shortly.");
+    }
+  }
+
+  async function answer(context: BankingActorContext, input: AssistantQuestion) {
+    try {
+      return assistantAnswerSchema.parse(await answerAssistantQuestion(dependencies.sources, context, input));
     } catch (error) {
       if ((error instanceof InventoryError || error instanceof ProcurementError) && error.status === 503)
         throw new HttpError(503, "ASSISTANT_SOURCE_UNAVAILABLE", "The requested source is temporarily unavailable.");
       throw error;
     }
+  }
+
+  router.post("/questions", async (req, res) => {
+    const input = assistantQuestionSchema.parse(req.body);
+    const context = await loadBankingSessionContext(req, dependencies, false, input.company_id);
+    await limit(context, res);
+    res.json(await answer(context, input));
   });
+
+  /**
+   * The signed-in user (the impersonated user while impersonating) in the session's
+   * company. Writes need the CSRF token and are refused during impersonation.
+   */
+  async function owner(req: Request, company: string, mutation: boolean) {
+    const repository = dependencies.conversations;
+    if (!repository) throw new HttpError(503, "ASSISTANT_HISTORY_UNAVAILABLE", "Conversation history is unavailable.");
+    const context = await loadBankingSessionContext(req, dependencies, mutation, company);
+    const scope: ConversationOwner = { tenantId: context.tenantId, companyId: company, userId: context.actor.userId };
+    return { repository, context, scope };
+  }
+  const scopeOf = (req: Request) => assistantConversationScopeSchema.parse({ company_id: req.query.company_id }).company_id;
+
+  router.get("/conversations", async (req, res) => {
+    const query = assistantConversationListQuerySchema.parse(req.query);
+    const { repository, scope } = await owner(req, query.company_id, false);
+    const items = await repository.list(scope, query.archived === "true");
+    res.json(assistantConversationDirectorySchema.parse({ items }));
+  });
+
+  router.post("/conversations", async (req, res) => {
+    const input = createAssistantConversationRequestSchema.parse(req.body);
+    const { repository, scope } = await owner(req, input.company_id, true);
+    res.status(201).json(assistantConversationSchema.parse(await repository.create(scope, input.title)));
+  });
+
+  router.get("/conversations/:id", async (req, res) => {
+    const { repository, scope } = await owner(req, scopeOf(req), false);
+    const detail = await repository.get(scope, conversationId.parse(req.params.id));
+    if (!detail) throw notFound();
+    res.json(assistantConversationDetailSchema.parse(detail));
+  });
+
+  router.patch("/conversations/:id", async (req, res) => {
+    const change = updateAssistantConversationRequestSchema.parse(req.body);
+    const { repository, scope } = await owner(req, scopeOf(req), true);
+    const updated = await repository.update(scope, conversationId.parse(req.params.id), change);
+    if (!updated) throw notFound();
+    res.json(assistantConversationSchema.parse(updated));
+  });
+
+  router.delete("/conversations/:id", async (req, res) => {
+    const { repository, scope } = await owner(req, scopeOf(req), true);
+    if (!(await repository.remove(scope, conversationId.parse(req.params.id)))) throw notFound();
+    res.status(204).end();
+  });
+
+  router.post("/conversations/:id/messages", async (req, res) => {
+    const { question } = postAssistantMessageRequestSchema.parse(req.body);
+    const company = scopeOf(req);
+    const id = conversationId.parse(req.params.id);
+    const { repository, context, scope } = await owner(req, company, true);
+    // Follow-up context comes from the stored conversation, never from the client.
+    const prior = await repository.context(scope, id);
+    if (!prior) throw notFound();
+    await limit(context, res);
+    const reply = await answer(context, { company_id: company, question, ...prior });
+    let turn;
+    try {
+      turn = await repository.append(scope, id, question, reply);
+    } catch (error) {
+      if (error instanceof ConversationLimitError)
+        throw new HttpError(409, "ASSISTANT_CONVERSATION_FULL", "This conversation is full. Start a new chat.");
+      throw error;
+    }
+    if (!turn) throw notFound();
+    res.status(201).json(assistantMessageTurnSchema.parse(turn));
+  });
+
   return router;
 }

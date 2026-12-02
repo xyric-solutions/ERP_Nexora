@@ -8,18 +8,30 @@ import {
   assistantNotUnderstoodMessage,
   assistantSourceSchema,
   assistantUnavailableMessage,
+  type AssistantAnswer,
+  type AssistantConversation,
+  type AssistantMessage,
 } from "@nexora/contracts";
 import { NexoraAiChat } from "../../app/features/ai/views/nexora-ai-chat";
 import { ApiError } from "../../app/lib/api/generated";
-import { evidenceHref } from "../../app/features/ai/model/nexora-ai-chat";
+import { evidenceHref, legacyHistoryKey } from "../../app/features/ai/model/nexora-ai-chat";
 import { findPrototypePage } from "../../app/shell/config/prototype-data";
 
-const { askAssistant, sessionScope } = vi.hoisted(() => {
-  const askAssistant = vi.fn();
+const { api, sessionScope } = vi.hoisted(() => {
+  const api = {
+    askAssistant: vi.fn(),
+    listAssistantConversations: vi.fn(),
+    createAssistantConversation: vi.fn(),
+    getAssistantConversation: vi.fn(),
+    updateAssistantConversation: vi.fn(),
+    deleteAssistantConversation: vi.fn(),
+    postAssistantMessage: vi.fn(),
+  };
   return {
-    askAssistant,
+    api,
     sessionScope: {
-      api: { askAssistant },
+      api,
+      csrfToken: () => "csrf-token",
       activeCompany: { id: "company-a" },
       session: {
         tenant_id: "tenant-a",
@@ -35,8 +47,25 @@ let host: HTMLDivElement;
 let root: Root;
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-function render() {
-  act(() => root.render(<NexoraAiChat />));
+const at = "2026-12-02T10:00:00.000Z";
+const unavailable: AssistantAnswer = { status: "unavailable", message: assistantUnavailableMessage };
+const record: AssistantAnswer = {
+  status: "answered",
+  evidence: [{ source: "sales-order", record_id: "sales-id/001", label: "SO-001", detail: "Status: Approved" }],
+  has_more: false,
+};
+const conversation = (id: string, title: string | null = null): AssistantConversation => ({
+  id,
+  company_id: "company-a",
+  title,
+  archived: false,
+  created_at: at,
+  updated_at: at,
+});
+let created = 0;
+
+async function render() {
+  await act(async () => root.render(<NexoraAiChat />));
 }
 
 function button(label: string) {
@@ -44,27 +73,41 @@ function button(label: string) {
   if (!match) throw new Error(`No button named ${label}`);
   return match;
 }
+const hasButton = (label: string) => [...host.querySelectorAll("button")].some((item) => item.textContent?.trim() === label);
 
-function click(label: string) {
-  act(() => button(label).click());
+async function click(label: string) {
+  await act(async () => button(label).click());
 }
 
-function typeQuestion(value: string) {
-  const input = host.querySelector("textarea")!;
-  const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+function typeInto(element: HTMLTextAreaElement | HTMLInputElement, value: string) {
+  const prototype = element instanceof HTMLTextAreaElement ? window.HTMLTextAreaElement : window.HTMLInputElement;
   act(() => {
-    valueSetter.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(prototype.prototype, "value")!.set!.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  return input;
+  return element;
 }
+const typeQuestion = (value: string) => typeInto(host.querySelector("textarea")!, value);
+const messages = () => host.querySelector('[role="log"]')?.textContent;
 
-function messages() {
-  return host.querySelector('[role="log"]')?.textContent;
-}
-
-beforeEach(() => {
-  askAssistant.mockReset().mockResolvedValue({ status: "unavailable", message: assistantUnavailableMessage });
+/** The server answers each posted question with the next queued answer (unavailable by default). */
+const answers: AssistantAnswer[] = [];
+beforeEach(async () => {
+  created = 0;
+  answers.length = 0;
+  for (const mock of Object.values(api)) mock.mockReset();
+  api.listAssistantConversations.mockResolvedValue({ items: [] });
+  api.createAssistantConversation.mockImplementation(async (_company: string, _csrf: string, title?: string) =>
+    conversation(`00000000-0000-4000-8000-00000000000${++created}`, title ?? null),
+  );
+  api.postAssistantMessage.mockImplementation(async (_company: string, id: string, question: string) => ({
+    conversation: conversation(id, question),
+    messages: [
+      { role: "user", sequence: 1, question, created_at: at },
+      { role: "assistant", sequence: 2, answer: answers.shift() ?? unavailable, created_at: at },
+    ],
+  }));
+  api.askAssistant.mockResolvedValue(unavailable);
   sessionStorage.clear();
   sessionScope.activeCompany.id = "company-a";
   sessionScope.session.user.id = "user-a";
@@ -72,7 +115,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  render();
+  await render();
 });
 
 afterEach(() => {
@@ -82,30 +125,10 @@ afterEach(() => {
 });
 
 describe("Nexora AI Assistant chat", () => {
-  it("offers suggested questions when a request is not understood and asks the one chosen", async () => {
-    askAssistant
-      .mockResolvedValueOnce({
-        status: "not_understood",
-        message: assistantNotUnderstoodMessage,
-        suggestions: ["Which customer invoices are overdue?", "Show me all unpaid invoices."],
-      })
-      .mockResolvedValueOnce({ status: "language_unsupported", message: assistantLanguageUnsupportedMessage });
-    click("New chat");
-    typeQuestion("Where do things stand?");
-    await act(async () => button("Send").click());
-    expect(messages()).toContain(assistantNotUnderstoodMessage);
-    expect(messages()).not.toContain(assistantUnavailableMessage);
-    await act(async () => button("Show me all unpaid invoices.").click());
-    expect(askAssistant).toHaveBeenLastCalledWith(
-      expect.objectContaining({ company_id: "company-a", question: "Show me all unpaid invoices." }),
-    );
-    expect(messages()).toContain(assistantLanguageUnsupportedMessage);
-  });
-
   it("builds record-specific links for all connected sources", () => {
-    const record = { record_id: "record/id", label: "Record", detail: "Source fact" };
+    const evidence = { record_id: "record/id", label: "Record", detail: "Source fact" };
     for (const source of assistantSourceSchema.options) {
-      const [moduleId, pageId, path] = evidenceHref({ ...record, source })
+      const [moduleId, pageId, path] = evidenceHref({ ...evidence, source })
         .slice(2)
         .split("/");
       const route = findPrototypePage(moduleId, pageId);
@@ -113,31 +136,16 @@ describe("Nexora AI Assistant chat", () => {
       expect(route.page.id, source).toBe(pageId);
       expect(decodeURIComponent(path), source).toMatch(/record\/id$/);
     }
-    expect(evidenceHref({ ...record, source: "sales-invoice" })).toBe("#/sales/invoices/record%2Fid");
-    expect(evidenceHref({ ...record, source: "purchase-order" })).toBe("#/purchases/purchase-orders/record%2Fid");
-    expect(evidenceHref({ ...record, source: "product" })).toBe("#/inventory/product-detail/record%2Fid");
-    expect(evidenceHref({ ...record, source: "bank-account" })).toBe(
-      "#/banking/bank-account-detail/ledger%3Arecord%2Fid",
-    );
+    expect(evidenceHref({ ...evidence, source: "sales-invoice" })).toBe("#/sales/invoices/record%2Fid");
+    expect(evidenceHref({ ...evidence, source: "bank-account" })).toBe("#/banking/bank-account-detail/ledger%3Arecord%2Fid");
   });
 
-  it("only requests evidence after a user asks and sends follow-up context within the same thread", async () => {
-    askAssistant.mockResolvedValueOnce({
-      status: "answered",
-      evidence: [{ source: "sales-order", record_id: "sales-id/001", label: "SO-001", detail: "Status: Approved" }],
-      has_more: false,
-    });
-    expect(askAssistant).not.toHaveBeenCalled();
+  it("stores a new chat on the server and sends only the question; follow-up context stays on the server", async () => {
+    answers.push(record);
+    expect(api.listAssistantConversations).toHaveBeenCalledWith("company-a");
+    expect(api.postAssistantMessage).not.toHaveBeenCalled();
     expect(button("Send").disabled).toBe(true);
-    expect(host.querySelector('[aria-label="AI operating mode"]')).toBeNull();
-
-    click("New chat");
-    expect(messages()).toContain("What can I help you with?");
-    const input = typeQuestion("   ");
-    expect(document.activeElement).toBe(input);
-    expect(button("Send").disabled).toBe(true);
-    typeQuestion("What is the status of sales order SO-001?");
-
+    const input = typeQuestion("What is the status of sales order SO-001?");
     act(() => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }));
     });
@@ -145,84 +153,155 @@ describe("Nexora AI Assistant chat", () => {
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     });
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(api.createAssistantConversation).toHaveBeenCalledWith("company-a", "csrf-token", undefined);
+    expect(api.postAssistantMessage).toHaveBeenLastCalledWith(
+      "company-a",
+      id,
+      "What is the status of sales order SO-001?",
+      "csrf-token",
+    );
     const source = host.querySelector("a")!;
     expect(source.textContent).toContain("Status: Approved");
     expect(source.getAttribute("href")).toBe("#/sales/sales-orders/sales-id%2F001");
+    expect(button("What is the status of sales order SO-001?").getAttribute("aria-current")).toBe("true");
 
     typeQuestion("What is its total?");
-    await act(async () => button("Send").click());
-    expect(askAssistant).toHaveBeenLastCalledWith({
-      company_id: "company-a",
-      question: "What is its total?",
-      prior_questions: ["What is the status of sales order SO-001?"],
-      prior_record: { source: "sales-order", record_id: "sales-id/001" },
-    });
+    await click("Send");
+    expect(api.createAssistantConversation).toHaveBeenCalledTimes(1);
+    expect(api.postAssistantMessage).toHaveBeenLastCalledWith("company-a", id, "What is its total?", "csrf-token");
+    expect(api.askAssistant).not.toHaveBeenCalled();
     expect(messages()).toContain(assistantUnavailableMessage);
-    click("New chat");
-    await act(async () => button("Overdue customer invoices").click());
-    expect(askAssistant).toHaveBeenLastCalledWith({
-      company_id: "company-a",
-      question: "Which customer invoices are overdue?",
-    });
+
+    await click("New chat");
+    await click("Overdue customer invoices");
+    expect(api.createAssistantConversation).toHaveBeenLastCalledWith("company-a", "csrf-token", "Overdue customer invoices");
     expect(messages()).not.toContain("What is its total?");
   });
 
-  it("rechecks restored history and isolates accounts, companies, and impersonation", async () => {
-    click("New chat");
-    typeQuestion("Analyse payroll");
-    await act(async () => button("Send").click());
-    expect(sessionStorage.getItem(sessionStorage.key(0)!)).not.toContain(assistantUnavailableMessage);
+  it("reopens a 20-message conversation with one request and asks nothing again", async () => {
+    const stored: AssistantMessage[] = Array.from({ length: 20 }, (_, index) =>
+      index % 2 === 0
+        ? { role: "user", sequence: index + 1, question: `Question ${index / 2 + 1}`, created_at: at }
+        : { role: "assistant", sequence: index + 1, answer: index === 19 ? record : unavailable, created_at: at },
+    );
+    api.listAssistantConversations.mockResolvedValue({ items: [conversation("c-1", "Earlier questions")] });
+    api.getAssistantConversation.mockResolvedValue({ conversation: conversation("c-1", "Earlier questions"), messages: stored });
+    // A reload (or another device) starts from the stored history.
     act(() => root.unmount());
     root = createRoot(host);
-    render();
-    await act(async () => {});
-    expect(button("Analyse payroll").getAttribute("aria-current")).toBe("true");
-
-    sessionScope.activeCompany.id = "company-b";
-    render();
-    expect(messages()).not.toContain("Analyse payroll");
-    sessionScope.activeCompany.id = "company-a";
-    sessionScope.session.user.id = "user-b";
-    render();
-    expect(messages()).not.toContain("Analyse payroll");
-    sessionScope.session.user.id = "user-a";
-    sessionScope.session.impersonation = { request_id: "temporary-access" };
-    render();
-    expect(messages()).not.toContain("Analyse payroll");
-    sessionScope.session.impersonation = undefined;
-    render();
-    await act(async () => {});
-    expect(messages()).toContain("Analyse payroll");
+    await render();
+    await click("Earlier questions");
+    expect(api.getAssistantConversation).toHaveBeenCalledTimes(1);
+    expect(api.getAssistantConversation).toHaveBeenCalledWith("company-a", "c-1");
+    expect(api.postAssistantMessage).not.toHaveBeenCalled();
+    expect(api.askAssistant).not.toHaveBeenCalled();
+    expect(messages()).toContain("Question 1");
+    expect(messages()).toContain("Question 10");
+    expect(host.querySelectorAll('[role="log"] article')).toHaveLength(10);
+    expect(host.querySelector("a")?.textContent).toContain("SO-001");
+    // Switching away and back uses what was already loaded.
+    await click("New chat");
+    await click("Earlier questions");
+    expect(api.getAssistantConversation).toHaveBeenCalledTimes(1);
+    expect(api.postAssistantMessage).not.toHaveBeenCalled();
   });
 
-  it("opens and closes mobile history and retries a failed lookup while storage is unavailable", async () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("Storage unavailable");
+  it("offers suggested questions when a request is not understood and asks the one chosen", async () => {
+    answers.push(
+      { status: "not_understood", message: assistantNotUnderstoodMessage, suggestions: ["Show me all unpaid invoices."] },
+      { status: "language_unsupported", message: assistantLanguageUnsupportedMessage },
+    );
+    typeQuestion("Where do things stand?");
+    await click("Send");
+    expect(messages()).toContain(assistantNotUnderstoodMessage);
+    await click("Show me all unpaid invoices.");
+    expect(api.postAssistantMessage).toHaveBeenLastCalledWith(
+      "company-a",
+      expect.any(String),
+      "Show me all unpaid invoices.",
+      "csrf-token",
+    );
+    expect(messages()).toContain(assistantLanguageUnsupportedMessage);
+  });
+
+  it("renames and deletes a conversation", async () => {
+    api.listAssistantConversations.mockResolvedValue({ items: [conversation("c-1", "Cash")] });
+    api.getAssistantConversation.mockResolvedValue({ conversation: conversation("c-1", "Cash"), messages: [] });
+    api.updateAssistantConversation.mockResolvedValue(conversation("c-1", "Cash review"));
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    await click("Cash");
+    await click("Rename");
+    typeInto(host.querySelector<HTMLInputElement>("header input")!, "Cash review");
+    await click("Save");
+    expect(api.updateAssistantConversation).toHaveBeenCalledWith("company-a", "c-1", { title: "Cash review" }, "csrf-token");
+    expect(hasButton("Cash review")).toBe(true);
+    await click("Delete");
+    await act(async () => [...host.querySelectorAll('[aria-label="Delete conversation"] button')][0]!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(api.deleteAssistantConversation).toHaveBeenCalledWith("company-a", "c-1", "csrf-token");
+    expect(hasButton("Cash review")).toBe(false);
+    expect(messages()).toContain("What can I help you with?");
+  });
+
+  it("keeps history per user and company, and stores nothing while impersonating", async () => {
+    expect(api.listAssistantConversations).toHaveBeenLastCalledWith("company-a");
+    sessionScope.activeCompany.id = "company-b";
+    await render();
+    expect(api.listAssistantConversations).toHaveBeenLastCalledWith("company-b");
+    sessionScope.activeCompany.id = "company-a";
+
+    sessionScope.session.impersonation = { request_id: "temporary-access" };
+    api.listAssistantConversations.mockResolvedValue({ items: [conversation("c-9", "Their question")] });
+    api.askAssistant.mockResolvedValueOnce(record);
+    await render();
+    expect(hasButton("Their question")).toBe(true);
+    typeQuestion("Show SO-001");
+    await click("Send");
+    typeQuestion("What is its total?");
+    await click("Send");
+    expect(api.createAssistantConversation).not.toHaveBeenCalled();
+    expect(api.postAssistantMessage).not.toHaveBeenCalled();
+    // The unsaved conversation still carries follow-up context.
+    expect(api.askAssistant).toHaveBeenLastCalledWith({
+      company_id: "company-a",
+      question: "What is its total?",
+      prior_questions: ["Show SO-001"],
+      prior_record: { source: "sales-order", record_id: "sales-id/001" },
     });
-    click("History");
-    expect(button("History").getAttribute("aria-expanded")).toBe("true");
-    vi.spyOn(button("History"), "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
-    act(() => {
-      button("New chat").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    expect(button("History").getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(button("History"));
-    click("History");
-    click("New chat");
-    expect(button("History").getAttribute("aria-expanded")).toBe("false");
+    expect(host.textContent).toContain("Answers aren’t saved while impersonating.");
+    expect(hasButton("Rename")).toBe(false);
+  });
+
+  it("retries a failed question and explains the question limit", async () => {
+    api.postAssistantMessage.mockRejectedValueOnce(new Error("Connection lost"));
     typeQuestion("Show cash position");
-    askAssistant.mockRejectedValueOnce(new Error("Connection lost"));
-    await act(async () => button("Send").click());
+    await click("Send");
     expect(messages()).toContain("Please retry");
-    expect(host.querySelector("a")).toBeNull();
-    await act(async () => button("Retry").click());
+    await click("Retry");
+    expect(api.postAssistantMessage).toHaveBeenCalledTimes(2);
     expect(messages()).toContain(assistantUnavailableMessage);
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("couldn’t be saved");
-    // Over the per-user question limit (HTTP 429) the reply says to wait, not that Nexora failed.
+    api.postAssistantMessage.mockRejectedValueOnce(new ApiError(429, "Too many questions.", "ASSISTANT_RATE_LIMITED"));
     typeQuestion("Show cash position again");
-    askAssistant.mockRejectedValueOnce(new ApiError(429, "Too many questions. Try again shortly.", "ASSISTANT_RATE_LIMITED"));
-    await act(async () => button("Send").click());
+    await click("Send");
     expect(messages()).toContain("Please wait a moment, then retry.");
-    expect(messages()).not.toContain("couldn’t check Nexora records. Please retry.\nShow cash position again");
+  });
+
+  it("moves tab-only history from before stored conversations to the server once", async () => {
+    const scope = JSON.stringify(["tenant-a", "company-a", "user-a"]);
+    sessionStorage.setItem(
+      legacyHistoryKey(scope),
+      JSON.stringify({ activeId: null, threads: [{ id: "newer", questions: ["Show SO-2"] }, { id: "older", questions: ["Show SO-1", "And its total?"] }] }),
+    );
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    expect(api.postAssistantMessage.mock.calls.map((call) => call[2])).toEqual(["Show SO-1", "And its total?", "Show SO-2"]);
+    expect(sessionStorage.getItem(legacyHistoryKey(scope))).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    expect(api.postAssistantMessage).toHaveBeenCalledTimes(3);
   });
 });

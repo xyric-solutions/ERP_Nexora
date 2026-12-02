@@ -3,6 +3,7 @@ import { createStockRouter, type StockRepository } from "./modules/inventory/sto
 import { createSalesRouter, type SalesRepository } from "./modules/sales/router.js";
 import { createAssistantRouter } from "./modules/assistant/router.js";
 import type { AssistantRateLimiter } from "./modules/assistant/rate-limit.js";
+import type { SourceAssistantConversationRepository } from "./modules/assistant/conversations.js";
 import type { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
@@ -93,6 +94,7 @@ export interface AppDependencies {
   metrics: Metrics;
   authService?: TenantAuthApiService;
   assistantRateLimiter?: AssistantRateLimiter;
+  assistantConversations?: SourceAssistantConversationRepository;
   /** Each company's calendar in its own time zone, for the assistant's dates. */
   companyClock?: Pick<SourceCompanyClock, "read">;
   registrationService?: TenantAuthRouterDependencies["registration"];
@@ -583,6 +585,7 @@ export function createApp(dependencies: AppDependencies): Express {
         secureCookies: dependencies.config.nodeEnv === "production",
         allowedOrigins: dependencies.config.allowedOrigins,
         rateLimiter: dependencies.assistantRateLimiter,
+        conversations: dependencies.assistantConversations,
       }),
     );
   }

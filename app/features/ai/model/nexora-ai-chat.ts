@@ -1,4 +1,11 @@
-import { assistantQuestionLimit, type AssistantEvidence, type PurchaseKind } from "@nexora/contracts";
+import {
+  assistantQuestionLimit,
+  type AssistantAnswer,
+  type AssistantConversation,
+  type AssistantEvidence,
+  type AssistantMessage,
+  type PurchaseKind,
+} from "@nexora/contracts";
 import { salesPages } from "@/features/sales/model/persistent-sales";
 import { purchaseSteps } from "@/features/purchasing/model/purchase-workflow";
 import { hashForRoute } from "@/shell/config/prototype-route";
@@ -15,6 +22,34 @@ export const exampleQuestions = [
     question: "Which purchase orders are waiting for approval?",
   },
 ] as const;
+
+/** A question that got no answer: the request failed, or the user hit the question limit (HTTP 429). */
+export type Failure = "error" | "rate-limited";
+
+/** One question and its answer; no answer yet means it is being checked. */
+export interface Turn {
+  question: string;
+  answer?: AssistantAnswer | Failure;
+}
+
+/** A stored conversation's messages as question-and-answer turns. */
+export function turnsFromMessages(messages: readonly AssistantMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  for (const message of messages) {
+    if (message.role === "user") turns.push({ question: message.question });
+    else if (turns.length && !turns.at(-1)!.answer) turns.at(-1)!.answer = message.answer;
+  }
+  return turns;
+}
+
+export function conversationTitle(conversation: Pick<AssistantConversation, "title"> | undefined) {
+  const title = conversation?.title?.replace(/\s+/g, " ");
+  if (!title) return "New conversation";
+  return title.length > 42 ? title.slice(0, 39).trimEnd() + "…" : title;
+}
+
+/** The tab-only history kept before conversations were stored on the server (read once to move it). */
+export const legacyHistoryKey = (scope: string) => `nexora-ai-chat-v1:${scope}`;
 
 export interface ChatThread {
   id: string;

@@ -110,7 +110,15 @@ import type {
   SalesStockPrepare,
   SalesOverview,
 } from "@nexora/contracts";
-import type { AssistantQuestion, AssistantAnswer } from "@nexora/contracts";
+import type {
+  AssistantQuestion,
+  AssistantAnswer,
+  AssistantConversation,
+  AssistantConversationDirectory,
+  AssistantConversationDetail,
+  AssistantMessageTurn,
+  UpdateAssistantConversationRequest,
+} from "@nexora/contracts";
 import type { CustomerMasterSummary, SupplierSummary, FleetFuelEntry, FleetMaintenanceEntry } from "@nexora/contracts";
 import type { HrLearningWorkspace, HrLearningAction, HrLearningCertificate } from "@nexora/contracts";
 import type {
@@ -5262,6 +5270,47 @@ export class NexoraApiClient {
   }
   askAssistant(input: AssistantQuestion): Promise<AssistantAnswer> {
     return this.request("/api/v1/assistant/questions", { method: "POST", body: JSON.stringify(input) });
+  }
+  listAssistantConversations(company: string): Promise<AssistantConversationDirectory> {
+    return this.request("/api/v1/assistant/conversations?company_id=" + encodeURIComponent(company));
+  }
+  createAssistantConversation(company: string, csrf: string, title?: string): Promise<AssistantConversation> {
+    return this.request("/api/v1/assistant/conversations", {
+      method: "POST",
+      headers: { "x-csrf-token": csrf },
+      body: JSON.stringify({ company_id: company, ...(title ? { title } : {}) }),
+    });
+  }
+  getAssistantConversation(company: string, id: string): Promise<AssistantConversationDetail> {
+    return this.request(
+      "/api/v1/assistant/conversations/" + encodeURIComponent(id) + "?company_id=" + encodeURIComponent(company),
+    );
+  }
+  updateAssistantConversation(
+    company: string,
+    id: string,
+    change: UpdateAssistantConversationRequest,
+    csrf: string,
+  ): Promise<AssistantConversation> {
+    return this.request(
+      "/api/v1/assistant/conversations/" + encodeURIComponent(id) + "?company_id=" + encodeURIComponent(company),
+      { method: "PATCH", headers: { "x-csrf-token": csrf }, body: JSON.stringify(change) },
+    );
+  }
+  deleteAssistantConversation(company: string, id: string, csrf: string): Promise<void> {
+    return this.request(
+      "/api/v1/assistant/conversations/" + encodeURIComponent(id) + "?company_id=" + encodeURIComponent(company),
+      { method: "DELETE", headers: { "x-csrf-token": csrf } },
+    );
+  }
+  postAssistantMessage(company: string, id: string, question: string, csrf: string): Promise<AssistantMessageTurn> {
+    return this.request(
+      "/api/v1/assistant/conversations/" +
+        encodeURIComponent(id) +
+        "/messages?company_id=" +
+        encodeURIComponent(company),
+      { method: "POST", headers: { "x-csrf-token": csrf }, body: JSON.stringify({ question }) },
+    );
   }
   getCustomerMasterSummary(id: string, company: string): Promise<CustomerMasterSummary> {
     return this.request(

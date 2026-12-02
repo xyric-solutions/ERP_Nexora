@@ -3,38 +3,36 @@
 import { ArrowUp, ArrowUpRight, MessageSquare, Plus } from "lucide-react";
 import {
   assistantAnswerSchema,
-  assistantContextLimit,
+  assistantConversationTitleLimit,
+  assistantFollowUpContext,
   assistantQuestionLimit,
   type AssistantAnswer,
-  type AssistantQuestion,
+  type AssistantConversation,
 } from "@nexora/contracts";
 import { cn } from "cn";
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/generated";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/session/session-provider";
 import { application } from "@/shared/constants/application";
 import { NexoraMark } from "@/shared/ui/nexora-mark";
 import {
-  chatThreadTitle,
+  conversationTitle,
   evidenceHref,
   exampleQuestions,
+  legacyHistoryKey,
   restoreChatHistory,
-  type ChatHistory,
+  turnsFromMessages,
+  type Failure,
+  type Turn,
 } from "../model/nexora-ai-chat";
 
-/** A question that got no answer: the request failed, or the user hit the question limit (HTTP 429). */
-type Failure = "error" | "rate-limited";
+/** The unsaved conversation used while impersonating (answers are not stored then). */
+const unsaved = "unsaved";
+
+const failureOf = (error: unknown): Failure => (error instanceof ApiError && error.status === 429 ? "rate-limited" : "error");
 
 function AssistantAvatar() {
   return (
@@ -44,193 +42,201 @@ function AssistantAvatar() {
   );
 }
 
-function Conversation({
-  company,
-  questions,
+function TurnView({
+  turn,
+  latest,
+  onRetry,
   onAsk,
 }: {
-  company: string;
-  questions: string[];
+  turn: Turn;
+  latest?: React.Ref<HTMLElement>;
+  onRetry: () => void;
   onAsk: (question: string) => void;
 }) {
-  const { api } = useSession();
-  const [answers, setAnswers] = useState<Array<AssistantAnswer | Failure | undefined>>([]);
-  const next = questions.findIndex((_, index) => !answers[index]);
-  const prompt = questions[next];
+  const { answer } = turn;
+  return (
+    <>
+      <p className="m-0 max-w-[min(90%,470px)] shrink-0 self-end rounded-xl rounded-br border border-(--nx-brand-line) bg-accent px-3.5 py-[11px] wrap-anywhere whitespace-pre-wrap">
+        <span className="sr-only">You: </span>
+        {turn.question}
+      </p>
+      <article ref={latest} className="grid shrink-0 grid-cols-[32px_minmax(0,1fr)] items-start gap-[11px]">
+        <AssistantAvatar />
+        <div className="grid gap-[9px] pt-1 wrap-anywhere">
+          <strong className="text-label font-semibold">Nexora Assistant</strong>
+          {!answer ? (
+            <p className="m-0 text-muted-foreground">Checking Nexora records…</p>
+          ) : typeof answer === "string" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="m-0 text-muted-foreground">
+                {answer === "rate-limited"
+                  ? "You’ve asked a lot of questions in the last minute. Please wait a moment, then retry."
+                  : "The assistant couldn’t check Nexora records. Please retry."}
+              </p>
+              <Button size="sm" variant="outline" type="button" onClick={onRetry}>
+                Retry
+              </Button>
+            </div>
+          ) : answer.status === "not_understood" ? (
+            <>
+              <p className="m-0">{answer.message}</p>
+              <ul aria-label="Suggested questions" className="m-0 flex list-none flex-wrap gap-2 p-0">
+                {answer.suggestions.map((suggestion) => (
+                  <li key={suggestion}>
+                    <Button size="sm" variant="outline" type="button" onClick={() => onAsk(suggestion)}>
+                      {suggestion}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : answer.status !== "answered" ? (
+            <p className="m-0">{answer.message}</p>
+          ) : (
+            <>
+              {answer.summary ? <p className="m-0">{answer.summary}</p> : null}
+              <ul aria-label="Source records" className="m-0 grid list-none gap-1 p-0.5">
+                {answer.evidence.map((entry) => (
+                  <li key={`${entry.source}:${entry.record_id}`}>
+                    <a
+                      href={evidenceHref(entry)}
+                      className="group flex min-h-11 items-start justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <span className="min-w-0">
+                        <strong className="block text-brand-strong underline underline-offset-2">{entry.label}</strong>
+                        <span>{entry.detail}</span>
+                      </span>
+                      <ArrowUpRight
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {answer.has_more ? (
+                <p className="m-0 text-muted-foreground">
+                  More records may be available. Narrow your question to see fewer results.
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
+      </article>
+    </>
+  );
+}
+
+/**
+ * Conversations are stored on the server: reopening one shows its stored answers
+ * and asks nothing again. While impersonating, the history is read-only and new
+ * questions go into one unsaved conversation.
+ */
+function Chat({ company, scope, readOnly }: { company: string | null; scope: string | null; readOnly: boolean }) {
+  const { api, csrfToken } = useSession();
+  const [conversations, setConversations] = useState<AssistantConversation[]>([]);
+  const [threads, setThreads] = useState<Record<string, Turn[]>>({});
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState<"rename" | "delete" | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [question, setQuestion] = useState("");
+  const historyId = useId();
+  const questionId = useId();
+  const titleId = useId();
+  const historyToggle = useRef<HTMLButtonElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
   const latestReply = useRef<HTMLElement>(null);
-  const lastAnswer = answers[questions.length - 1];
+  const composer = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const active = conversations.find(({ id }) => id === activeId);
+  const turns = activeId ? threads[activeId] : undefined;
+  const waiting = Boolean(turns?.some((turn) => !turn.answer));
+  const lastAnswer = turns?.at(-1)?.answer;
+
+  // History: move any tab-only history from before conversations were stored, then list.
+  useEffect(() => {
+    if (!company || !scope) return;
+    let current = true;
+    void (async () => {
+      if (!readOnly) await moveLegacyHistory(company, scope);
+      try {
+        const directory = await api.listAssistantConversations(company);
+        if (current) setConversations(directory.items);
+      } catch {
+        if (current) setNotice("Conversation history couldn’t be loaded.");
+      }
+    })();
+    return () => {
+      current = false;
+    };
+    // moveLegacyHistory only reads the props listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, company, scope, readOnly]);
+
+  /**
+   * Stores each tab-only conversation on the server once (its questions are asked
+   * again so their answers are stored), oldest first, then removes the tab copy.
+   * Anything not yet started when a request fails stays for the next visit.
+   */
+  async function moveLegacyHistory(companyId: string, key: string) {
+    const storageKey = legacyHistoryKey(key);
+    const pending = [...restoreChatHistory(storageKey).threads].reverse();
+    while (pending.length) {
+      const thread = pending[0]!;
+      try {
+        const sample = exampleQuestions.find(({ id }) => id === thread.id);
+        const created = await api.createAssistantConversation(companyId, csrfToken(), sample?.title);
+        pending.shift();
+        for (const asked of thread.questions)
+          await api.postAssistantMessage(companyId, created.id, asked, csrfToken());
+      } catch {
+        break;
+      }
+    }
+    try {
+      if (pending.length)
+        window.sessionStorage.setItem(storageKey, JSON.stringify({ activeId: null, threads: pending.reverse() }));
+      else window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Browser storage is optional.
+    }
+  }
+
+  useLayoutEffect(() => {
+    const log = transcript.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [activeId, opening]);
   useLayoutEffect(() => {
     const reply = latestReply.current;
     const log = reply?.parentElement;
     if (!lastAnswer || !reply || !log) return;
     const logBounds = log.getBoundingClientRect();
     const replyBounds = reply.getBoundingClientRect();
-    if (replyBounds.bottom > logBounds.bottom) {
+    if (replyBounds.bottom > logBounds.bottom)
       log.scrollTop += Math.min(replyBounds.top - logBounds.top, replyBounds.bottom - logBounds.bottom);
-    }
   }, [lastAnswer]);
-  const prior: string[] = [];
-  for (let index = next - 1; index >= 0 && prior.length < assistantContextLimit; index--) {
-    const answer = answers[index];
-    if (!answer || typeof answer === "string" || answer.status !== "answered") break;
-    prior.unshift(questions[index]);
-  }
-  const previous = answers[next - 1];
-  const verified =
-    previous && typeof previous !== "string" && previous.status === "answered" && previous.evidence.length === 1
-      ? previous.evidence[0]
-      : undefined;
-  const priorKey = JSON.stringify(
-    verified
-      ? {
-          prior_questions: prior,
-          prior_record: { source: verified.source, record_id: verified.record_id },
-        }
-      : {},
-  );
 
-  useEffect(() => {
-    if (next < 0 || !prompt) return;
-    let active = true;
-    function store(answer: AssistantAnswer | Failure) {
-      if (!active) return;
-      setAnswers((current) => Object.assign(current.slice(), { [next]: answer }));
-    }
-    const context: Pick<AssistantQuestion, "prior_questions" | "prior_record"> = JSON.parse(priorKey);
-    api
-      .askAssistant({
-        company_id: company,
-        question: prompt,
-        ...context,
-      })
-      .then((response) => store(assistantAnswerSchema.parse(response)))
-      .catch((error: unknown) => store(error instanceof ApiError && error.status === 429 ? "rate-limited" : "error"));
-    return () => {
-      active = false;
-    };
-  }, [api, company, next, priorKey, prompt]);
-
-  return questions.map((prompt, index) => {
-    const answer = answers[index];
-    return (
-      <Fragment key={index}>
-        <p className="m-0 max-w-[min(90%,470px)] shrink-0 self-end rounded-xl rounded-br border border-(--nx-brand-line) bg-accent px-3.5 py-[11px] wrap-anywhere whitespace-pre-wrap">
-          <span className="sr-only">You: </span>
-          {prompt}
-        </p>
-        <article
-          ref={index === questions.length - 1 ? latestReply : undefined}
-          className="grid shrink-0 grid-cols-[32px_minmax(0,1fr)] items-start gap-[11px]"
-        >
-          <AssistantAvatar />
-          <div className="grid gap-[9px] pt-1 wrap-anywhere">
-            <strong className="text-label font-semibold">Nexora Assistant</strong>
-            {!answer ? (
-              <p className="m-0 text-muted-foreground">Checking Nexora records…</p>
-            ) : typeof answer === "string" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="m-0 text-muted-foreground">
-                  {answer === "rate-limited"
-                    ? "You\u2019ve asked a lot of questions in the last minute. Please wait a moment, then retry."
-                    : "The assistant couldn\u2019t check Nexora records. Please retry."}
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  onClick={() =>
-                    setAnswers((current) => current.map((entry, turn) => (turn === index ? undefined : entry)))
-                  }
-                >
-                  Retry
-                </Button>
-              </div>
-            ) : answer.status === "not_understood" ? (
-              <>
-                <p className="m-0">{answer.message}</p>
-                <ul aria-label="Suggested questions" className="m-0 flex list-none flex-wrap gap-2 p-0">
-                  {answer.suggestions.map((suggestion) => (
-                    <li key={suggestion}>
-                      <Button size="sm" variant="outline" type="button" onClick={() => onAsk(suggestion)}>
-                        {suggestion}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : answer.status !== "answered" ? (
-              <p className="m-0">{answer.message}</p>
-            ) : (
-              <>
-                {answer.summary ? <p className="m-0">{answer.summary}</p> : null}
-                <ul aria-label="Source records" className="m-0 grid list-none gap-1 p-0.5">
-                  {answer.evidence.map((entry) => (
-                    <li key={`${entry.source}:${entry.record_id}`}>
-                      <a
-                        href={evidenceHref(entry)}
-                        className="group flex min-h-11 items-start justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                      >
-                        <span className="min-w-0">
-                          <strong className="block text-brand-strong underline underline-offset-2">
-                            {entry.label}
-                          </strong>
-                          <span>{entry.detail}</span>
-                        </span>
-                        <ArrowUpRight
-                          className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
-                          aria-hidden="true"
-                        />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-                {answer.has_more ? (
-                  <p className="m-0 text-muted-foreground">
-                    More records may be available. Narrow your question to see fewer results.
-                  </p>
-                ) : null}
-              </>
-            )}
-          </div>
-        </article>
-      </Fragment>
-    );
-  });
-}
-
-function Chat({ company, storageKey }: { company: string | null; storageKey: string | null }) {
-  const [history, setHistory] = useState(() => restoreChatHistory(storageKey));
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [storageFailed, setStorageFailed] = useState(false);
-  const historyId = useId();
-  const questionId = useId();
-  const historyToggle = useRef<HTMLButtonElement>(null);
-  const transcript = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLFormElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const activeThread = history.threads.find(({ id }) => id === history.activeId);
-
-  useLayoutEffect(() => {
-    const log = transcript.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [activeThread]);
-
-  function updateHistory(next: ChatHistory) {
-    setHistory(next);
-    if (!storageKey) return;
-    try {
-      window.sessionStorage.setItem(storageKey, JSON.stringify(next));
-      setStorageFailed(false);
-    } catch {
-      setStorageFailed(true);
-    }
+  function settle(id: string, turn: Turn, answer: AssistantAnswer | Failure) {
+    setThreads((current) => ({ ...current, [id]: (current[id] ?? []).map((entry) => (entry === turn ? { ...entry, answer } : entry)) }));
   }
 
   function openConversation(id: string | null) {
-    updateHistory({ ...history, activeId: id });
+    setActiveId(id);
+    setEditing(null);
+    setNotice("");
     setHistoryOpen(false);
     setQuestion("");
+    if (id && company && id !== unsaved && !threads[id]) {
+      setOpening(true);
+      api
+        .getAssistantConversation(company, id)
+        .then((detail) => setThreads((current) => ({ ...current, [id]: turnsFromMessages(detail.messages) })))
+        .catch(() => setNotice("This conversation couldn’t be opened. Please try again."))
+        .finally(() => setOpening(false));
+    }
     if (!id) input.current?.focus();
     else if (historyToggle.current?.getClientRects().length) historyToggle.current.focus();
   }
@@ -244,26 +250,94 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
 
   function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    sendQuestion(question);
+    void sendQuestion(question);
   }
 
-  function sendQuestion(value: string) {
+  async function sendQuestion(value: string, title?: string) {
     const prompt = value.trim();
-    if (!company || !prompt || prompt.length > assistantQuestionLimit) return;
-
-    if (activeThread) {
-      const updatedThread = { ...activeThread, questions: [...activeThread.questions, prompt] };
-      updateHistory({
-        activeId: activeThread.id,
-        threads: history.threads.map((thread) => (thread.id === activeThread.id ? updatedThread : thread)),
-      });
-    } else {
-      const id = crypto.randomUUID();
-      updateHistory({ activeId: id, threads: [{ id, questions: [prompt] }, ...history.threads] });
-    }
+    if (!company || !prompt || prompt.length > assistantQuestionLimit || waiting) return;
     setQuestion("");
+    setNotice("");
     input.current?.focus();
+    const turn: Turn = { question: prompt };
+
+    if (readOnly) {
+      const before = (activeId === unsaved && threads[unsaved]) || [];
+      setActiveId(unsaved);
+      setThreads((current) => ({ ...current, [unsaved]: [...before, turn] }));
+      try {
+        const answer = await api.askAssistant({ company_id: company, question: prompt, ...assistantFollowUpContext(before) });
+        settle(unsaved, turn, assistantAnswerSchema.parse(answer));
+      } catch (error) {
+        settle(unsaved, turn, failureOf(error));
+      }
+      return;
+    }
+
+    let id = activeId;
+    if (!id) {
+      try {
+        const created = await api.createAssistantConversation(company, csrfToken(), title);
+        id = created.id;
+        setConversations((current) => [created, ...current]);
+        setActiveId(created.id);
+      } catch {
+        setNotice("The conversation couldn’t be started. Please try again.");
+        return;
+      }
+    }
+    const target = id;
+    setThreads((current) => ({ ...current, [target]: [...(current[target] ?? []), turn] }));
+    try {
+      const stored = await api.postAssistantMessage(company, target, prompt, csrfToken());
+      const [, reply] = stored.messages;
+      settle(target, turn, reply.role === "assistant" ? reply.answer : "error");
+      setConversations((current) => [stored.conversation, ...current.filter((entry) => entry.id !== target)]);
+    } catch (error) {
+      settle(target, turn, failureOf(error));
+    }
   }
+
+  function retry(turn: Turn) {
+    if (!activeId) return;
+    const id = activeId;
+    setThreads((current) => ({ ...current, [id]: (current[id] ?? []).filter((entry) => entry !== turn) }));
+    // The failed question was never stored, so it is simply asked again.
+    void Promise.resolve().then(() => sendQuestion(turn.question));
+  }
+
+  async function rename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = titleDraft.trim();
+    if (!company || !active || !title) return;
+    try {
+      const updated = await api.updateAssistantConversation(company, active.id, { title }, csrfToken());
+      setConversations((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
+      setEditing(null);
+    } catch {
+      setNotice("The new name couldn’t be saved. Please try again.");
+    }
+  }
+
+  async function remove() {
+    if (!company || !active) return;
+    try {
+      await api.deleteAssistantConversation(company, active.id, csrfToken());
+      setConversations((current) => current.filter((entry) => entry.id !== active.id));
+      setThreads((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== active.id)));
+      setEditing(null);
+      setActiveId(null);
+    } catch {
+      setNotice("The conversation couldn’t be deleted. Please try again.");
+    }
+  }
+
+  const title =
+    activeId === unsaved
+      ? "Unsaved conversation"
+      : activeId && !active
+        ? "New conversation"
+        : conversationTitle(active);
 
   return (
     <div className="@container mx-auto w-full max-w-[1024px]">
@@ -274,20 +348,78 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
         <header className="col-start-2 row-start-1 flex min-h-[76px] items-center justify-between gap-4 border-b border-border bg-card px-6 py-[13px] @max-[580px]:col-start-1 @max-[580px]:min-h-[67px] @max-[580px]:px-[15px]">
           <div className="min-w-0 wrap-anywhere">
             <h1 className="m-0 text-xl leading-tight font-semibold">AI Assistant</h1>
-            <p className="m-0 mt-1 text-xs leading-[1.55] text-muted-foreground">{chatThreadTitle(activeThread)}</p>
+            {editing === "rename" ? (
+              <form className="mt-1 flex flex-wrap items-center gap-2" onSubmit={rename}>
+                <label htmlFor={titleId} className="sr-only">
+                  Conversation name
+                </label>
+                <Input
+                  id={titleId}
+                  value={titleDraft}
+                  maxLength={assistantConversationTitleLimit}
+                  className="h-9 w-56 max-w-full"
+                  autoFocus
+                  onChange={(event) => setTitleDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setEditing(null);
+                  }}
+                />
+                <Button size="sm" type="submit" disabled={!titleDraft.trim()}>
+                  Save
+                </Button>
+                <Button size="sm" variant="outline" type="button" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </form>
+            ) : editing === "delete" ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label="Delete conversation">
+                <p className="m-0 text-xs text-muted-foreground">Delete this conversation and its answers?</p>
+                <Button size="sm" variant="destructive" type="button" onClick={() => void remove()}>
+                  Delete
+                </Button>
+                <Button size="sm" variant="outline" type="button" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <p className="m-0 mt-1 text-xs leading-[1.55] text-muted-foreground">
+                {title}
+                {readOnly ? " · Answers aren’t saved while impersonating." : null}
+              </p>
+            )}
           </div>
-          <Button
-            ref={historyToggle}
-            type="button"
-            variant="outline"
-            aria-controls={historyId}
-            aria-expanded={historyOpen}
-            className="hidden h-11 border-(--nx-border-strong) px-3 @max-[580px]:inline-flex"
-            onClick={() => setHistoryOpen((open) => !open)}
-            onKeyDown={handleHistoryKey}
-          >
-            History
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {active && !readOnly && !editing ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    setTitleDraft(active.title ?? "");
+                    setEditing("rename");
+                  }}
+                >
+                  Rename
+                </Button>
+                <Button size="sm" variant="outline" type="button" onClick={() => setEditing("delete")}>
+                  Delete
+                </Button>
+              </>
+            ) : null}
+            <Button
+              ref={historyToggle}
+              type="button"
+              variant="outline"
+              aria-controls={historyId}
+              aria-expanded={historyOpen}
+              className="hidden h-11 border-(--nx-border-strong) px-3 @max-[580px]:inline-flex"
+              onClick={() => setHistoryOpen((open) => !open)}
+              onKeyDown={handleHistoryKey}
+            >
+              History
+            </Button>
+          </div>
         </header>
 
         <aside
@@ -317,21 +449,21 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
           </h2>
           <nav aria-label="Previous conversations" className="max-h-96 overflow-y-auto p-0.5">
             <ul className="m-0 grid list-none gap-[3px] p-0">
-              {history.threads.map((thread) => (
-                <li key={thread.id}>
+              {conversations.map((conversation) => (
+                <li key={conversation.id}>
                   <Button
                     type="button"
                     variant="ghost"
-                    aria-current={thread.id === history.activeId ? true : undefined}
+                    aria-current={conversation.id === activeId ? true : undefined}
                     className="group/history h-auto min-h-11 w-full justify-start gap-[9px] rounded-md px-2.5 py-2 text-start text-label leading-[1.55] font-normal whitespace-normal text-(--nx-sidebar-text)! hover:bg-(--nx-sidebar-hover)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! aria-[current=true]:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_16%,var(--nx-sidebar))]! aria-[current=true]:font-semibold aria-[current=true]:shadow-[inset_2px_0_var(--nx-sidebar-accent)]"
-                    onClick={() => openConversation(thread.id)}
+                    onClick={() => openConversation(conversation.id)}
                     onKeyDown={handleHistoryKey}
                   >
                     <MessageSquare
                       className="size-[13px] text-(--nx-sidebar-muted) group-aria-[current=true]/history:text-(--nx-sidebar-accent)"
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 wrap-anywhere">{chatThreadTitle(thread)}</span>
+                    <span className="min-w-0 wrap-anywhere">{conversationTitle(conversation)}</span>
                   </Button>
                 </li>
               ))}
@@ -348,13 +480,20 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
             aria-relevant="additions text"
             className="flex max-h-[min(30rem,62dvh)] min-w-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain @max-[580px]:gap-5"
           >
-            {activeThread && company ? (
-              <Conversation
-                key={activeThread.id}
-                company={company}
-                questions={activeThread.questions}
-                onAsk={sendQuestion}
-              />
+            {activeId && company ? (
+              opening && !turns ? (
+                <p className="m-0 text-muted-foreground">Loading conversation…</p>
+              ) : (
+                (turns ?? []).map((turn, index) => (
+                  <TurnView
+                    key={index}
+                    turn={turn}
+                    latest={index === (turns?.length ?? 0) - 1 ? latestReply : undefined}
+                    onRetry={() => retry(turn)}
+                    onAsk={(suggestion) => void sendQuestion(suggestion)}
+                  />
+                ))
+              )
             ) : (
               <div className="grid min-h-[210px] flex-1 content-center justify-items-center gap-[9px] text-center">
                 <AssistantAvatar />
@@ -371,7 +510,7 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
                           variant="outline"
                           type="button"
                           className="min-h-11"
-                          onClick={() => sendQuestion(example.question)}
+                          onClick={() => void sendQuestion(example.question, example.title)}
                         >
                           {example.title}
                         </Button>
@@ -412,16 +551,16 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
               />
               <Button
                 type="submit"
-                disabled={!company || !question.trim()}
+                disabled={!company || !question.trim() || waiting}
                 className="h-[42px] gap-1.5 rounded-md bg-(--nx-sidebar-accent)! px-[13px] hover:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_90%,var(--nx-action-text))]! disabled:bg-accent! disabled:text-muted-foreground! disabled:opacity-100 @max-[580px]:h-11"
               >
                 Send
                 <ArrowUp className="size-[17px]" aria-hidden="true" />
               </Button>
             </form>
-            {storageFailed ? (
+            {notice ? (
               <p role="status" className="m-0 text-xs text-muted-foreground">
-                Conversation history couldn’t be saved in this tab.
+                {notice}
               </p>
             ) : null}
           </div>
@@ -436,12 +575,12 @@ export function NexoraAiChat() {
   const scope =
     session && activeCompany ? JSON.stringify([session.tenant_id, activeCompany.id, session.user.id]) : null;
   const impersonationId = session?.impersonation?.request_id;
-  const storageKey = scope && !impersonationId ? `nexora-ai-chat-v1:${scope}` : null;
   return (
     <Chat
       key={JSON.stringify([scope, impersonationId, session?.user.permissions])}
       company={activeCompany?.id ?? null}
-      storageKey={storageKey}
+      scope={scope}
+      readOnly={Boolean(impersonationId)}
     />
   );
 }

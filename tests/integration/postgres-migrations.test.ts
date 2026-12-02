@@ -50,7 +50,7 @@ describe("production PostgreSQL source migrations", () => {
       fixed_assets: 7,
       budget: 3,
       fleet: 2,
-      runtime: 4,
+      runtime: 5,
     });
   });
 
@@ -372,7 +372,7 @@ describe("production PostgreSQL source migrations", () => {
       { module_name: "master_data", migration_count: "2", latest: 2 },
       { module_name: "platform", migration_count: "14", latest: 14 },
       { module_name: "procurement", migration_count: "8", latest: 8 },
-      { module_name: "runtime", migration_count: "4", latest: 4 },
+      { module_name: "runtime", migration_count: "5", latest: 5 },
       { module_name: "sales", migration_count: "5", latest: 5 },
       { module_name: "security", migration_count: "33", latest: 33 },
       { module_name: "workflow", migration_count: "1", latest: 1 },

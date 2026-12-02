@@ -67,7 +67,17 @@ import {
 import { inventoryPaths } from "./inventory/openapi.js";
 import { stockPaths } from "./inventory/stock-openapi.js";
 import { salesPaths } from "./sales/openapi.js";
-import { assistantAnswerSchema, assistantQuestionSchema } from "./assistant/index.js";
+import {
+  assistantAnswerSchema,
+  assistantConversationDetailSchema,
+  assistantConversationDirectorySchema,
+  assistantConversationSchema,
+  assistantMessageTurnSchema,
+  assistantQuestionSchema,
+  createAssistantConversationRequestSchema,
+  postAssistantMessageRequestSchema,
+  updateAssistantConversationRequestSchema,
+} from "./assistant/index.js";
 import {
   salesDocumentInputSchema,
   salesDocumentUpdateSchema,
@@ -720,6 +730,70 @@ function nominalMutationOperation(operationId: string, requestSchema: string, cr
   } as const;
 }
 
+/** Stored assistant conversations: one user's, in the session's company. */
+function assistantConversationPaths() {
+  const json = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
+  const company = { in: "query", name: "company_id", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } };
+  const id = { in: "path", name: "id", required: true, schema: { type: "string", format: "uuid" } };
+  const errors = (...statuses: number[]) => Object.fromEntries(statuses.map((status) => [status, problemResponse]));
+  return {
+    "/assistant/conversations": {
+      get: {
+        operationId: "listAssistantConversations",
+        summary: "List the signed-in user's recent assistant conversations in a company",
+        security: [{ cookieAuth: [] }],
+        parameters: [company, { in: "query", name: "archived", required: false, schema: { type: "string", enum: ["true", "false"] } }],
+        responses: { 200: { description: "Most recent first", content: json("AssistantConversationDirectory") }, ...errors(400, 401, 403, 503) },
+      },
+      post: {
+        operationId: "createAssistantConversation",
+        summary: "Start an assistant conversation",
+        security: [{ cookieAuth: [] }],
+        parameters: [csrfParameter],
+        requestBody: { required: true, content: json("CreateAssistantConversationRequest") },
+        responses: { 201: { description: "The new conversation", content: json("AssistantConversation") }, ...errors(400, 401, 403, 503) },
+      },
+    },
+    "/assistant/conversations/{id}": {
+      get: {
+        operationId: "getAssistantConversation",
+        summary: "A conversation with its stored questions and answers (no question is asked again)",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company],
+        responses: { 200: { description: "Conversation and messages", content: json("AssistantConversationDetail") }, ...errors(400, 401, 403, 404, 503) },
+      },
+      patch: {
+        operationId: "updateAssistantConversation",
+        summary: "Rename or archive a conversation",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company, csrfParameter],
+        requestBody: { required: true, content: json("UpdateAssistantConversationRequest") },
+        responses: { 200: { description: "The updated conversation", content: json("AssistantConversation") }, ...errors(400, 401, 403, 404, 503) },
+      },
+      delete: {
+        operationId: "deleteAssistantConversation",
+        summary: "Delete a conversation and its messages",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company, csrfParameter],
+        responses: { 204: { description: "Deleted" }, ...errors(400, 401, 403, 404, 503) },
+      },
+    },
+    "/assistant/conversations/{id}/messages": {
+      post: {
+        operationId: "postAssistantMessage",
+        summary: "Ask in a conversation; follow-up context comes from the stored conversation",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company, csrfParameter],
+        requestBody: { required: true, content: json("PostAssistantMessageRequest") },
+        responses: {
+          201: { description: "The stored question and answer", content: json("AssistantMessageTurn") },
+          ...errors(400, 401, 403, 404, 409, 429, 500, 503),
+        },
+      },
+    },
+  };
+}
+
 function bankStatementAndReconciliationPaths() {
   const pathParameter = (name: string) => ({
     in: "path",
@@ -1276,6 +1350,7 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      ...assistantConversationPaths(),
       ...manufacturingPaths(),
       ...fixedAssetPaths(),
       "/finance/business_setup/natures": {
@@ -8802,6 +8877,13 @@ export function buildOpenApiDocument() {
         SalesOverview: schema(salesOverviewSchema),
         AssistantQuestion: schema(assistantQuestionSchema),
         AssistantAnswer: schema(assistantAnswerSchema),
+        AssistantConversation: schema(assistantConversationSchema),
+        AssistantConversationDirectory: schema(assistantConversationDirectorySchema),
+        AssistantConversationDetail: schema(assistantConversationDetailSchema),
+        AssistantMessageTurn: schema(assistantMessageTurnSchema),
+        CreateAssistantConversationRequest: schema(createAssistantConversationRequestSchema),
+        UpdateAssistantConversationRequest: schema(updateAssistantConversationRequestSchema),
+        PostAssistantMessageRequest: schema(postAssistantMessageRequestSchema),
         StockPolicy: schema(stockPolicySchema),
         StockValuationInput: schema(stockValuationInputSchema),
         StockValuation: schema(stockValuationSchema),
