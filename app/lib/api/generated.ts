@@ -118,6 +118,7 @@ import type {
   AssistantConversationDetail,
   AssistantMessageTurn,
   UpdateAssistantConversationRequest,
+  AssistantAction,
 } from "@nexora/contracts";
 import type { CustomerMasterSummary, SupplierSummary, FleetFuelEntry, FleetMaintenanceEntry } from "@nexora/contracts";
 import type { HrLearningWorkspace, HrLearningAction, HrLearningCertificate } from "@nexora/contracts";
@@ -5310,6 +5311,18 @@ export class NexoraApiClient {
         "/messages?company_id=" +
         encodeURIComponent(company),
       { method: "POST", headers: { "x-csrf-token": csrf }, body: JSON.stringify({ question }) },
+    );
+  }
+  confirmAssistantAction(company: string, id: string, version: number, csrf: string): Promise<AssistantAction> {
+    return this.request(
+      "/api/v1/assistant/actions/" + encodeURIComponent(id) + "/confirm?company_id=" + encodeURIComponent(company),
+      { method: "POST", headers: { "x-csrf-token": csrf }, body: JSON.stringify({ version }) },
+    );
+  }
+  cancelAssistantAction(company: string, id: string, version: number, csrf: string): Promise<AssistantAction> {
+    return this.request(
+      "/api/v1/assistant/actions/" + encodeURIComponent(id) + "/cancel?company_id=" + encodeURIComponent(company),
+      { method: "POST", headers: { "x-csrf-token": csrf }, body: JSON.stringify({ version }) },
     );
   }
   getCustomerMasterSummary(id: string, company: string): Promise<CustomerMasterSummary> {

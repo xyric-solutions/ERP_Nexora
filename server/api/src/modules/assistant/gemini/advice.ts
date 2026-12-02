@@ -16,7 +16,11 @@ Rules:
 Reply with JSON: advice (the text).`;
 
 const adviceReplySchema = z.object({ advice: z.string().trim().min(1).max(2400) });
-const adviceReplyJsonSchema = { type: "object", properties: { advice: { type: "string" } }, required: ["advice"] } as const;
+const adviceReplyJsonSchema = {
+  type: "object",
+  properties: { advice: { type: "string" } },
+  required: ["advice"],
+} as const;
 
 /** Every number written in a text (thousands separators removed), e.g. "PKR 1,250.50 (12.5%)" → ["1250.50", "12.5"]. */
 export function numbersIn(text: string) {
@@ -58,7 +62,8 @@ export async function answerAdvice(
       maxOutputTokens: 900,
       temperature: 0.3,
     });
-    if (/https?:\/\/|www\./.test(reply.advice) || inventedNumbers(reply.advice, pack.facts).length) return answer(figuresSummary(pack));
+    if (/https?:\/\/|www\./.test(reply.advice) || inventedNumbers(reply.advice, pack.facts).length)
+      return answer(figuresSummary(pack));
     return answer(reply.advice);
   } catch {
     return answer(figuresSummary(pack));

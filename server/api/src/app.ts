@@ -5,6 +5,7 @@ import { createAssistantRouter } from "./modules/assistant/router.js";
 import type { AssistantRateLimiter } from "./modules/assistant/rate-limit.js";
 import type { SourceAssistantConversationRepository } from "./modules/assistant/conversations.js";
 import type { AssistantAi } from "./modules/assistant/records.js";
+import type { SourceAssistantActionRepository } from "./modules/assistant/actions/store.js";
 import type { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
@@ -98,6 +99,8 @@ export interface AppDependencies {
   assistantConversations?: SourceAssistantConversationRepository;
   /** Gemini understanding for questions outside the rule-based grammar (only with GEMINI_API_KEY). */
   assistantAi?: AssistantAi | undefined;
+  /** Pending create/change requests; with it the assistant can create and change records it supports. */
+  assistantActions?: SourceAssistantActionRepository;
   /** Each company's calendar in its own time zone, for the assistant's dates. */
   companyClock?: Pick<SourceCompanyClock, "read">;
   registrationService?: TenantAuthRouterDependencies["registration"];
@@ -590,6 +593,14 @@ export function createApp(dependencies: AppDependencies): Express {
         allowedOrigins: dependencies.config.allowedOrigins,
         rateLimiter: dependencies.assistantRateLimiter,
         conversations: dependencies.assistantConversations,
+        actions: dependencies.assistantActions && {
+          store: dependencies.assistantActions,
+          sources: {
+            customers: dependencies.subledgerRepository,
+            suppliers: dependencies.procurementRepository,
+            products: dependencies.inventoryRepository,
+          },
+        },
       }),
     );
   }

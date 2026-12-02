@@ -35,6 +35,8 @@ import type { SubledgerReports } from "../finance/subledger/reports.js";
 import type { SourceCompanyClock } from "../shared/company-clock.js";
 import type { Understanding } from "./intents/catalogue.js";
 import type { AdvicePack } from "./insights/packs.js";
+import type { ActionDefinition } from "./actions/definitions.js";
+import type { ActionRequest } from "./actions/engine.js";
 import type { AssistantAnswer } from "@nexora/contracts";
 import {
   normalizeIdentifier,
@@ -82,6 +84,15 @@ export interface AssistantSources {
   clock?: Pick<SourceCompanyClock, "read"> | undefined;
   /** Gemini reading of questions the rule-based grammar does not cover; without it they are not understood. */
   ai?: AssistantAi | undefined;
+  /**
+   * Creating and changing records, available only inside a stored conversation (the
+   * action is collected over several messages). Without it such requests get guidance.
+   */
+  actions?: AssistantActions | undefined;
+}
+
+export interface AssistantActions {
+  start(question: string, definitionId: string, request?: ActionRequest): Promise<AssistantAnswer>;
 }
 
 export interface AssistantAi {
@@ -90,6 +101,8 @@ export interface AssistantAi {
   help(input: { question: string; query?: string | undefined }): Promise<AssistantAnswer | undefined>;
   /** Recommendations written only from the pack's figures. */
   advise(input: { question: string; pack: AdvicePack }): Promise<AssistantAnswer>;
+  /** Values the user stated in a request to create or change a record. */
+  extract?(definition: ActionDefinition, question: string): Promise<ActionRequest | undefined>;
 }
 
 /** Today in the company's time zone, or the UTC date when no clock is available. */
@@ -165,9 +178,16 @@ function listFilters(...filters: ListFilter[]): ListFilter {
     filters.reduce<Record<string, string> | undefined>((found, next) => found ?? next(filter), undefined);
 }
 
+/** A copy of an object without the given keys (for strict query schemas). */
+function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
 /** The lookup as list-query fields, with any SQL filter parameters merged in. */
-function listQuery<T extends object>({ query, exact: _exact, ...lookup }: Lookup, extra: T) {
-  return { ...lookup, ...query, ...extra } as Lookup & T;
+function listQuery<T extends object>(lookup: Lookup, extra: T) {
+  return { ...omit(lookup, "query", "exact"), ...lookup.query, ...extra } as Lookup & T;
 }
 
 const statusLabels: Record<string, string> = { submitted: "Pending approval", pending_approval: "Pending approval" };
@@ -272,7 +292,11 @@ function sale(kind: SalesKind, title: string) {
       project: fact("Project", r.project_name),
       location: fact("Location", r.location_name),
     }),
-    { offset: true, exact: true, filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates) },
+    {
+      offset: true,
+      exact: true,
+      filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates),
+    },
   );
 }
 
@@ -642,7 +666,7 @@ const readers = {
         stateParameter("state", journalStateSchema.options),
         dateParameters({ date: ["date_from", "date_to"] }),
       ),
-      count: (s, a, { search: _search, ...q }) => s.journals?.count?.(a, journalDirectoryQuerySchema.parse(q)),
+      count: (s, a, q) => s.journals?.count?.(a, journalDirectoryQuerySchema.parse(omit(q, "search"))),
     },
   ),
   "expense-account": nominal(true),
@@ -717,7 +741,14 @@ export async function readAssistantRecordCandidates(
   // Lists that match exactly in SQL need one query for at most two rows: one is the
   // answer, two means the identifier is ambiguous. Others scan substring matches.
   const result = readers[intent.source].exact
-    ? await scan(sources, actor, intent.source, { company_id, search: "", exact: intent.identifier, limit: 2 }, () => false, 1)
+    ? await scan(
+        sources,
+        actor,
+        intent.source,
+        { company_id, search: "", exact: intent.identifier, limit: 2 },
+        () => false,
+        1,
+      )
     : await scan(
         sources,
         actor,
@@ -805,8 +836,7 @@ export async function readAssistantDirectory(
   );
   if (!result) return undefined;
   const records = result.records.filter(matches);
-  const count =
-    counted ?? (filteredInSql ? result.total : undefined) ?? (result.complete ? records.length : undefined);
+  const count = counted ?? (filteredInSql ? result.total : undefined) ?? (result.complete ? records.length : undefined);
   if (action === "count" && count === undefined) return undefined;
   return {
     count,

@@ -63,7 +63,12 @@ export const assistantHelpLimit = 4000;
 export const assistantHelpLinkLimit = 6;
 export const assistantGreetingMessage =
   "Hello! I can find records in your Nexora data, explain how Nexora works, and point you to the right page. What would you like to know?";
-const pageIdentity = z.string().trim().min(1).max(120).regex(/^[a-z0-9][a-z0-9-]*$/);
+const pageIdentity = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[a-z0-9][a-z0-9-]*$/);
 export const assistantHelpLinkSchema = z.strictObject({
   label: z.string().trim().min(1).max(120),
   module_id: pageIdentity,
@@ -89,6 +94,52 @@ export const assistantEvidenceSchema = recordReference.extend({
   detail: z.string().min(1),
 });
 
+export const assistantActionStates = [
+  "collecting",
+  "awaiting_confirmation",
+  "executing",
+  "completed",
+  "failed",
+  "cancelled",
+  "expired",
+] as const;
+export type AssistantActionState = (typeof assistantActionStates)[number];
+
+/**
+ * A record the assistant is creating or changing for the user. While collecting it
+ * asks one question at a time (with choices where they help); then it shows a summary
+ * (before → after for changes) and saves only when the user confirms with `version`.
+ */
+export const assistantActionSchema = z.strictObject({
+  id: z.uuid(),
+  label: z.string().trim().min(1).max(120),
+  state: z.enum(assistantActionStates),
+  version: z.number().int().positive(),
+  /** The next question, or why the last answer was not accepted followed by the question. */
+  prompt: z.string().trim().min(1).max(600).optional(),
+  choices: z
+    .array(z.strictObject({ label: z.string().trim().min(1).max(120), value: z.string().trim().min(1).max(200) }))
+    .max(12)
+    .optional(),
+  /** The question can be skipped (an optional field). */
+  skippable: z.boolean().optional(),
+  summary: z
+    .array(
+      z.strictObject({
+        field: z.string().trim().min(1).max(120),
+        value: z.string().max(500),
+        before: z.string().max(500).optional(),
+      }),
+    )
+    .max(40)
+    .optional(),
+  /** The saved record, read back from the database. */
+  result: assistantEvidenceSchema.optional(),
+  /** The outcome in words: saved, failed (with the real reason), cancelled or expired. */
+  message: z.string().trim().min(1).max(600).optional(),
+});
+export type AssistantAction = z.infer<typeof assistantActionSchema>;
+
 export const assistantAnswerSchema = z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("answered"),
@@ -103,7 +154,11 @@ export const assistantAnswerSchema = z.discriminatedUnion("status", [
     suggestions: z.array(question).min(1).max(assistantSuggestionLimit),
   }),
   z.strictObject({ status: z.literal("out_of_scope"), message: z.literal(assistantOutOfScopeMessage) }),
-  z.strictObject({ status: z.literal("language_unsupported"), message: z.literal(assistantLanguageUnsupportedMessage) }),
+  z.strictObject({ status: z.literal("action"), action: assistantActionSchema }),
+  z.strictObject({
+    status: z.literal("language_unsupported"),
+    message: z.literal(assistantLanguageUnsupportedMessage),
+  }),
   /**
    * Guidance about Nexora itself (how to do something, where to find it), or a
    * greeting. Links are in-app pages named by module and page; the client builds

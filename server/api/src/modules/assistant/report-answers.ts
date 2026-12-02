@@ -125,11 +125,28 @@ export async function readAssistantReport(
     case "profit-loss": {
       const reports = sources.financeReports;
       if (!reports?.run) return;
-      const window = await resolvePeriod(reports, context, company, intent.period, await companyToday(sources, context, company));
+      const window = await resolvePeriod(
+        reports,
+        context,
+        company,
+        intent.period,
+        await companyToday(sources, context, company),
+      );
       if (!window) return;
-      const { rows, currency, revenue, expenses } = await profitAndLoss(reports, context, company, window.from, window.to);
+      const { rows, currency, revenue, expenses } = await profitAndLoss(
+        reports,
+        context,
+        company,
+        window.from,
+        window.to,
+      );
       const money = (amount: bigint) => `${currency} ${cents(amount)}`;
-      const types = intent.measure === "revenue" ? ["revenue"] : intent.measure === "expenses" ? ["expense"] : ["revenue", "expense"];
+      const types =
+        intent.measure === "revenue"
+          ? ["revenue"]
+          : intent.measure === "expenses"
+            ? ["expense"]
+            : ["revenue", "expense"];
       const accounts = rows
         .filter((row) => types.includes(row.type) && decimal(row.balance, 8, true) !== 0n)
         .sort((a, b) => (abs(decimal(b.balance, 8, true)) > abs(decimal(a.balance, 8, true)) ? 1 : -1));
@@ -141,9 +158,15 @@ export async function readAssistantReport(
         statement: `Revenue ${money(revenue)}, expenses ${money(expenses)}, net ${revenue - expenses >= 0n ? "profit" : "loss"} ${money(abs(revenue - expenses))}.`,
       }[intent.measure];
       return {
-        evidence: accounts.slice(0, limit).map((row) =>
-          cite("nominal-account", row, `${row.name} · ${row.type === "revenue" ? "Revenue" : "Expense"}: ${money(abs(decimal(row.balance, 8, true)))}`),
-        ),
+        evidence: accounts
+          .slice(0, limit)
+          .map((row) =>
+            cite(
+              "nominal-account",
+              row,
+              `${row.name} · ${row.type === "revenue" ? "Revenue" : "Expense"}: ${money(abs(decimal(row.balance, 8, true)))}`,
+            ),
+          ),
         hasMore: accounts.length > limit,
         summary: `${window.label} (${window.from} to ${window.to}), from posted ledger entries. ${figure}`,
       };
@@ -151,16 +174,28 @@ export async function readAssistantReport(
     case "sales-total": {
       const reports = sources.financeReports;
       if (!sources.sales?.salesTotal || !reports?.fiscalYearContaining) return;
-      const window = await resolvePeriod(reports, context, company, intent.period, await companyToday(sources, context, company));
+      const window = await resolvePeriod(
+        reports,
+        context,
+        company,
+        intent.period,
+        await companyToday(sources, context, company),
+      );
       if (!window) return;
       const rows = await sources.sales.salesTotal(context, company, window.from, window.to);
       const first = rows[0];
       if (!first || first.currencies !== 1) return;
       const cents = (value: string) => value.replace(/(\.\d{2})\d*$/, "$1");
       return {
-        evidence: rows.slice(0, limit).map((row) =>
-          cite(row.kind === "invoice" ? "sales-invoice" : "sales-credit", row, `${row.kind === "invoice" ? "Posted invoice" : "Posted credit note"}: ${row.base_currency} ${cents(row.amount)}`),
-        ),
+        evidence: rows
+          .slice(0, limit)
+          .map((row) =>
+            cite(
+              row.kind === "invoice" ? "sales-invoice" : "sales-credit",
+              row,
+              `${row.kind === "invoice" ? "Posted invoice" : "Posted credit note"}: ${row.base_currency} ${cents(row.amount)}`,
+            ),
+          ),
         hasMore: rows.length > limit,
         summary: `${window.label} (${window.from} to ${window.to}): total sales ${first.base_currency} ${cents(first.total)} from ${first.invoices} posted customer ${first.invoices === 1 ? "invoice" : "invoices"} less ${first.credits} credit ${first.credits === 1 ? "note" : "notes"}, including tax, in the base currency.`,
       };
@@ -186,13 +221,24 @@ export async function profitAndLoss(
   const rows: { id: string; code: string; name: string; type: string; balance: string }[] = [];
   let currency = "";
   for (let offset = 0; ; offset += 100) {
-    const page = await reports.run(context, { company_id: company, report: "profit_loss", from, as_of: to, limit: 100, offset });
+    const page = await reports.run(context, {
+      company_id: company,
+      report: "profit_loss",
+      from,
+      as_of: to,
+      limit: 100,
+      offset,
+    });
     currency = page.base_currency;
     rows.push(...page.rows);
     if (offset + 100 >= page.total_rows) break;
   }
-  const revenue = rows.filter((row) => row.type === "revenue").reduce((sum, row) => sum - decimal(row.balance, 8, true), 0n);
-  const expenses = rows.filter((row) => row.type === "expense").reduce((sum, row) => sum + decimal(row.balance, 8, true), 0n);
+  const revenue = rows
+    .filter((row) => row.type === "revenue")
+    .reduce((sum, row) => sum - decimal(row.balance, 8, true), 0n);
+  const expenses = rows
+    .filter((row) => row.type === "expense")
+    .reduce((sum, row) => sum + decimal(row.balance, 8, true), 0n);
   return { rows, currency, revenue, expenses };
 }
 const day = (date: Date) => date.toISOString().slice(0, 10);
@@ -209,11 +255,14 @@ export async function resolvePeriod(
   period: ReportPeriod,
   today: string,
 ): Promise<{ from: string; to: string; label: string } | undefined> {
-  const capped = (from: string, to: string, label: string) => (from > today ? undefined : { from, to: to < today ? to : today, label });
+  const capped = (from: string, to: string, label: string) =>
+    from > today ? undefined : { from, to: to < today ? to : today, label };
   if (period.kind === "range") return capped(period.from, period.to, "Period");
   if (period.kind === "fiscal-label") {
     const year = await reports.fiscalYearContaining?.(context, company, `${period.startYear}-12-31`);
-    return year ? capped(year.start, year.end, `Fiscal year ${period.startYear}-${String(period.startYear + 1).slice(2)}`) : undefined;
+    return year
+      ? capped(year.start, year.end, `Fiscal year ${period.startYear}-${String(period.startYear + 1).slice(2)}`)
+      : undefined;
   }
   const [y, m] = today.split("-").map(Number) as [number, number];
   const back = period.offset === -1;

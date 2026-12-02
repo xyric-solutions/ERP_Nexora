@@ -24,25 +24,98 @@ export interface Guide {
  */
 export const verifiedPages: readonly { module_id: string; page_id: string }[] = (
   [
-    ["sales", ["quotations", "sales-orders", "pick-pack-delivery", "invoices", "recurring-bills", "receipts", "customers"]],
+    [
+      "sales",
+      ["quotations", "sales-orders", "pick-pack-delivery", "invoices", "recurring-bills", "receipts", "customers"],
+    ],
     [
       "purchases",
-      ["purchase-requisitions", "rfqs", "purchase-orders", "goods-receipts", "purchase-bills", "payments", "multi-vendor-payments", "suppliers"],
+      [
+        "purchase-requisitions",
+        "rfqs",
+        "purchase-orders",
+        "goods-receipts",
+        "purchase-bills",
+        "payments",
+        "multi-vendor-payments",
+        "suppliers",
+      ],
     ],
     ["inventory", ["stock-movements", "units-of-measure", "warehouses", "stock-transfers", "products"]],
-    ["banking", ["account-balances", "bank-payments", "bank-receipts", "transfers", "import-statement", "bank-reconciliation", "revaluation"]],
-    ["finance", ["coa-categories", "coa-sections", "nominals", "taxes", "reporting-projects", "reporting-locations", "currencies-fx", "journal-register"]],
+    [
+      "banking",
+      [
+        "account-balances",
+        "bank-payments",
+        "bank-receipts",
+        "transfers",
+        "import-statement",
+        "bank-reconciliation",
+        "revaluation",
+      ],
+    ],
+    [
+      "finance",
+      [
+        "coa-categories",
+        "coa-sections",
+        "nominals",
+        "taxes",
+        "reporting-projects",
+        "reporting-locations",
+        "currencies-fx",
+        "journal-register",
+      ],
+    ],
     [
       "assets",
-      ["assets-dashboard", "assets", "asset-classes", "asset-policies", "asset-transfer", "asset-maintenance", "asset-verification", "asset-revaluation", "asset-disposal", "depreciation-run", "asset-reports"],
+      [
+        "assets-dashboard",
+        "assets",
+        "asset-classes",
+        "asset-policies",
+        "asset-transfer",
+        "asset-maintenance",
+        "asset-verification",
+        "asset-revaluation",
+        "asset-disposal",
+        "depreciation-run",
+        "asset-reports",
+      ],
     ],
     [
       "budget",
-      ["planning-dashboard", "scenarios", "budget-models", "budget-entry", "budget-import", "budget-approval", "forecasts", "commitment-control", "budget-availability", "budget-actual", "planning-reports"],
+      [
+        "planning-dashboard",
+        "scenarios",
+        "budget-models",
+        "budget-entry",
+        "budget-import",
+        "budget-approval",
+        "forecasts",
+        "commitment-control",
+        "budget-availability",
+        "budget-actual",
+        "planning-reports",
+      ],
     ],
     ["fleet", ["vehicles", "drivers", "fuel-register", "maintenance-entries", "fuel-efficiency"]],
     ["manufacturing", ["boms", "production-plans", "production-orders"]],
-    ["hr", ["employees", "employee-record", "positions-org", "organisation-masters", "org-structure", "designations", "jobs", "job-grades", "cost-centres", "work-locations"]],
+    [
+      "hr",
+      [
+        "employees",
+        "employee-record",
+        "positions-org",
+        "organisation-masters",
+        "org-structure",
+        "designations",
+        "jobs",
+        "job-grades",
+        "cost-centres",
+        "work-locations",
+      ],
+    ],
     ["administration", ["companies", "structure"]],
   ] as const
 ).flatMap(([module_id, pages]) => pages.map((page_id) => ({ module_id, page_id })));
@@ -65,14 +138,16 @@ export const guides: readonly Guide[] = [
   {
     id: "approvals",
     title: "Drafts, approvals and posting (maker, checker and poster)",
-    keywords: "approve approval submit post posting draft maker checker poster segregation duties workflow reject why cannot approve own",
+    keywords:
+      "approve approval submit post posting draft maker checker poster segregation duties workflow reject why cannot approve own",
     text: "Most documents in Nexora start as a draft. The person who creates a draft (the maker) submits it for approval, and an approver (the checker) approves or rejects it. Accounting effects are posted in a separate step. For bank payments, bank receipts and their postings the maker, the checker and the poster must be three different people, so you cannot approve or post your own document. Approved documents cannot simply be edited: you reverse or cancel them through their own action, which keeps the audit trail.",
     pages: [],
   },
   {
     id: "sales-cycle",
     title: "The sales cycle: quotation to invoice and receipt",
-    keywords: "sales quotation order delivery invoice receipt customer payment convert next document credit note return",
+    keywords:
+      "sales quotation order delivery invoice receipt customer payment convert next document credit note return",
     text: "Sales documents follow quotation, sales order, delivery and invoice. Create a quotation in {{sales/quotations}}, submit it and have it approved, then convert it into the next document; each document keeps a reference to the one it came from. Orders are in {{sales/sales-orders}} and deliveries in {{sales/pick-pack-delivery}}. A delivery needs stock on hand and uses Prepare stock to create the stock movement. Invoices are in {{sales/invoices}}; after approval, Prepare accounting creates the receivable, which is then submitted, approved and posted. Record a customer's payment in {{sales/receipts}} as a settlement against their open invoices. Credit notes reduce what the customer owes once they are posted and offset against the invoice. Recurring billing is set up in {{sales/recurring-bills}}.",
     pages: [
       ["sales", "quotations"],
@@ -103,7 +178,8 @@ export const guides: readonly Guide[] = [
   {
     id: "purchase-cycle",
     title: "The purchase cycle: request to payment",
-    keywords: "purchase request requisition rfq quotation order goods receipt receive bill supplier payment approver procurement",
+    keywords:
+      "purchase request requisition rfq quotation order goods receipt receive bill supplier payment approver procurement",
     text: "Purchases follow request, request for quotation, purchase order, goods receipt, bill and payment. Start with {{purchases/purchase-requisitions}} and name the approver there; later documents inherit it. Each step is submitted and then approved by the assigned approver before the next one is created: {{purchases/rfqs}}, {{purchases/purchase-orders}}, {{purchases/goods-receipts}}, {{purchases/purchase-bills}} and {{purchases/payments}}. For tracked goods the goods receipt must be posted before the bill is recognised. A supplier payment needs the bank account it is paid from. Several suppliers can be paid together in {{purchases/multi-vendor-payments}}.",
     pages: [
       ["purchases", "purchase-requisitions"],
@@ -125,7 +201,8 @@ export const guides: readonly Guide[] = [
   {
     id: "products",
     title: "Products, units and low-stock levels",
-    keywords: "product item add create sku barcode unit measure low stock reorder level category price cost track inventory",
+    keywords:
+      "product item add create sku barcode unit measure low stock reorder level category price cost track inventory",
     text: "Products are managed in {{inventory/products}}. A product needs a name and a currency; type (goods or service), category, unit, prices, taxes, accounts and the low-stock level are optional settings. When a tracked product's on-hand quantity falls below its low-stock level it appears in the low-stock list. Units of measure are maintained in {{inventory/units-of-measure}} and warehouses in {{inventory/warehouses}}.",
     pages: [
       ["inventory", "products"],
@@ -161,7 +238,8 @@ export const guides: readonly Guide[] = [
   {
     id: "bank-accounts",
     title: "Bank balances, transfers, statements and reconciliation",
-    keywords: "bank account balance transfer between accounts statement import reconcile reconciliation revaluation foreign currency",
+    keywords:
+      "bank account balance transfer between accounts statement import reconcile reconciliation revaluation foreign currency",
     text: "Current balances of each bank and cash account are shown in {{banking/account-balances}}. Move money between your own accounts in {{banking/transfers}}. Upload a bank statement in {{banking/import-statement}} and match it to your records in {{banking/bank-reconciliation}}. Foreign-currency bank balances are revalued in {{banking/revaluation}}.",
     pages: [
       ["banking", "account-balances"],
@@ -182,7 +260,8 @@ export const guides: readonly Guide[] = [
   {
     id: "chart-of-accounts",
     title: "Chart of accounts, taxes, currencies and reporting dimensions",
-    keywords: "chart of accounts nominal account category section tax rate currency exchange rate fx project location dimension",
+    keywords:
+      "chart of accounts nominal account category section tax rate currency exchange rate fx project location dimension",
     text: "The chart of accounts is organised into {{finance/coa-categories}} and {{finance/coa-sections}}, with the accounts themselves in {{finance/nominals}}. Tax definitions are kept in {{finance/taxes}}. Company currencies and exchange rates are in {{finance/currencies-fx}}. Projects and locations used to tag transactions for reporting are in {{finance/reporting-projects}} and {{finance/reporting-locations}}.",
     pages: [
       ["finance", "nominals"],
@@ -195,7 +274,8 @@ export const guides: readonly Guide[] = [
   {
     id: "fixed-assets",
     title: "Fixed assets: registering, depreciation and disposal",
-    keywords: "fixed asset register capitalise depreciation dispose disposal transfer maintenance verification impairment class policy",
+    keywords:
+      "fixed asset register capitalise depreciation dispose disposal transfer maintenance verification impairment class policy",
     text: "Assets are registered from a posted purchase or bank payment line and appear in {{assets/assets}}. The person who creates an asset cannot approve or activate it; another user does. Asset classes and their depreciation settings are in {{assets/asset-classes}}. Monthly depreciation is previewed and posted in {{assets/depreciation-run}}. Transfers, maintenance, physical verification, impairment and disposals are recorded as asset events in {{assets/asset-transfer}}, {{assets/asset-maintenance}}, {{assets/asset-verification}}, {{assets/asset-revaluation}} and {{assets/asset-disposal}}. Lease accounting is not available yet.",
     pages: [
       ["assets", "assets"],
@@ -242,7 +322,8 @@ export const guides: readonly Guide[] = [
   {
     id: "employees",
     title: "Employees and the organisation structure",
-    keywords: "employee hire add staff people directory department branch designation organisation structure job grade cost centre",
+    keywords:
+      "employee hire add staff people directory department branch designation organisation structure job grade cost centre",
     text: "Employees are listed in {{hr/employees}}, where the add-employee wizard creates a draft profile that goes through approval before the hire takes effect. Each employee's details are in {{hr/employee-record}}. The organisation structure (company, divisions, branches and departments) is maintained in {{hr/org-structure}}; a branch sits under a division and a department under a branch. Designations, jobs, job grades, cost centres and work locations each have their own list under {{hr/organisation-masters}}.",
     pages: [
       ["hr", "employees"],

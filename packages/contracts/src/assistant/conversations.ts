@@ -103,6 +103,10 @@ export type UpdateAssistantConversationRequest = z.infer<typeof updateAssistantC
 export const postAssistantMessageRequestSchema = z.strictObject({ question });
 export type PostAssistantMessageRequest = z.infer<typeof postAssistantMessageRequestSchema>;
 
+/** Confirm or cancel an action at the version the user saw. */
+export const assistantActionDecisionSchema = z.strictObject({ version: z.number().int().positive() });
+export type AssistantActionDecision = z.infer<typeof assistantActionDecisionSchema>;
+
 /** The stored question and answer, and the conversation as it now stands. */
 export const assistantMessageTurnSchema = z.strictObject({
   conversation: assistantConversationSchema,

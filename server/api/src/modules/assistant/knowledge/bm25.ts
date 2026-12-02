@@ -46,7 +46,8 @@ export class Bm25Index<T extends { id: string }> {
       for (const word of terms.keys()) this.documentFrequency.set(word, (this.documentFrequency.get(word) ?? 0) + 1);
       return { item, terms, length: words.length };
     });
-    this.averageLength = this.documents.reduce((sum, document) => sum + document.length, 0) / Math.max(1, this.documents.length);
+    this.averageLength =
+      this.documents.reduce((sum, document) => sum + document.length, 0) / Math.max(1, this.documents.length);
   }
 
   search(query: string, limit: number): { item: T; score: number }[] {
@@ -60,7 +61,9 @@ export class Bm25Index<T extends { id: string }> {
           if (!frequency) continue;
           const documents = this.documentFrequency.get(word) ?? 0;
           const idf = Math.log(1 + (count - documents + 0.5) / (documents + 0.5));
-          score += (idf * frequency * (this.k1 + 1)) / (frequency + this.k1 * (1 - this.b + (this.b * length) / this.averageLength));
+          score +=
+            (idf * frequency * (this.k1 + 1)) /
+            (frequency + this.k1 * (1 - this.b + (this.b * length) / this.averageLength));
         }
         return { item, score };
       })

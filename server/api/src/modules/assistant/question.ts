@@ -194,7 +194,12 @@ export type ComparisonQuestion = { kind: "comparison"; records: readonly [Record
  * field but no record type ("email of Amber House"), so only `sources` that
  * have that field are searched and the field is answered for the single match.
  */
-export type SearchQuestion = { kind: "search"; identifier: string; field?: RecordField; sources?: readonly RecordSource[] };
+export type SearchQuestion = {
+  kind: "search";
+  identifier: string;
+  field?: RecordField;
+  sources?: readonly RecordSource[];
+};
 /**
  * A reporting period as the user said it. Relative periods are resolved when the
  * question is answered (from today's date and the company fiscal calendar).
@@ -210,7 +215,12 @@ export type ReportQuestion =
       report: "financial-position" | "budget-spend" | "fixed-asset-value" | "inventory-value";
       asOf?: string;
     }
-  | { kind: "report"; report: "profit-loss"; measure: "revenue" | "expenses" | "profit" | "statement"; period: ReportPeriod }
+  | {
+      kind: "report";
+      report: "profit-loss";
+      measure: "revenue" | "expenses" | "profit" | "statement";
+      period: ReportPeriod;
+    }
   | { kind: "report"; report: "sales-total"; period: ReportPeriod };
 export type ListQuestion = {
   kind:
@@ -510,7 +520,10 @@ const unnamedFieldOf = new RegExp(
     "$",
   "u",
 );
-const unnamedPossessive = new RegExp("^(?:(?:what (?:is|are)|what's|show me|tell me) )?" + namedIdentifier + "'s (" + fieldGroup + ")$", "u");
+const unnamedPossessive = new RegExp(
+  "^(?:(?:what (?:is|are)|what's|show me|tell me) )?" + namedIdentifier + "'s (" + fieldGroup + ")$",
+  "u",
+);
 // Lazy, so the trailing verb phrase ("work in", "are in stock") is never swallowed into the name.
 const lazyName = '("[^"]{1,100}"|[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M} .&_/’\'-]{0,99}?)';
 const departmentOfPerson = new RegExp(
@@ -521,7 +534,10 @@ const unitsInStock = new RegExp(
   "^how many (?:units of )?" + lazyName + " (?:are (?:there )?)?(?:in stock|do we have(?: in stock)?|are left|left)$",
   "u",
 );
-const stockAmount = new RegExp("^how much stock (?:of|for) " + lazyName + " (?:do we have|is (?:there|left)|remains)$", "u");
+const stockAmount = new RegExp(
+  "^how much stock (?:of|for) " + lazyName + " (?:do we have|is (?:there|left)|remains)$",
+  "u",
+);
 
 function quoted(value: string) {
   return value.startsWith('"') ? value : '"' + value.trim() + '"';
@@ -554,7 +570,8 @@ function recordByWiderPhrasing(text: string): RecordQuestion | SearchQuestion | 
   return possessive ? fieldByName(possessive[2]!, possessive[1]!) : null;
 }
 
-const peopleUnit = /^(?:(how many (?:employees|staff|people) (?:are there |do we have |work |are working |are )?(?:in|at|for))|who (?:works|is working) (?:in|at|for)|(?:list|show(?: me)?|which) (?:all )?(?:the )?(?:employees|staff) (?:are )?(?:in|at|from)) (?:the |our )?(.+?)(?: (department|branch))?$/;
+const peopleUnit =
+  /^(?:(how many (?:employees|staff|people) (?:are there |do we have |work |are working |are )?(?:in|at|for))|who (?:works|is working) (?:in|at|for)|(?:list|show(?: me)?|which) (?:all )?(?:the )?(?:employees|staff) (?:are )?(?:in|at|from)) (?:the |our )?(.+?)(?: (department|branch))?$/;
 
 function employeesByUnit(text: string): DirectoryQuestion | ListQuestion | null {
   const match = peopleUnit.exec(text);
@@ -581,22 +598,37 @@ function isSingleRequest(text: string) {
 /** Synonyms for the fixed company-wide questions. */
 function topicIntent(text: string): ListQuestion | null {
   const purchasing = /\b(?:purchase|supplier|vendor|bills?)\b/;
-  if (has(text, /\b(?:low on stock|running low|low[- ]stock|out of stock|need(?:s)? (?:to be )?reorder(?:ed|ing)?|below (?:their |the |its )?(?:reorder|minimum|low[- ]stock) levels?)\b/))
+  if (
+    has(
+      text,
+      /\b(?:low on stock|running low|low[- ]stock|out of stock|need(?:s)? (?:to be )?reorder(?:ed|ing)?|below (?:their |the |its )?(?:reorder|minimum|low[- ]stock) levels?)\b/,
+    )
+  )
     return { kind: "low-stock" };
   if (
     has(text, /\b(?:pos?|purchase orders?)\b/) &&
-    has(text, /\b(?:pending|awaiting|waiting|unapproved|not (?:yet )?approved|for approval|need(?:s|ing)? (?:approval|approving|to be approved))\b/)
+    has(
+      text,
+      /\b(?:pending|awaiting|waiting|unapproved|not (?:yet )?approved|for approval|need(?:s|ing)? (?:approval|approving|to be approved))\b/,
+    )
   )
     return { kind: "pending-purchases" };
-  if (!has(text, purchasing) && has(text, /\b(?:overdue|past due|late (?:invoices|payments))\b/)) return { kind: "overdue-invoices" };
+  if (!has(text, purchasing) && has(text, /\b(?:overdue|past due|late (?:invoices|payments))\b/))
+    return { kind: "overdue-invoices" };
   if (
     !has(text, purchasing) &&
-    has(text, /\b(?:(?:unpaid|outstanding|open) (?:customer |sales )?invoices|owes? us|receivables?|ha(?:s|ve)(?:n't| not) paid(?: us)?)\b/)
+    has(
+      text,
+      /\b(?:(?:unpaid|outstanding|open) (?:customer |sales )?invoices|owes? us|receivables?|ha(?:s|ve)(?:n't| not) paid(?: us)?)\b/,
+    )
   )
     return { kind: "unpaid-invoices" };
   if (
     (has(text, /\bcustomers?\b/) &&
-      has(text, /\b(?:top|biggest|largest|best|most valuable|highest(?:[- ]spending)?|(?:buys?|bought|spends?|spent) the most)\b/)) ||
+      has(
+        text,
+        /\b(?:top|biggest|largest|best|most valuable|highest(?:[- ]spending)?|(?:buys?|bought|spends?|spent) the most)\b/,
+      )) ||
     has(text, /^who (?:buys|bought|spends|spent) the most\b/)
   )
     return { kind: "top-customer-sales" };
@@ -651,15 +683,43 @@ function isoDate(value: string) {
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 }
 
-const monthNames = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const monthNames = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
 const relativePeriods: readonly [RegExp, Extract<ReportPeriod, { kind: "relative" }>][] = [
-  [/^(?:this|the current|current) (?:fiscal|financial) year(?: to date)?$|^(?:fiscal|financial) year to date$|^fytd$/, { kind: "relative", unit: "fiscal-year", offset: 0 }],
-  [/^(?:last|the last|previous|the previous) (?:fiscal|financial) year$/, { kind: "relative", unit: "fiscal-year", offset: -1 }],
-  [/^(?:this|the current|current) month(?: to date)?$|^(?:so far )?this month$|^month to date$|^mtd$/, { kind: "relative", unit: "month", offset: 0 }],
+  [
+    /^(?:this|the current|current) (?:fiscal|financial) year(?: to date)?$|^(?:fiscal|financial) year to date$|^fytd$/,
+    { kind: "relative", unit: "fiscal-year", offset: 0 },
+  ],
+  [
+    /^(?:last|the last|previous|the previous) (?:fiscal|financial) year$/,
+    { kind: "relative", unit: "fiscal-year", offset: -1 },
+  ],
+  [
+    /^(?:this|the current|current) month(?: to date)?$|^(?:so far )?this month$|^month to date$|^mtd$/,
+    { kind: "relative", unit: "month", offset: 0 },
+  ],
   [/^(?:last|the last|previous|the previous) month$/, { kind: "relative", unit: "month", offset: -1 }],
-  [/^(?:this|the current|current) quarter(?: to date)?$|^quarter to date$|^qtd$/, { kind: "relative", unit: "quarter", offset: 0 }],
+  [
+    /^(?:this|the current|current) quarter(?: to date)?$|^quarter to date$|^qtd$/,
+    { kind: "relative", unit: "quarter", offset: 0 },
+  ],
   [/^(?:last|the last|previous|the previous) quarter$/, { kind: "relative", unit: "quarter", offset: -1 }],
-  [/^(?:this|the current|current) (?:calendar )?year(?: to date)?$|^(?:so far )?this year$|^year to date$|^ytd$/, { kind: "relative", unit: "year", offset: 0 }],
+  [
+    /^(?:this|the current|current) (?:calendar )?year(?: to date)?$|^(?:so far )?this year$|^year to date$|^ytd$/,
+    { kind: "relative", unit: "year", offset: 0 },
+  ],
   [/^(?:last|the last|previous|the previous) (?:calendar )?year$/, { kind: "relative", unit: "year", offset: -1 }],
 ];
 
@@ -668,7 +728,10 @@ export function parsePeriod(phrase: string): ReportPeriod | null {
   const text = phrase.replace(/^(?:for|in|during|over|of|from) (?:the )?/, "").trim();
   for (const [pattern, period] of relativePeriods) if (pattern.test(text)) return period;
   const range = /^(?:between )?(\d{4}-\d{2}-\d{2}) (?:and|to|through|until) (\d{4}-\d{2}-\d{2})$/.exec(text);
-  if (range) return isoDate(range[1]!) && isoDate(range[2]!) && range[1]! <= range[2]! ? { kind: "range", from: range[1]!, to: range[2]! } : null;
+  if (range)
+    return isoDate(range[1]!) && isoDate(range[2]!) && range[1]! <= range[2]!
+      ? { kind: "range", from: range[1]!, to: range[2]! }
+      : null;
   const month = new RegExp("^(" + monthNames.join("|") + ") (\\d{4})$").exec(text);
   if (month) {
     const index = monthNames.indexOf(month[1]!);
@@ -690,11 +753,23 @@ const periodSuffix = new RegExp(
 );
 
 const measures: readonly [RegExp, "revenue" | "expenses" | "profit" | "statement" | "sales"][] = [
-  [/^(?:(?:the|our|a|full) )*(?:p ?& ?l|p and l|pnl|profit (?:and|&) loss(?: statement| account| report)?|income statement)$/, "statement"],
+  [
+    /^(?:(?:the|our|a|full) )*(?:p ?& ?l|p and l|pnl|profit (?:and|&) loss(?: statement| account| report)?|income statement)$/,
+    "statement",
+  ],
   [/^(?:(?:the|our|total|net|gross|operating) )*(?:revenue|income|turnover|earnings)$/, "revenue"],
-  [/^(?:(?:the|our|total|gross) )*sales(?: total| amount| value| figure)?$|^how much (?:did we sell|have we sold|sales did we (?:make|do))$/, "sales"],
-  [/^(?:(?:the|our|net|gross|total) )*(?:profit(?: or loss)?|loss|net income|bottom line)$|^how much (?:profit|money) (?:did|have) we (?:make|made)$|^(?:did|have) we (?:make|made) a profit$/, "profit"],
-  [/^(?:(?:the|our|total|operating) )*(?:expenses|expenditure|costs|spending)$|^how much (?:did|have) we spen[dt]$/, "expenses"],
+  [
+    /^(?:(?:the|our|total|gross) )*sales(?: total| amount| value| figure)?$|^how much (?:did we sell|have we sold|sales did we (?:make|do))$/,
+    "sales",
+  ],
+  [
+    /^(?:(?:the|our|net|gross|total) )*(?:profit(?: or loss)?|loss|net income|bottom line)$|^how much (?:profit|money) (?:did|have) we (?:make|made)$|^(?:did|have) we (?:make|made) a profit$/,
+    "profit",
+  ],
+  [
+    /^(?:(?:the|our|total|operating) )*(?:expenses|expenditure|costs|spending)$|^how much (?:did|have) we spen[dt]$/,
+    "expenses",
+  ],
 ];
 
 /** Revenue, profit, expenses, P&L and total sales for a period ("revenue this month", "profit for fy2025-26"). */
@@ -704,9 +779,11 @@ function financialPeriodQuestion(topic: string): ReportQuestion | null {
   const measure = measures.find(([pattern]) => pattern.test(measureText))?.[1];
   if (!measure) return null;
   // Without a period, financial figures default to the current fiscal year to date.
-  const period = suffix ? parsePeriod(suffix[1]!) : { kind: "relative", unit: "fiscal-year", offset: 0 } as const;
+  const period = suffix ? parsePeriod(suffix[1]!) : ({ kind: "relative", unit: "fiscal-year", offset: 0 } as const);
   if (!period) return null;
-  return measure === "sales" ? { kind: "report", report: "sales-total", period } : { kind: "report", report: "profit-loss", measure, period };
+  return measure === "sales"
+    ? { kind: "report", report: "sales-total", period }
+    : { kind: "report", report: "profit-loss", measure, period };
 }
 
 // Interpret the requested measure and scope independently of the user's opening phrasing.

@@ -34,6 +34,7 @@ import {
 } from "./guards.js";
 import { dataIntent, type DataIntent } from "./intents/catalogue.js";
 import { buildAdvicePack } from "./insights/packs.js";
+import { definitionForActionType, matchActionRequest } from "./actions/requests.js";
 import { normalizeIdentifier, parseAssistantQuestion } from "./question.js";
 import {
   assistantRecordSources,
@@ -95,6 +96,9 @@ export async function answerAssistantQuestion(
 ): Promise<AssistantAnswer> {
   if (usesNonLatinScript(input.question) || usesRomanUrdu(input.question)) return languageUnsupported;
   const prior = input.prior_questions ?? (input.previous_question ? [input.previous_question] : []);
+  // A plain request to create or change a record starts collecting it (stored conversations only).
+  const requested = sources.actions ? matchActionRequest(input.question) : undefined;
+  if (requested) return sources.actions!.start(input.question, requested.definition.id, requested.request);
   // The rule-based grammar runs first: exact, free and fast. Questions about how to
   // use Nexora or asking for advice go to Gemini first when it is available.
   const intent = sources.ai && asksForGuidance(input.question) ? null : parseAssistantQuestion(input.question, prior);
@@ -108,9 +112,13 @@ export async function answerAssistantQuestion(
   if (understanding.language !== "en") return languageUnsupported;
   if (understanding.scope === "off_topic" || understanding.intent === "off-topic") return outOfScope;
   if (understanding.intent === "greeting") return greeting;
+  if (understanding.scope === "action") {
+    const definition = definitionForActionType(understanding.action_type);
+    if (definition && sources.actions) return sources.actions.start(input.question, definition.id);
+  }
   if (understanding.scope === "help" || understanding.scope === "action") {
-    // Until the assistant can carry out tasks itself (plan Phase 6), a request to do
-    // something is answered with how to do it in Nexora.
+    // A task the assistant cannot carry out (or outside a stored conversation) is
+    // answered with how to do it in Nexora.
     const query = [understanding.action_type, understanding.help_query].filter(Boolean).join(" ") || undefined;
     return (await sources.ai.help({ question: input.question, query })) ?? notUnderstood(input.question);
   }

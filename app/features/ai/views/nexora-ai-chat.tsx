@@ -6,6 +6,7 @@ import {
   assistantConversationTitleLimit,
   assistantFollowUpContext,
   assistantQuestionLimit,
+  type AssistantAction,
   type AssistantAnswer,
   type AssistantConversation,
   type AssistantEvidence,
@@ -34,7 +35,8 @@ import {
 /** The unsaved conversation used while impersonating (answers are not stored then). */
 const unsaved = "unsaved";
 
-const failureOf = (error: unknown): Failure => (error instanceof ApiError && error.status === 429 ? "rate-limited" : "error");
+const failureOf = (error: unknown): Failure =>
+  error instanceof ApiError && error.status === 429 ? "rate-limited" : "error";
 
 function AssistantAvatar() {
   return (
@@ -68,16 +70,131 @@ function EvidenceList({ evidence, label }: { evidence: readonly AssistantEvidenc
   );
 }
 
+type Decision = "confirm" | "cancel";
+
+/**
+ * A request to create or change a record. The server asks for each detail and
+ * saves only after Confirm; only the latest turn's card can be answered.
+ */
+function ActionCard({
+  action,
+  interactive,
+  onAsk,
+  onDecide,
+}: {
+  action: AssistantAction;
+  interactive: boolean;
+  onAsk: (answer: string) => void;
+  onDecide: (decision: Decision) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<Decision | null>(null);
+  const open = action.state === "collecting" || action.state === "awaiting_confirmation";
+  const live = interactive && open && !busy;
+  async function decide(decision: Decision) {
+    setBusy(decision);
+    try {
+      await onDecide(decision);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const updating = action.summary?.some((row) => row.before !== undefined);
+  return (
+    <section aria-label={action.label} className="grid gap-2.5 rounded-lg border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="font-semibold">{action.label}</strong>
+        <span className="text-xs text-muted-foreground">
+          {
+            {
+              collecting: "Collecting details",
+              awaiting_confirmation: "Waiting for your confirmation",
+              executing: "Saving",
+              completed: "Saved",
+              failed: "Not saved",
+              cancelled: "Cancelled",
+              expired: "Expired",
+            }[action.state]
+          }
+        </span>
+      </div>
+      {action.summary?.length ? (
+        <table className="w-full border-collapse text-xs">
+          <caption className="sr-only">{updating ? "Changes" : "Details"}</caption>
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">Detail</th>
+              {updating ? <th scope="col">Now</th> : null}
+              <th scope="col">{updating ? "New value" : "Value"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {action.summary.map((row) => (
+              <tr key={row.field} className="border-t border-border first:border-t-0">
+                <th scope="row" className="py-1 pe-3 text-start font-normal text-muted-foreground">
+                  {row.field}
+                </th>
+                {updating ? <td className="py-1 pe-2 text-muted-foreground line-through">{row.before}</td> : null}
+                <td className="py-1 whitespace-pre-line">
+                  {updating ? <span className="sr-only">changes to </span> : null}
+                  {row.value}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {action.prompt && open ? <p className="m-0">{action.prompt}</p> : null}
+      {action.message ? <p className="m-0">{action.message}</p> : null}
+      {action.result ? <EvidenceList evidence={[action.result]} label="Saved record" /> : null}
+      {interactive && open ? (
+        <div className="flex flex-wrap gap-2">
+          {action.state === "collecting"
+            ? (action.choices ?? []).map((choice) => (
+                <Button
+                  key={choice.value}
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  disabled={!live}
+                  onClick={() => onAsk(choice.label)}
+                >
+                  {choice.label}
+                </Button>
+              ))
+            : null}
+          {action.state === "collecting" && action.skippable ? (
+            <Button size="sm" variant="outline" type="button" disabled={!live} onClick={() => onAsk("Skip")}>
+              Skip
+            </Button>
+          ) : null}
+          {action.state === "awaiting_confirmation" ? (
+            <Button size="sm" type="button" disabled={!live} onClick={() => void decide("confirm")}>
+              {busy === "confirm" ? "Saving…" : "Confirm"}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="ghost" type="button" disabled={!live} onClick={() => void decide("cancel")}>
+            {busy === "cancel" ? "Cancelling…" : "Cancel"}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function TurnView({
   turn,
   latest,
+  interactive = false,
   onRetry,
   onAsk,
+  onDecide,
 }: {
   turn: Turn;
   latest?: React.Ref<HTMLElement>;
+  interactive?: boolean;
   onRetry: () => void;
   onAsk: (question: string) => void;
+  onDecide?: (action: AssistantAction, decision: Decision) => Promise<void>;
 }) {
   const { answer } = turn;
   return (
@@ -135,6 +252,13 @@ function TurnView({
                 </ul>
               ) : null}
             </>
+          ) : answer.status === "action" ? (
+            <ActionCard
+              action={answer.action}
+              interactive={interactive && Boolean(onDecide)}
+              onAsk={onAsk}
+              onDecide={(decision) => onDecide?.(answer.action, decision) ?? Promise.resolve()}
+            />
           ) : answer.status === "advice" ? (
             <>
               <p className="m-0 whitespace-pre-line">{answer.message}</p>
@@ -149,7 +273,9 @@ function TurnView({
                   ))}
                 </dl>
               </details>
-              {answer.based_on.length ? <EvidenceList evidence={answer.based_on} label="Records behind these figures" /> : null}
+              {answer.based_on.length ? (
+                <EvidenceList evidence={answer.based_on} label="Records behind these figures" />
+              ) : null}
             </>
           ) : answer.status !== "answered" ? (
             <p className="m-0">{answer.message}</p>
@@ -194,10 +320,43 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
   const latestReply = useRef<HTMLElement>(null);
   const composer = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const active = conversations.find(({ id }) => id === activeId);
   const turns = activeId ? threads[activeId] : undefined;
   const waiting = Boolean(turns?.some((turn) => !turn.answer));
   const lastAnswer = turns?.at(-1)?.answer;
+
+  /**
+   * Stores each tab-only conversation on the server once (its questions are asked
+   * again so their answers are stored), oldest first, then removes the tab copy.
+   * Anything not yet started when a request fails stays for the next visit.
+   */
+  async function moveLegacyHistory(companyId: string, key: string) {
+    const storageKey = legacyHistoryKey(key);
+    const pending = [...restoreChatHistory(storageKey).threads].reverse();
+    while (pending.length) {
+      const thread = pending[0]!;
+      try {
+        const sample = exampleQuestions.find(({ id }) => id === thread.id);
+        const created = await api.createAssistantConversation(companyId, csrfToken(), sample?.title);
+        pending.shift();
+        for (const asked of thread.questions) await api.postAssistantMessage(companyId, created.id, asked, csrfToken());
+      } catch {
+        break;
+      }
+    }
+    try {
+      if (pending.length)
+        window.sessionStorage.setItem(storageKey, JSON.stringify({ activeId: null, threads: pending.reverse() }));
+      else window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Browser storage is optional.
+    }
+  }
+
+  useEffect(() => {
+    if (editing === "rename") titleInput.current?.focus();
+  }, [editing]);
 
   // History: move any tab-only history from before conversations were stored, then list.
   useEffect(() => {
@@ -219,35 +378,6 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, company, scope, readOnly]);
 
-  /**
-   * Stores each tab-only conversation on the server once (its questions are asked
-   * again so their answers are stored), oldest first, then removes the tab copy.
-   * Anything not yet started when a request fails stays for the next visit.
-   */
-  async function moveLegacyHistory(companyId: string, key: string) {
-    const storageKey = legacyHistoryKey(key);
-    const pending = [...restoreChatHistory(storageKey).threads].reverse();
-    while (pending.length) {
-      const thread = pending[0]!;
-      try {
-        const sample = exampleQuestions.find(({ id }) => id === thread.id);
-        const created = await api.createAssistantConversation(companyId, csrfToken(), sample?.title);
-        pending.shift();
-        for (const asked of thread.questions)
-          await api.postAssistantMessage(companyId, created.id, asked, csrfToken());
-      } catch {
-        break;
-      }
-    }
-    try {
-      if (pending.length)
-        window.sessionStorage.setItem(storageKey, JSON.stringify({ activeId: null, threads: pending.reverse() }));
-      else window.sessionStorage.removeItem(storageKey);
-    } catch {
-      // Browser storage is optional.
-    }
-  }
-
   useLayoutEffect(() => {
     const log = transcript.current;
     if (log) log.scrollTop = log.scrollHeight;
@@ -263,7 +393,10 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
   }, [lastAnswer]);
 
   function settle(id: string, turn: Turn, answer: AssistantAnswer | Failure) {
-    setThreads((current) => ({ ...current, [id]: (current[id] ?? []).map((entry) => (entry === turn ? { ...entry, answer } : entry)) }));
+    setThreads((current) => ({
+      ...current,
+      [id]: (current[id] ?? []).map((entry) => (entry === turn ? { ...entry, answer } : entry)),
+    }));
   }
 
   function openConversation(id: string | null) {
@@ -309,7 +442,11 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
       setActiveId(unsaved);
       setThreads((current) => ({ ...current, [unsaved]: [...before, turn] }));
       try {
-        const answer = await api.askAssistant({ company_id: company, question: prompt, ...assistantFollowUpContext(before) });
+        const answer = await api.askAssistant({
+          company_id: company,
+          question: prompt,
+          ...assistantFollowUpContext(before),
+        });
         settle(unsaved, turn, assistantAnswerSchema.parse(answer));
       } catch (error) {
         settle(unsaved, turn, failureOf(error));
@@ -338,6 +475,24 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
       setConversations((current) => [stored.conversation, ...current.filter((entry) => entry.id !== target)]);
     } catch (error) {
       settle(target, turn, failureOf(error));
+    }
+  }
+
+  /** Confirms or cancels the request shown in a turn, then shows it as the server left it. */
+  async function decide(turn: Turn, action: AssistantAction, decision: Decision) {
+    if (!company || !activeId || activeId === unsaved) return;
+    const id = activeId;
+    setNotice("");
+    try {
+      const call = decision === "confirm" ? api.confirmAssistantAction : api.cancelAssistantAction;
+      const updated = await call.call(api, company, action.id, action.version, csrfToken());
+      settle(id, turn, { status: "action", action: updated });
+    } catch {
+      setNotice(
+        decision === "confirm"
+          ? "The request couldn’t be confirmed. Please try again."
+          : "The request couldn’t be cancelled. Please try again.",
+      );
     }
   }
 
@@ -401,7 +556,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                   value={titleDraft}
                   maxLength={assistantConversationTitleLimit}
                   className="h-9 w-56 max-w-full"
-                  autoFocus
+                  ref={titleInput}
                   onChange={(event) => setTitleDraft(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") setEditing(null);
@@ -532,8 +687,10 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                     key={index}
                     turn={turn}
                     latest={index === (turns?.length ?? 0) - 1 ? latestReply : undefined}
+                    interactive={!readOnly && !waiting && index === (turns?.length ?? 0) - 1}
                     onRetry={() => retry(turn)}
                     onAsk={(suggestion) => void sendQuestion(suggestion)}
+                    onDecide={(action, decision) => decide(turn, action, decision)}
                   />
                 ))
               )

@@ -164,6 +164,27 @@ export class SourceAssistantConversationRepository {
     });
   }
 
+  /**
+   * Replaces a stored answer, so a reopened conversation shows an action as it ended
+   * (saved, failed or cancelled), not as it was first asked.
+   */
+  replaceAnswer(owner: ConversationOwner, id: string, sequence: number, answer: AssistantAnswer) {
+    return this.run(owner, async (client) => {
+      const owned = await client.query(`select 1 from assistant_conversation where ${ownedBy} and id=$4`, [
+        owner.tenantId,
+        owner.companyId,
+        owner.userId,
+        id,
+      ]);
+      if (!owned.rowCount) return false;
+      const updated = await client.query(
+        "update assistant_message set payload=$4 where tenant_id=$1 and conversation_id=$2 and sequence=$3 and role='assistant'",
+        [owner.tenantId, id, sequence, { answer: assistantAnswerSchema.parse(answer) }],
+      );
+      return updated.rowCount === 1;
+    });
+  }
+
   /** Deletes the conversation and its messages; false when it is not the owner's. */
   remove(owner: ConversationOwner, id: string): Promise<boolean> {
     return this.run(owner, async (client) => {

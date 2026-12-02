@@ -1,5 +1,10 @@
 import { assistantContextLimit } from "@nexora/contracts";
-import { catalogueDescription, understandingJsonSchema, understandingSchema, type Understanding } from "../intents/catalogue.js";
+import {
+  catalogueDescription,
+  understandingJsonSchema,
+  understandingSchema,
+  type Understanding,
+} from "../intents/catalogue.js";
 import type { GeminiClient } from "./client.js";
 
 /**
@@ -48,7 +53,9 @@ export async function understand(
   const earlier = input.prior.slice(-assistantContextLimit);
   const user = [
     `Today: ${input.today}`,
-    earlier.length ? `<earlier>\n${earlier.map((prompt, index) => `${index + 1}. ${fence(prompt)}`).join("\n")}\n</earlier>` : "",
+    earlier.length
+      ? `<earlier>\n${earlier.map((prompt, index) => `${index + 1}. ${fence(prompt)}`).join("\n")}\n</earlier>`
+      : "",
     `<message>\n${fence(input.question)}\n</message>`,
   ]
     .filter(Boolean)

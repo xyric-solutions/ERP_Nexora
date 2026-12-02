@@ -26,7 +26,11 @@ export function previousMonths(today: string, count: number) {
   return Array.from({ length: count }, (_, index) => {
     const start = new Date(Date.UTC(year, month - 1 - (count - index), 1));
     const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
-    return { label: start.toISOString().slice(0, 7), from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
+    return {
+      label: start.toISOString().slice(0, 7),
+      from: start.toISOString().slice(0, 10),
+      to: end.toISOString().slice(0, 10),
+    };
   });
 }
 
@@ -54,9 +58,15 @@ export async function buildAdvicePack(
       fact(`${name} outstanding (${row.currency}, ${row.items} open items)`, money(row.outstanding, row.currency));
       fact(`${name} not yet due (${row.currency})`, money(row.current, row.currency));
       fact(`${name} 1–30 days overdue (${row.currency})`, money(row.days_1_30, row.currency));
-      fact(`${name} 31–90 days overdue (${row.currency})`, money(cents(decimal(row.days_31_60, 8, true) + decimal(row.days_61_90, 8, true)), row.currency));
+      fact(
+        `${name} 31–90 days overdue (${row.currency})`,
+        money(cents(decimal(row.days_31_60, 8, true) + decimal(row.days_61_90, 8, true)), row.currency),
+      );
       fact(`${name} over 90 days overdue (${row.currency})`, money(row.days_over_90, row.currency));
-      fact(`Share of ${name.toLowerCase()} over 90 days overdue (${row.currency})`, percent(decimal(row.days_over_90, 8, true), outstanding));
+      fact(
+        `Share of ${name.toLowerCase()} over 90 days overdue (${row.currency})`,
+        percent(decimal(row.days_over_90, 8, true), outstanding),
+      );
     }
   };
   const monthly = async (measures: ("revenue" | "expenses")[]) => {
@@ -64,18 +74,28 @@ export async function buildAdvicePack(
     if (!reports?.run) return;
     for (const month of previousMonths(asOf, 3)) {
       const result = await profitAndLoss(reports, context, company, month.from, month.to);
-      if (measures.includes("revenue")) fact(`Revenue in ${month.label}`, money(cents(result.revenue), result.currency));
-      if (measures.includes("expenses")) fact(`Expenses in ${month.label}`, money(cents(result.expenses), result.currency));
+      if (measures.includes("revenue"))
+        fact(`Revenue in ${month.label}`, money(cents(result.revenue), result.currency));
+      if (measures.includes("expenses"))
+        fact(`Expenses in ${month.label}`, money(cents(result.expenses), result.currency));
     }
   };
 
   switch (topic) {
     case "cash-flow": {
-      const accounts = await sources.banking?.listAccounts(context, bankAccountDirectoryQuerySchema.parse({ company_id: company, limit: 20 }));
+      const accounts = await sources.banking?.listAccounts(
+        context,
+        bankAccountDirectoryQuerySchema.parse({ company_id: company, limit: 20 }),
+      );
       for (const account of accounts?.items ?? []) {
         const balance = money(cents(decimal(account.ledger_balance, 8, true)), account.currency);
         fact(`Bank balance: ${account.account_name}`, balance);
-        basedOn.push({ source: "bank-account", record_id: account.id, label: account.account_name, detail: `Ledger balance: ${balance}` });
+        basedOn.push({
+          source: "bank-account",
+          record_id: account.id,
+          label: account.account_name,
+          detail: `Ledger balance: ${balance}`,
+        });
       }
       await ageing("receivable");
       await ageing("payable");
@@ -86,10 +106,17 @@ export async function buildAdvicePack(
       await ageing("receivable");
       const overdue = (await sources.sales?.overdueInvoices(context, company)) ?? [];
       fact("Overdue customer invoices", String(overdue.length));
-      for (const invoice of [...overdue].sort((a, b) => (decimal(b.overdue, 8, true) > decimal(a.overdue, 8, true) ? 1 : -1)).slice(0, 5)) {
+      for (const invoice of [...overdue]
+        .sort((a, b) => (decimal(b.overdue, 8, true) > decimal(a.overdue, 8, true) ? 1 : -1))
+        .slice(0, 5)) {
         const amount = money(cents(decimal(invoice.overdue, 8, true)), invoice.currency);
         fact(`Overdue invoice ${invoice.code}`, amount);
-        basedOn.push({ source: "sales-invoice", record_id: invoice.id, label: invoice.code, detail: `Overdue: ${amount}` });
+        basedOn.push({
+          source: "sales-invoice",
+          record_id: invoice.id,
+          label: invoice.code,
+          detail: `Overdue: ${amount}`,
+        });
       }
       break;
     }
@@ -123,7 +150,12 @@ export async function buildAdvicePack(
         const amount = money(cents(decimal(account.balance, 8, true)), result.currency);
         fact(`Expense account ${account.code} ${account.name}`, amount);
         fact(`Share of expenses: ${account.code}`, percent(decimal(account.balance, 8, true), result.expenses));
-        basedOn.push({ source: "nominal-account", record_id: account.id, label: account.code, detail: `${account.name}: ${amount}` });
+        basedOn.push({
+          source: "nominal-account",
+          record_id: account.id,
+          label: account.code,
+          detail: `${account.name}: ${amount}`,
+        });
       }
       await monthly(["expenses"]);
       break;
@@ -133,14 +165,20 @@ export async function buildAdvicePack(
       for (const month of previousMonths(asOf, 3)) {
         const rows = (await sources.sales?.salesTotal?.(context, company, month.from, month.to)) ?? [];
         const first = rows[0];
-        if (first && first.currencies === 1) fact(`Sales in ${month.label}`, money(cents(decimal(first.total, 8, true)), first.base_currency));
+        if (first && first.currencies === 1)
+          fact(`Sales in ${month.label}`, money(cents(decimal(first.total, 8, true)), first.base_currency));
       }
       const leaders = (await sources.sales?.topCustomerSales?.(context, company)) ?? [];
       const leader = leaders[0];
       if (leader) {
         const total = money(cents(decimal(leader.total, 8, true)), leader.base_currency);
         fact(`Top customer by sales: ${leader.customer_name}`, total);
-        basedOn.push({ source: "customer", record_id: leader.customer_id, label: leader.customer_code, detail: `${leader.customer_name}: ${total}` });
+        basedOn.push({
+          source: "customer",
+          record_id: leader.customer_id,
+          label: leader.customer_code,
+          detail: `${leader.customer_name}: ${total}`,
+        });
       }
       if (!reports) break;
       break;

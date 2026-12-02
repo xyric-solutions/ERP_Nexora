@@ -158,7 +158,8 @@ export const understandingJsonSchema = {
   required: ["language", "scope", "intent"],
 } as const;
 
-export type DataIntent = RecordQuestion | DirectoryQuestion | ComparisonQuestion | ListQuestion | ReportQuestion | SearchQuestion;
+export type DataIntent =
+  RecordQuestion | DirectoryQuestion | ComparisonQuestion | ListQuestion | ReportQuestion | SearchQuestion;
 
 const identifier = (value: string) => normalizeIdentifier(value.replace(/^["'“”]+|["'“”]+$/g, ""));
 /** Whether a value looks like a code of the source ("CUS-001" for customers). */
@@ -167,7 +168,8 @@ function isCodeOf(source: RecordSource, value: string) {
   return Boolean(prefix && assistantEntities[source].prefixes.includes(prefix));
 }
 const displayName = (source: RecordSource) => assistantEntities[source].names[0]!;
-const plural = (name: string) => (name.endsWith("s") ? name : name.endsWith("y") ? name.slice(0, -1) + "ies" : name + "s");
+const plural = (name: string) =>
+  name.endsWith("s") ? name : name.endsWith("y") ? name.slice(0, -1) + "ies" : name + "s";
 
 /** The data intent the model chose, checked against what each source supports; null when it does not fit. */
 export function dataIntent(understanding: Understanding): DataIntent | null {
@@ -184,7 +186,8 @@ export function dataIntent(understanding: Understanding): DataIntent | null {
       return { kind: "record", source, identifier: identifier(understanding.identifier), field: requested };
     }
     case "comparison": {
-      if (!source || !understanding.identifier || !understanding.second_identifier || !field || field === "record") return null;
+      if (!source || !understanding.identifier || !understanding.second_identifier || !field || field === "record")
+        return null;
       if (!hasField(source, field)) return null;
       const [first, second] = [identifier(understanding.identifier), identifier(understanding.second_identifier)];
       if (first === second) return null;
@@ -201,7 +204,9 @@ export function dataIntent(understanding: Understanding): DataIntent | null {
         ? {
             kind: "search",
             identifier: identifier(understanding.identifier),
-            ...(field && field !== "record" ? { field, sources: recordSources.filter((candidate) => hasField(candidate, field)) } : {}),
+            ...(field && field !== "record"
+              ? { field, sources: recordSources.filter((candidate) => hasField(candidate, field)) }
+              : {}),
           }
         : null;
     case "directory-list":
@@ -215,7 +220,8 @@ export function dataIntent(understanding: Understanding): DataIntent | null {
       };
       const filterField = understanding.filter_field;
       if (!filterField) return understanding.date_from ? withDates(request, "date", understanding) : request;
-      if (filterField === "date" || filterField === "created_date") return withDates(request, filterField, understanding);
+      if (filterField === "date" || filterField === "created_date")
+        return withDates(request, filterField, understanding);
       if (filterField === "record" || !hasField(source, filterField) || !understanding.filter_value) return null;
       return { ...request, filter: { field: filterField, value: identifier(understanding.filter_value) } };
     }
@@ -223,7 +229,9 @@ export function dataIntent(understanding: Understanding): DataIntent | null {
       const report = understanding.report;
       if (!report) return null;
       if (report === "profit-loss" || report === "sales-total") {
-        const period = understanding.period ? parsePeriod(understanding.period.toLowerCase()) : parsePeriod("this fiscal year");
+        const period = understanding.period
+          ? parsePeriod(understanding.period.toLowerCase())
+          : parsePeriod("this fiscal year");
         if (!period) return null;
         return report === "sales-total"
           ? { kind: "report", report, period }
@@ -238,7 +246,11 @@ export function dataIntent(understanding: Understanding): DataIntent | null {
   }
 }
 
-function withDates(request: DirectoryQuestion, field: "date" | "created_date", understanding: Understanding): DirectoryQuestion | null {
+function withDates(
+  request: DirectoryQuestion,
+  field: "date" | "created_date",
+  understanding: Understanding,
+): DirectoryQuestion | null {
   const from = understanding.date_from;
   const through = understanding.date_to ?? from;
   if (!from || !through || from > through || !hasField(request.source, field)) return null;
@@ -248,7 +260,10 @@ function withDates(request: DirectoryQuestion, field: "date" | "created_date", u
 /** The catalogue as the model sees it: sources with their names and readable fields. */
 export function catalogueDescription() {
   const sources = recordSources
-    .map((source) => `- ${source} (${assistantEntities[source].names.join(", ")}): fields ${assistantEntities[source].fields.join(", ")}`)
+    .map(
+      (source) =>
+        `- ${source} (${assistantEntities[source].names.join(", ")}): fields ${assistantEntities[source].fields.join(", ")}`,
+    )
     .join("\n");
   return `Record sources and the fields each one has:\n${sources}
 Reports: ${reportKinds.join(", ")} (profit-loss takes measure: ${reportMeasures.join(", ")}).

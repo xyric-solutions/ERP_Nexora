@@ -2,6 +2,7 @@ import type { AssistantAi } from "../records.js";
 import { GeminiClient, type GeminiLogEvent } from "./client.js";
 import { answerAdvice } from "./advice.js";
 import { answerHelp } from "./help.js";
+import { extractActionRequest } from "../actions/requests.js";
 import { understand } from "./understand.js";
 
 export { GeminiClient, GeminiError } from "./client.js";
@@ -28,5 +29,6 @@ export function createGeminiAssistant(options: {
     understand: (input) => understand(client, input),
     help: (input) => answerHelp(client, input),
     advise: (input) => answerAdvice(client, input),
+    extract: (definition, question) => extractActionRequest(client, definition, question),
   };
 }

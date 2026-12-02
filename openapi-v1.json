@@ -68375,6 +68375,244 @@
         }
       }
     },
+    "/assistant/actions/{id}/confirm": {
+      "post": {
+        "operationId": "confirmAssistantAction",
+        "summary": "Save an assistant request at the version the user checked; a repeat saves nothing twice",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-csrf-token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantActionDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/actions/{id}/cancel": {
+      "post": {
+        "operationId": "cancelAssistantAction",
+        "summary": "Cancel an unfinished assistant request",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-csrf-token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantActionDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe structured error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/manufacturing/material-balance": {
       "get": {
         "operationId": "getManufacturingMaterialBalance",
@@ -130103,6 +130341,192 @@
             "properties": {
               "status": {
                 "type": "string",
+                "const": "action"
+              },
+              "action": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "collecting",
+                      "awaiting_confirmation",
+                      "executing",
+                      "completed",
+                      "failed",
+                      "cancelled",
+                      "expired"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
+                  "choices": {
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "skippable": {
+                    "type": "boolean"
+                  },
+                  "summary": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "value": {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "before": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "result": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "sales-order",
+                          "sales-invoice",
+                          "quotation",
+                          "sales-delivery",
+                          "sales-return",
+                          "sales-credit",
+                          "recurring-bill",
+                          "purchase-order",
+                          "purchase-request",
+                          "purchase-quotation",
+                          "goods-receipt",
+                          "supplier-bill",
+                          "supplier-payment",
+                          "multi-supplier-payment",
+                          "customer",
+                          "supplier",
+                          "product",
+                          "warehouse",
+                          "stock-movement",
+                          "bank-account",
+                          "bank-payment",
+                          "bank-receipt",
+                          "bank-transfer",
+                          "employee",
+                          "manufacturing-order",
+                          "production-plan",
+                          "bill-of-materials",
+                          "fleet-vehicle",
+                          "fleet-driver",
+                          "fleet-fuel",
+                          "fleet-maintenance",
+                          "asset",
+                          "budget-version",
+                          "tax-definition",
+                          "journal",
+                          "expense-account",
+                          "nominal-account",
+                          "project",
+                          "location"
+                        ]
+                      },
+                      "record_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "detail": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "record_id",
+                      "label",
+                      "detail"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  }
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "state",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "status",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
                 "const": "language_unsupported"
               },
               "message": {
@@ -130293,6 +130717,194 @@
             "additionalProperties": false
           }
         ]
+      },
+      "AssistantAction": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "collecting",
+              "awaiting_confirmation",
+              "executing",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "choices": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "skippable": {
+            "type": "boolean"
+          },
+          "summary": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "before": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "field",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "sales-order",
+                  "sales-invoice",
+                  "quotation",
+                  "sales-delivery",
+                  "sales-return",
+                  "sales-credit",
+                  "recurring-bill",
+                  "purchase-order",
+                  "purchase-request",
+                  "purchase-quotation",
+                  "goods-receipt",
+                  "supplier-bill",
+                  "supplier-payment",
+                  "multi-supplier-payment",
+                  "customer",
+                  "supplier",
+                  "product",
+                  "warehouse",
+                  "stock-movement",
+                  "bank-account",
+                  "bank-payment",
+                  "bank-receipt",
+                  "bank-transfer",
+                  "employee",
+                  "manufacturing-order",
+                  "production-plan",
+                  "bill-of-materials",
+                  "fleet-vehicle",
+                  "fleet-driver",
+                  "fleet-fuel",
+                  "fleet-maintenance",
+                  "asset",
+                  "budget-version",
+                  "tax-definition",
+                  "journal",
+                  "expense-account",
+                  "nominal-account",
+                  "project",
+                  "location"
+                ]
+              },
+              "record_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "detail": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "source",
+              "record_id",
+              "label",
+              "detail"
+            ],
+            "additionalProperties": false
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantActionDecision": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
       },
       "AssistantConversation": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -130668,6 +131280,192 @@
                           "required": [
                             "status",
                             "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "action"
+                            },
+                            "action": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "collecting",
+                                    "awaiting_confirmation",
+                                    "executing",
+                                    "completed",
+                                    "failed",
+                                    "cancelled",
+                                    "expired"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "prompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 600
+                                },
+                                "choices": {
+                                  "maxItems": 12,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "label",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "skippable": {
+                                  "type": "boolean"
+                                },
+                                "summary": {
+                                  "maxItems": 40,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                      },
+                                      "before": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "result": {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "sales-order",
+                                        "sales-invoice",
+                                        "quotation",
+                                        "sales-delivery",
+                                        "sales-return",
+                                        "sales-credit",
+                                        "recurring-bill",
+                                        "purchase-order",
+                                        "purchase-request",
+                                        "purchase-quotation",
+                                        "goods-receipt",
+                                        "supplier-bill",
+                                        "supplier-payment",
+                                        "multi-supplier-payment",
+                                        "customer",
+                                        "supplier",
+                                        "product",
+                                        "warehouse",
+                                        "stock-movement",
+                                        "bank-account",
+                                        "bank-payment",
+                                        "bank-receipt",
+                                        "bank-transfer",
+                                        "employee",
+                                        "manufacturing-order",
+                                        "production-plan",
+                                        "bill-of-materials",
+                                        "fleet-vehicle",
+                                        "fleet-driver",
+                                        "fleet-fuel",
+                                        "fleet-maintenance",
+                                        "asset",
+                                        "budget-version",
+                                        "tax-definition",
+                                        "journal",
+                                        "expense-account",
+                                        "nominal-account",
+                                        "project",
+                                        "location"
+                                      ]
+                                    },
+                                    "record_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "detail": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "record_id",
+                                    "label",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "message": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 600
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label",
+                                "state",
+                                "version"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "action"
                           ],
                           "additionalProperties": false
                         },
@@ -131160,6 +131958,192 @@
                             "properties": {
                               "status": {
                                 "type": "string",
+                                "const": "action"
+                              },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "collecting",
+                                      "awaiting_confirmation",
+                                      "executing",
+                                      "completed",
+                                      "failed",
+                                      "cancelled",
+                                      "expired"
+                                    ]
+                                  },
+                                  "version": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "prompt": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  },
+                                  "choices": {
+                                    "maxItems": 12,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "skippable": {
+                                    "type": "boolean"
+                                  },
+                                  "summary": {
+                                    "maxItems": 40,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        },
+                                        "before": {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        }
+                                      },
+                                      "required": [
+                                        "field",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "result": {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "sales-order",
+                                          "sales-invoice",
+                                          "quotation",
+                                          "sales-delivery",
+                                          "sales-return",
+                                          "sales-credit",
+                                          "recurring-bill",
+                                          "purchase-order",
+                                          "purchase-request",
+                                          "purchase-quotation",
+                                          "goods-receipt",
+                                          "supplier-bill",
+                                          "supplier-payment",
+                                          "multi-supplier-payment",
+                                          "customer",
+                                          "supplier",
+                                          "product",
+                                          "warehouse",
+                                          "stock-movement",
+                                          "bank-account",
+                                          "bank-payment",
+                                          "bank-receipt",
+                                          "bank-transfer",
+                                          "employee",
+                                          "manufacturing-order",
+                                          "production-plan",
+                                          "bill-of-materials",
+                                          "fleet-vehicle",
+                                          "fleet-driver",
+                                          "fleet-fuel",
+                                          "fleet-maintenance",
+                                          "asset",
+                                          "budget-version",
+                                          "tax-definition",
+                                          "journal",
+                                          "expense-account",
+                                          "nominal-account",
+                                          "project",
+                                          "location"
+                                        ]
+                                      },
+                                      "record_id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "detail": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "record_id",
+                                      "label",
+                                      "detail"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "message": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "state",
+                                  "version"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
                                 "const": "language_unsupported"
                               },
                               "message": {
@@ -131572,6 +132556,192 @@
                             "required": [
                               "status",
                               "message"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "action"
+                              },
+                              "action": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "collecting",
+                                      "awaiting_confirmation",
+                                      "executing",
+                                      "completed",
+                                      "failed",
+                                      "cancelled",
+                                      "expired"
+                                    ]
+                                  },
+                                  "version": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "prompt": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  },
+                                  "choices": {
+                                    "maxItems": 12,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "skippable": {
+                                    "type": "boolean"
+                                  },
+                                  "summary": {
+                                    "maxItems": 40,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        },
+                                        "before": {
+                                          "type": "string",
+                                          "maxLength": 500
+                                        }
+                                      },
+                                      "required": [
+                                        "field",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "result": {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "sales-order",
+                                          "sales-invoice",
+                                          "quotation",
+                                          "sales-delivery",
+                                          "sales-return",
+                                          "sales-credit",
+                                          "recurring-bill",
+                                          "purchase-order",
+                                          "purchase-request",
+                                          "purchase-quotation",
+                                          "goods-receipt",
+                                          "supplier-bill",
+                                          "supplier-payment",
+                                          "multi-supplier-payment",
+                                          "customer",
+                                          "supplier",
+                                          "product",
+                                          "warehouse",
+                                          "stock-movement",
+                                          "bank-account",
+                                          "bank-payment",
+                                          "bank-receipt",
+                                          "bank-transfer",
+                                          "employee",
+                                          "manufacturing-order",
+                                          "production-plan",
+                                          "bill-of-materials",
+                                          "fleet-vehicle",
+                                          "fleet-driver",
+                                          "fleet-fuel",
+                                          "fleet-maintenance",
+                                          "asset",
+                                          "budget-version",
+                                          "tax-definition",
+                                          "journal",
+                                          "expense-account",
+                                          "nominal-account",
+                                          "project",
+                                          "location"
+                                        ]
+                                      },
+                                      "record_id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "detail": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "record_id",
+                                      "label",
+                                      "detail"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "message": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "state",
+                                  "version"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "action"
                             ],
                             "additionalProperties": false
                           },

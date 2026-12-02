@@ -6,7 +6,7 @@ import { fence } from "./understand.js";
 
 /** Shown when the knowledge base has nothing on the question (no model call is made). */
 export const noGuidanceMessage =
-  "I don't have guidance on that in Nexora's help yet. Try asking about a module or task, for example \"How do I record a bank payment?\" or \"Where do I find customer invoices?\"";
+  'I don\'t have guidance on that in Nexora\'s help yet. Try asking about a module or task, for example "How do I record a bank payment?" or "Where do I find customer invoices?"';
 
 export const helpInstruction = `You are the Nexora AI Assistant inside Nexora ERP, an ERP platform developed by Xyric. You answer one question about using Nexora.
 
@@ -27,7 +27,11 @@ const helpReplySchema = z.object({
 });
 const helpReplyJsonSchema = {
   type: "object",
-  properties: { answer: { type: "string" }, answered: { type: "boolean" }, used: { type: "array", items: { type: "string" } } },
+  properties: {
+    answer: { type: "string" },
+    answered: { type: "boolean" },
+    used: { type: "array", items: { type: "string" } },
+  },
   required: ["answer", "answered", "used"],
 } as const;
 
@@ -71,7 +75,8 @@ export async function answerHelp(
   if (invented.test(reply.answer)) return undefined;
   // Links only for an actual answer, from the passages it relied on.
   // The model sometimes cites "fixed-assets" for "guide:fixed-assets": accept the id without its kind.
-  const cited = (passage: KnowledgePassage) => reply.used.some((id) => id === passage.id || passage.id.endsWith(`:${id}`));
+  const cited = (passage: KnowledgePassage) =>
+    reply.used.some((id) => id === passage.id || passage.id.endsWith(`:${id}`));
   const used = reply.answered ? passages.filter(cited) : [];
   return { status: "help", message: reply.answer, links: linksOf(used) };
 }

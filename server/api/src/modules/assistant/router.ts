@@ -6,11 +6,14 @@ import {
   assistantConversationListQuerySchema,
   assistantConversationSchema,
   assistantConversationScopeSchema,
+  assistantActionDecisionSchema,
+  assistantActionSchema,
   assistantMessageTurnSchema,
   assistantQuestionSchema,
   createAssistantConversationRequestSchema,
   postAssistantMessageRequestSchema,
   updateAssistantConversationRequestSchema,
+  type AssistantAnswer,
   type AssistantQuestion,
 } from "@nexora/contracts";
 import { z } from "zod";
@@ -25,6 +28,9 @@ import {
   type SourceAssistantConversationRepository,
 } from "./conversations.js";
 import type { AssistantRateLimiter } from "./rate-limit.js";
+import { actionDefinition, type ActionSources } from "./actions/definitions.js";
+import { cancelAction, confirmAction, continueAction, startAction, type ActionRuntime } from "./actions/engine.js";
+import type { SourceAssistantActionRepository } from "./actions/store.js";
 import { answerAssistantQuestion, type AssistantSources } from "./service.js";
 
 const conversationId = z.uuid();
@@ -36,9 +42,22 @@ export function createAssistantRouter(
     allowedOrigins: ReadonlySet<string>;
     /** Per-user question limit; without one (tests, local tools) questions are not limited. */
     rateLimiter?: AssistantRateLimiter | undefined;
+    /** Creating and changing records from a conversation; without it such requests get guidance. */
+    actions?:
+      | {
+          sources: ActionSources;
+          store: Pick<
+            SourceAssistantActionRepository,
+            "open" | "get" | "create" | "update" | "claim" | "attachMessage"
+          >;
+        }
+      | undefined;
     /** Stored conversations; without them only the stateless question route is served. */
     conversations?:
-      | Pick<SourceAssistantConversationRepository, "list" | "get" | "create" | "update" | "remove" | "context" | "append">
+      | Pick<
+          SourceAssistantConversationRepository,
+          "list" | "get" | "create" | "update" | "remove" | "context" | "append" | "replaceAnswer"
+        >
       | undefined;
   },
 ) {
@@ -66,9 +85,11 @@ export function createAssistantRouter(
     }
   }
 
-  async function answer(context: BankingActorContext, input: AssistantQuestion) {
+  async function answer(context: BankingActorContext, input: AssistantQuestion, extra: Partial<AssistantSources> = {}) {
     try {
-      return assistantAnswerSchema.parse(await answerAssistantQuestion(dependencies.sources, context, input));
+      return assistantAnswerSchema.parse(
+        await answerAssistantQuestion({ ...dependencies.sources, ...extra }, context, input),
+      );
     } catch (error) {
       if ((error instanceof InventoryError || error instanceof ProcurementError) && error.status === 503)
         throw new HttpError(503, "ASSISTANT_SOURCE_UNAVAILABLE", "The requested source is temporarily unavailable.");
@@ -94,7 +115,8 @@ export function createAssistantRouter(
     const scope: ConversationOwner = { tenantId: context.tenantId, companyId: company, userId: context.actor.userId };
     return { repository, context, scope };
   }
-  const scopeOf = (req: Request) => assistantConversationScopeSchema.parse({ company_id: req.query.company_id }).company_id;
+  const scopeOf = (req: Request) =>
+    assistantConversationScopeSchema.parse({ company_id: req.query.company_id }).company_id;
 
   router.get("/conversations", async (req, res) => {
     const query = assistantConversationListQuerySchema.parse(req.query);
@@ -139,7 +161,28 @@ export function createAssistantRouter(
     const prior = await repository.context(scope, id);
     if (!prior) throw notFound();
     await limit(context, res);
-    const reply = await answer(context, { company_id: company, question, ...prior });
+    const runtime = actionRuntime(context, scope, company, id);
+    // An unfinished action takes the message as its next answer; otherwise it is a question.
+    const pending = runtime && (await dependencies.actions!.store.open(scope, id));
+    const definition = pending ? actionDefinition(pending.action) : undefined;
+    let reply: AssistantAnswer;
+    if (runtime && pending && definition) reply = await continueAction(runtime, definition, pending, question);
+    else
+      reply = await answer(
+        context,
+        { company_id: company, question, ...prior },
+        runtime
+          ? {
+              actions: {
+                async start(text, definitionId, request) {
+                  const chosen = actionDefinition(definitionId)!;
+                  const stated = request ?? (await dependencies.sources.ai?.extract?.(chosen, text)) ?? {};
+                  return startAction(runtime, chosen, stated);
+                },
+              },
+            }
+          : {},
+      );
     let turn;
     try {
       turn = await repository.append(scope, id, question, reply);
@@ -149,8 +192,46 @@ export function createAssistantRouter(
       throw error;
     }
     if (!turn) throw notFound();
+    if (reply.status === "action")
+      await dependencies.actions!.store.attachMessage(scope, reply.action.id, turn.messages[1].sequence);
     res.status(201).json(assistantMessageTurnSchema.parse(turn));
   });
+
+  function actionRuntime(
+    context: BankingActorContext,
+    scope: ConversationOwner,
+    company: string,
+    conversationId: string,
+  ): ActionRuntime | undefined {
+    if (!dependencies.actions) return undefined;
+    return {
+      action: { sources: dependencies.actions.sources, context, company },
+      owner: scope,
+      conversationId,
+      store: dependencies.actions.store,
+    };
+  }
+
+  /** Confirm or cancel an action at the version the user saw; the stored answer is updated to match. */
+  for (const decision of ["confirm", "cancel"] as const)
+    router.post(`/actions/:id/${decision}`, async (req, res) => {
+      const { version } = assistantActionDecisionSchema.parse(req.body);
+      const company = scopeOf(req);
+      const id = conversationId.parse(req.params.id);
+      const { repository, context, scope } = await owner(req, company, true);
+      const store = dependencies.actions?.store;
+      const pending = store && (await store.get(scope, id));
+      const definition = pending ? actionDefinition(pending.action) : undefined;
+      if (!pending || !definition) throw new HttpError(404, "ASSISTANT_ACTION_NOT_FOUND", "The request was not found.");
+      const runtime = actionRuntime(context, scope, company, pending.conversationId)!;
+      const action = await (decision === "confirm" ? confirmAction : cancelAction)(runtime, definition, id, version);
+      if (pending.messageSequence)
+        await repository.replaceAnswer(scope, pending.conversationId, pending.messageSequence, {
+          status: "action",
+          action,
+        });
+      res.json(assistantActionSchema.parse(action));
+    });
 
   return router;
 }

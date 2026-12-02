@@ -25,6 +25,7 @@ import { OrganisationRegistrationService } from "./modules/administration/organi
 import { RedisLoginThrottleStore } from "./modules/auth/redis-throttle-store.js";
 import { createAssistantRateLimiter } from "./modules/assistant/rate-limit.js";
 import { SourceAssistantConversationRepository } from "./modules/assistant/conversations.js";
+import { SourceAssistantActionRepository } from "./modules/assistant/actions/store.js";
 import { createGeminiAssistant } from "./modules/assistant/gemini/index.js";
 import { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { RedisPasswordChangeTicketStore } from "./modules/auth/redis-password-change-store.js";
@@ -119,6 +120,7 @@ const app = createApp({
   authService,
   companyClock: new SourceCompanyClock(pool),
   assistantConversations: new SourceAssistantConversationRepository(pool),
+  assistantActions: new SourceAssistantActionRepository(pool),
   // Logged per call: outcome, HTTP status, latency and model only (no prompts, replies or key).
   assistantAi: createGeminiAssistant({
     apiKey: config.geminiApiKey,

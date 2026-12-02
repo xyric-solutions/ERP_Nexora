@@ -138,7 +138,11 @@ export class GeminiClient {
       const failure = error instanceof GeminiError ? error : new GeminiError("unavailable");
       // A refused or unreadable reply is the model's answer, not an outage: only
       // transport and server failures open the circuit.
-      if (failure.failure !== "invalid" && failure.failure !== "blocked" && !(failure.status && failure.status < 500 && failure.status !== 429)) {
+      if (
+        failure.failure !== "invalid" &&
+        failure.failure !== "blocked" &&
+        !(failure.status && failure.status < 500 && failure.status !== 429)
+      ) {
         this.failures++;
         if (this.failures >= this.failureThreshold) {
           this.openUntil = this.now() + this.openMs;
@@ -153,6 +157,11 @@ export class GeminiClient {
   }
 
   private log(outcome: GeminiLogEvent["outcome"], started: number, status?: number) {
-    this.options.log?.({ outcome, ...(status ? { status } : {}), latencyMs: this.now() - started, model: this.options.model });
+    this.options.log?.({
+      outcome,
+      ...(status ? { status } : {}),
+      latencyMs: this.now() - started,
+      model: this.options.model,
+    });
   }
 }

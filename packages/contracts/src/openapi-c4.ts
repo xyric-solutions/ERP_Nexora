@@ -68,6 +68,8 @@ import { inventoryPaths } from "./inventory/openapi.js";
 import { stockPaths } from "./inventory/stock-openapi.js";
 import { salesPaths } from "./sales/openapi.js";
 import {
+  assistantActionDecisionSchema,
+  assistantActionSchema,
   assistantAnswerSchema,
   assistantConversationDetailSchema,
   assistantConversationDirectorySchema,
@@ -733,7 +735,12 @@ function nominalMutationOperation(operationId: string, requestSchema: string, cr
 /** Stored assistant conversations: one user's, in the session's company. */
 function assistantConversationPaths() {
   const json = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
-  const company = { in: "query", name: "company_id", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } };
+  const company = {
+    in: "query",
+    name: "company_id",
+    required: true,
+    schema: { type: "string", minLength: 1, maxLength: 128 },
+  };
   const id = { in: "path", name: "id", required: true, schema: { type: "string", format: "uuid" } };
   const errors = (...statuses: number[]) => Object.fromEntries(statuses.map((status) => [status, problemResponse]));
   return {
@@ -742,8 +749,14 @@ function assistantConversationPaths() {
         operationId: "listAssistantConversations",
         summary: "List the signed-in user's recent assistant conversations in a company",
         security: [{ cookieAuth: [] }],
-        parameters: [company, { in: "query", name: "archived", required: false, schema: { type: "string", enum: ["true", "false"] } }],
-        responses: { 200: { description: "Most recent first", content: json("AssistantConversationDirectory") }, ...errors(400, 401, 403, 503) },
+        parameters: [
+          company,
+          { in: "query", name: "archived", required: false, schema: { type: "string", enum: ["true", "false"] } },
+        ],
+        responses: {
+          200: { description: "Most recent first", content: json("AssistantConversationDirectory") },
+          ...errors(400, 401, 403, 503),
+        },
       },
       post: {
         operationId: "createAssistantConversation",
@@ -751,7 +764,10 @@ function assistantConversationPaths() {
         security: [{ cookieAuth: [] }],
         parameters: [csrfParameter],
         requestBody: { required: true, content: json("CreateAssistantConversationRequest") },
-        responses: { 201: { description: "The new conversation", content: json("AssistantConversation") }, ...errors(400, 401, 403, 503) },
+        responses: {
+          201: { description: "The new conversation", content: json("AssistantConversation") },
+          ...errors(400, 401, 403, 503),
+        },
       },
     },
     "/assistant/conversations/{id}": {
@@ -760,7 +776,10 @@ function assistantConversationPaths() {
         summary: "A conversation with its stored questions and answers (no question is asked again)",
         security: [{ cookieAuth: [] }],
         parameters: [id, company],
-        responses: { 200: { description: "Conversation and messages", content: json("AssistantConversationDetail") }, ...errors(400, 401, 403, 404, 503) },
+        responses: {
+          200: { description: "Conversation and messages", content: json("AssistantConversationDetail") },
+          ...errors(400, 401, 403, 404, 503),
+        },
       },
       patch: {
         operationId: "updateAssistantConversation",
@@ -768,7 +787,10 @@ function assistantConversationPaths() {
         security: [{ cookieAuth: [] }],
         parameters: [id, company, csrfParameter],
         requestBody: { required: true, content: json("UpdateAssistantConversationRequest") },
-        responses: { 200: { description: "The updated conversation", content: json("AssistantConversation") }, ...errors(400, 401, 403, 404, 503) },
+        responses: {
+          200: { description: "The updated conversation", content: json("AssistantConversation") },
+          ...errors(400, 401, 403, 404, 503),
+        },
       },
       delete: {
         operationId: "deleteAssistantConversation",
@@ -788,6 +810,32 @@ function assistantConversationPaths() {
         responses: {
           201: { description: "The stored question and answer", content: json("AssistantMessageTurn") },
           ...errors(400, 401, 403, 404, 409, 429, 500, 503),
+        },
+      },
+    },
+    "/assistant/actions/{id}/confirm": {
+      post: {
+        operationId: "confirmAssistantAction",
+        summary: "Save an assistant request at the version the user checked; a repeat saves nothing twice",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company, csrfParameter],
+        requestBody: { required: true, content: json("AssistantActionDecision") },
+        responses: {
+          200: { description: "The request as it now stands", content: json("AssistantAction") },
+          ...errors(400, 401, 403, 404, 500, 503),
+        },
+      },
+    },
+    "/assistant/actions/{id}/cancel": {
+      post: {
+        operationId: "cancelAssistantAction",
+        summary: "Cancel an unfinished assistant request",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company, csrfParameter],
+        requestBody: { required: true, content: json("AssistantActionDecision") },
+        responses: {
+          200: { description: "The request as it now stands", content: json("AssistantAction") },
+          ...errors(400, 401, 403, 404, 503),
         },
       },
     },
@@ -8877,6 +8925,8 @@ export function buildOpenApiDocument() {
         SalesOverview: schema(salesOverviewSchema),
         AssistantQuestion: schema(assistantQuestionSchema),
         AssistantAnswer: schema(assistantAnswerSchema),
+        AssistantAction: schema(assistantActionSchema),
+        AssistantActionDecision: schema(assistantActionDecisionSchema),
         AssistantConversation: schema(assistantConversationSchema),
         AssistantConversationDirectory: schema(assistantConversationDirectorySchema),
         AssistantConversationDetail: schema(assistantConversationDetailSchema),
