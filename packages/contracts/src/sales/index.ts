@@ -156,6 +156,12 @@ export const salesQuerySchema = z.strictObject({
   search: text(160),
   state: salesStateSchema.optional(),
   customer_id: id.optional(),
+  /** Inclusive document date range. */
+  document_date_from: z.iso.date().optional(),
+  document_date_to: z.iso.date().optional(),
+  /** Inclusive creation date range, by UTC calendar date. */
+  created_from: z.iso.date().optional(),
+  created_to: z.iso.date().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).max(1000000).default(0),
 });

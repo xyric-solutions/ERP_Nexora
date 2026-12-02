@@ -1011,6 +1011,14 @@ export class SourceHrRepository {
         offerFilters.push(
           `(employee.employee_number ilike $${values.length} escape '\\' or concat_ws(' ', employee.first_name, employee.middle_name, employee.last_name) ilike $${values.length} escape '\\')`,
         );
+      // Both halves of the directory join the placement's units as `department` and `branch`.
+      for (const unit of ["department", "branch"] as const) {
+        const name = query[unit];
+        if (!name) continue;
+        const parameter = values.push(name);
+        filters.push(`lower(${unit}.name) = lower($${parameter})`);
+        offerFilters.push(`lower(${unit}.name) = lower($${parameter})`);
+      }
       const salaryParameter = values.push(context.actor.permissions.includes("hr.payroll.salary.read"));
       values.push(query.limit);
       const directory = `select employee.id, employee.employee_number,

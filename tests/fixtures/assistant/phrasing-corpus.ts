@@ -167,6 +167,11 @@ export const phrasingCorpus: readonly CorpusCase[] = [
     kind: "directory", source: "employee", filter: { field: "department", value: "sales" },
   }),
   ...variants(["Who works in the Lahore branch?", "List employees in the Lahore branch"], { kind: "directory", source: "employee", filter: { field: "branch", value: "lahore" } }),
+  ...variants(["How many employees are in the Sales department?", "How many people work in Sales?", "How many staff do we have in Sales?"], {
+    kind: "directory", action: "count", source: "employee", filter: { field: "department", value: "sales" },
+  }),
+  ...variants(["How many employees are at the Lahore branch?"], { kind: "directory", action: "count", source: "employee", filter: { field: "branch", value: "lahore" } }),
+  ...variants(["How many people work for us?"], { kind: "registered-employees" }),
   ...variants(["List all fleet vehicles", "Show fleet vehicles"], { kind: "directory", source: "fleet-vehicle" }),
 
   // Follow-ups about the record in context.

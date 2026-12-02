@@ -7,6 +7,7 @@ const email = z.union([z.email().max(254), z.literal("")]);
 export const customerMasterScopeSchema = z.strictObject({ company_id: id });
 export const customerMasterQuerySchema = customerMasterScopeSchema.extend({
   search: z.string().trim().max(100).default(""),
+  status: z.enum(["active", "inactive"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).max(1000000).default(0),
 });

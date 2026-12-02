@@ -30,6 +30,9 @@ export const hrEmployeeDirectoryQuerySchema = z.strictObject({
   company_id: identifier,
   search: z.string().trim().max(160).optional(),
   status: hrEmployeeStatusSchema.optional(),
+  /** Exact department or branch name, ignoring case. */
+  department: z.string().trim().min(1).max(200).optional(),
+  branch: z.string().trim().min(1).max(200).optional(),
   limit: z.number().int().min(1).max(100).default(50),
 });
 

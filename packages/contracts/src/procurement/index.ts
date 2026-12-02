@@ -279,6 +279,12 @@ export const purchaseQuerySchema = z.strictObject({
   supplier_id: identity.optional(),
   search: z.string().trim().max(160).default(""),
   state: purchaseStateSchema.optional(),
+  /** Inclusive document date range. */
+  document_date_from: date.optional(),
+  document_date_to: date.optional(),
+  /** Inclusive creation date range, by UTC calendar date. */
+  created_from: date.optional(),
+  created_to: date.optional(),
   cursor: z.string().max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });

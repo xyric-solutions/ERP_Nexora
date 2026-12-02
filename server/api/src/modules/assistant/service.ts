@@ -24,9 +24,10 @@ import { HrApiError } from "../hr/source-repository.js";
 import { ManufacturingError } from "../manufacturing/source-repository.js";
 import { ReferenceMasterError } from "../master-data/source-repository.js";
 import { languageUnsupported, notUnderstood, usesNonLatinScript } from "./guards.js";
-import { parseAssistantQuestion } from "./question.js";
+import { normalizeIdentifier, parseAssistantQuestion } from "./question.js";
 import {
   assistantRecordSources,
+  money,
   quantity,
   readAssistantDirectory,
   readAssistantRecord,
@@ -127,7 +128,8 @@ export async function answerAssistantQuestion(
         const record = await readAssistantRecord(sources, context, company_id, {
           kind: "record",
           source: match.source,
-          identifier: match.label,
+          // Labels are display codes ("CUS-001"); record lookups compare normalized identifiers.
+          identifier: normalizeIdentifier(match.label),
           field: intent.field,
         });
         return record?.detail ? answer(evidence(match.source, record, record.detail)) : unavailable;
@@ -290,7 +292,7 @@ export async function answerAssistantQuestion(
             evidence(
               "bank-account",
               { id: row.id, code: row.reference },
-              `${row.account_name} · Ledger balance: ${row.currency} ${row.ledger_balance}`,
+              `${row.account_name} · Ledger balance: ${money(row.ledger_balance, row.currency)}`,
             ),
           ) ?? [],
           Boolean(directory?.next_cursor),

@@ -275,6 +275,45 @@ export class SourceBankReceiptRepository {
     private readonly finance: FinancePostingService = new FinancePostingService(),
   ) {}
 
+  /** The directory filter, shared by the list and its count. Uses `receipt` and its `bank` account. */
+  private directoryFilter(context: BankingActorContext, query: BankReceiptDirectoryQuery, scope?: "created-by-actor") {
+    const values: unknown[] = [context.tenantId, query.company_id];
+    const filters = ["receipt.tenant_id=$1", "receipt.company_id=$2"];
+    const add = (value: unknown): string => {
+      values.push(value);
+      return `$${values.length}`;
+    };
+    if (scope === "created-by-actor") filters.push(`receipt.created_by=${add(context.actor.userId)}`);
+    if (query.bank_account_id) filters.push(`receipt.bank_account_id=${add(query.bank_account_id)}`);
+    if (query.state) filters.push(`receipt.state=${add(query.state)}`);
+    if (query.posting_date_from) filters.push(`receipt.posting_date>=${add(query.posting_date_from)}::date`);
+    if (query.posting_date_to) filters.push(`receipt.posting_date<=${add(query.posting_date_to)}::date`);
+    if (query.search) {
+      const term = add(`%${escapeSearch(query.search)}%`);
+      filters.push(
+        `(receipt.reference ilike ${term} escape '\\' or bank.account_name ilike ${term} escape '\\' or bank.bank_name ilike ${term} escape '\\' or exists (select 1 from bank_receipt_line search_line where search_line.tenant_id=receipt.tenant_id and search_line.receipt_id=receipt.id and (search_line.payer_name ilike ${term} escape '\\' or search_line.external_reference ilike ${term} escape '\\' or search_line.document_reference ilike ${term} escape '\\' or search_line.narration ilike ${term} escape '\\')))`,
+      );
+    }
+    return { values, filters, add };
+  }
+
+  /** How many receipts match the directory filter; the cursor, sort and limit are ignored. */
+  count(context: BankingActorContext, query: BankReceiptDirectoryQuery, scope?: "created-by-actor"): Promise<number> {
+    return this.read(context, async (client) => {
+      await this.requireScopedPermission(client, context, "banking.receipt.read", query.company_id);
+      await this.requireCompanyAccess(client, context, query.company_id);
+      const { values, filters } = this.directoryFilter(context, query, scope);
+      const result = await client.query<{ n: number }>(
+        `select count(*)::int n from bank_receipt receipt
+           join bank_account bank on bank.tenant_id=receipt.tenant_id and bank.company_id=receipt.company_id and bank.id=receipt.bank_account_id
+          where ${filters.join(" and ")}
+            and exists (select 1 from bank_receipt_line line where line.tenant_id=receipt.tenant_id and line.company_id=receipt.company_id and line.receipt_id=receipt.id)`,
+        values,
+      );
+      return result.rows[0]!.n;
+    });
+  }
+
   list(
     context: BankingActorContext,
     query: BankReceiptDirectoryQuery,
@@ -284,23 +323,7 @@ export class SourceBankReceiptRepository {
       await this.requireScopedPermission(client, context, "banking.receipt.read", query.company_id);
       await this.requireCompanyAccess(client, context, query.company_id);
       const cursor = decodeCursor(query.cursor, query);
-      const values: unknown[] = [context.tenantId, query.company_id];
-      const filters = ["receipt.tenant_id=$1", "receipt.company_id=$2"];
-      const add = (value: unknown): string => {
-        values.push(value);
-        return `$${values.length}`;
-      };
-      if (scope === "created-by-actor") filters.push(`receipt.created_by=${add(context.actor.userId)}`);
-      if (query.bank_account_id) filters.push(`receipt.bank_account_id=${add(query.bank_account_id)}`);
-      if (query.state) filters.push(`receipt.state=${add(query.state)}`);
-      if (query.posting_date_from) filters.push(`receipt.posting_date>=${add(query.posting_date_from)}::date`);
-      if (query.posting_date_to) filters.push(`receipt.posting_date<=${add(query.posting_date_to)}::date`);
-      if (query.search) {
-        const term = add(`%${escapeSearch(query.search)}%`);
-        filters.push(
-          `(receipt.reference ilike ${term} escape '\\' or bank.account_name ilike ${term} escape '\\' or bank.bank_name ilike ${term} escape '\\' or exists (select 1 from bank_receipt_line search_line where search_line.tenant_id=receipt.tenant_id and search_line.receipt_id=receipt.id and (search_line.payer_name ilike ${term} escape '\\' or search_line.external_reference ilike ${term} escape '\\' or search_line.document_reference ilike ${term} escape '\\' or search_line.narration ilike ${term} escape '\\')))`,
-        );
-      }
+      const { values, filters, add } = this.directoryFilter(context, query, scope);
       const sortExpressions = {
         posting_date: "receipt.posting_date",
         reference: "receipt.reference",

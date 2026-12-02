@@ -70,6 +70,30 @@ import {
 } from "@nexora/contracts";
 
 export type ProcurementContext = ReferenceMasterContext;
+
+/** The purchase directory filter, shared by the list and its count. Uses `d` and `s` from `documentJoins`. */
+function purchaseFilter(context: ProcurementContext, query: PurchaseQuery) {
+  return {
+    filter: `d.tenant_id=$1 and d.company_id=$2 and ($3::text is null or d.kind=$3) and ($4::text is null or d.state=$4)
+       and (d.code ilike $5 escape '\\' or d.reference ilike $5 escape '\\' or s.name ilike $5 escape '\\')
+       and ($6::text is null or d.supplier_id=$6)
+       and ($7::date is null or d.document_date>=$7) and ($8::date is null or d.document_date<=$8)
+       and ($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC')
+       and ($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')`,
+    values: [
+      context.tenantId,
+      query.company_id,
+      query.kind ?? null,
+      query.state ?? null,
+      `%${query.search.replace(/[\\%_]/g, "\\$&")}%`,
+      query.supplier_id ?? null,
+      query.document_date_from ?? null,
+      query.document_date_to ?? null,
+      query.created_from ?? null,
+      query.created_to ?? null,
+    ],
+  };
+}
 export class ProcurementError extends Error {
   constructor(
     readonly status: number,
@@ -219,21 +243,11 @@ export class SourceProcurementRepository {
   async list(context: ProcurementContext, query: PurchaseQuery) {
     return this.transaction(context, query.company_id, "procurement.document.read", false, async (client) => {
       const cursor = this.cursor(query.cursor, { tenant: context.tenantId, ...query, cursor: undefined });
+      const { filter, values } = purchaseFilter(context, query);
       const result = await client.query(
         `select ${documentProjection} ${documentJoins}
-       where d.tenant_id=$1 and d.company_id=$2 and ($3::text is null or d.kind=$3) and ($4::text is null or d.state=$4)
-       and (d.code ilike $5 escape '\\' or d.reference ilike $5 escape '\\' or s.name ilike $5 escape '\\')
-       and ($6::text is null or d.id>$6) and ($8::text is null or d.supplier_id=$8) order by d.id limit $7`,
-        [
-          context.tenantId,
-          query.company_id,
-          query.kind ?? null,
-          query.state ?? null,
-          `%${query.search.replace(/[\\%_]/g, "\\$&")}%`,
-          cursor,
-          query.limit + 1,
-          query.supplier_id ?? null,
-        ],
+       where ${filter} and ($${values.length + 1}::text is null or d.id>$${values.length + 1}) order by d.id limit $${values.length + 2}`,
+        [...values, cursor, query.limit + 1],
       );
       const items = result.rows.slice(0, query.limit).map((row) => purchaseDocumentSchema.parse(row));
       return {
@@ -243,6 +257,17 @@ export class SourceProcurementRepository {
             ? this.continuation(items.at(-1)!.id, { tenant: context.tenantId, ...query, cursor: undefined })
             : null,
       };
+    });
+  }
+  /** How many purchase documents match the directory filter; the cursor and limit are ignored. */
+  count(context: ProcurementContext, query: PurchaseQuery) {
+    return this.transaction(context, query.company_id, "procurement.document.read", false, async (client) => {
+      const { filter, values } = purchaseFilter(context, query);
+      const result = await client.query<{ n: number }>(
+        `select count(*)::int n from procurement_document d left join procurement_supplier s on s.tenant_id=d.tenant_id and s.company_id=d.company_id and s.id=d.supplier_id where ${filter}`,
+        values,
+      );
+      return result.rows[0]!.n;
     });
   }
   options(context: ProcurementContext, company: string) {

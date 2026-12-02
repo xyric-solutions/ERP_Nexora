@@ -235,6 +235,28 @@ export class SourceInventoryRepository {
       };
     });
   }
+  /** How many products match the directory filter; the cursor and limit are ignored. */
+  count(context: InventoryContext, query: ProductQuery) {
+    return this.transaction(context, query.company_id, false, async (client) => {
+      const result = await client.query<{ n: number }>(
+        `select count(*)::int n from inventory_product p where p.tenant_id=$1 and p.company_id=$2
+       and ($3::text is null or p.type=$3) and ($4::text is null or p.status=$4) and ($5::text is null or p.category=$5)
+       and (p.name ilike $6 escape '\\' or p.code ilike $6 escape '\\' or p.barcode ilike $6 escape '\\' or p.reference ilike $6 escape '\\')
+       and ($7::text is null or p.category_id=$7) and(not $8::boolean or p.category_id is null)`,
+        [
+          context.tenantId,
+          query.company_id,
+          query.type ?? null,
+          query.status ?? null,
+          query.category ?? null,
+          `%${query.search.replace(/[\\%_]/g, "\\$&")}%`,
+          query.category_id ?? null,
+          query.legacy_unmapped ?? false,
+        ],
+      );
+      return result.rows[0]!.n;
+    });
+  }
   belowLowStockLevel(context: InventoryContext, company: string) {
     return this.transaction(context, company, false, async (client) => {
       return (

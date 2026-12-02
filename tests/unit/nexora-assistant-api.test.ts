@@ -183,7 +183,32 @@ describe("Nexora assistant API", () => {
       has_more: true,
       evidence: [{ record_id: order.id }],
     });
-    expect((await ask("Count approved sales orders.")).body).toEqual(unavailable);
+    // A filter the list cannot apply in SQL is checked on the rows read; the total is never reused.
+    expect((await ask("Count sales orders with currency USD.")).body).toEqual(unavailable);
+  });
+  it("applies status and date filters in SQL so filtered counts stay exact at any volume", async () => {
+    const { ask, list } = testApi();
+    list.mockResolvedValue({ items: [order], total: 586 });
+    expect((await ask("Count approved sales orders.")).body).toMatchObject({
+      status: "answered",
+      summary: "586 matching sales orders in this company.",
+      has_more: true,
+    });
+    expect(list).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: "order", state: "approved", search: "" }),
+    );
+    list.mockResolvedValue({ items: [order], total: 107 });
+    expect((await ask("How many sales orders dated between 2026-01-01 and 2026-03-31?")).body).toMatchObject({
+      summary: "107 matching sales orders in this company.",
+    });
+    expect(list).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ document_date_from: "2026-01-01", document_date_to: "2026-03-31" }),
+    );
+    // "Pending approval" is stored as submitted.
+    await ask("How many pending approval sales orders are there?");
+    expect(list).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ state: "submitted" }));
   });
   it("uses the actual reference family to disambiguate common document names", () => {
     expect(parseAssistantQuestion("How much was payment PAY-012?")).toMatchObject({

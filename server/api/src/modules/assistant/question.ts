@@ -552,14 +552,18 @@ function recordByWiderPhrasing(text: string): RecordQuestion | SearchQuestion | 
   return possessive ? fieldByName(possessive[2]!, possessive[1]!) : null;
 }
 
-const peopleUnit = /^(?:who (?:works|is working) (?:in|at|for)|(?:list|show(?: me)?|which) (?:all )?(?:the )?(?:employees|staff) (?:are )?(?:in|at|from)) (?:the )?(.+?)(?: (department|branch))?$/;
+const peopleUnit = /^(?:(how many (?:employees|staff|people) (?:are there |do we have |work |are working |are )?(?:in|at|for))|who (?:works|is working) (?:in|at|for)|(?:list|show(?: me)?|which) (?:all )?(?:the )?(?:employees|staff) (?:are )?(?:in|at|from)) (?:the |our )?(.+?)(?: (department|branch))?$/;
 
-function employeesByUnit(text: string): DirectoryQuestion | null {
+function employeesByUnit(text: string): DirectoryQuestion | ListQuestion | null {
   const match = peopleUnit.exec(text);
   if (!match) return null;
-  const value = match[1]!.replace(/^"|"$/g, "").trim();
-  const field = match[2] === "branch" ? "branch" : "department";
-  return value ? { kind: "directory", action: "list", source: "employee", noun: "employees", filter: { field, value } } : null;
+  const value = match[2]!.replace(/^"|"$/g, "").trim();
+  const field = match[3] === "branch" ? "branch" : "department";
+  const action = match[1] ? "count" : "list";
+  // "How many people work for us" asks about the whole company, not a unit.
+  if (/^(?:us|me|you|nexora|(?:this|our|the) company|company)$/.test(value))
+    return action === "count" ? { kind: "registered-employees" } : null;
+  return value ? { kind: "directory", action, source: "employee", noun: "employees", filter: { field, value } } : null;
 }
 
 const has = (text: string, pattern: RegExp) => pattern.test(text);

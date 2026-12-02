@@ -88,7 +88,8 @@ export type BankingPaymentRepository = Pick<
   | "post"
   | "reverse"
   | "reassign"
->;
+> &
+  Partial<Pick<SourceBankPaymentRepository, "count">>;
 
 export type BankingReceiptRepository = Pick<
   SourceBankReceiptRepository,
@@ -104,7 +105,8 @@ export type BankingReceiptRepository = Pick<
   | "post"
   | "reverse"
   | "reassign"
->;
+> &
+  Partial<Pick<SourceBankReceiptRepository, "count">>;
 export type { BankingTransferRepository } from "./transfers/service.js";
 
 export interface BankingRouterDependencies {

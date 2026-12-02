@@ -3,19 +3,25 @@
   bankAccountDirectoryQuerySchema,
   bankPaymentDirectoryQuerySchema,
   bankReceiptDirectoryQuerySchema,
+  bankPaymentStateSchema,
+  bankReceiptStateSchema,
   bankTransferDirectoryQuerySchema,
   budgetQuerySchema,
   customerMasterQuerySchema,
   financeNominalDirectoryQuerySchema,
   hrEmployeeDirectoryQuerySchema,
+  hrEmployeeStatusSchema,
   inventoryDirectoryQuerySchema,
   journalDirectoryQuerySchema,
+  journalStateSchema,
   manufacturingDirectoryQuerySchema,
   fleetDirectoryQuerySchema,
   productQuerySchema,
   purchaseQuerySchema,
+  purchaseStateSchema,
   referenceMasterQuerySchema,
   salesQuerySchema,
+  salesStateSchema,
   stockQuerySchema,
   taxQuerySchema,
   type PurchaseKind,
@@ -41,13 +47,14 @@ export interface AssistantSources {
         "list" | "overdueInvoices" | "ordersCreatedThisMonth" | "unpaidInvoices" | "topCustomerSales" | "salesTotal"
       >
     | undefined;
-  purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers"> | undefined;
+  purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers" | "count"> | undefined;
   inventory?:
-    Pick<NonNullable<AppDependencies["inventoryRepository"]>, "list" | "warehouses" | "belowLowStockLevel"> | undefined;
+    | Pick<NonNullable<AppDependencies["inventoryRepository"]>, "list" | "warehouses" | "belowLowStockLevel" | "count">
+    | undefined;
   stock?: Pick<NonNullable<AppDependencies["stockRepository"]>, "workspace" | "valuationSummary"> | undefined;
   banking?: Pick<NonNullable<AppDependencies["bankingRepository"]>, "listAccounts"> | undefined;
-  payments?: Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "list"> | undefined;
-  receipts?: Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list"> | undefined;
+  payments?: Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "list" | "count"> | undefined;
+  receipts?: Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list" | "count"> | undefined;
   bankTransfers?: Pick<NonNullable<AppDependencies["bankingTransferRepository"]>, "list"> | undefined;
   people?: Pick<NonNullable<AppDependencies["hrRepository"]>, "listEmployees"> | undefined;
   subledger?: Pick<NonNullable<AppDependencies["subledgerRepository"]>, "customerMasters"> | undefined;
@@ -61,7 +68,7 @@ export interface AssistantSources {
   financeReports?: Pick<SubledgerReports, "financialPosition" | "run" | "fiscalYearContaining"> | undefined;
   budget?: Pick<NonNullable<AppDependencies["budgetRepository"]>, "directory"> | undefined;
   tax?: Pick<NonNullable<AppDependencies["taxRepository"]>, "list"> | undefined;
-  journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list"> | undefined;
+  journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list" | "count"> | undefined;
   nominals?: Pick<NonNullable<AppDependencies["financeNominalRepository"]>, "list"> | undefined;
   masters?: Pick<NonNullable<AppDependencies["referenceMasterRepository"]>, "list"> | undefined;
 }
@@ -73,6 +80,8 @@ type Lookup = {
   customer_id?: string;
   supplier_id?: string;
   createdByActor?: true;
+  /** List-query parameters that apply a directory filter in SQL. */
+  query?: Record<string, string>;
 };
 type Page = { cursor?: string; offset?: number };
 type Directory<T> = { items: T[]; total?: number; next_cursor?: string | null };
@@ -80,12 +89,58 @@ type Identity = { id: string; company_id?: string };
 type Facts = Partial<Record<RecordField, string | null>>;
 type FoundRecord = { id: string; code: string; identifiers: readonly (string | null | undefined)[]; facts: Facts };
 type RecordPage = { records: FoundRecord[]; complete: boolean; next?: Page; total?: number };
-type RecordReader = (
-  sources: AssistantSources,
-  actor: BankingActorContext,
-  lookup: Lookup,
-  page: Page,
-) => Promise<RecordPage | undefined>;
+type DirectoryFilter = NonNullable<DirectoryQuestion["filter"]>;
+/** Turns a directory filter into list-query parameters, when the list can apply it in SQL. */
+type ListFilter = (filter: DirectoryFilter) => Record<string, string> | undefined;
+type RecordReader = {
+  page: (
+    sources: AssistantSources,
+    actor: BankingActorContext,
+    lookup: Lookup,
+    page: Page,
+  ) => Promise<RecordPage | undefined>;
+  filter?: ListFilter | undefined;
+  /** The exact number of records the lookup matches, ignoring paging; undefined when it cannot be counted. */
+  count?:
+    | ((sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number | undefined>)
+    | undefined;
+};
+
+/** A status filter the list applies in SQL through `key`, for the states it knows. */
+function stateParameter(key: string, states: readonly string[]): ListFilter {
+  return (filter) => {
+    if (filter.field !== "status" || !("value" in filter)) return undefined;
+    const value = filter.value.replaceAll(" ", "_");
+    // "Pending approval" is shown for both stored names.
+    const pending = ["submitted", "pending_approval"];
+    const state = (pending.includes(value) ? pending : [value]).find((candidate) => states.includes(candidate));
+    return state ? { [key]: state } : undefined;
+  };
+}
+
+/** Date filters the list applies in SQL, as [from, to] parameter names for each date field. */
+function dateParameters(fields: Partial<Record<"date" | "created_date", readonly [string, string]>>): ListFilter {
+  return (filter) => {
+    if (!("from" in filter)) return undefined;
+    const keys = fields[filter.field];
+    return keys && { [keys[0]]: filter.from, [keys[1]]: filter.through };
+  };
+}
+
+/** An exact-value filter (such as a department name) the list applies in SQL through `key`. */
+function valueParameter(field: RecordField, key: string): ListFilter {
+  return (filter) => (filter.field === field && "value" in filter ? { [key]: filter.value } : undefined);
+}
+
+function listFilters(...filters: ListFilter[]): ListFilter {
+  return (filter) =>
+    filters.reduce<Record<string, string> | undefined>((found, next) => found ?? next(filter), undefined);
+}
+
+/** The lookup as list-query fields, with any SQL filter parameters merged in. */
+function listQuery<T extends object>({ query, ...lookup }: Lookup, extra: T) {
+  return { ...lookup, ...query, ...extra } as Lookup & T;
+}
 
 const statusLabels: Record<string, string> = { submitted: "Pending approval", pending_approval: "Pending approval" };
 export function status(value: string) {
@@ -96,8 +151,9 @@ export function fact(label: string, value: string | null | undefined) {
   return value?.trim() ? label + ": " + value : null;
 }
 
+/** Ledger amounts carry 8 decimal places; zeros past the cents are dropped. */
 export function money(value: string, currency: string) {
-  return currency + " " + value;
+  return currency + " " + value.replace(/^(-?\d+\.\d{2})0+$/, "$1");
 }
 
 export function quantity(value: string, unit: string | null) {
@@ -112,10 +168,15 @@ function read<T extends Identity>(
   ) => Promise<Directory<T> | undefined> | undefined,
   identifiers: (row: T) => [string, ...Array<string | null | undefined>],
   facts: (row: T) => Facts,
-  options: { offset?: true; include?: (row: T) => boolean } = {},
+  options: {
+    offset?: true;
+    include?: (row: T) => boolean;
+    filter?: ListFilter;
+    count?: (sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number> | undefined;
+  } = {},
 ): RecordReader {
-  return async (sources, actor, lookup, page) => {
-    const directory = await load(sources, actor, { ...lookup, ...page });
+  const page: RecordReader["page"] = async (sources, actor, lookup, page) => {
+    const directory = await load(sources, actor, listQuery(lookup, page));
     if (!directory) return undefined;
     const { items, total, next_cursor } = directory;
     const end = (page.offset ?? 0) + items.length;
@@ -144,7 +205,19 @@ function read<T extends Identity>(
       ...(total !== undefined && !options.include && companyRecords.length === items.length ? { total } : {}),
     };
   };
+  const { count } = options;
+  return {
+    page,
+    filter: options.filter,
+    count: count && (async (sources, actor, lookup) => count(sources, actor, listQuery(lookup, {}))),
+  };
 }
+
+const documentDates = dateParameters({
+  date: ["document_date_from", "document_date_to"],
+  created_date: ["created_from", "created_to"],
+});
+const postingDates = dateParameters({ date: ["posting_date_from", "posting_date_to"] });
 
 function sale(kind: SalesKind, title: string) {
   return read(
@@ -168,7 +241,7 @@ function sale(kind: SalesKind, title: string) {
       project: fact("Project", r.project_name),
       location: fact("Location", r.location_name),
     }),
-    { offset: true },
+    { offset: true, filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates) },
   );
 }
 
@@ -189,6 +262,10 @@ function purchase(kind: PurchaseKind, title: string) {
       reference: fact("Reference", r.reference),
       source_document: fact("Source document reference", r.source_code),
     }),
+    {
+      filter: listFilters(stateParameter("state", purchaseStateSchema.options), documentDates),
+      count: (s, a, q) => s.purchases?.count?.(a, purchaseQuerySchema.parse({ ...q, kind })),
+    },
   );
 }
 
@@ -257,7 +334,7 @@ const readers = {
       phone: fact("Phone", r.phone),
       currency: fact("Default currency", r.default_currency),
     }),
-    { offset: true },
+    { offset: true, filter: stateParameter("status", ["active", "inactive"]) },
   ),
   supplier: read(
     (s, a, q) => s.purchases?.suppliers(a, purchaseQuerySchema.parse(q)),
@@ -284,6 +361,10 @@ const readers = {
       ),
       low_stock: fact("Low stock level", r.track_inventory ? quantity(r.low_stock_level, r.unit) : null),
     }),
+    {
+      filter: stateParameter("status", ["active", "inactive"]),
+      count: (s, a, q) => s.inventory?.count?.(a, productQuerySchema.parse(q)),
+    },
   ),
   warehouse: read(
     (s, a, q) => s.inventory?.warehouses(a, inventoryDirectoryQuerySchema.parse(q)),
@@ -327,12 +408,25 @@ const readers = {
     (s, a, q) => s.payments?.list(a, bankPaymentDirectoryQuerySchema.parse(q)),
     (r) => [r.reference],
     (r) => ({ record: "Bank payment", ...bankTransaction(r) }),
+    {
+      filter: listFilters(stateParameter("state", bankPaymentStateSchema.options), postingDates),
+      count: (s, a, q) => s.payments?.count?.(a, bankPaymentDirectoryQuerySchema.parse(q)),
+    },
   ),
   "bank-receipt": read(
     (s, a, { createdByActor, ...q }) =>
       s.receipts?.list(a, bankReceiptDirectoryQuerySchema.parse(q), createdByActor ? "created-by-actor" : undefined),
     (r) => [r.reference],
     (r) => ({ record: "Bank receipt", ...bankTransaction(r), payer: fact("Payer", r.payer_summary) }),
+    {
+      filter: listFilters(stateParameter("state", bankReceiptStateSchema.options), postingDates),
+      count: (s, a, { createdByActor, ...q }) =>
+        s.receipts?.count?.(
+          a,
+          bankReceiptDirectoryQuerySchema.parse(q),
+          createdByActor ? "created-by-actor" : undefined,
+        ),
+    },
   ),
   "bank-transfer": read(
     (s, a, q) => s.bankTransfers?.list(a, bankTransferDirectoryQuerySchema.parse(q)),
@@ -346,7 +440,11 @@ const readers = {
     }),
   ),
   employee: read(
-    (s, a, q) => s.people?.listEmployees(a, hrEmployeeDirectoryQuerySchema.parse(q)),
+    // Registered employees (with a current company assignment) come with an exact total.
+    async (s, a, q) => {
+      const directory = await s.people?.listEmployees(a, hrEmployeeDirectoryQuerySchema.parse(q), "registered");
+      return directory && { ...directory, next_cursor: null };
+    },
     (r) => [r.employee_number, r.display_name],
     (r) => ({
       record: r.display_name,
@@ -357,7 +455,13 @@ const readers = {
       date: fact("Joined on", r.joined_on),
       branch: fact("Branch", r.branch),
     }),
-    { include: (row) => row.source !== "offer" },
+    {
+      filter: listFilters(
+        stateParameter("status", hrEmployeeStatusSchema.options),
+        valueParameter("department", "department"),
+        valueParameter("branch", "branch"),
+      ),
+    },
   ),
   "manufacturing-order": read(
     (s, a, q) => s.manufacturing?.orders(a, manufacturingDirectoryQuerySchema.parse(q)),
@@ -482,12 +586,7 @@ const readers = {
     { offset: true },
   ),
   journal: read(
-    (s, a, q) =>
-      s.journals?.list(
-        a,
-        journalDirectoryQuerySchema.parse({ company_id: q.company_id, limit: q.limit, cursor: q.cursor }),
-        q.search,
-      ),
+    (s, a, { search, ...q }) => s.journals?.list(a, journalDirectoryQuerySchema.parse(q), search),
     (r) => [r.display_number, r.reference_number],
     (r) => ({
       record: r.source_label,
@@ -497,6 +596,13 @@ const readers = {
       date: fact("Journal date", r.journal_date),
       type: fact("Source", r.source_label),
     }),
+    {
+      filter: listFilters(
+        stateParameter("state", journalStateSchema.options),
+        dateParameters({ date: ["date_from", "date_to"] }),
+      ),
+      count: (s, a, { search: _search, ...q }) => s.journals?.count?.(a, journalDirectoryQuerySchema.parse(q)),
+    },
   ),
   "expense-account": nominal(true),
   "nominal-account": nominal(false),
@@ -506,6 +612,11 @@ const readers = {
 export const assistantRecordSources = Object.keys(readers) as RecordSource[];
 
 const maxPages = 4;
+/**
+ * Directory questions on lists that cannot count or filter in SQL read on to the
+ * end; this only bounds a runaway (5,000 records).
+ */
+const directoryPages = 50;
 const pageSize = 100;
 const catalogFacts: readonly RecordField[] = [
   "status",
@@ -538,14 +649,15 @@ async function scan(
   source: RecordSource,
   lookup: Lookup,
   stopAfter: (records: ReadonlyMap<string, FoundRecord>, page: RecordPage) => boolean,
+  pages = maxPages,
 ) {
   const records = new Map<string, FoundRecord>();
   let page: Page = {};
-  for (let index = 0; index < maxPages; index++) {
-    const result = await readers[source](sources, actor, lookup, page);
+  for (let index = 0; index < pages; index++) {
+    const result = await readers[source].page(sources, actor, lookup, page);
     if (!result) return undefined;
     for (const record of result.records) records.set(record.id, record);
-    if (result.complete || !result.next || stopAfter(records, result) || index === maxPages - 1)
+    if (result.complete || !result.next || stopAfter(records, result) || index === pages - 1)
       return {
         records: Array.from(records.values()),
         complete: result.complete,
@@ -609,8 +721,14 @@ export async function readAssistantDirectory(
     lookup[key] = party.id;
     related = true;
   }
+  const reader = readers[source];
+  // Filters the list can apply in SQL are pushed down, so totals stay exact at any volume.
+  const pushed = filter && !related ? reader.filter?.(filter) : undefined;
+  if (pushed) lookup.query = pushed;
+  const filteredInSql = !filter || related || pushed !== undefined;
+  const counted = action === "count" && filteredInSql ? await reader.count?.(sources, actor, lookup) : undefined;
   const matches = (row: FoundRecord) => {
-    if (!filter || related) return true;
+    if (filteredInSql) return true;
     const fact = row.facts[filter.field];
     if (!fact) return false;
     const value = normalizeIdentifier(fact.slice(fact.indexOf(": ") + 2));
@@ -618,14 +736,23 @@ export async function readAssistantDirectory(
     const expected = filter.field === "status" && filter.value === "submitted" ? "pending approval" : filter.value;
     return value === expected;
   };
-  const result = await scan(sources, actor, source, lookup, (records, page) =>
-    action === "count"
-      ? (!filter || related) && page.total !== undefined
-      : [...records.values()].filter(matches).length > limit,
+  // A count that is known exactly needs only the first page for evidence; otherwise
+  // the scan reads on until it is complete (bounded by directoryPages).
+  const result = await scan(
+    sources,
+    actor,
+    source,
+    lookup,
+    (records, page) =>
+      action === "count"
+        ? filteredInSql && (counted !== undefined || page.total !== undefined)
+        : [...records.values()].filter(matches).length > limit,
+    directoryPages,
   );
   if (!result) return undefined;
   const records = result.records.filter(matches);
-  const count = (!filter || related ? result.total : undefined) ?? (result.complete ? records.length : undefined);
+  const count =
+    counted ?? (filteredInSql ? result.total : undefined) ?? (result.complete ? records.length : undefined);
   if (action === "count" && count === undefined) return undefined;
   return {
     count,

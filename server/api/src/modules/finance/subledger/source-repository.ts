@@ -296,11 +296,12 @@ export class SourceSubledgerRepository {
   async customerMasters(context: BankingActorContext, query: CustomerMasterQuery) {
     return this.transaction(context, query.company_id, "finance.subledger.read", false, async (client) => {
       const filter = `d.tenant_id=$1 AND d.company_id=$2 AND d.kind='customer'
-        AND ($3='' OR strpos(lower(d.code || ' ' || p.name || ' ' || p.tax_id || ' ' || coalesce(c.email,'')),lower($3))>0)`;
-      const args = [context.tenantId, query.company_id, query.search];
+        AND ($3='' OR strpos(lower(d.code || ' ' || p.name || ' ' || p.tax_id || ' ' || coalesce(c.email,'')),lower($3))>0)
+        AND ($4::text IS NULL OR p.status=$4)`;
+      const args = [context.tenantId, query.company_id, query.search, query.status ?? null];
       const rows = await client.query(
         `select ${customerSummary} from ${customerSource} where ${filter}
-        order by d.code desc,d.id limit $4 offset $5`,
+        order by d.code desc,d.id limit $5 offset $6`,
         [...args, query.limit, query.offset],
       );
       const count = await client.query<{ total: number }>(
