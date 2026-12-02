@@ -138,17 +138,28 @@ export const productLookupKindSchema = z.enum([
   "location",
   "warehouse",
   "product",
+  "organization_location",
+  "organization_project",
 ]);
 export const productLookupQuerySchema = z.strictObject({
   company_id: identity,
   kind: productLookupKindSchema,
   surface: inventorySurfaceSchema.default("products"),
+  parent_id: identity.optional(),
   search: text(160),
   cursor: z.string().max(1024).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export const productLookupDirectorySchema = z.strictObject({
-  items: z.array(z.strictObject({ id: identity, code: z.string(), name: z.string(), unit: z.string().optional() })),
+  items: z.array(
+    z.strictObject({
+      id: identity,
+      code: z.string(),
+      name: z.string(),
+      unit: z.string().optional(),
+      parent_id: identity.optional(),
+    }),
+  ),
   next_cursor: z.string().nullable(),
 });
 export type ProductInput = z.infer<typeof productInputSchema>;
@@ -201,11 +212,17 @@ export const transferLineInputSchema = z.strictObject({
   product_id: identity,
   quantity: quantity.refine((v) => Number(v) > 0, "Quantity must be greater than zero."),
   unit_id: identity.optional(),
+  details: text(1000).optional(),
 });
 const transferFields = z.strictObject({
   company_id: identity,
   from_warehouse_id: identity,
   to_warehouse_id: identity,
+  /** Optional Organisation Structure context; stock remains warehouse-based. */
+  from_location_id: identity.nullable().optional(),
+  from_project_id: identity.nullable().optional(),
+  to_location_id: identity.nullable().optional(),
+  to_project_id: identity.nullable().optional(),
   transfer_date: date,
   reference: text(160),
   notes: text(4000),
@@ -226,6 +243,10 @@ export const updateStockTransferInputSchema = stockTransferInputSchema.safeExten
   expected_version: z.number().int().positive(),
 });
 export const stockTransferSchema = transferFields.omit({ expected_version: true, lines: true }).extend({
+  from_location_name: z.string().nullable().optional(),
+  from_project_name: z.string().nullable().optional(),
+  to_location_name: z.string().nullable().optional(),
+  to_project_name: z.string().nullable().optional(),
   id: identity,
   code: identity,
   version: z.number().int().positive(),
@@ -258,3 +279,30 @@ export type StockTransferInput = z.infer<typeof stockTransferInputSchema>;
 export type StockTransfer = z.infer<typeof stockTransferSchema>;
 export type StockTransferDirectory = z.infer<typeof stockTransferDirectorySchema>;
 export type StockTransferMutation = z.infer<typeof stockTransferMutationSchema>;
+
+export const transferAvailabilityQuerySchema = z.strictObject({
+  company_id: identity,
+  warehouse_id: identity,
+  as_of: date,
+  product_ids: z
+    .union([identity, z.array(identity).min(1).max(100)])
+    .transform((value) => (typeof value === "string" ? [value] : value)),
+});
+export const transferAvailabilitySchema = z.strictObject({
+  items: z.array(z.strictObject({ product_id: identity, quantity: z.string(), unit: z.string() })).max(100),
+});
+export type TransferAvailabilityQuery = z.infer<typeof transferAvailabilityQuerySchema>;
+export type TransferAvailability = z.infer<typeof transferAvailabilitySchema>;
+export const transferAttachmentSchema = z.strictObject({
+  id: identity,
+  transfer_id: identity,
+  file_name: z.string().min(1).max(255),
+  content_type: z.enum(["application/pdf", "image/png", "image/jpeg"]),
+  size_bytes: z.number().int().min(1).max(10485760),
+  checksum_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  created_by: identity,
+  created_at: z.string(),
+});
+export const transferAttachmentDirectorySchema = z.strictObject({ items: z.array(transferAttachmentSchema).max(20) });
+export type TransferAttachment = z.infer<typeof transferAttachmentSchema>;
+export type TransferAttachmentDirectory = z.infer<typeof transferAttachmentDirectorySchema>;

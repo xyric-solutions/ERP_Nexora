@@ -9,6 +9,7 @@ import {
   warehouseInputSchema,
   updateWarehouseInputSchema,
   stockTransferInputSchema,
+  transferAvailabilityQuerySchema,
   updateStockTransferInputSchema,
   inventoryDirectoryQuerySchema,
   unitInputSchema,
@@ -21,6 +22,8 @@ import { HttpError } from "../../http/errors.js";
 import { currentRequestContext } from "../../http/request-context.js";
 import { loadBankingSessionContext, type BankingSessionContextDependencies } from "../banking/session-context.js";
 import { InventoryError, type SourceInventoryRepository } from "./source-repository.js";
+import { parseSingleFileMultipart } from "../../http/single-file-multipart.js";
+import { transferFileMaxBytes } from "./transfer-attachments.js";
 
 export type InventoryRepository = Pick<
   SourceInventoryRepository,
@@ -37,8 +40,10 @@ export type InventoryRepository = Pick<
   | "transfers"
   | "getTransfer"
   | "saveTransfer"
+  | "transferAvailability"
   | "units"
   | "categories"
+  | "attachments"
 >;
 const identity = z.string().trim().min(1).max(128),
   companyQuery = z.strictObject({ company_id: identity });
@@ -253,6 +258,66 @@ export function createInventoryRouter(
     const query = inventoryDirectoryQuerySchema.omit({ status: true }).parse(req.query),
       ctx = await loadBankingSessionContext(req, dependencies);
     res.json(await handle(() => dependencies.repository.transfers(ctx, query)));
+  });
+  router.get("/transfers/:id/attachments", async (req, res) => {
+    const query = companyQuery.parse(req.query),
+      ctx = await loadBankingSessionContext(req, dependencies);
+    res.json(
+      await handle(() =>
+        dependencies.repository.attachments.list(ctx, query.company_id, identity.parse(req.params.id)),
+      ),
+    );
+  });
+  router.post("/transfers/:id/attachments", async (req, res) => {
+    const query = companyQuery.parse(req.query),
+      key = mutation(req),
+      ctx = await loadBankingSessionContext(req, dependencies, true);
+    const { file } = await parseSingleFileMultipart(req, {
+      maxFileBytes: transferFileMaxBytes,
+      allowedFields: new Set(),
+      label: "stock transfer document",
+    });
+    res
+      .status(201)
+      .json(
+        await handle(() =>
+          dependencies.repository.attachments.upload(
+            ctx,
+            query.company_id,
+            identity.parse(req.params.id),
+            file,
+            key,
+            currentRequestContext().correlationId,
+          ),
+        ),
+      );
+  });
+  router.get("/transfers/:id/attachments/:attachmentId/content", async (req, res) => {
+    const query = companyQuery.parse(req.query),
+      ctx = await loadBankingSessionContext(req, dependencies);
+    const file = await handle(() =>
+      dependencies.repository.attachments.content(
+        ctx,
+        query.company_id,
+        identity.parse(req.params.id),
+        identity.parse(req.params.attachmentId),
+      ),
+    );
+    res.setHeader("content-type", file.content_type);
+    res.setHeader("content-length", file.size_bytes);
+    res.setHeader("x-content-type-options", "nosniff");
+    res.setHeader("content-security-policy", "sandbox; default-src 'none'");
+    res.setHeader(
+      "content-disposition",
+      `attachment; filename*=UTF-8''${encodeURIComponent(file.file_name).replace(/['()*]/g, (character) => "%" + character.charCodeAt(0).toString(16))}`,
+    );
+    file.body.on("error", () => res.destroy());
+    file.body.pipe(res);
+  });
+  router.get("/transfers/availability", async (req, res) => {
+    const query = transferAvailabilityQuerySchema.parse(req.query),
+      ctx = await loadBankingSessionContext(req, dependencies);
+    res.json(await handle(() => dependencies.repository.transferAvailability(ctx, query)));
   });
   router.get("/transfers/:id", async (req, res) => {
     const query = companyQuery.parse(req.query),

@@ -16,6 +16,8 @@ export function ProductLookup({
   onChange,
   disabled,
   surface = "products",
+  parentId,
+  hideLabel = false,
 }: {
   company: string;
   kind: ProductLookupKind;
@@ -25,6 +27,8 @@ export function ProductLookup({
   onChange: (id: string | null, name: string | null, unit?: string) => void;
   disabled?: boolean;
   surface?: InventorySurface;
+  parentId?: string;
+  hideLabel?: boolean;
 }) {
   const { api } = useSession(),
     id = useId();
@@ -42,7 +46,9 @@ export function ProductLookup({
       setError("");
       setResult({ items: [], next_cursor: null });
       api
-        .listProductLookups(`?${new URLSearchParams({ company_id: company, kind, surface, search, limit: "30" })}`)
+        .listProductLookups(
+          `?${new URLSearchParams({ company_id: company, kind, surface, search, limit: "30", ...(parentId ? { parent_id: parentId } : {}) })}`,
+        )
         .then((r) => {
           if (active) setResult(r);
         })
@@ -57,13 +63,13 @@ export function ProductLookup({
       active = false;
       clearTimeout(timer);
     };
-  }, [api, company, kind, surface, search, open, retry]);
+  }, [api, company, kind, surface, search, open, retry, parentId]);
   async function more() {
     if (busy || !result.next_cursor) return;
     setBusy(true);
     try {
       const r = await api.listProductLookups(
-        `?${new URLSearchParams({ company_id: company, kind, surface, search, limit: "30", cursor: result.next_cursor })}`,
+        `?${new URLSearchParams({ company_id: company, kind, surface, search, limit: "30", cursor: result.next_cursor, ...(parentId ? { parent_id: parentId } : {}) })}`,
       );
       setResult((current) => ({ items: [...current.items, ...r.items], next_cursor: r.next_cursor }));
     } catch (e) {
@@ -79,7 +85,7 @@ export function ProductLookup({
   if (value && !options.some((item) => item.value === value)) options.push({ value, label: name ?? value });
   return (
     <div className="min-w-0">
-      <LabeledField label={label}>
+      <LabeledField label={label} labelClassName={hideLabel ? "sr-only" : undefined}>
         <SearchableSelect
           id={id}
           label={label}

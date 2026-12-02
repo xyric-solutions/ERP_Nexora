@@ -1405,7 +1405,7 @@ export class SourceHrRepository {
         `select request.id,request.company_id,request.reference,request.job_title,designation.name as designation,grade.name as job_grade,
                 request.employment_setup_id,employment_setup.name as employment_setup,request.cost_center_id,cost_center.name as cost_center,
                 coalesce(cost_center.payment_route,employment_setup.payment_route) as payment_route,coalesce(cost_center.pay_cycle,employment_setup.pay_cycle) as pay_cycle,
-                branch.name as branch,request.project_id,project.name as project,request.hiring_basis,request.work_arrangement,department.name as department,
+                branch.name as branch,request.branch_id,request.project_id,coalesce(project.name,branch.name) as project,request.hiring_basis,request.work_arrangement,department.name as department,
                 request.work_location_id,work_location.name as work_location,work_location_city.city as work_location_city,
                 request.designation_id,request.job_grade_id,request.department_id,request.positions_requested,
                 request.position_type,request.salary_minimum::text,request.salary_maximum::text,request.currency_code,request.target_start_date::text,
@@ -1443,7 +1443,7 @@ export class SourceHrRepository {
       const replay = await client.query<{request_fingerprint:string;response_body:HrManpowerRequisitionResult}>("select request_fingerprint,response_body from platform_admin_idempotency where tenant_id=$1 and actor_id=$2 and method='POST' and path=$3 and idempotency_key=$4 for update", [context.tenantId,context.actor.userId,path,idempotencyKey]);
       if (replay.rows[0]) { if (replay.rows[0].request_fingerprint!==fingerprint) throw new HrApiError(409,"IDEMPOTENCY_CONFLICT","The idempotency key was already used for another request."); await client.query("commit"); return {...replay.rows[0].response_body,replayed:true}; }
       const id=`manpower-requisition-${randomUUID()}`, reference=await allocateNewHrCode(client,context.tenantId,input.company_id,"requisition");
-      await client.query(`insert into hr_manpower_requisition (id,tenant_id,company_id,reference,job_title,designation_id,job_grade_id,cost_center_id,branch_id,department_id,positions_requested,position_type,replacement_employee_id,salary_minimum,salary_maximum,currency_code,target_start_date,reason,required_skills,created_by,project_id,hiring_basis,work_arrangement,work_location_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20,$21,$22,$23,$24)`, [id,context.tenantId,input.company_id,reference,input.job_title,input.designation_id,input.job_grade_id,input.cost_center_id,input.branch_id??null,input.department_id,input.positions_requested,input.position_type,input.replacement_employee_id??null,input.salary_minimum,input.salary_maximum,input.currency_code,input.target_start_date,input.reason,JSON.stringify(input.required_skills),context.actor.userId,input.project_id,input.hiring_basis,input.work_arrangement,input.work_location_id??null]);
+      await client.query(`insert into hr_manpower_requisition (id,tenant_id,company_id,reference,job_title,designation_id,job_grade_id,cost_center_id,branch_id,department_id,positions_requested,position_type,replacement_employee_id,salary_minimum,salary_maximum,currency_code,target_start_date,reason,required_skills,created_by,project_id,hiring_basis,work_arrangement,work_location_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20,$21,$22,$23,$24)`, [id,context.tenantId,input.company_id,reference,input.job_title,input.designation_id,input.job_grade_id,input.cost_center_id,input.branch_id??null,input.department_id,input.positions_requested,input.position_type,input.replacement_employee_id??null,input.salary_minimum,input.salary_maximum,input.currency_code,input.target_start_date,input.reason,JSON.stringify(input.required_skills),context.actor.userId,input.project_id??null,input.hiring_basis,input.work_arrangement,input.work_location_id??null]);
       const audit = await this.appendPlatformAudit(client,context,correlationId,"hr.manpower_requisition.create",{entityId:id,entityType:"hr_manpower_requisition",before:null,after:{reference,...input,state:"draft"}});
       const result:HrManpowerRequisitionResult={id,reference,state:"draft",company_id:input.company_id,audit_event_id:audit,replayed:false};
       await client.query("insert into platform_admin_idempotency (tenant_id,actor_id,method,path,idempotency_key,request_fingerprint,response_status,response_body,response_etag) values ($1,$2,'POST',$3,$4,$5,201,$6,$7)",[context.tenantId,context.actor.userId,path,idempotencyKey,fingerprint,result,stateHash(result)]);
@@ -1770,7 +1770,7 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
     this.requireOfferRead(context);return this.read(context,"hr.employee.read",async client=>{await this.requireCompanyAccess(client,context,query.company_id);return this.readOfferContext(client,context,query.company_id,query.application_id);});
   }
   private async readOfferContext(client: PoolClient, context: HrActorContext, companyId:string, applicationId:string, excludeOfferId=""): Promise<HrOfferContext> {
-    const result=await client.query<HrOfferContext & {application_stage:string;candidate_status:string;opening_state:string;requisition_state:string;active_offer:boolean}>(`select a.id as application_id,a.reference as application_reference,concat_ws(' ',c.first_name,c.last_name) as candidate_name,company.name as company_name,o.id as opening_id,o.title as opening_title,o.reference as opening_reference,r.id as requisition_id,r.reference as requisition_reference,r.designation_id,designation.name as designation,r.job_grade_id,grade.name as job_grade,r.employment_setup_id,es.name as employment_setup,r.cost_center_id,coalesce(rcc.payment_route,es.payment_route) as payment_route,coalesce(rcc.pay_cycle,es.pay_cycle) as pay_cycle,branch.id as branch_id,branch.name as branch,project.name as project,r.hiring_basis,r.department_id,department.name as department,r.salary_minimum::text,r.salary_maximum::text,r.currency_code,o.positions_requested::int as positions_authorized,
+    const result=await client.query<HrOfferContext & {application_stage:string;candidate_status:string;opening_state:string;requisition_state:string;active_offer:boolean}>(`select a.id as application_id,a.reference as application_reference,concat_ws(' ',c.first_name,c.last_name) as candidate_name,company.name as company_name,o.id as opening_id,o.title as opening_title,o.reference as opening_reference,r.id as requisition_id,r.reference as requisition_reference,r.designation_id,designation.name as designation,r.job_grade_id,grade.name as job_grade,r.employment_setup_id,es.name as employment_setup,r.cost_center_id,coalesce(rcc.payment_route,es.payment_route) as payment_route,coalesce(rcc.pay_cycle,es.pay_cycle) as pay_cycle,branch.id as branch_id,branch.name as branch,coalesce(project.name,branch.name) as project,r.hiring_basis,r.department_id,department.name as department,r.salary_minimum::text,r.salary_maximum::text,r.currency_code,o.positions_requested::int as positions_authorized,
       (select count(*)::int from hr_recruitment_offer reserved where reserved.tenant_id=a.tenant_id and reserved.opening_id=o.id and (reserved.state='accepted' or exists(select 1 from hr_offer_employee_handoff h where h.tenant_id=reserved.tenant_id and h.offer_id=reserved.id) or (reserved.state in ('approved','generated','sent') and reserved.valid_until>=current_date))) as positions_reserved,
       current_date::text as today,a.stage as application_stage,c.status as candidate_status,o.state as opening_state,r.state as requisition_state,
       exists(select 1 from hr_recruitment_offer existing where existing.tenant_id=a.tenant_id and existing.application_id=a.id and existing.id<>$4 and existing.state in ('draft','submitted','approved','generated','sent','accepted')) as active_offer
@@ -8114,14 +8114,21 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
   }
 
   /**
-   * Active Finance reporting projects of a company, read for manpower
-   * requisitions. Read-only; Finance remains the owner of project setup.
+   * Organisation Structure projects (branches) and shared Finance projects.
+   * Both sources retain their original identities and company scope.
    */
   async listRequisitionProjects(context: HrActorContext, companyId: string): Promise<HrRequisitionProjectDirectory> {
     return this.read(context, "hr.employee.read", async (client) => {
       await this.requireCompanyAccess(client, context, companyId);
       const result = await client.query<HrRequisitionProjectDirectory["items"][number]>(
-        "select id,code,name from erp_project where tenant_id=$1 and company_id=$2 and status='active' order by code,id limit 500",
+        `select id,code,name,source from (
+           select id,code,name,'organization'::text as source from organization_unit
+            where tenant_id=$1 and type='branch' and status='active'
+              and organization_unit_is_within_company(tenant_id,id,$2)
+           union all
+           select id,code,name,'finance'::text as source from erp_project
+            where tenant_id=$1 and company_id=$2 and status='active'
+         ) projects order by source desc,code,id limit 500`,
         [context.tenantId, companyId],
       );
       return { items: result.rows };

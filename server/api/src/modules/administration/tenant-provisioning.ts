@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, loginIdentifierHmac, type PasswordVerifiedAccount } from "@nexora/auth";
-import { monthlyFiscalPeriods, type RegisterOrganisationRequest } from "@nexora/contracts";
+import type { RegisterOrganisationRequest } from "@nexora/contracts";
 import {
   enqueueCredentialEmail,
   loginDirectorySecretVerifier,
@@ -10,6 +10,7 @@ import {
 import type { PoolClient } from "pg";
 import { appendSecurityAuditEvent, securityStateHash } from "../auth/security-audit.js";
 import { SourceChartTemplateRepository } from "../finance/templates/source-repository.js";
+import { initializeCompanyFiscalYear } from "../master-data/fiscal-calendars/initial-setup.js";
 
 const role = "super_administrator";
 
@@ -251,14 +252,30 @@ export async function provisionTenant(
       [tenantId, `access-${randomUUID()}`, userId, companyId, source],
     );
     const month = profile.financialYearStartMonth;
-    const year = now.getUTCFullYear() - Number(now.getUTCMonth() + 1 < month);
-    const start = `${year}-${String(month).padStart(2, "0")}-01`;
-    const periods = monthlyFiscalPeriods(start);
-    const calendarId = `fiscal-calendar-${randomUUID()}`;
-    await client.query(
-      `insert into fiscal_calendar (tenant_id,id,company_id,year,period_start,period_end,status)
-       values ($1,$2,$3,$4,$5,$6,'active')`,
-      [tenantId, calendarId, companyId, year, start, periods[11]!.period_end],
+    const permissions = (
+      await client.query<{ permission_key: string }>(
+        "select permission_key from security_permission_definition where status='active'",
+      )
+    ).rows.map((p) => p.permission_key);
+    const calendarId = await initializeCompanyFiscalYear(
+      client,
+      {
+        tenantId,
+        actor: {
+          tenantId,
+          userId,
+          email,
+          displayName: name,
+          organizationName: organisation,
+          roles: [role],
+          permissions,
+          sessionVersion: 1,
+        },
+      },
+      companyId,
+      month,
+      correlationId,
+      now,
     );
     if (registration.base_currency) {
       const adopted = await client.query(
@@ -278,11 +295,6 @@ export async function provisionTenant(
         )
       ).rows[0];
       if (!base) throw new TenantBootstrapError("The country has no supported base currency");
-      const permissions = (
-        await client.query<{ permission_key: string }>(
-          "select permission_key from security_permission_definition where status='active'",
-        )
-      ).rows.map((p) => p.permission_key);
       await new SourceChartTemplateRepository(pool).initializeBusinessWithinTransaction(
         client,
         {

@@ -29,6 +29,8 @@ import {
 import { normalizeLoginIdentifier } from "@nexora/auth";
 
 import { HttpError } from "../../http/errors.js";
+import { forgotPasswordRequestSchema, resetPasswordRequestSchema } from "@nexora/contracts";
+import type { PasswordRecoveryService } from "./password-recovery.js";
 import { currentRequestContext } from "../../http/request-context.js";
 import type { OrganisationRegistrationService } from "../administration/organisation-registration.js";
 import { clearSessionCookie, readSessionCookie, serializeSessionCookie } from "./cookies.js";
@@ -80,6 +82,7 @@ export interface TenantAuthRouterDependencies {
   sessions?: TenantSessionApiService;
   tenantSelection?: TenantSelectionApiService;
   passwordChanges?: PasswordChangeApiService;
+  passwordRecovery?: Pick<PasswordRecoveryService, "request" | "reset">;
   companies?: SessionCompanyApiService;
   secureCookies?: boolean;
   allowedOrigins?: ReadonlySet<string>;
@@ -254,6 +257,36 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
     }
     const response: RegistrationEmailResponse = { existing_account: result.existingAccount };
     res.json(response);
+  });
+
+  router.post("/forgot-password", async (req, res) => {
+    requireTrustedOrigin(req, allowedOrigins);
+    const input = forgotPasswordRequestSchema.parse(req.body);
+    if (!dependencies.passwordRecovery)
+      throw new HttpError(
+        503,
+        "PASSWORD_RECOVERY_UNAVAILABLE",
+        "Password recovery is temporarily unavailable. Contact your administrator.",
+      );
+    res.status(202).json(await dependencies.passwordRecovery.request(input.email, sessionContext(req).sourceIp));
+  });
+  router.post("/reset-password", async (req, res) => {
+    requireTrustedOrigin(req, allowedOrigins);
+    const input = resetPasswordRequestSchema.parse(req.body);
+    if (!dependencies.passwordRecovery)
+      throw new HttpError(
+        503,
+        "PASSWORD_RECOVERY_UNAVAILABLE",
+        "Password recovery is temporarily unavailable. Contact your administrator.",
+      );
+    res.json(
+      await dependencies.passwordRecovery.reset(
+        input.token,
+        input.new_password,
+        sessionContext(req).sourceIp,
+        currentRequestContext().correlationId,
+      ),
+    );
   });
 
   router.post("/register", async (req, res) => {

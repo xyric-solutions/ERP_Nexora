@@ -8,7 +8,8 @@
     "build": "tsc -b",
     "healthcheck": "node dist/healthcheck.js",
     "start": "node dist/worker.js",
-    "start:assets": "node dist/asset-worker.js"
+    "start:assets": "node dist/asset-worker.js",
+    "start:email": "node dist/email-worker.js"
   },
   "dependencies": {
     "@nexora/api": "0.1.0",

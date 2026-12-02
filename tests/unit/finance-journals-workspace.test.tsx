@@ -667,7 +667,7 @@ describe("Finance Journal screens", () => {
     await settle();
     expect(document.body.textContent).toContain('Awaiting approval \u2014 not posted');
     expect(document.body.textContent).toContain('November is Soft Closed');
-    expect(document.body.textContent).toContain('has not changed ledger or Bank balances');
+    expect(document.body.textContent).toContain('balances will update after approval and posting');
     const confirmation=document.querySelector('#journal-final-confirmation');
     if(!(confirmation instanceof HTMLElement))throw new Error('Missing review');
     act(()=>confirmation.click()); await settle();

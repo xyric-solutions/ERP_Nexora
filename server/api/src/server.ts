@@ -27,6 +27,7 @@ import { RedisPasswordChangeTicketStore } from "./modules/auth/redis-password-ch
 import { RedisTenantSessionStore } from "./modules/auth/redis-session-store.js";
 import { RedisTenantSelectionStore } from "./modules/auth/redis-tenant-selection-store.js";
 import { SourceTenantAuthenticationRepository } from "./modules/auth/source-repository.js";
+import { PasswordRecoveryService, readPasswordRecoveryConfig } from "./modules/auth/password-recovery.js";
 import { BankingIdentifierCrypto } from "./modules/banking/crypto.js";
 import { SourceBankPaymentRepository } from "./modules/banking/payments/source-repository.js";
 import { SourceBankReceiptRepository } from "./modules/banking/receipts/source-repository.js";
@@ -121,6 +122,14 @@ const app = createApp({
   ),
   tenantSelectionService,
   passwordChangeService,
+  passwordRecoveryService: new PasswordRecoveryService(
+    pool,
+    new RedisLoginThrottleStore(redis, "nexora:auth:password-recovery:v1"),
+    config.authThrottleSecret,
+    config.authLoginDirectorySecret,
+    readPasswordRecoveryConfig(),
+    securityPolicyAuthority,
+  ),
   sessionService,
   sessionCompanies: authRepository,
   securityRepository,
@@ -160,7 +169,7 @@ const app = createApp({
     pool,
     new SupplierProfileCrypto(config.bankingDataEncryptionKey, config.bankingDataEncryptionKeyVersion),
   ),
-  inventoryRepository: new SourceInventoryRepository(pool),
+  inventoryRepository: new SourceInventoryRepository(pool, objectStorage),
   stockRepository: new SourceStockRepository(pool),
   salesRepository: new SourceSalesRepository(pool),
   manufacturingRepository: new SourceManufacturingRepository(pool),

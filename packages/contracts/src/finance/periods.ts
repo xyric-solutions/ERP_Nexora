@@ -72,6 +72,7 @@ export const createFiscalCalendarSchema = z.strictObject({
   }, "Choose a valid first-of-month fiscal-year start within 1900–2999."),
 });
 export const generateFiscalPeriodsSchema = z.strictObject({ company_id: id, expected_version: version });
+export const initializeFiscalYearSchema = z.strictObject({ company_id: id, posting_date: z.iso.date() });
 export const changeFiscalPeriodsSchema = z
   .strictObject({
     company_id: id,

@@ -1,4 +1,10 @@
 import type {
+  ForgotPasswordRequest,
+  ForgotPasswordResponse,
+  ResetPasswordRequest,
+  ResetPasswordResponse,
+} from "@nexora/contracts";
+import type {
   BusinessNatureDirectory,
   BusinessSetupInput,
   BusinessSetupResult,
@@ -144,6 +150,9 @@ import type {
   StockTransfer,
   StockTransferDirectory,
   StockTransferMutation,
+  TransferAvailability,
+  TransferAttachment,
+  TransferAttachmentDirectory,
   InventorySurface,
   Product,
   ProductInput,
@@ -742,6 +751,12 @@ export class NexoraApiClient {
   loginWithPassword(payload: PasswordLoginRequest): Promise<PasswordLoginResponse> {
     return this.request("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) });
   }
+  forgotPassword(payload: ForgotPasswordRequest): Promise<ForgotPasswordResponse> {
+    return this.request("/api/v1/auth/forgot-password", { method: "POST", body: JSON.stringify(payload) });
+  }
+  resetPassword(payload: ResetPasswordRequest): Promise<ResetPasswordResponse> {
+    return this.request("/api/v1/auth/reset-password", { method: "POST", body: JSON.stringify(payload) });
+  }
   selectTenant(payload: SelectTenantRequest): Promise<AuthenticationCompletionResponse> {
     return this.request("/api/v1/auth/select-tenant", { method: "POST", body: JSON.stringify(payload) });
   }
@@ -883,6 +898,35 @@ export class NexoraApiClient {
   }
   listStockTransfers(query: string): Promise<StockTransferDirectory> {
     return this.request(`/api/v1/inventory/transfers${query}`);
+  }
+  getTransferAvailability(query: string): Promise<TransferAvailability> {
+    return this.request(`/api/v1/inventory/transfers/availability${query}`);
+  }
+  listTransferAttachments(id: string, company: string): Promise<TransferAttachmentDirectory> {
+    return this.request(
+      `/api/v1/inventory/transfers/${encodeURIComponent(id)}/attachments?company_id=${encodeURIComponent(company)}`,
+    );
+  }
+  uploadTransferAttachment(
+    id: string,
+    company: string,
+    file: File,
+    csrf: string,
+    key: string,
+  ): Promise<TransferAttachment> {
+    const body = new FormData();
+    body.set("file", file);
+    return this.request(
+      `/api/v1/inventory/transfers/${encodeURIComponent(id)}/attachments?company_id=${encodeURIComponent(company)}`,
+      { method: "POST", headers: { "x-csrf-token": csrf, "idempotency-key": key }, body },
+    );
+  }
+  downloadTransferAttachment(id: string, attachment: string, company: string): Promise<Blob> {
+    return this.request(
+      `/api/v1/inventory/transfers/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachment)}/content?company_id=${encodeURIComponent(company)}`,
+      undefined,
+      "blob",
+    );
   }
   getFixedAssetOptions(company: string): Promise<AssetOptions> {
     return this.request(`/api/v1/assets/options?company_id=${encodeURIComponent(company)}`);
@@ -1842,6 +1886,18 @@ export class NexoraApiClient {
   }
   listFiscalCalendarCompanies(): Promise<BankingCompanyDirectory> {
     return this.request("/api/v1/master_data/fiscal_calendars/options");
+  }
+  initializeFiscalYear(
+    companyId: string,
+    postingDate: string,
+    csrf: string,
+    key: string,
+  ): Promise<import("@nexora/contracts").FiscalCalendarDetail> {
+    return this.request("/api/v1/master_data/fiscal_calendars/initial_setup", {
+      method: "POST",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key },
+      body: JSON.stringify({ company_id: companyId, posting_date: postingDate }),
+    });
   }
   listFiscalCalendars(query: string): Promise<import("@nexora/contracts").FiscalCalendarDirectory> {
     return this.request(`/api/v1/master_data/fiscal_calendars${query}`);

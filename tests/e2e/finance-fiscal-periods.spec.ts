@@ -67,12 +67,8 @@ test.describe("Live company fiscal calendars", () => {
     await expect(page.getByRole("dialog")).toContainText(`${Number(start.slice(0, 4)) + 1}-06-30`);
     await confirm(page);
     await expect(table(page).locator("tbody tr")).toHaveCount(12);
-    await expect(table(page).getByText("Soft Closed", { exact: true })).toHaveCount(12);
+    await expect(table(page).getByText("Open", { exact: true })).toHaveCount(12);
     const calendar = await page.getByLabel("Fiscal year", { exact: true }).inputValue();
-    await page.getByLabel("Select period 1", { exact: true }).check();
-    await page.getByRole("button", { name: "Open selected periods", exact: true }).click();
-    await confirm(page, "Synthetic July testing period");
-    await expect(table(page).locator("tbody tr").first()).toContainText("Open");
     await login(page, "r06.maker");
     await page.goto("/#/finance/fiscal-periods");
     await page.getByLabel("Fiscal year", { exact: true }).selectOption(calendar);
@@ -111,12 +107,12 @@ test.describe("Live company fiscal calendars", () => {
             [calendar],
           )
         ).rows,
-      ).toEqual([{ status: "open", version: 5 }]);
+      ).toEqual([{ status: "open", version: 4 }]);
       const events = await pool.query(
         "select action,actor_id from fiscal_calendar_event where tenant_id='nexora-r06-uat' and calendar_id=$1 and period_id=(select id from financial_period where tenant_id='nexora-r06-uat' and fiscal_calendar_id=$1 and period_number=1) order by occurred_at",
         [calendar],
       );
-      expect(events.rows.map((e) => e.action)).toEqual(["period_created", "opened", "soft_closed", "locked", "opened"]);
+      expect(events.rows.map((e) => e.action)).toEqual(["period_created", "soft_closed", "locked", "opened"]);
     } finally {
       await pool.end();
     }
@@ -133,9 +129,12 @@ test.describe("Live company fiscal calendars", () => {
     await confirm(page);
     await expect(table(page).locator("tbody tr")).toHaveCount(12);
     const year = await page.getByLabel("Fiscal year", { exact: true }).inputValue();
-    await page.getByLabel("Select period 2", { exact: true }).check();
-    await page.getByRole("button", { name: "Open selected periods", exact: true }).click();
-    await confirm(page, "Synthetic August bank workflow testing");
+    await expect(table(page).getByText("Open", { exact: true })).toHaveCount(12);
+    // Deliberately close the two test months before exercising posting guards.
+    await page.getByLabel("Select period 3", { exact: true }).check();
+    await page.getByLabel("Select period 4", { exact: true }).check();
+    await page.getByRole("button", { name: "Soft close selected", exact: true }).click();
+    await confirm(page, "Synthetic closed-month posting guard test");
     await login(page, "r06.maker");
     for (const kind of ["payment", "receipt"] as const) {
       const month = kind === "payment" ? 3 : 4,

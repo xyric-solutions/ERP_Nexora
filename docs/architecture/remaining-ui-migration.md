@@ -1,5 +1,404 @@
 # Remaining UI migration checklist
 
+## 2026-12-02 - SMTP password recovery implementation
+
+- Added the login's Forgot password link and `/forgot-password` and
+  `/reset-password` pages. Reused AuthLayout, shared Input/Button and semantic
+  theme tokens. New/confirm password, mismatch/policy errors, accepted/success,
+  expired/missing/used-link and unavailable-delivery states are accessible and
+  responsive. Reset tokens arrive in URL fragments, are removed from history
+  and retained only in memory. Opening another emailed link on the same page
+  resets the form and ignores stale request results. No stylesheet was added
+  or retired, and existing sign-in/company-selection behavior is preserved.
+- Added trusted-origin, bounded and rate-limited recovery APIs with contracts,
+  OpenAPI and generated client together. Security 34 stores tenant-scoped token
+  digests with fifteen-minute expiry and credential-version binding. Password
+  update, token consumption, session invalidation, audit and confirmation enqueue
+  are transactional. Existing shared organisation credentials retain their
+  semantics; independent credentials remain independent. Requesting a link
+  changes no credential or account status. Governed administrator reset and
+  signed-in Change password remain supported.
+- Runtime 3 extends the existing encrypted outbox without replacing legacy
+  rows/deduplication. SMTP link and password-changed templates contain no new
+  password. Added an email-only worker with schema/configuration guards; it
+  enables no financial jobs. The protected Windows SMTP helper prompts for the
+  password with concealed input, preserves prior configuration, validates the
+  public HTTPS origin and adds that exact origin to the existing allowlist.
+- Passed 34 focused unit/auth/session/SMTP tests, 19 integration tests (18 new
+  recovery cases and the existing initial-password case), seven OpenAPI tests
+  and seven browser scenarios: 67 tests. Recovery tests create/drop an isolated
+  database and exercise actual loopback SMTP delivery and the delivered link,
+  token races/reuse/expiry, policy, linked credentials, row isolation, existing
+  session rejection, audit rollback and public API behavior. Browser fixtures
+  cover both themes at 1440/768/390 pixels, zero Axe violations, no page overflow
+  and token removal. Desktop/mobile screenshots were visually reviewed under
+  `tmp/password-recovery-evidence/`. Initial verification corrected PostgreSQL
+  legacy constraint-name discovery, isolated SMTP lease fixtures, scoped the
+  form alert locator, and exposed/fixed same-page reset-link navigation.
+- Production build, full typecheck, scoped ESLint/Prettier, generated API check,
+  theme audit and diff check passed. Impeccable's bounded detector found no
+  issues. Primary checks:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/password-recovery.test.ts tests/unit/worker-send-email.test.ts tests/unit/auth-change-password.test.ts tests/unit/tenant-authentication.test.ts tests/unit/tenant-sessions.test.ts tests/unit/password-change.test.ts
+  npm.cmd run test:integration -- tests/integration/password-recovery.test.ts tests/integration/first-password-change.test.ts
+  npm.cmd run test:contract -- tests/contract/openapi.test.ts
+  npm.cmd run typecheck
+  npm.cmd run build:web
+  npm.cmd run api:check
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3217'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/password-recovery.spec.ts --workers=1 --max-failures=1
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- Deployed the tested API/web/email-worker candidate locally after backup,
+  restored-backup rehearsal and unchanged-data checks. Source:
+  `tmp/password-recovery-release/release/source`, build
+  `fJOc0D_A2hdUgAiSdCBMF`; Security 34 and Runtime 3 are applied. The latest local
+  restart wrapper selects it. All 390 pre-existing business tables retained
+  their original data, and twenty API readiness checks passed. Real runtime
+  recovery grants/isolation and live login/Forgot password assets were verified.
+  No live password, role, fiscal period, stock or ledger instruction changed.
+- Remaining activation input: actual SMTP provider/credentials, authorised sender
+  and public HTTPS app origin. The protected runtime is unconfigured, so recovery
+  returns a clear 503 and the email-only worker stays stopped. No real provider
+  email was sent or claimed. See `docs/runbooks/password-recovery.md` for secure
+  setup and the required intended-mailbox verification. Private migration/runtime
+  evidence is under `tmp/password-recovery-release/`. The temporary browser
+  server is stopped after verification; the existing port 3200 preview is kept.
+
+## 2026-12-01 - Activated pending ERP changes
+
+- Activated the requested fiscal setup, product form alignment, manpower project
+  integration and stock transfer changes as one pinned API/web candidate at
+  `http://localhost:3000` / `http://localhost:4000`. Build:
+  `2wDdwuoQALmRv6d-DQ2Lh`, source: `tmp/pending-activation/release/source`.
+  The latest local restart wrapper selects it. The existing port 3200 preview
+  was preserved; use port 3000 for the activated candidate.
+- Discovered and reused the existing protected runtime configuration, without
+  creating `.env` or changing credentials. Backed up the business database,
+  verified restoration on a disposable database, rehearsed the exact pending
+  chain, proved reruns make no changes, then applied it to the business database.
+  Platform 13, Security 33, Finance 45 and Runtime 2 are current API prerequisites;
+  Inventory 8–9 and HR156 enable the requested transfer and project integration.
+  Other module versions are unchanged. All original columns/rows across 380
+  existing tables retained identical fingerprints after migration and runtime
+  checks; historical stock, accounting, approvals and permissions were preserved.
+- All twenty API readiness checks passed, including private object storage.
+  The non-superuser, non-RLS-bypass runtime role can read/insert attachment
+  metadata while an unscoped read sees zero rows. Existing-account scoped reads
+  returned two Organisation Structure projects for transfers and manpower
+  requisitions; availability queries succeeded. Anonymous routes return 401.
+  The existing July 2026–June 2027 fiscal year already had twelve Open periods;
+  all remain Open. No financial or stock instruction was posted.
+- Desktop/mobile login smoke checks passed with zero JavaScript errors; served
+  scripts match the pinned build. Verification uses existing account permissions
+  for scoped repository reads; original-password sign-in was not exercised.
+  No password, permission, authentication session or business record was created
+  for activation checks. Production build and full typecheck passed again.
+- All 31 browser scenarios passed against the activated production web build
+  with isolated API fixtures: six fiscal setup, six manpower integration, ten
+  product alignment and nine stock transfer checks. Desktop/tablet/mobile,
+  light/dark themes, accessibility, retries and read-only behavior passed. Live
+  readiness/scoped reads were checked separately without mocked repositories.
+  Generated API check, semantic theme audit and `git diff --check` also passed.
+- Activation evidence, checksums, restored-backup rehearsal and protected startup
+  helpers: `tmp/pending-activation/`. Browser evidence: `login-1440.png` and
+  `login-390.png` there. The temporary verification database was removed. Restart
+  instructions and rollback boundaries are in `docs/runbooks/local-startup.md`.
+  Automatic migrations remain disabled and the worker remains stopped.
+
+  ```powershell
+  npm.cmd run typecheck
+  npm.cmd run build:web
+  powershell -NoProfile -File tmp/pending-activation/configure.ps1 -Script tmp/pending-activation/database.mjs -Action backup
+  powershell -NoProfile -File tmp/pending-activation/configure.ps1 -Script tmp/pending-activation/database.mjs -Action rehearse
+  node tmp/pending-activation/pin.mjs
+  powershell -NoProfile -File tmp/pending-activation/configure.ps1 -Script tmp/pending-activation/database.mjs -Action migrate
+  powershell -NoProfile -File tmp/pending-activation/start.ps1 -Service api
+  powershell -NoProfile -File tmp/pending-activation/start.ps1 -Service web
+  powershell -NoProfile -File tmp/pending-activation/configure.ps1 -Script tmp/pending-activation/verify-runtime.mjs
+  powershell -NoProfile -File tmp/pending-activation/configure.ps1 -Script tmp/pending-activation/database.mjs -Action verify
+  $env:PLAYWRIGHT_BASE_URL='http://localhost:3000'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/stock-transfer-entry.spec.ts tests/e2e/manpower-organization-projects.spec.ts tests/e2e/product-form-alignment.spec.ts tests/e2e/finance-journal-initial-periods.spec.ts --workers=1 --max-failures=1
+  npm.cmd run api:check
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+  These evidence-producing commands describe the completed activation; do not
+  rerun backup/pin against the same candidate directory or rerun migration with
+  the old baseline. Use the restart commands in the runbook for stopped services.
+
+## 2026-12-01 - Stock transfer reference layout and organisation context
+
+- Reworked `stock-transfer-form.tsx` around the supplied reference: collapsible
+  Location Details and Products Details, a single product table (Product,
+  Details, UM Unit, In Stock, Transfer Qty and remove), exact entered-quantity
+  totals, Add More, Notes, Attach Files, Cancel, Save and New, and Save and Close.
+  Preserved existing semantic colours, typography, generated ST codes, product
+  lookup, unit conversion, permissions, optimistic versions, idempotency,
+  discard guards and the independent stock review/posting workflow. Both save
+  actions persist drafts; neither posts stock. No stylesheet was added or retired.
+- Added optional From/To Location and Project fields using Organisation Structure
+  (Location = division, Project = branch), alongside the existing required
+  warehouses. Project lookups filter by the selected location. INV008 adds the
+  nullable context IDs and per-line details, company/type/hierarchy validation
+  and foreign keys without relabelling historical data. Locations/projects
+  describe transfer context; stock remains tracked by the selected warehouses.
+- Added a bounded, company-authorised availability endpoint for up to 100 selected
+  products in one request. In Stock uses posted ledger quantities in base units
+  at the source warehouse and transfer date, with loading/error/retry states.
+  The shared inventory form hook now supports Save and New and post-save work;
+  defaults remain unchanged for warehouse forms. Dirty protection remains active
+  while files upload, and partial upload failures retain the saved transfer ID
+  and stable file request keys so retry does not create another transfer.
+- INV009 and `transfer-attachments.ts` store immutable audited metadata and use
+  the existing private object storage for bytes. Bounded multipart upload accepts
+  PDF/PNG/JPEG with matching signatures, 10 MB per file and 20 files per draft.
+  Downloads recheck transfer/company authority and use safe download headers.
+  Object writes are removed on transaction failure. `stock-transfer-documents.tsx`
+  retains authorised downloads in read-only views. API contracts, generated
+  client, OpenAPI and runtime storage wiring were updated together.
+- Preserved transfer approval hashes across INV008: empty additive context/details
+  are omitted from posting source evidence, while meaningful new values remain
+  included. Unit regression proves compatibility with pre-migration evidence;
+  the full posted-stock/accounting suite passes. Historical audit events are
+  untouched and no stock/GL data is backfilled.
+- Passed 27 focused unit tests, 16 existing Inventory integration tests, five
+  new PostgreSQL/private-MinIO integration tests, all 17 posted-stock/accounting
+  integration tests, seven OpenAPI tests and nine browser scenarios. Browser
+  coverage checked the complete workflow at 1440, 768 and 390 pixels in both
+  themes, zero editor Axe violations, no page overflow, upload/stock retries,
+  Save and New reset, no duplicate transfer after partial failure, saved context,
+  and read-only download access. Initial layout checks exposed hidden-element
+  overflow; the hidden file input and scroll-container positioning were corrected.
+  Screenshots were visually reviewed: `tmp/stock-transfer-evidence/`.
+- Production web build, full typecheck, scoped ESLint/Prettier, generated API
+  check, theme audit and diff check passed. Impeccable's layout scan reported
+  no findings. Exact primary checks:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/stock-transfer-entry.test.ts tests/unit/inventory-products.test.ts tests/unit/inventory-units.test.ts
+  npm.cmd run test:integration -- tests/integration/inventory-products.test.ts
+  npm.cmd run test:integration -- tests/integration/stock-transfer-entry.test.ts
+  npm.cmd run test:integration -- tests/integration/posted-stock-ledger.test.ts
+  npm.cmd run test:contract -- tests/contract/openapi.test.ts
+  npm.cmd run typecheck
+  npm.cmd run build:web
+  npm.cmd run api:check
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3216'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/stock-transfer-entry.spec.ts --workers=1 --max-failures=1
+  node node_modules/@playwright/test/cli.js test tests/e2e/stock-transfer-entry.spec.ts --workers=1 --max-failures=1 --grep 'failures|read-only'
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- Activated by the matched-release entry above: Inventory migrations 8–9 and
+  the updated API/web are running with the existing protected configuration and
+  private object storage. Disposable test data was removed; the MinIO test
+  container retains its original stopped state. Open Inventory / Stock Transfer /
+  Add New on port 3000 to use the activated form.
+
+## 2026-12-01 - Organisation projects in manpower requisitions
+
+- Fixed the source mismatch: Organisation Structure's Project is stored as an
+  organisation branch, while the requisition picker previously read only
+  Finance reporting projects. The authorised HR project directory now returns
+  both sources, retaining their original IDs and company scope. No project
+  copies, code changes or historical data backfill are required.
+- Requisitions send the existing `branch_id` for Organisation Structure projects
+  and retain `project_id` for Finance projects. HR156 updates the database guard
+  to accept either source while retaining active master, salary band, currency,
+  hiring basis and company checks. Organisation projects also require a department
+  within that project. Draft updates persist the branch; directory and offer
+  projections display the organisation project's name. Contracts, OpenAPI and
+  generated metadata were regenerated together.
+- The manpower editor refreshes projects and organisation units on opening and
+  window focus, ignores superseded refresh responses, and preserves entered
+  values. Choosing a department fills its organisation project when no Finance
+  project has been chosen. Choosing an organisation project narrows departments
+  and clears a department outside it. Existing Finance selections, permissions,
+  draft/approval workflows, controls, themes and responsive layout are preserved.
+  No stylesheet was added or retired.
+- Passed 56 focused unit tests, 11 disposable-database integration/migration
+  tests, seven OpenAPI tests, and six browser cases at 1440, 768 and 390 pixels
+  in both themes. Browser fixtures exercised actual Organisation Structure
+  project/department creation forms, cross-tab refresh without lost job title,
+  automatic project selection and the saved requisition payload. Integration
+  tests exercised real persisted creation, replay, edit, submission, switching
+  project sources, inactive/other-company rejection and hierarchy enforcement.
+  Desktop/mobile screenshots were visually reviewed:
+  `tmp/manpower-project-evidence/`.
+- Production build, full typecheck, generated API check, test formatting, theme
+  audit and diff check passed. Scoped ESLint found 53 pre-existing issues across
+  `hr-client.ts`, the manpower view and HR source repository; baseline comparison
+  found zero introduced findings. Other changed files/tests passed scoped lint.
+  Initial browser failures were native-select locator assumptions; role-based
+  locators passed the full run. Primary commands:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/hr-requisition-contract.test.ts tests/unit/hr-client.test.ts tests/unit/hr-api-router.test.ts
+  npm.cmd run test:integration -- tests/integration/hr-requisition-organization-projects.test.ts tests/integration/hr-requisition-project-migration.test.ts
+  npm.cmd run test:contract -- tests/contract/openapi.test.ts
+  npm.cmd run typecheck
+  npm.cmd run build:web
+  npm.cmd run api:check
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3216'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  npx.cmd playwright test tests/e2e/manpower-organization-projects.spec.ts --workers=1 --max-failures=1
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- Activated by the matched-release entry above: HR156 and the updated API/web
+  are running. The protected runtime configuration resolved the earlier missing
+  `.env` startup limitation without creating an environment file. Existing-account
+  scoped reads return both Organisation Structure projects. Reopen Recruitment /
+  Manpower Requisitions in the project company on port 3000.
+
+## 2026-12-01 - Product form box alignment
+
+- ProductForm now opts into consistently stacked labels through WorkForm's
+  `fieldLayout` option. Shared LabeledField and lookup fields inherit this option;
+  the default adaptive layout remains unchanged for other forms. Aligned all
+  product section grids at the top so Category's helper text does not move its
+  neighboring controls. Product name/code follow the same column lines and
+  panel insets as the detail fields, with the name spanning two desktop columns.
+- Removed ProductForm's legacy select geometry overrides. Text inputs, native
+  selects and searchable lookups now share the control-height token, including
+  compact density and touch sizing. Multiline descriptions retain their height.
+  Preserved field order, labels/hint associations, values, disabled states,
+  tabs, validation, save callbacks, generated codes and unsaved-change guards.
+  No stylesheet was added or retired; semantic colours and fonts are retained.
+- Passed 12 existing product/form unit tests and 10 browser cases at 1920,
+  1440, 1024, 768 and 390 pixels in both light and dark themes. Browser checks
+  measured equal control heights/widths and row/column positions in General,
+  Pricing and Inventory; verified name/code alignment, long supplier labels,
+  keyboard order, read-only code, service-only disabled controls, retained
+  values, no horizontal overflow and zero editor Axe violations. Browser APIs
+  were synthetic and product writes were blocked. Screenshots were visually
+  reviewed; evidence: `tmp/product-form-alignment/`.
+- Full typecheck, production web build, scoped ESLint/Prettier, theme audit and
+  diff check passed.
+  Impeccable's source detector reported no findings. Primary commands:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/products-workspace.test.tsx tests/unit/inventory-products.test.ts tests/unit/compact-form-guidance.test.tsx
+  npm.cmd run build:web
+  npm.cmd run typecheck
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3216'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  npx.cmd playwright test tests/e2e/product-form-alignment.spec.ts --workers=1 --max-failures=2
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- Safe resume: load the updated web runtime and open Inventory / Add Product.
+  The temporary browser server was stopped after verification. No source
+  product or Finance business data was changed during this presentation task.
+
+## 2026-12-01 - All twelve fiscal months Open by default
+
+- User clarified that all twelve months must start Open. Applied this to manual
+  fiscal-year creation and missing-month generation as well as the initial
+  registration/company setup paths. Creation audit events record Open truthfully.
+  Creating/generating Open periods requires live calendar-create and period-open
+  authority. Existing explicit Soft Close/Lock/Reopen controls are retained.
+- Company Setup preview and success messages now state that all twelve monthly
+  periods are Open and ready for entry. No stylesheet changed or was retired.
+  Existing company period statuses are not rewritten as a migration side effect.
+- Updated calendar integration, security, unit and browser expectations. Closing
+  tests now deliberately close their test periods before exercising posting
+  guards. The integration suite creates its own disposable database rather than
+  requiring an existing separately provisioned test database.
+- Passed: 25 focused unit tests, 18 disposable PostgreSQL tests, two database
+  security checks, full typecheck, production web build, scoped ESLint, theme
+  audit and diff check.
+  Live isolated browser acceptance also passed: twelve Open periods after
+  creation and reload, desktop/mobile light/dark checks, reports and permission
+  boundaries. Evidence: `tmp/accounting-menu-evidence/setup-*.png`; run log:
+  `outputs/bank-reconciliation-e2e/playwright.log`. The first harness attempt
+  stopped before testing because the local test MinIO service was off. Starting
+  the existing test container resolved it; it was stopped again after acceptance.
+  Commands:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/finance-fiscal-periods.test.tsx tests/unit/fiscal-calendars.test.ts tests/unit/fiscal-calendar-api.test.ts tests/unit/company-financial-setup.test.tsx
+  npm.cmd run test:integration -- tests/integration/fiscal-calendars.test.ts tests/integration/fiscal-initial-setup.test.ts
+  npx.cmd cross-env TEST_SOURCE_BOOTSTRAP_DATABASE_URL=postgresql://nexora@127.0.0.1:55433/nexora_source_test vitest run --config vitest.security.config.ts tests/security/fiscal-calendar-database-security.test.ts
+  npm.cmd run build:web
+  npm.cmd run typecheck
+  npm.cmd run test:e2e:fiscal-setup
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+## 2026-12-01 - Journal first-year period initialization
+
+- Fixed organisation registration and new company accounting setup to create the
+  first fiscal year with twelve Open monthly Finance periods. July 2026 starts
+  on 2026-07-01 and ends on 2027-06-30. This replaces the incomplete initial
+  setup that stored a fiscal calendar without posting periods.
+- Journal draft, detail and approval views provide **Initialize first-year
+  periods** for an authorized, non-impersonating Super Administrator when the
+  posting date has no Finance period. The versioned API uses the stored company
+  start month, an atomic transaction, company/calendar locks, idempotency and
+  immutable audit events. It never reopens existing periods, fills a partial
+  configuration, rewrites saved dates or automatically creates subsequent years.
+- Updated the unposted status explanation. Preserved draft values, save/submit/
+  approval behavior, separation of duties, financial posting checks and balances.
+  No stylesheet was added or retired; shared semantic controls and tokens remain.
+- Browser verification used synthetic API responses in light/dark themes at
+  1440, 768 and 390 pixels: initialization cleared the blocker, retained the
+  reference, descriptions and 100,000 debit/credit values, and made no journal
+  write. All six checks and editor accessibility scans passed. Screenshots:
+  `tmp/fiscal-initial-setup-evidence/`. Actual initialization/registration,
+  authorization, concurrency, audit, closed/partial-period preservation, AP/AR
+  and treasury posting were verified in disposable PostgreSQL databases.
+- Safe resume: restart the API/web runtime to load these changes. For an older
+  company with an empty first year, use the journal's initialization action, then
+  continue the existing approval workflow. Established years, partial calendars
+  and closed periods continue through Company Setup's explicit controls. No
+  existing user company or journal was mutated during verification.
+- Verification passed: 64 focused unit tests; 23 disposable PostgreSQL integration
+  tests plus one targeted actual manual-journal posting/replay test; 29 contract
+  tests; six browser tests with editor accessibility scans; typecheck, production
+  build, generated API check, scoped ESLint/Prettier, diff and theme audits.
+  Exact primary commands (run from the repository root):
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/fiscal-calendar-api.test.ts tests/unit/journal-posting-status.test.tsx tests/unit/finance-journals-workspace.test.tsx tests/unit/manual-journal-actions.test.ts tests/unit/fiscal-calendars.test.ts
+  npm.cmd run test:integration -- tests/integration/fiscal-initial-setup.test.ts tests/integration/business-nature-setup.test.ts
+  npm.cmd run test:integration -- tests/integration/business-nature-setup.test.ts -t 'posts a manual journal'
+  npm.cmd run test:contract
+  npm.cmd run typecheck
+  npm.cmd run api:check
+  npm.cmd run build:web
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3216'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  npx.cmd playwright test tests/e2e/finance-journal-initial-periods.spec.ts --workers=1
+  ```
+
+  The browser checks used a temporary server started with
+  `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3216`;
+  it was stopped afterward. The new direct-posting test was run separately after
+  the 23-test suite; fourteen unrelated tests were intentionally filtered out of
+  that final targeted run. Earlier fixture/contract assertion failures were
+  corrected and their affected suites rerun successfully.
+
 ## 2026-12-01 - Assistant report and source discovery verification
 
 - The assistant now resolves report measures separately from question phrasing and routes them to company-scoped ledger, budget, fixed asset, HR, stock and banking queries. An exact name or reference in a search without a module can be resolved across the authorized source catalogue. Ambiguous or incomplete matches remain unavailable.

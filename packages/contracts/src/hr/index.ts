@@ -717,7 +717,7 @@ export const hrManpowerRequisitionSchema = z.strictObject({
   id: identifier, company_id: identifier, reference: z.string().min(1).max(32),
   job_title: z.string().min(1).max(160), designation: z.string().min(1).max(160), job_grade: z.string().min(1).max(160),
   employment_setup_id: identifier.nullable(), employment_setup: z.string().min(1).max(160).nullable(), cost_center_id: identifier.nullable(), cost_center: z.string().min(1).max(160).nullable(), payment_route: hrPaymentRouteSchema, pay_cycle: hrPayCycleSchema,
-  branch: z.string().min(1).max(200).nullable(), project_id: identifier.nullable(), project: z.string().min(1).max(200).nullable(),
+  branch: z.string().min(1).max(200).nullable(), branch_id: identifier.nullable().optional(), project_id: identifier.nullable(), project: z.string().min(1).max(200).nullable(),
   hiring_basis: hrHiringBasisSchema.nullable(), work_arrangement: hrWorkArrangementSchema.nullable(), department: z.string().min(1).max(200),
   work_location_id: identifier.nullable(), work_location: z.string().min(1).max(160).nullable(), work_location_city: z.string().min(1).max(160).nullable(),
   /** Master ids behind the names, so a draft can be edited. */
@@ -732,13 +732,14 @@ export const hrManpowerRequisitionSchema = z.strictObject({
 export const hrManpowerRequisitionDirectorySchema = z.strictObject({ items: z.array(hrManpowerRequisitionSchema) });
 export const createHrManpowerRequisitionRequestSchema = z.strictObject({
   company_id: identifier, job_title: z.string().trim().min(1).max(160), designation_id: identifier, job_grade_id: identifier,
-  cost_center_id: identifier, /** Retired (HR149): payment terms come from the cost centre. */ employment_setup_id: identifier.optional(), project_id: identifier, hiring_basis: hrHiringBasisSchema, work_arrangement: hrWorkArrangementSchema,
-  /** Legacy: new requisitions name a project; the offer derives the branch from the department. */
+  cost_center_id: identifier, /** Retired (HR149): payment terms come from the cost centre. */ employment_setup_id: identifier.optional(), project_id: identifier.optional(), hiring_basis: hrHiringBasisSchema, work_arrangement: hrWorkArrangementSchema,
+  /** Organisation Structure project (stored as a branch). Finance projects use project_id. */
   branch_id: identifier.optional(), department_id: identifier, work_location_id: identifier.optional(), positions_requested: z.number().int().min(1).max(999),
   position_type: z.enum(["new_position", "replacement"]), replacement_employee_id: identifier.optional(),
   salary_minimum: hrMoneySchema, salary_maximum: hrMoneySchema, currency_code: z.string().regex(/^[A-Z]{3}$/), target_start_date: isoDate,
   reason: z.string().trim().max(2000).default(""), required_skills: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
 }).superRefine((value, context) => {
+  if (!value.project_id && !value.branch_id) context.addIssue({ code: "custom", path: ["project_id"], message: "Select an Organisation Structure or Finance project." });
   if (value.position_type === "replacement" && !value.replacement_employee_id) context.addIssue({ code: "custom", path: ["replacement_employee_id"], message: "Replacement employee is required." });
   if (value.position_type === "new_position" && value.replacement_employee_id) context.addIssue({ code: "custom", path: ["replacement_employee_id"], message: "New positions cannot name a replacement employee." });
   if (Number(value.salary_minimum) > Number(value.salary_maximum)) context.addIssue({ code: "custom", path: ["salary_maximum"], message: "Maximum salary must be at least the minimum." });
@@ -1613,11 +1614,13 @@ export const hrJobGradeCurrencySchema = z.strictObject({
 export const hrJobGradeCurrencyDirectorySchema = z.strictObject({ items: z.array(hrJobGradeCurrencySchema).max(300) });
 export type HrJobGradeCurrency = z.infer<typeof hrJobGradeCurrencySchema>;
 export type HrJobGradeCurrencyDirectory = z.infer<typeof hrJobGradeCurrencyDirectorySchema>;
-/** Active Finance reporting projects of a company, read for manpower requisitions. */
+/** Active Organisation Structure and Finance projects of a company. */
 export const hrRequisitionProjectSchema = z.strictObject({
   id: z.string().min(1).max(128),
   code: z.string().min(1).max(64),
   name: z.string().min(1).max(200),
+  /** Omitted by older servers for Finance reporting projects. */
+  source: z.enum(["organization", "finance"]).optional(),
 });
 export const hrRequisitionProjectDirectorySchema = z.strictObject({ items: z.array(hrRequisitionProjectSchema).max(500) });
 export type HrRequisitionProject = z.infer<typeof hrRequisitionProjectSchema>;

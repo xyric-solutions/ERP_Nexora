@@ -13,6 +13,12 @@ import {
   registerOrganisationResponseSchema,
 } from "./administration/registration.js";
 import { systemChartMappingRequestSchema, systemChartMappingResultSchema } from "./finance/chart-templates.js";
+import {
+  forgotPasswordRequestSchema,
+  forgotPasswordResponseSchema,
+  resetPasswordRequestSchema,
+  resetPasswordResponseSchema,
+} from "./auth/index.js";
 import { fleetPaths } from "./fleet/openapi.js";
 import {
   fleetCompaniesSchema,
@@ -116,6 +122,9 @@ import {
   stockTransferSchema,
   stockTransferDirectorySchema,
   stockTransferMutationSchema,
+  transferAvailabilitySchema,
+  transferAttachmentSchema,
+  transferAttachmentDirectorySchema,
   productInputSchema,
   updateProductInputSchema,
   productSchema,
@@ -1437,6 +1446,44 @@ export function buildOpenApiDocument() {
               content: { "application/json": { schema: { $ref: "#/components/schemas/PasswordLoginResponse" } } },
             },
             "401": problemResponse,
+            "403": problemResponse,
+            "429": problemResponse,
+            "503": problemResponse,
+          },
+        },
+      },
+      "/auth/forgot-password": {
+        post: {
+          operationId: "forgotPassword",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ForgotPasswordRequest" } } },
+          },
+          responses: {
+            "202": {
+              description: "Same accepted response for eligible and unknown addresses",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/ForgotPasswordResponse" } } },
+            },
+            "400": problemResponse,
+            "403": problemResponse,
+            "429": problemResponse,
+            "503": problemResponse,
+          },
+        },
+      },
+      "/auth/reset-password": {
+        post: {
+          operationId: "resetPassword",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ResetPasswordRequest" } } },
+          },
+          responses: {
+            "200": {
+              description: "Password updated; sign in normally",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/ResetPasswordResponse" } } },
+            },
+            "400": problemResponse,
             "403": problemResponse,
             "429": problemResponse,
             "503": problemResponse,
@@ -7703,7 +7750,7 @@ export function buildOpenApiDocument() {
         get: {
           operationId: "listHrRequisitionProjects",
           description:
-            "Active Finance reporting projects of a company, read for manpower requisitions. Ordered by code, at most 500. Requires hr.employee.read and company access.",
+            "Active Organisation Structure projects (source=organization, stored as branches) and Finance reporting projects (source=finance) of a company. Organisation projects sort first, then code; at most 500. Send branch_id for an organisation project or project_id for a Finance project when creating or updating a requisition. Requires hr.employee.read and company access.",
           security: [{ cookieAuth: [] }],
           parameters: [
             {
@@ -8839,6 +8886,9 @@ export function buildOpenApiDocument() {
         StockTransfer: schema(stockTransferSchema),
         StockTransferDirectory: schema(stockTransferDirectorySchema),
         StockTransferMutation: schema(stockTransferMutationSchema),
+        TransferAvailability: schema(transferAvailabilitySchema),
+        TransferAttachment: schema(transferAttachmentSchema),
+        TransferAttachmentDirectory: schema(transferAttachmentDirectorySchema),
         InventoryCompanies: schema(inventoryCompaniesSchema),
         MeasurementUnit: schema(unitSchema),
         UnitInput: schema(unitInputSchema),
@@ -8950,6 +9000,10 @@ export function buildOpenApiDocument() {
         PasswordChangeRequiredResponse: schema(passwordChangeRequiredResponseSchema),
         AuthenticationCompletionResponse: schema(authenticationCompletionResponseSchema),
         ChangeInitialPasswordRequest: schema(changeInitialPasswordRequestSchema),
+        ForgotPasswordRequest: schema(forgotPasswordRequestSchema),
+        ForgotPasswordResponse: schema(forgotPasswordResponseSchema),
+        ResetPasswordRequest: schema(resetPasswordRequestSchema),
+        ResetPasswordResponse: schema(resetPasswordResponseSchema),
         ChangePasswordRequest: schema(changePasswordRequestSchema),
         AdminModuleCatalogueResponse: schema(adminModuleCatalogueResponseSchema),
         TenantSelectionRequiredResponse: schema(tenantSelectionRequiredResponseSchema),

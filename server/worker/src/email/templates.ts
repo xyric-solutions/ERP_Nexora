@@ -96,3 +96,38 @@ export function renderPasswordResetEmail(input: CredentialEmailInput): RenderedE
     ],
   );
 }
+
+export function renderPasswordRecoveryEmail(
+  input: CredentialEmailInput & { resetUrl?: string; expiresAt?: string },
+): RenderedEmail {
+  if (!input.resetUrl || !input.expiresAt) throw new Error("EMAIL_LOGIN_URL_INVALID");
+  const link = assertHttpUrl(input.resetUrl);
+  const result = render(
+    `Reset your ${productName} password`,
+    [
+      `Hello ${singleLine(input.displayName)},`,
+      `A password reset was requested for your account in ${singleLine(input.organisationName)}.`,
+      "This link expires in fifteen minutes and can be used once. Your password stays unchanged until you set a new one.",
+      "If you did not request this, you can ignore this email.",
+    ],
+    [
+      ["Reset password", link],
+      ["Expires at", input.expiresAt],
+    ],
+  );
+  return {
+    ...result,
+    html: result.html.replace("</body>", `<p><a href="${escapeHtml(link)}">Reset password</a></p></body>`),
+  };
+}
+export function renderPasswordChangedEmail(input: CredentialEmailInput): RenderedEmail {
+  return render(
+    `Your ${productName} password has changed`,
+    [
+      `Hello ${singleLine(input.displayName)},`,
+      `Your password in ${singleLine(input.organisationName)} has been updated. Existing sessions have ended.`,
+      "If you did not make this change, contact your administrator immediately.",
+    ],
+    [["Sign in", assertHttpUrl(input.loginUrl)]],
+  );
+}
