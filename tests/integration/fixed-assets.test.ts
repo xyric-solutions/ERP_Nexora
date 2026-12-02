@@ -218,6 +218,34 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
     expect(reversed.state).toBe("reversed");
     expect((await f.service.detail(f.maker, f.company, asset.id)).asset.accumulated_depreciation).toBe("0.00000000");
   });
+  it("posts one depreciation run covering more assets than fit in the finance metadata cap", async () => {
+    // Regression: the run used to embed every asset's detail in the finance hash material,
+    // which is capped at 4 KB, so approved runs above about a dozen assets could never post.
+    const assets = [];
+    for (let index = 0; index < 30; index++)
+      assets.push((await f.activate(await f.register((await f.bankAcquisition()).line))).id);
+    let run = await f.service.depreciation.create(
+      f.maker,
+      { company_id: f.company, period_id: `period-${f.company}-9`, asset_ids: assets, reason: "Large monthly run" },
+      randomUUID(),
+    );
+    expect(run.details.filter((detail) => !detail.skip_reason)).toHaveLength(30);
+    // Well over the 4 KB cap the run's details used to be embedded in.
+    expect(JSON.stringify(run.details).length).toBeGreaterThan(6_000);
+    for (const [actor, action] of [
+      [f.maker, "submit"],
+      [f.checker, "approve"],
+      [f.poster, "post"],
+    ] as const)
+      run = await f.service.depreciation.action(
+        actor,
+        run.id,
+        { company_id: f.company, expected_version: run.version, action, reason: "Reviewed large monthly run" },
+        randomUUID(),
+      );
+    expect(run.state).toBe("posted");
+    expect(run.total).toBe("150000.00000000");
+  });
   it("posts maintenance, verification and impairment while preserving acquisition history", async () => {
     let asset = await f.activate(await f.register((await f.bankAcquisition()).line));
     const maintenance = await f.postEvent(
