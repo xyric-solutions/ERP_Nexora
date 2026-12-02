@@ -269,6 +269,52 @@ export class SourceSalesRepository {
         ).rows,
     );
   }
+  /**
+   * Posted sales for a period: customer invoices less credit notes (gross, base
+   * currency), excluding reversed postings. Returns the largest documents first
+   * with the period totals on every row.
+   */
+  salesTotal(context: ReferenceMasterContext, company: string, from: string, to: string) {
+    return this.withReceivablesRead(
+      context,
+      company,
+      async (client) =>
+        (
+          await client.query<{
+            id: string;
+            code: string;
+            kind: "invoice" | "credit";
+            base_currency: string;
+            amount: string;
+            total: string;
+            invoices: number;
+            credits: number;
+            currencies: number;
+          }>(
+            `with posted as (
+          select d.id,d.code,d.kind,i.base_currency,i.original_base
+          from finance_subledger_item i
+          join sales_document d on(d.tenant_id,d.company_id,d.id)=(i.tenant_id,i.company_id,i.sales_document_id)
+          join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
+          where i.tenant_id=$1 and i.company_id=$2 and i.side='receivable'
+            and ((d.kind='invoice' and i.kind='invoice') or (d.kind='credit' and i.kind='credit_note'))
+            and o.state='posted' and o.operation_date between $3::date and $4::date
+            and not exists(select 1 from finance_subledger_operation reversal
+              where reversal.tenant_id=i.tenant_id and reversal.company_id=i.company_id
+                and reversal.type='reversal' and reversal.state='posted'
+                and reversal.operation_date<=$4::date
+                and reversal.payload->>'operation_id'=o.id)
+        )
+        select id,code,kind,base_currency,original_base::text as amount,sum(original_base) over()::text as total,
+          (count(*) filter(where kind='invoice') over())::int as invoices,
+          (count(*) filter(where kind='credit') over())::int as credits,
+          (select count(distinct base_currency) from posted)::int as currencies
+        from posted order by abs(original_base) desc,code,id limit $5`,
+            [context.tenantId, company, from, to, assistantEvidenceLimit + 1],
+          )
+        ).rows,
+    );
+  }
   lookups(context: ReferenceMasterContext, raw: SalesLookupQuery) {
     const query = salesLookupQuerySchema.parse(raw);
     return operationalTransaction(this.pool, context, query.company_id, "sales.document.read", false, (client) =>

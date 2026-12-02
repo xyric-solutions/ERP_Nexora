@@ -40,7 +40,15 @@ function AssistantAvatar() {
   );
 }
 
-function Conversation({ company, questions }: { company: string; questions: string[] }) {
+function Conversation({
+  company,
+  questions,
+  onAsk,
+}: {
+  company: string;
+  questions: string[];
+  onAsk: (question: string) => void;
+}) {
   const { api } = useSession();
   const [answers, setAnswers] = useState<Array<AssistantAnswer | "error" | undefined>>([]);
   const next = questions.findIndex((_, index) => !answers[index]);
@@ -131,7 +139,20 @@ function Conversation({ company, questions }: { company: string; questions: stri
                   Retry
                 </Button>
               </div>
-            ) : answer.status === "unavailable" ? (
+            ) : answer.status === "not_understood" ? (
+              <>
+                <p className="m-0">{answer.message}</p>
+                <ul aria-label="Suggested questions" className="m-0 flex list-none flex-wrap gap-2 p-0">
+                  {answer.suggestions.map((suggestion) => (
+                    <li key={suggestion}>
+                      <Button size="sm" variant="outline" type="button" onClick={() => onAsk(suggestion)}>
+                        {suggestion}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : answer.status !== "answered" ? (
               <p className="m-0">{answer.message}</p>
             ) : (
               <>
@@ -322,7 +343,12 @@ function Chat({ company, storageKey }: { company: string | null; storageKey: str
             className="flex max-h-[min(30rem,62dvh)] min-w-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain @max-[580px]:gap-5"
           >
             {activeThread && company ? (
-              <Conversation key={activeThread.id} company={company} questions={activeThread.questions} />
+              <Conversation
+                key={activeThread.id}
+                company={company}
+                questions={activeThread.questions}
+                onAsk={sendQuestion}
+              />
             ) : (
               <div className="grid min-h-[210px] flex-1 content-center justify-items-center gap-[9px] text-center">
                 <AssistantAvatar />

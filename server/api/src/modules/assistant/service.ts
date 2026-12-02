@@ -23,6 +23,7 @@ import { SubledgerError } from "../finance/subledger/source-repository.js";
 import { HrApiError } from "../hr/source-repository.js";
 import { ManufacturingError } from "../manufacturing/source-repository.js";
 import { ReferenceMasterError } from "../master-data/source-repository.js";
+import { languageUnsupported, notUnderstood, usesNonLatinScript } from "./guards.js";
 import { parseAssistantQuestion } from "./question.js";
 import {
   assistantRecordSources,
@@ -80,9 +81,12 @@ export async function answerAssistantQuestion(
   context: BankingActorContext,
   input: AssistantQuestion,
 ): Promise<AssistantAnswer> {
+  if (usesNonLatinScript(input.question)) return languageUnsupported;
   const prior = input.prior_questions ?? (input.previous_question ? [input.previous_question] : []);
   const intent = parseAssistantQuestion(input.question, prior);
-  if (!intent) return unavailable;
+  // "Not understood" is distinct from "not found": the parser could not read the
+  // question, so nothing was looked up and the user gets examples to rephrase.
+  if (!intent) return notUnderstood(input.question);
 
   const company_id = input.company_id;
   const limit = assistantEvidenceLimit;
@@ -90,9 +94,12 @@ export async function answerAssistantQuestion(
     switch (intent.kind) {
       case "search": {
         const matches = new Map<string, AssistantEvidence>();
-        for (let offset = 0; offset < assistantRecordSources.length; offset += 4) {
+        const searchSources = intent.sources
+          ? assistantRecordSources.filter((source) => intent.sources!.includes(source))
+          : assistantRecordSources;
+        for (let offset = 0; offset < searchSources.length; offset += 4) {
           const candidates = await Promise.all(
-            assistantRecordSources.slice(offset, offset + 4).map(async (source) => {
+            searchSources.slice(offset, offset + 4).map(async (source) => {
               try {
                 const records = await readAssistantRecordCandidates(sources, context, company_id, {
                   kind: "record",
@@ -114,7 +121,16 @@ export async function answerAssistantQuestion(
           }
           if (matches.size > 1) return unavailable;
         }
-        return answer([...matches.values()]);
+        const [match] = matches.values();
+        if (!match || !intent.field) return answer([...matches.values()]);
+        // The question asked for one field of the single matching record: answer that field.
+        const record = await readAssistantRecord(sources, context, company_id, {
+          kind: "record",
+          source: match.source,
+          identifier: match.label,
+          field: intent.field,
+        });
+        return record?.detail ? answer(evidence(match.source, record, record.detail)) : unavailable;
       }
       case "report": {
         const report = await readAssistantReport(sources, context, company_id, intent, limit);

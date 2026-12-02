@@ -3,7 +3,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assistantSourceSchema, assistantUnavailableMessage } from "@nexora/contracts";
+import {
+  assistantLanguageUnsupportedMessage,
+  assistantNotUnderstoodMessage,
+  assistantSourceSchema,
+  assistantUnavailableMessage,
+} from "@nexora/contracts";
 import { NexoraAiChat } from "../../app/features/ai/views/nexora-ai-chat";
 import { evidenceHref } from "../../app/features/ai/model/nexora-ai-chat";
 import { findPrototypePage } from "../../app/shell/config/prototype-data";
@@ -76,6 +81,26 @@ afterEach(() => {
 });
 
 describe("Nexora AI Assistant chat", () => {
+  it("offers suggested questions when a request is not understood and asks the one chosen", async () => {
+    askAssistant
+      .mockResolvedValueOnce({
+        status: "not_understood",
+        message: assistantNotUnderstoodMessage,
+        suggestions: ["Which customer invoices are overdue?", "Show me all unpaid invoices."],
+      })
+      .mockResolvedValueOnce({ status: "language_unsupported", message: assistantLanguageUnsupportedMessage });
+    click("New chat");
+    typeQuestion("Where do things stand?");
+    await act(async () => button("Send").click());
+    expect(messages()).toContain(assistantNotUnderstoodMessage);
+    expect(messages()).not.toContain(assistantUnavailableMessage);
+    await act(async () => button("Show me all unpaid invoices.").click());
+    expect(askAssistant).toHaveBeenLastCalledWith(
+      expect.objectContaining({ company_id: "company-a", question: "Show me all unpaid invoices." }),
+    );
+    expect(messages()).toContain(assistantLanguageUnsupportedMessage);
+  });
+
   it("builds record-specific links for all connected sources", () => {
     const record = { record_id: "record/id", label: "Record", detail: "Source fact" };
     for (const source of assistantSourceSchema.options) {

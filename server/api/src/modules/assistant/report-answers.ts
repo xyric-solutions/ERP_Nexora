@@ -1,6 +1,6 @@
 import { decimal, decimalText, type AssistantEvidence } from "@nexora/contracts";
 import type { BankingActorContext } from "../banking/source-repository.js";
-import type { ReportQuestion } from "./question.js";
+import type { ReportPeriod, ReportQuestion } from "./question.js";
 import { status, type AssistantSources } from "./records.js";
 
 function cite(
@@ -121,6 +121,116 @@ export async function readAssistantReport(
         hasMore: results.hasMore,
         summary: `As of ${results.asOf}. ${results.hasMore ? "Showing results for the first 20 plans. " : ""}${outcome}${approved && pending.length ? ` ${pending.length} other plans had no approved comparison version.` : ""}`,
       };
+    }
+    case "profit-loss": {
+      const reports = sources.financeReports;
+      if (!reports?.run) return;
+      const window = await resolvePeriod(reports, context, company, intent.period);
+      if (!window) return;
+      const rows: { id: string; code: string; name: string; type: string; balance: string }[] = [];
+      let currency = "";
+      for (let offset = 0; ; offset += 100) {
+        const page = await reports.run(context, {
+          company_id: company,
+          report: "profit_loss",
+          from: window.from,
+          as_of: window.to,
+          limit: 100,
+          offset,
+        });
+        currency = page.base_currency;
+        rows.push(...page.rows);
+        if (offset + 100 >= page.total_rows) break;
+      }
+      // Balances are debit minus credit: revenue is credit-natured, so it is negated.
+      const revenue = rows.filter((row) => row.type === "revenue").reduce((sum, row) => sum - decimal(row.balance, 8, true), 0n);
+      const expenses = rows.filter((row) => row.type === "expense").reduce((sum, row) => sum + decimal(row.balance, 8, true), 0n);
+      // Amounts are carried at 8 decimal places; show them at currency precision.
+      const money = (amount: bigint) => `${currency} ${decimalText(amount, 8).replace(/(\.\d{2})\d*$/, "$1")}`;
+      const types = intent.measure === "revenue" ? ["revenue"] : intent.measure === "expenses" ? ["expense"] : ["revenue", "expense"];
+      const accounts = rows
+        .filter((row) => types.includes(row.type) && decimal(row.balance, 8, true) !== 0n)
+        .sort((a, b) => (abs(decimal(b.balance, 8, true)) > abs(decimal(a.balance, 8, true)) ? 1 : -1));
+      if (!accounts.length) return;
+      const figure = {
+        revenue: `Revenue: ${money(revenue)}.`,
+        expenses: `Expenses: ${money(expenses)}.`,
+        profit: `Net ${revenue - expenses >= 0n ? "profit" : "loss"}: ${money(abs(revenue - expenses))} (revenue ${money(revenue)} less expenses ${money(expenses)}).`,
+        statement: `Revenue ${money(revenue)}, expenses ${money(expenses)}, net ${revenue - expenses >= 0n ? "profit" : "loss"} ${money(abs(revenue - expenses))}.`,
+      }[intent.measure];
+      return {
+        evidence: accounts.slice(0, limit).map((row) =>
+          cite("nominal-account", row, `${row.name} · ${row.type === "revenue" ? "Revenue" : "Expense"}: ${money(abs(decimal(row.balance, 8, true)))}`),
+        ),
+        hasMore: accounts.length > limit,
+        summary: `${window.label} (${window.from} to ${window.to}), from posted ledger entries. ${figure}`,
+      };
+    }
+    case "sales-total": {
+      const reports = sources.financeReports;
+      if (!sources.sales?.salesTotal || !reports?.fiscalYearContaining) return;
+      const window = await resolvePeriod(reports, context, company, intent.period);
+      if (!window) return;
+      const rows = await sources.sales.salesTotal(context, company, window.from, window.to);
+      const first = rows[0];
+      if (!first || first.currencies !== 1) return;
+      const cents = (value: string) => value.replace(/(\.\d{2})\d*$/, "$1");
+      return {
+        evidence: rows.slice(0, limit).map((row) =>
+          cite(row.kind === "invoice" ? "sales-invoice" : "sales-credit", row, `${row.kind === "invoice" ? "Posted invoice" : "Posted credit note"}: ${row.base_currency} ${cents(row.amount)}`),
+        ),
+        hasMore: rows.length > limit,
+        summary: `${window.label} (${window.from} to ${window.to}): total sales ${first.base_currency} ${cents(first.total)} from ${first.invoices} posted customer ${first.invoices === 1 ? "invoice" : "invoices"} less ${first.credits} credit ${first.credits === 1 ? "note" : "notes"}, including tax, in the base currency.`,
+      };
+    }
+  }
+}
+
+const abs = (value: bigint) => (value < 0n ? -value : value);
+const day = (date: Date) => date.toISOString().slice(0, 10);
+const addDays = (date: string, days: number) => day(new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000));
+
+/**
+ * Turns a period phrase into dates. Relative periods use today's date (UTC until
+ * company timezones exist) and end today when they are still running.
+ */
+async function resolvePeriod(
+  reports: NonNullable<AssistantSources["financeReports"]>,
+  context: BankingActorContext,
+  company: string,
+  period: ReportPeriod,
+  today = day(new Date()),
+): Promise<{ from: string; to: string; label: string } | undefined> {
+  const capped = (from: string, to: string, label: string) => (from > today ? undefined : { from, to: to < today ? to : today, label });
+  if (period.kind === "range") return capped(period.from, period.to, "Period");
+  if (period.kind === "fiscal-label") {
+    const year = await reports.fiscalYearContaining?.(context, company, `${period.startYear}-12-31`);
+    return year ? capped(year.start, year.end, `Fiscal year ${period.startYear}-${String(period.startYear + 1).slice(2)}`) : undefined;
+  }
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  const back = period.offset === -1;
+  switch (period.unit) {
+    case "month": {
+      const start = new Date(Date.UTC(y, m - 1 + (back ? -1 : 0), 1));
+      const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+      return capped(day(start), day(end), back ? "Last month" : "This month to date");
+    }
+    case "quarter": {
+      const quarter = Math.floor((m - 1) / 3) + (back ? -1 : 0);
+      const start = new Date(Date.UTC(y, quarter * 3, 1));
+      const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 3, 0));
+      return capped(day(start), day(end), back ? "Last quarter" : "This quarter to date");
+    }
+    case "year": {
+      const year = y + (back ? -1 : 0);
+      return capped(`${year}-01-01`, `${year}-12-31`, back ? `Calendar year ${year}` : "This calendar year to date");
+    }
+    case "fiscal-year": {
+      const current = await reports.fiscalYearContaining?.(context, company, today);
+      if (!current) return;
+      if (!back) return capped(current.start, current.end, "This fiscal year to date");
+      const previous = await reports.fiscalYearContaining?.(context, company, addDays(current.start, -1));
+      return previous ? capped(previous.start, previous.end, "Last fiscal year") : undefined;
     }
   }
 }

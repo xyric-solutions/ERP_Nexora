@@ -38,7 +38,7 @@ export interface AssistantSources {
   sales?:
     | Pick<
         NonNullable<AppDependencies["salesRepository"]>,
-        "list" | "overdueInvoices" | "ordersCreatedThisMonth" | "unpaidInvoices" | "topCustomerSales"
+        "list" | "overdueInvoices" | "ordersCreatedThisMonth" | "unpaidInvoices" | "topCustomerSales" | "salesTotal"
       >
     | undefined;
   purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers"> | undefined;
@@ -58,7 +58,7 @@ export interface AssistantSources {
   assets?: Pick<NonNullable<AppDependencies["fixedAssetsService"]>, "workspace"> | undefined;
   assetReports?: Pick<AssetReportService, "registerValue"> | undefined;
   budgetReports?: Pick<BudgetReporting, "spendAgainstAllocations"> | undefined;
-  financeReports?: Pick<SubledgerReports, "financialPosition"> | undefined;
+  financeReports?: Pick<SubledgerReports, "financialPosition" | "run" | "fiscalYearContaining"> | undefined;
   budget?: Pick<NonNullable<AppDependencies["budgetRepository"]>, "directory"> | undefined;
   tax?: Pick<NonNullable<AppDependencies["taxRepository"]>, "list"> | undefined;
   journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list"> | undefined;

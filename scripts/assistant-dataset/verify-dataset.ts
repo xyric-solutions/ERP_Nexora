@@ -67,11 +67,12 @@ try {
   }
 
   const lowStock = await repos.inventory.belowLowStockLevel(maker, company_id);
-  const expectedLow = expected.lowStock.current.slice(0, 21).map((index) => ids.products[index]);
-  check("Low-stock products (current behaviour, first 21 by code)", expectedLow.join(","), lowStock.map((row) => row.id).join(","));
-  console.log(
-    `Note: after the Phase 2 low-stock fix, ${expected.lowStock.afterFix.length} products are expected (currently ${expected.lowStock.current.length}; ` +
-      `${expected.lowStock.afterFix.length - expected.lowStock.current.length} tracked products have no stock entries).`,
+  // Since the Phase 2 fix, tracked products that never had a stock entry count as zero on hand.
+  const expectedLow = expected.lowStock.afterFix.slice(0, 21).map((index) => ids.products[index]);
+  check(
+    `Low-stock products (first 21 by code of ${expected.lowStock.afterFix.length}, incl. ${expected.lowStock.afterFix.length - expected.lowStock.current.length} never stocked)`,
+    expectedLow.join(","),
+    lowStock.map((row) => row.id).join(","),
   );
 
   // Sales documents by kind.

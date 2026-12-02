@@ -129427,7 +129427,72 @@
               },
               "message": {
                 "type": "string",
-                "const": "I couldn't find this information in Nexora's database, so I cannot provide an answer."
+                "const": "I couldn't find this information in your Nexora database. Please verify the details or check whether the relevant record has been created."
+              }
+            },
+            "required": [
+              "status",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "not_understood"
+              },
+              "message": {
+                "type": "string",
+                "const": "I didn't understand that request. You can ask, for example:"
+              },
+              "suggestions": {
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1200
+                }
+              }
+            },
+            "required": [
+              "status",
+              "message",
+              "suggestions"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "out_of_scope"
+              },
+              "message": {
+                "type": "string",
+                "const": "I'm designed specifically to assist with Nexora ERP, including its modules, features, workflows, and business operations. Please ask a question related to Nexora so I can assist you."
+              }
+            },
+            "required": [
+              "status",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "language_unsupported"
+              },
+              "message": {
+                "type": "string",
+                "const": "Please communicate in English. Nexora AI Assistant currently supports English-language interactions only."
               }
             },
             "required": [
