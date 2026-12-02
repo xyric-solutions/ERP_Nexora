@@ -61,7 +61,8 @@ export function monthsDepreciated(start: string, life: number) {
 
 export function assetPlan(seed: Random, volumes: Volumes, masters: MasterPlan): PlannedAssetPurchase[] {
   const random = seed.fork("assets");
-  const banks = masters.banks.filter((bank) => bank.currency === "PKR").map((bank) => bank.index);
+  // Capital purchases are paid from the operating bank (the first base-currency bank).
+  const operating = masters.banks.find((bank) => bank.currency === "PKR")!.index;
   const purchases: PlannedAssetPurchase[] = [];
   let unitIndex = 0;
   while (unitIndex < volumes.fixedAssets) {
@@ -82,7 +83,7 @@ export function assetPlan(seed: Random, volumes: Volumes, masters: MasterPlan): 
       unitIndex++;
       return unit;
     });
-    purchases.push({ index: purchases.length, category, date, bank: random.pick(banks), supplier: random.int(0, masters.suppliers.length - 1), depreciationStart: firstOfNextMonth(date), units });
+    purchases.push({ index: purchases.length, category, date, bank: operating, supplier: random.int(0, masters.suppliers.length - 1), depreciationStart: firstOfNextMonth(date), units });
   }
   // Dispose of a few of the oldest assets (scrapped, no proceeds).
   const byAge = purchases.flatMap((purchase) => purchase.units.map((unit) => ({ unit, date: purchase.date }))).sort((a, b) => a.date.localeCompare(b.date));

@@ -29,6 +29,8 @@ export interface Expected {
   documents: Record<"quotation" | "order" | "delivery" | "return" | "invoice" | "credit", number>;
   inventoryValue: string;
   bankBalances: { name: string; currency: string; balance: string }[];
+  /** Each account’s lowest end-of-day balance over the plan, counting a day’s payments before its receipts. */
+  lowestBankBalances: { name: string; currency: string; balance: string; date: string }[];
   lowStock: { current: number[]; afterFix: number[] };
   receivables: Record<string, AgeingTotals>;
   unpaidInvoices: number;
@@ -261,6 +263,7 @@ export function expectedFromPlan({ masters, sales, purchases, banking, assets, o
     },
     inventoryValue: toMoney(stockValue),
     bankBalances: masters.banks.map((bank) => ({ name: bank.name, currency: bank.currency, balance: toMoney(bankCents[bank.index]!) })),
+    lowestBankBalances: lowestBankBalances({ masters, sales, purchases, banking, assets }),
     lowStock: {
       current: tracked.filter((p) => onHand.has(p.index) && onHand.get(p.index)! < p.lowStockLevel).map((p) => p.index),
       afterFix: tracked.filter((p) => (onHand.get(p.index) ?? 0) < p.lowStockLevel).map((p) => p.index),
@@ -322,3 +325,39 @@ export function expectedFromPlan({ masters, sales, purchases, banking, assets, o
 }
 
 export { toCents };
+
+/**
+ * Replays every planned bank movement by date (opening capital, customer
+ * settlements, supplier payments, bank documents, transfers and asset purchases)
+ * and reports each account’s lowest balance, taking a day’s outflows before its inflows.
+ */
+function lowestBankBalances({ masters, sales, purchases, banking, assets }: Pick<PlanSet, "masters" | "sales" | "purchases" | "banking" | "assets">) {
+  const bankFor = (currency: string) => masters.banks.findIndex((bank) => bank.currency === currency);
+  const flows: { date: string; bank: number; cents: number }[] = [];
+  for (const bank of masters.banks) flows.push({ date: calendar.firstDate, bank: bank.index, cents: bank.openingCapital });
+  for (const invoice of sales.invoices)
+    if (invoice.posted) for (const settlement of invoice.settlements) flows.push({ date: settlement.date, bank: bankFor(invoice.currency), cents: settlement.amount });
+  for (const purchase of purchases)
+    if (purchase.bill) for (const payment of purchase.payments) flows.push({ date: payment.date, bank: bankFor("PKR"), cents: -payment.amount });
+  for (const document of banking.documents)
+    for (const line of document.lines) flows.push({ date: document.date, bank: document.bank, cents: document.kind === "receipt" ? line.amount : -line.amount });
+  for (const transfer of banking.transfers) {
+    flows.push({ date: transfer.date, bank: transfer.from, cents: -transfer.amount });
+    flows.push({ date: transfer.date, bank: transfer.to, cents: transfer.amount });
+  }
+  for (const purchase of assets)
+    flows.push({ date: purchase.date, bank: purchase.bank, cents: -purchase.units.reduce((sum, unit) => sum + unit.cost, 0) });
+  flows.sort((a, b) => a.date.localeCompare(b.date) || a.cents - b.cents);
+  const balance = masters.banks.map(() => 0);
+  const lowest = masters.banks.map(() => ({ cents: Infinity, date: calendar.firstDate as string }));
+  for (const flow of flows) {
+    balance[flow.bank]! += flow.cents;
+    if (flow.cents < 0 && balance[flow.bank]! < lowest[flow.bank]!.cents) lowest[flow.bank] = { cents: balance[flow.bank]!, date: flow.date };
+  }
+  return masters.banks.map((bank, index) => ({
+    name: bank.name,
+    currency: bank.currency,
+    balance: toMoney(Number.isFinite(lowest[index]!.cents) ? lowest[index]!.cents : balance[index]!),
+    date: lowest[index]!.date,
+  }));
+}

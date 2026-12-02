@@ -30,12 +30,17 @@ export const pool = createDatabasePool(process.env.DATABASE_URL!);
 /**
  * Read-only query scoped to the synthetic tenant. Tables use row-level security
  * keyed on `nexora.tenant_id`, so the setting is applied inside a transaction.
+ * Company-scoped tables (sales, parties) also need `user`, a user with access to
+ * the company, for `nexora.user_id`.
  */
-export async function tenantQuery<T extends object>(sql: string, values: unknown[] = []) {
+export async function tenantQuery<T extends object>(sql: string, values: unknown[] = [], user?: string) {
   const client = await operator.connect();
   try {
     await client.query("begin read only");
-    await client.query("select set_config('nexora.tenant_id',$1,true)", [tenant]);
+    await client.query("select set_config('nexora.tenant_id',$1,true),set_config('nexora.user_id',$2,true)", [
+      tenant,
+      user ?? "",
+    ]);
     const result = await client.query<T>(sql, values);
     await client.query("commit");
     return result.rows;

@@ -11,7 +11,12 @@ npx tsx scripts/assistant-dataset/seed.ts --scale=0.05 --trial=7    # quick tria
 npx tsx scripts/assistant-dataset/verify-dataset.ts --run=trial-7
 npx tsx scripts/assistant-dataset/seed.ts                           # full volumes (about 17 minutes)
 npx tsx scripts/assistant-dataset/verify-dataset.ts                 # compare expected results with Nexora
+npx tsx scripts/assistant-dataset/verify-counts.ts                  # assistant counts against SQL count(*)
+npx tsx scripts/assistant-dataset/ask.ts "How many approved sales orders are there?"   # ask the assistant
 ```
+
+Before re-seeding into a restored database, move the old `progress-full.jsonl` and
+`run-full.json` out of `tmp/assistant-dataset/`, or the run resumes from them.
 
 Steps run in one global date order. A trial therefore cannot be extended with a new
 module afterwards: use a fresh `--trial=N`, which gets its own company
@@ -106,6 +111,13 @@ Further rules:
 
 **Banking**
 
+- Bank payments are not checked against the balance, so the plan keeps accounts
+  funded itself. The Head Office Cash account only pays petty expenses (one line of
+  PKR 500–25,000). Before any day on which a non-operating account would fall below
+  its floor (PKR 100,000 for cash, PKR 1,000,000 for banks), the plan adds a top-up
+  transfer from the Operating Bank, dated the day before. Fixed assets are paid
+  from the Operating Bank. `verify-dataset.ts` checks that no account is ever
+  overdrawn in the plan.
 - Receipts and payments post to nominal accounts only.
 - The approver is set at submit.
 - Maker, checker and poster must all be different users.
@@ -146,7 +158,9 @@ Further rules:
 
 ### Known assistant behaviours this dataset exposes (Phase 2 work)
 
-- `belowLowStockLevel` ignores tracked products with no stock entries (NULL on-hand).
+- Fixed in Phase 2: `belowLowStockLevel` ignored tracked products with no stock
+  entries (NULL on-hand), and counts with a status or date filter, or on lists
+  without a total, failed beyond 400 records. `verify-counts.ts` covers the latter.
 - `ordersCreatedThisMonth` uses `created_at`, not `document_date`. Every seeded
   order is "created this month" on the day the seeder runs.
 - The budget "exceeded" answer only reviews plans whose fiscal year contains today.

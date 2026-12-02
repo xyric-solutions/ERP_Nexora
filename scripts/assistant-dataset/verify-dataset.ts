@@ -14,6 +14,7 @@ import { loadActors } from "./actors.js";
 import { closePools, pool } from "./guard.js";
 import { createRepositories } from "./masters.js";
 import { readRunRecord } from "./run-record.js";
+import { toCents } from "./random.js";
 
 interface Check {
   area: string;
@@ -65,6 +66,13 @@ try {
     const detail = await banking.getAccount(maker, ids.banks[index]!.bankAccountId);
     check(`Bank balance: ${bank.name} (${bank.currency})`, money(bank.balance), money(detail.ledger_balance));
   }
+  // Realism: the plan never pays out of an account more than it holds on any day.
+  for (const low of expected.lowestBankBalances)
+    check(
+      `Never overdrawn: ${low.name} (${low.currency})`,
+      "not below zero",
+      toCents(low.balance) >= 0 ? "not below zero" : `${low.currency} ${low.balance} on ${low.date}`,
+    );
 
   const lowStock = await repos.inventory.belowLowStockLevel(maker, company_id);
   // Since the Phase 2 fix, tracked products that never had a stock entry count as zero on hand.
