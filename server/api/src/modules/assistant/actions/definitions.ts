@@ -9,149 +9,39 @@ import {
   purchaseQuerySchema,
   supplierInputSchema,
   supplierProfileSchema,
-  type AssistantEvidence,
 } from "@nexora/contracts";
 import type { z } from "zod";
-import type { AppDependencies } from "../../../app.js";
-import type { BankingActorContext } from "../../banking/source-repository.js";
+import {
+  choiceField,
+  shown,
+  textField,
+  valueOf,
+  type ActionContext,
+  type ActionDefinition,
+  type ActionField,
+  type ActionTarget,
+  type FieldValues,
+} from "./fields.js";
+import { bankingActions } from "./banking.js";
+import { journalCreate } from "./journals.js";
+import { purchaseRequestCreate } from "./purchases.js";
+import { salesActions } from "./sales.js";
 
-/**
- * Records the assistant can create or change (assistant plan, Phase 6, wave A).
- * Each definition asks for its fields one at a time, validates every answer with
- * the module's own contract schema, builds the module's existing input and saves
- * it through the module's existing repository method, which re-checks permission,
- * company access and the record's rules exactly as the screens do.
- */
-export interface ActionSources {
-  customers?:
-    | Pick<
-        NonNullable<AppDependencies["subledgerRepository"]>,
-        "createCustomerMaster" | "updateCustomerMaster" | "customerMaster" | "customerMasterSummary" | "customerMasters"
-      >
-    | undefined;
-  suppliers?:
-    | Pick<NonNullable<AppDependencies["procurementRepository"]>, "saveSupplier" | "supplierSummary" | "suppliers">
-    | undefined;
-  products?:
-    | Pick<NonNullable<AppDependencies["inventoryRepository"]>, "save" | "get" | "list" | "lookups" | "options">
-    | undefined;
-}
-
-export interface ActionContext {
-  sources: ActionSources;
-  context: BankingActorContext;
-  company: string;
-}
-
-/** A collected answer: the value sent to the module and how it reads in the summary. */
-export interface FieldValue {
-  value: string;
-  display: string;
-}
-export type FieldValues = Record<string, FieldValue | null>;
-export interface FieldChoice {
-  label: string;
-  value: string;
-}
-
-export interface ActionField {
-  key: string;
-  label: string;
-  prompt: string;
-  required: boolean;
-  /** The user's answer as a value, or the reason it cannot be accepted. */
-  parse(text: string, action: ActionContext): Promise<FieldValue | { error: string }>;
-  choices?(action: ActionContext): Promise<FieldChoice[]>;
-}
-
-/** The record an update changes, read before anything is asked. */
-export interface ActionTarget {
-  id: string;
-  code: string;
-  name: string;
-  version: number;
-  /** The current values of the fields that can be changed, for the before → after summary. */
-  values: FieldValues;
-  record: unknown;
-}
-
-export interface ActionDefinition {
-  id: string;
-  mode: "create" | "update";
-  noun: string;
-  label: string;
-  permissions: readonly string[];
-  fields: readonly ActionField[];
-  available(sources: ActionSources): boolean;
-  /** Updates: the record named by a code or exact name, or undefined when none or several match. */
-  load?(action: ActionContext, identifier: string): Promise<ActionTarget | undefined>;
-  /** Saves through the module's own method; `key` makes a retry or double confirm return the same record. */
-  execute(action: ActionContext, values: FieldValues, key: string, target?: ActionTarget): Promise<{ id: string }>;
-  /** The saved record read back from the database. */
-  readBack(action: ActionContext, id: string): Promise<{ evidence: AssistantEvidence; name: string } | undefined>;
-}
-
-const firstIssue = (error: z.ZodError) => error.issues[0]?.message ?? "That value is not valid.";
-
-/** A free-text field validated by the module's own schema for it. */
-function textField(
-  key: string,
-  label: string,
-  prompt: string,
-  schema: z.ZodType,
-  options: { required?: boolean; hint?: string } = {},
-): ActionField {
-  return {
-    key,
-    label,
-    prompt,
-    required: options.required ?? false,
-    async parse(text) {
-      const parsed = schema.safeParse(text.trim());
-      if (!parsed.success) return { error: options.hint ?? firstIssue(parsed.error) };
-      const value = String(parsed.data);
-      return { value, display: value };
-    },
-  };
-}
-
-/** A field answered by choosing one option (by its label or value, ignoring case). */
-function choiceField(
-  key: string,
-  label: string,
-  prompt: string,
-  choices: (action: ActionContext) => Promise<FieldChoice[]>,
-  required = true,
-  /** Every option an answer may name, when there are more than the choices offered. */
-  candidates?: (action: ActionContext, text: string) => Promise<FieldChoice[]>,
-): ActionField {
-  return {
-    key,
-    label,
-    prompt,
-    required,
-    choices,
-    async parse(text, action) {
-      const wanted = text.trim().toLowerCase();
-      const options = candidates ? await candidates(action, text.trim()) : await choices(action);
-      const match = options.find(
-        (choice) => choice.value.toLowerCase() === wanted || choice.label.toLowerCase() === wanted,
-      );
-      if (match) return { value: match.value, display: match.label };
-      const offered = candidates ? await choices(action) : options;
-      return {
-        error: `Choose one of: ${offered.map((choice) => choice.label).join(", ")}${candidates ? ", or type another one's exact name" : ""}.`,
-      };
-    },
-  };
-}
+export type {
+  ActionContext,
+  ActionDefinition,
+  ActionField,
+  ActionSources,
+  ActionTarget,
+  FieldChoice,
+  FieldValue,
+  FieldValues,
+} from "./fields.js";
 
 const statusChoices = async () => [
   { label: "Active", value: "active" },
   { label: "Inactive", value: "inactive" },
 ];
-const valueOf = (values: FieldValues, key: string) => values[key]?.value;
-const shown = (value: string | null | undefined) => (value && value.trim() ? value : "—");
 
 /** The contact and address questions customers and suppliers share. */
 function partyFields(noun: string, shape: typeof customerMasterInputSchema.shape | typeof supplierInputSchema.shape) {
@@ -563,5 +453,9 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   supplierUpdate,
   productCreate,
   productUpdate,
+  ...bankingActions,
+  ...salesActions,
+  purchaseRequestCreate,
+  journalCreate,
 ];
 export const actionDefinition = (id: string) => actionDefinitions.find((definition) => definition.id === id);

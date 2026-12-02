@@ -176,7 +176,11 @@ export function createAssistantRouter(
               actions: {
                 async start(text, definitionId, request) {
                   const chosen = actionDefinition(definitionId)!;
-                  const stated = request ?? (await dependencies.sources.ai?.extract?.(chosen, text)) ?? {};
+                  // Gemini reads values out of the request only for definitions without personal data.
+                  const stated =
+                    request ??
+                    (chosen.private ? undefined : await dependencies.sources.ai?.extract?.(chosen, text)) ??
+                    {};
                   return startAction(runtime, chosen, stated);
                 },
               },

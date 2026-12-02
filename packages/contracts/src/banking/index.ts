@@ -440,6 +440,8 @@ export const bankPaymentOptionsSchema = z.strictObject({
 export const bankPaymentNominalAccountDirectoryQuerySchema = z.strictObject({
   company_id: identifier,
   search: z.string().trim().max(160).optional(),
+  /** Only accounts of this type, such as expense accounts for an expense. */
+  account_type: z.enum(["asset", "liability", "equity", "revenue", "expense"]).optional(),
   limit: z.number().int().min(1).max(100).default(50),
 });
 

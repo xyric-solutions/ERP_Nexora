@@ -2989,6 +2989,12 @@ export function buildOpenApiDocument() {
             { in: "query", name: "search", required: false, schema: { type: "string", maxLength: 160 } },
             {
               in: "query",
+              name: "account_type",
+              required: false,
+              schema: { type: "string", enum: ["asset", "liability", "equity", "revenue", "expense"] },
+            },
+            {
+              in: "query",
               name: "limit",
               required: false,
               schema: { type: "integer", minimum: 1, maximum: 100, default: 50 },
@@ -3243,6 +3249,12 @@ export function buildOpenApiDocument() {
               schema: { type: "string", minLength: 1, maxLength: 128 },
             },
             { in: "query", name: "search", required: false, schema: { type: "string", maxLength: 160 } },
+            {
+              in: "query",
+              name: "account_type",
+              required: false,
+              schema: { type: "string", enum: ["asset", "liability", "equity", "revenue", "expense"] },
+            },
             {
               in: "query",
               name: "limit",

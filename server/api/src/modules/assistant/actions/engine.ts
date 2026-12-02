@@ -1,6 +1,14 @@
 import { assistantActionSchema, type AssistantAction, type AssistantAnswer } from "@nexora/contracts";
 import type { ConversationOwner } from "../conversations.js";
-import type { ActionContext, ActionDefinition, ActionField, FieldValues } from "./definitions.js";
+import {
+  linesOf,
+  sameAmount,
+  type ActionDefinition,
+  type ActionField,
+  type ActionContext,
+  type FieldScope,
+  type FieldValues,
+} from "./fields.js";
 import { actionLifetimeMinutes, type PendingAction, type SourceAssistantActionRepository } from "./store.js";
 
 /** What the engine needs for one conversation's actions. */
@@ -23,11 +31,95 @@ const skip = /^(?:skip|none|n\/?a|no|nothing|leave (?:it )?(?:blank|empty)|not n
 const cancelling =
   /^(?:cancel|stop|abort|never ?mind|forget (?:it|this)|quit|don'?t (?:save|create|do) (?:it|this))\b/i;
 const confirming = /^(?:yes|yes please|confirm|save|save it|ok|okay|go ahead|do it|looks good|correct)[.!]?$/i;
+const addingLine = /^(?:add|yes|y|another|more|one more)\b/i;
+const linesDone = /^(?:done|no|n|that'?s (?:all|it)|finish(?:ed)?|nothing (?:else|more)|none|no more)\b/i;
 
 const help = (message: string): AssistantAnswer => ({ status: "help", message, links: [] });
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const article = (noun: string) => (/^[aeiou]/i.test(noun) ? `an ${noun}` : `a ${noun}`);
+const applies = (field: ActionField, scope: FieldScope) => !field.applies || field.applies(scope);
+const lineCount = (values: FieldValues, key: string) => Number(values[`${key}.n`]?.value ?? 0);
 
-function nextField(definition: ActionDefinition, values: FieldValues): ActionField | undefined {
-  return definition.mode === "create" ? definition.fields.find((field) => values[field.key] === undefined) : undefined;
+/** The next question a new record still needs answered, or undefined when it is complete. */
+export function nextQuestion(definition: ActionDefinition, values: FieldValues): string | undefined {
+  if (definition.mode !== "create") return undefined;
+  for (const field of definition.fields) {
+    if (!applies(field, { values })) continue;
+    if (field.lines) {
+      const lines = linesOf(values, field.key);
+      for (let index = 0; index < Math.max(lines.length, field.lines.min ?? 1); index++) {
+        const line = lines[index] ?? {};
+        for (const sub of field.lines.fields)
+          if (applies(sub, { values, line: { index, values: line } }) && line[sub.key] === undefined)
+            return `${field.key}.${index}.${sub.key}`;
+      }
+      if (values[`${field.key}.more`] === undefined && lines.length < field.lines.max) return `${field.key}.more`;
+      continue;
+    }
+    if (values[field.key] === undefined) return field.key;
+  }
+  return undefined;
+}
+
+interface Question {
+  key: string;
+  field: ActionField;
+  prompt: string;
+  scope: FieldScope;
+  /** The line-items field when asking "add another or done". */
+  more?: ActionField;
+  line?: { group: ActionField; index: number };
+}
+
+function questionFor(definition: ActionDefinition, asking: string | null, values: FieldValues): Question | undefined {
+  if (!asking) return undefined;
+  const top = definition.fields.find((field) => field.key === asking);
+  if (top) return { key: asking, field: top, prompt: top.prompt, scope: { values } };
+  const more = /^([a-z_]+)\.more$/.exec(asking);
+  const group = definition.fields.find((field) => field.key === (more?.[1] ?? asking.split(".")[0]) && field.lines);
+  if (!group?.lines) return undefined;
+  if (more)
+    return {
+      key: asking,
+      field: group,
+      more: group,
+      prompt: `Add another ${group.lines.noun}, or is that all?`,
+      scope: { values },
+    };
+  const [, position, subKey] = asking.split(".");
+  const index = Number(position);
+  const sub = group.lines.fields.find((field) => field.key === subKey);
+  if (!sub || !Number.isInteger(index)) return undefined;
+  return {
+    key: asking,
+    field: sub,
+    prompt: `${capital(group.lines.noun)} ${index + 1}: ${sub.prompt}`,
+    scope: { values, line: { index, values: linesOf(values, group.key)[index] ?? {} } },
+    line: { group, index },
+  };
+}
+
+/** The summary rows of a new record: each detail, each line, then any totals. */
+function createSummary(definition: ActionDefinition, values: FieldValues) {
+  const rows: { field: string; value: string }[] = [];
+  for (const field of definition.fields) {
+    if (!applies(field, { values })) continue;
+    if (field.lines) {
+      const lines = field.lines;
+      linesOf(values, field.key).forEach((line, index) =>
+        rows.push({
+          field: `${capital(lines.noun)} ${index + 1}`,
+          value:
+            lines.describe?.(line) ??
+            lines.fields
+              .filter((sub) => applies(sub, { values, line: { index, values: line } }) && line[sub.key])
+              .map((sub) => line[sub.key]!.display)
+              .join(" · "),
+        }),
+      );
+    } else rows.push({ field: field.label, value: values[field.key]?.display ?? "—" });
+  }
+  return [...rows, ...(definition.totals?.(values) ?? [])];
 }
 
 /** The action as the user sees it now. */
@@ -53,34 +145,53 @@ export async function describe(
           prompt: withNote(`What would you like to change about ${target?.name ?? `this ${definition.noun}`}?`),
           choices: definition.fields.map((field) => ({ label: field.label, value: field.key })),
         });
-      const field = definition.fields.find((entry) => entry.key === pending.asking);
-      if (!field) return assistantActionSchema.parse({ ...base, prompt: withNote("What would you like to do next?") });
-      const choices = field.choices ? await field.choices(runtime.action) : undefined;
+      const question = questionFor(definition, pending.asking, pending.values);
+      if (!question)
+        return assistantActionSchema.parse({ ...base, prompt: withNote("What would you like to do next?") });
+      if (question.more)
+        return assistantActionSchema.parse({
+          ...base,
+          prompt: withNote(question.prompt),
+          choices: [
+            { label: `Add another ${question.more.lines!.noun}`, value: "add" },
+            { label: "That's all", value: "done" },
+          ],
+        });
+      const choices = question.field.choices
+        ? (await question.field.choices(runtime.action, question.scope)).slice(0, 12)
+        : undefined;
       return assistantActionSchema.parse({
         ...base,
-        prompt: withNote(field.prompt),
+        prompt: withNote(question.prompt),
         ...(choices?.length ? { choices } : {}),
         // On an update, an empty answer would clear the value rather than skip it.
-        ...(field.required || definition.mode === "update" ? {} : { skippable: true }),
+        ...(question.field.required || definition.mode === "update" ? {} : { skippable: true }),
       });
     }
     case "awaiting_confirmation": {
-      const changed = definition.fields.filter((field) => pending.values[field.key] !== undefined);
+      const problem = definition.problem?.(pending.values);
       const summary =
         definition.mode === "create"
-          ? definition.fields.map((field) => ({ field: field.label, value: pending.values[field.key]?.display ?? "—" }))
-          : changed.map((field) => ({
-              field: field.label,
-              before: target?.values[field.key]?.display ?? "—",
-              value: pending.values[field.key]?.display ?? "—",
-            }));
+          ? createSummary(definition, pending.values)
+          : definition.fields
+              .filter((field) => pending.values[field.key] !== undefined)
+              .map((field) => ({
+                field: field.label,
+                before: target?.values[field.key]?.display ?? "—",
+                value: pending.values[field.key]?.display ?? "—",
+              }));
+      const lines = definition.fields.find((field) => field.lines)?.lines;
       return assistantActionSchema.parse({
         ...base,
         summary,
         prompt: withNote(
-          definition.mode === "create"
-            ? `Check the details, then confirm to create the ${definition.noun}. You can also tell me which detail to change, or cancel.`
-            : `Check the changes, then confirm to save them. You can also tell me another detail to change, or cancel.`,
+          problem
+            ? `${problem} Tell me which detail to change${lines ? `, add ${article(lines.noun)} or remove one` : ""}, or cancel.`
+            : definition.mode === "create"
+              ? `Check the details, then confirm to create the ${definition.noun}. You can also tell me which detail to change${
+                  lines ? `, add ${article(lines.noun)} or remove one (for example "remove ${lines.noun} 2")` : ""
+                }, or cancel.`
+              : `Check the changes, then confirm to save them. You can also tell me another detail to change, or cancel.`,
         ),
       });
     }
@@ -134,7 +245,7 @@ export async function startAction(
   definition: ActionDefinition,
   request: ActionRequest,
 ): Promise<AssistantAnswer> {
-  const refused = refusal(definition, runtime);
+  const refused = refusal(definition, runtime) ?? (await definition.prepare?.(runtime.action));
   if (refused) return refused;
   let target;
   if (definition.mode === "update") {
@@ -149,14 +260,16 @@ export async function startAction(
       );
   }
   const values: FieldValues = {};
+  let note: string | undefined;
   for (const [key, text] of Object.entries(request.fields ?? {})) {
-    const field = definition.fields.find((entry) => entry.key === key);
-    if (!field || !text.trim()) continue;
-    const parsed = await field.parse(text, runtime.action);
-    // A value that does not validate is simply asked for again.
+    const field = definition.fields.find((entry) => entry.key === key && !entry.lines);
+    if (!field || !text.trim() || !applies(field, { values })) continue;
+    const parsed = await field.parse(text, runtime.action, { values });
+    // A value that does not validate is asked for again, saying why.
     if (!("error" in parsed)) values[key] = parsed;
+    else note ??= `${field.label}: ${parsed.error}`;
   }
-  const next = nextField(definition, values);
+  const next = nextQuestion(definition, values);
   const state =
     definition.mode === "create"
       ? next
@@ -165,7 +278,7 @@ export async function startAction(
       : Object.keys(values).length
         ? "awaiting_confirmation"
         : "collecting";
-  const asking = definition.mode === "create" ? (next?.key ?? null) : state === "collecting" ? choosingField : null;
+  const asking = definition.mode === "create" ? (next ?? null) : state === "collecting" ? choosingField : null;
   const pending = await runtime.store.create(runtime.owner, runtime.conversationId, {
     action: definition.id,
     state,
@@ -173,7 +286,21 @@ export async function startAction(
     ...(target ? { target } : {}),
     asking,
   });
-  return answerOf(definition, runtime, pending);
+  return answerOf(definition, runtime, pending, note);
+}
+
+/** The values without one line, later lines moved up. */
+function withoutLine(values: FieldValues, key: string, removed: number): FieldValues {
+  const kept: FieldValues = {};
+  for (const [entry, value] of Object.entries(values)) {
+    const match = new RegExp(`^${key}\\.(\\d+)\\.(.+)$`).exec(entry);
+    if (!match) kept[entry] = value;
+    else if (Number(match[1]) < removed) kept[entry] = value;
+    else if (Number(match[1]) > removed) kept[`${key}.${Number(match[1]) - 1}.${match[2]}`] = value;
+  }
+  const count = lineCount(values, key) - 1;
+  kept[`${key}.n`] = { value: String(count), display: String(count) };
+  return kept;
 }
 
 /** Continues an unfinished action with the user's next message. */
@@ -194,6 +321,14 @@ export async function continueAction(
       updated ? note : undefined,
     );
   };
+  /** Saves new values and moves to the next question, or to the summary when nothing is missing. */
+  const advance = (values: FieldValues, note?: string) => {
+    const next = nextQuestion(definition, values);
+    return save(
+      next ? { values, asking: next, state: "collecting" } : { values, asking: null, state: "awaiting_confirmation" },
+      note,
+    );
+  };
   if (cancelling.test(reply)) return save({ state: "cancelled", asking: null });
   if (pending.state === "executing") return answerOf(definition, runtime, pending);
 
@@ -201,15 +336,52 @@ export async function continueAction(
     definition.fields.find(
       (field) => field.key === value.toLowerCase() || field.label.toLowerCase() === value.toLowerCase(),
     );
+  const group = definition.fields.find((field) => field.lines);
 
   if (pending.state === "awaiting_confirmation") {
     if (confirming.test(reply)) {
       const action = await confirmAction(runtime, definition, pending.id, pending.version);
       return { status: "action", action };
     }
+    if (group?.lines && definition.mode === "create") {
+      const noun = `(?:${group.lines.noun}|line|item)`;
+      const count = lineCount(pending.values, group.key);
+      if (new RegExp(`^add (?:a |an |another |one more )?(?:new )?${noun}\\b`, "i").test(reply)) {
+        if (count >= group.lines.max)
+          return save(
+            {},
+            `${capital(article(definition.noun))} can have at most ${group.lines.max} ${group.lines.noun}s here.`,
+          );
+        return advance({
+          ...pending.values,
+          [`${group.key}.n`]: { value: String(count + 1), display: String(count + 1) },
+        });
+      }
+      const numbered = new RegExp(`^(remove|delete|drop|change|edit|fix|correct) (?:the )?${noun}s? (\\d+)$`, "i").exec(
+        reply,
+      );
+      if (numbered) {
+        const index = Number(numbered[2]) - 1;
+        if (index < 0 || index >= count) return save({}, `There is no ${group.lines.noun} ${numbered[2]}.`);
+        if (/^(remove|delete|drop)$/i.test(numbered[1]!)) {
+          const least = group.lines.min ?? 1;
+          if (count <= least)
+            return save(
+              {},
+              `The ${definition.noun} needs at least ${least} ${group.lines.noun}${least > 1 ? "s" : ""}.`,
+            );
+          return advance(withoutLine(pending.values, group.key, index));
+        }
+        // Changing a line asks all of its questions again.
+        const values = Object.fromEntries(
+          Object.entries(pending.values).filter(([entry]) => !entry.startsWith(`${group.key}.${index}.`)),
+        );
+        return advance(values);
+      }
+    }
     const requested = /^(?:change|edit|update|fix|correct)?\s*(?:the\s+)?(.+?)$/i.exec(reply)?.[1];
     const field = requested ? fieldNamed(requested) : undefined;
-    if (field) return save({ state: "collecting", asking: field.key });
+    if (field && !field.lines) return save({ state: "collecting", asking: field.key });
     return save({}, "Please confirm, cancel, or tell me which detail to change.");
   }
 
@@ -218,17 +390,32 @@ export async function continueAction(
     const field = fieldNamed(reply);
     return field ? save({ asking: field.key }) : save({}, "Choose one of the details listed.");
   }
-  const field = definition.fields.find((entry) => entry.key === pending.asking);
-  if (!field) return save({ asking: nextField(definition, pending.values)?.key ?? null });
-  let values: FieldValues;
-  if (skip.test(reply) && !field.required) values = { ...pending.values, [field.key]: null };
-  else {
-    const parsed = await field.parse(reply, runtime.action);
-    if ("error" in parsed) return save({}, `${parsed.error}`);
-    values = { ...pending.values, [field.key]: parsed };
+  const question = questionFor(definition, pending.asking, pending.values);
+  if (!question) return advance(pending.values);
+  if (question.more) {
+    const key = question.more.key;
+    if (linesDone.test(reply))
+      return advance({ ...pending.values, [`${key}.more`]: { value: "done", display: "done" } });
+    if (addingLine.test(reply)) {
+      const count = lineCount(pending.values, key) + 1;
+      return advance({ ...pending.values, [`${key}.n`]: { value: String(count), display: String(count) } });
+    }
+    return save({}, `Say "add another" or "that's all".`);
   }
-  const next = definition.mode === "create" ? nextField(definition, values) : undefined;
-  return save(next ? { values, asking: next.key } : { values, asking: null, state: "awaiting_confirmation" });
+  let values: FieldValues;
+  if (skip.test(reply) && !question.field.required) values = { ...pending.values, [question.key]: null };
+  else {
+    const parsed = await question.field.parse(reply, runtime.action, question.scope);
+    if ("error" in parsed) return save({}, parsed.error);
+    values = { ...pending.values, [question.key]: parsed };
+  }
+  if (question.line) {
+    const { group: lines, index } = question.line;
+    const count = Math.max(lineCount(values, lines.key), index + 1);
+    values[`${lines.key}.n`] = { value: String(count), display: String(count) };
+  }
+  if (definition.mode === "update") return save({ values, asking: null, state: "awaiting_confirmation" });
+  return advance(values);
 }
 
 /** A failure the user can act on: module errors carry a safe message; anything else is described generally. */
@@ -236,6 +423,16 @@ function reason(error: unknown) {
   if (error && typeof error === "object" && "status" in error && error instanceof Error && error.message)
     return error.message;
   return "an unexpected error occurred. Nothing was saved; please try again.";
+}
+
+const numeric = /^-?\d+(?:\.\d+)?$/;
+/** Whether the saved record shows what the user confirmed. */
+function matches(expected: Record<string, string>, facts: Record<string, string>) {
+  return Object.entries(expected).every(([key, value]) => {
+    const saved = facts[key];
+    if (saved === undefined) return false;
+    return saved === value || (numeric.test(saved) && numeric.test(value) && sameAmount(saved, value));
+  });
 }
 
 /**
@@ -249,6 +446,10 @@ export async function confirmAction(
   id: string,
   version: number,
 ): Promise<AssistantAction> {
+  const seen = await runtime.store.get(runtime.owner, id);
+  // Nothing is sent while the answers break a rule the summary already explains.
+  if (seen?.state === "awaiting_confirmation" && definition.problem?.(seen.values))
+    return describe(definition, runtime, seen);
   const claimed = await runtime.store.claim(runtime.owner, id, version);
   if (!claimed) {
     const current = await runtime.store.get(runtime.owner, id);
@@ -266,16 +467,27 @@ export async function confirmAction(
       claimed.target,
     );
     const back = await definition.readBack(runtime.action, saved.id);
-    const expected = claimed.values.name?.value ?? claimed.target?.name;
-    if (!back || (expected && back.name !== expected)) {
+    const name = claimed.values.name?.value ?? claimed.target?.name;
+    const expected = definition.expect?.(claimed.values, claimed.target) ?? (name ? { name } : {});
+    if (!back || !matches(expected, { name: back.name, ...back.facts })) {
       state = "failed";
       result = {
         message: `The ${noun} was sent to Nexora but could not be read back as entered. Check it before trying again.`,
+        ...(back ? { evidence: back.evidence } : {}),
       };
     } else {
       state = "completed";
       const done = definition.mode === "create" ? "Created" : "Updated";
-      result = { evidence: back.evidence, message: `${done} ${noun} ${back.evidence.label} ${back.name}.` };
+      result = {
+        evidence: back.evidence,
+        message: [
+          `${done} ${noun} ${back.evidence.label}${back.name ? ` ${back.name}` : ""}.`,
+          back.note && back.note.length > 240 ? `${back.note.slice(0, 239)}…` : back.note,
+          definition.nextStep,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
     }
   } catch (error) {
     state = "failed";
