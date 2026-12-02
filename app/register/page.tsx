@@ -21,6 +21,7 @@ import {
   organisationFieldLabels,
   organisationTypeLabels,
 } from "../features/administration/model/admin-labels";
+import { initialTimeZone, timeZoneOptions } from "../features/administration/model/time-zone";
 import { ApiError } from "../lib/api/generated";
 import { useSession } from "../lib/session/session-provider";
 import {
@@ -44,6 +45,7 @@ export default function RegisterPage() {
   const [organisationField, setOrganisationField] = useState<OrganisationField | "">("");
   const [organisationName, setOrganisationName] = useState("");
   const [country, setCountry] = useState("PK");
+  const [timeZone, setTimeZone] = useState(() => initialTimeZone("PK"));
   const [month, setMonth] = useState(7);
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
@@ -95,6 +97,7 @@ export default function RegisterPage() {
       organisation_field: organisationField || undefined,
       organisation_name: organisationName,
       country_code: country,
+      time_zone: timeZone,
       financial_year_start_month: month,
       admin_full_name: adminName,
       admin_email: adminEmail,
@@ -122,7 +125,9 @@ export default function RegisterPage() {
               ? "Enter your current password."
               : field === "admin_email"
                 ? "Enter a valid email address."
-                : "Fill in every field to continue.",
+                : field === "time_zone"
+                  ? "Choose a time zone in the selected country."
+                  : "Fill in every field to continue.",
       );
       return;
     }
@@ -285,7 +290,10 @@ export default function RegisterPage() {
                 id="country"
                 className={selectClass}
                 value={country}
-                onChange={(event) => setCountry(event.target.value)}
+                onChange={(event) => {
+                  setCountry(event.target.value);
+                  setTimeZone(initialTimeZone(event.target.value));
+                }}
               >
                 {countryOptions.map((option) => (
                   <option key={option.code} value={option.code}>
@@ -305,6 +313,25 @@ export default function RegisterPage() {
                 {monthLabels.map((label, index) => (
                   <option key={label} value={index + 1}>
                     {label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="grid sm:col-span-2">
+              <FieldLabel htmlFor="time-zone">Time zone</FieldLabel>
+              <NativeSelect
+                id="time-zone"
+                className={selectClass}
+                value={timeZone}
+                onChange={(event) => setTimeZone(event.target.value)}
+                required
+              >
+                <option value="" disabled>
+                  Select a time zone
+                </option>
+                {timeZoneOptions(country).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
                   </option>
                 ))}
               </NativeSelect>

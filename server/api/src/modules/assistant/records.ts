@@ -32,6 +32,7 @@ import type { BankingActorContext } from "../banking/source-repository.js";
 import type { AssetReportService } from "../fixed-assets/reports.js";
 import type { BudgetReporting } from "../budget/reporting.js";
 import type { SubledgerReports } from "../finance/subledger/reports.js";
+import type { SourceCompanyClock } from "../shared/company-clock.js";
 import {
   normalizeIdentifier,
   type DirectoryQuestion,
@@ -71,6 +72,13 @@ export interface AssistantSources {
   journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list" | "count"> | undefined;
   nominals?: Pick<NonNullable<AppDependencies["financeNominalRepository"]>, "list"> | undefined;
   masters?: Pick<NonNullable<AppDependencies["referenceMasterRepository"]>, "list"> | undefined;
+  /** The company's calendar (its own time zone); without it dates are UTC. */
+  clock?: Pick<SourceCompanyClock, "read"> | undefined;
+}
+
+/** Today in the company's time zone, or the UTC date when no clock is available. */
+export async function companyToday(sources: AssistantSources, actor: BankingActorContext, company: string) {
+  return (await sources.clock?.read(actor, company))?.today ?? new Date().toISOString().slice(0, 10);
 }
 
 type Lookup = {
@@ -390,7 +398,7 @@ const readers = {
     async (s, a, q) => {
       const result = await s.stock?.workspace(
         a,
-        stockQuerySchema.parse({ ...q, as_of: new Date().toISOString().slice(0, 10) }),
+        stockQuerySchema.parse({ ...q, as_of: await companyToday(s, a, q.company_id) }),
       );
       return result && { items: result.operations, total: result.total_operations };
     },

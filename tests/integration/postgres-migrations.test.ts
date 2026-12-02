@@ -37,7 +37,7 @@ describe("production PostgreSQL source migrations", () => {
   it("is deterministic and idempotent", async () => {
     await expect(migrateSourceSchema(pool)).resolves.toEqual([]);
     await expect(inspectSourceMigrationState(pool)).resolves.toEqual({
-      platform: 13,
+      platform: 14,
       security: 33,
       workflow: 1,
       master_data: 2,
@@ -109,7 +109,7 @@ describe("production PostgreSQL source migrations", () => {
     try {
       await migrateSourceSchema(fresh);
       await expect(inspectSourceMigrationState(fresh)).resolves.toMatchObject({
-        platform: 13,
+        platform: 14,
         security: 33,
         finance: 45,
         budget: 3,
@@ -370,7 +370,7 @@ describe("production PostgreSQL source migrations", () => {
       { module_name: "inventory", migration_count: "7", latest: 7 },
       { module_name: "manufacturing", migration_count: "5", latest: 5 },
       { module_name: "master_data", migration_count: "2", latest: 2 },
-      { module_name: "platform", migration_count: "13", latest: 13 },
+      { module_name: "platform", migration_count: "14", latest: 14 },
       { module_name: "procurement", migration_count: "8", latest: 8 },
       { module_name: "runtime", migration_count: "4", latest: 4 },
       { module_name: "sales", migration_count: "5", latest: 5 },

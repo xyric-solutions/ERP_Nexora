@@ -213,5 +213,6 @@ function serverDependencies(sources: AssistantSources) {
     financeJournalRepository: sources.journals,
     financeNominalRepository: sources.nominals,
     referenceMasterRepository: sources.masters,
+    companyClock: sources.clock,
   } as unknown as Partial<Parameters<typeof createApp>[0]>;
 }

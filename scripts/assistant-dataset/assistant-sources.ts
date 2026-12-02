@@ -18,6 +18,7 @@ import { SourceTaxRepository } from "../../server/api/src/modules/finance/taxes/
 import { SourceReferenceMasterRepository } from "../../server/api/src/modules/master-data/source-repository.js";
 import { SourceManufacturingRepository } from "../../server/api/src/modules/manufacturing/source-repository.js";
 import { SourceFleetRepository } from "../../server/api/src/modules/fleet/source-repository.js";
+import { SourceCompanyClock } from "../../server/api/src/modules/shared/company-clock.js";
 import { pool } from "./guard.js";
 import { createRepositories } from "./masters.js";
 
@@ -52,5 +53,6 @@ export function assistantSources(): AssistantSources {
     journals: new SourceFinanceJournalRepository(pool, new FinancePostingService()),
     nominals: new SourceFinanceNominalRepository(pool),
     masters: new SourceReferenceMasterRepository(pool),
+    clock: new SourceCompanyClock(pool),
   };
 }

@@ -159187,6 +159187,11 @@
             "type": "string",
             "pattern": "^[A-Z]{2}$"
           },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
           "financial_year_start_month": {
             "type": "integer",
             "minimum": 1,
@@ -159340,6 +159345,11 @@
           "country_code": {
             "type": "string",
             "pattern": "^[A-Z]{2}$"
+          },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
           },
           "financial_year_start_month": {
             "type": "integer",

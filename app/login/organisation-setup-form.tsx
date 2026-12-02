@@ -1,13 +1,19 @@
 "use client";
 
 import { NativeSelect } from "@/components/ui/native-select";
-import { changePasswordRequestSchema, organisationTypeSchema, type SessionResponse } from "@nexora/contracts";
+import {
+  changePasswordRequestSchema,
+  isTimeZoneForCountry,
+  organisationTypeSchema,
+  type SessionResponse,
+} from "@nexora/contracts";
 import { ShieldCheck } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { countryOptions, monthLabels } from "../features/administration/model/admin-labels";
+import { initialTimeZone, timeZoneOptions } from "../features/administration/model/time-zone";
 import {
   accountingMethodLabels,
   accountingMethodSchema,
@@ -71,6 +77,7 @@ export function OrganisationSetupForm({
   const [slug, setSlug] = useState(() => suggestWorkspaceSlug(session.active_company?.name ?? ""));
   const [slugEdited, setSlugEdited] = useState(false);
   const [country, setCountry] = useState("");
+  const [timeZone, setTimeZone] = useState("");
   const [taxNumber, setTaxNumber] = useState("");
   const [startMonth, setStartMonth] = useState(7);
   const [currency, setCurrency] = useState("");
@@ -89,6 +96,7 @@ export function OrganisationSetupForm({
 
   function changeCountry(value: string) {
     setCountry(value);
+    setTimeZone(initialTimeZone(value));
     if (!currencyEdited && countryCurrency[value]) setCurrency(countryCurrency[value]);
   }
 
@@ -104,6 +112,7 @@ export function OrganisationSetupForm({
       industry,
       workspace_slug: slug,
       country_code: country,
+      time_zone: timeZone,
       tax_registration_number: taxNumber,
       financial_year_start_month: startMonth,
       base_currency: currency,
@@ -115,6 +124,8 @@ export function OrganisationSetupForm({
         const field = issue.path[0] as OrganisationSetupField;
         next[field] ??= setupFieldMessages[field];
       }
+    if (parsed.success && !isTimeZoneForCountry(parsed.data.country_code, parsed.data.time_zone))
+      next.time_zone = setupFieldMessages.time_zone;
     if (password.length < 8) next.password = "Use a password of at least 8 characters.";
     if (needsCurrentPassword && !knownPassword) next.current_password = "Enter the password you signed in with.";
     setErrors(next);
@@ -384,6 +395,27 @@ export function OrganisationSetupForm({
                   {countryOptions.map((option) => (
                     <option key={option.code} value={option.code}>
                       {option.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field id="time_zone" label="Time zone" error={errors.time_zone} span="lg:col-span-4">
+                <NativeSelect
+                  id="setup-time_zone"
+                  className={`${selectClass}${placeholderClass(timeZone)}`}
+                  value={timeZone}
+                  onChange={(event) => setTimeZone(event.target.value)}
+                  disabled={!country}
+                  aria-invalid={invalid("time_zone")}
+                  aria-describedby={describedBy("time_zone")}
+                  required
+                >
+                  <option value="" disabled>
+                    {country ? "Select a time zone" : "Select a country first"}
+                  </option>
+                  {timeZoneOptions(country).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
                     </option>
                   ))}
                 </NativeSelect>

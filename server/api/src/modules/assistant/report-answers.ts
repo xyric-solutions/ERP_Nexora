@@ -1,7 +1,7 @@
 import { decimal, decimalText, type AssistantEvidence } from "@nexora/contracts";
 import type { BankingActorContext } from "../banking/source-repository.js";
 import type { ReportPeriod, ReportQuestion } from "./question.js";
-import { status, type AssistantSources } from "./records.js";
+import { companyToday, status, type AssistantSources } from "./records.js";
 
 function cite(
   source: AssistantEvidence["source"],
@@ -125,7 +125,7 @@ export async function readAssistantReport(
     case "profit-loss": {
       const reports = sources.financeReports;
       if (!reports?.run) return;
-      const window = await resolvePeriod(reports, context, company, intent.period);
+      const window = await resolvePeriod(reports, context, company, intent.period, await companyToday(sources, context, company));
       if (!window) return;
       const rows: { id: string; code: string; name: string; type: string; balance: string }[] = [];
       let currency = "";
@@ -169,7 +169,7 @@ export async function readAssistantReport(
     case "sales-total": {
       const reports = sources.financeReports;
       if (!sources.sales?.salesTotal || !reports?.fiscalYearContaining) return;
-      const window = await resolvePeriod(reports, context, company, intent.period);
+      const window = await resolvePeriod(reports, context, company, intent.period, await companyToday(sources, context, company));
       if (!window) return;
       const rows = await sources.sales.salesTotal(context, company, window.from, window.to);
       const first = rows[0];
@@ -191,15 +191,15 @@ const day = (date: Date) => date.toISOString().slice(0, 10);
 const addDays = (date: string, days: number) => day(new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000));
 
 /**
- * Turns a period phrase into dates. Relative periods use today's date (UTC until
- * company timezones exist) and end today when they are still running.
+ * Turns a period phrase into dates. Relative periods count from `today` in the
+ * company's time zone and end today when they are still running.
  */
-async function resolvePeriod(
+export async function resolvePeriod(
   reports: NonNullable<AssistantSources["financeReports"]>,
   context: BankingActorContext,
   company: string,
   period: ReportPeriod,
-  today = day(new Date()),
+  today: string,
 ): Promise<{ from: string; to: string; label: string } | undefined> {
   const capped = (from: string, to: string, label: string) => (from > today ? undefined : { from, to: to < today ? to : today, label });
   if (period.kind === "range") return capped(period.from, period.to, "Period");

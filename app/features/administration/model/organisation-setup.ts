@@ -3,6 +3,7 @@ import {
   currencyCodeSchema,
   financialYearStartMonthSchema,
   organisationTypeSchema,
+  timeZoneSchema,
   type OrganisationType,
   type TenantProfile,
 } from "@nexora/contracts";
@@ -128,6 +129,8 @@ export const organisationSetupSchema = z.strictObject({
     .trim()
     .regex(/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/),
   country_code: countryCodeSchema,
+  /** One of the country's IANA zones; the form checks it belongs to the country. */
+  time_zone: timeZoneSchema,
   tax_registration_number: z.string().trim().max(40),
   financial_year_start_month: financialYearStartMonthSchema,
   base_currency: currencyCodeSchema,
@@ -137,6 +140,8 @@ export type OrganisationSetup = z.infer<typeof organisationSetupSchema>;
 export type OrganisationSetupField = keyof OrganisationSetup;
 
 const storedSetupSchema = organisationSetupSchema.extend({
+  // Setups saved before time zones existed have none.
+  time_zone: timeZoneSchema.optional(),
   tenant_id: z.string().min(1).max(128),
   completed_by: z.string().min(1).max(128),
   completed_at: z.iso.datetime({ offset: true }),
@@ -153,6 +158,7 @@ export const setupFieldMessages: Record<OrganisationSetupField, string> = {
   industry: "Choose a business category.",
   workspace_slug: "Use 3–63 lower-case letters, numbers or hyphens. It can't start or end with a hyphen.",
   country_code: "Choose a country or region.",
+  time_zone: "Choose a time zone in the selected country.",
   tax_registration_number: "Use 40 characters or fewer.",
   financial_year_start_month: "Choose when your financial year starts.",
   base_currency: "Choose a base currency.",

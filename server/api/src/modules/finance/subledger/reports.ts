@@ -8,6 +8,7 @@ import {
 } from "@nexora/contracts";
 import type { BankingActorContext } from "../../banking/source-repository.js";
 import { resolveCompanyBaseCurrency, resolveCompanyCurrencyAuthority } from "../currencies/company-authority.js";
+import { companyClock } from "../../shared/company-clock.js";
 import { SourceSubledgerRepository, reject } from "./source-repository.js";
 import { itemBalancesSql, itemBalanceParameters } from "./queries.js";
 import { companyAuthoritySql } from "../../security/company-authority.js";
@@ -29,7 +30,7 @@ export class SubledgerReports {
       if (!context.actor.permissions.includes("finance.journal.read") || !authorized.rowCount)
         reject("Journal evidence access is required.", "PERMISSION_DENIED", 403);
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
-      const date = asOf ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const date = asOf ?? (await companyClock(client, context.tenantId, company)).today;
       const result = await client.query<{
         id: string;
         code: string;

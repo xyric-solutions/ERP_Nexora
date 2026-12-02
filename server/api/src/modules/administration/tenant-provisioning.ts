@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, loginIdentifierHmac, type PasswordVerifiedAccount } from "@nexora/auth";
-import { monthlyFiscalPeriods, type RegisterOrganisationRequest } from "@nexora/contracts";
+import { defaultTimeZone, monthlyFiscalPeriods, type RegisterOrganisationRequest } from "@nexora/contracts";
 import {
   enqueueCredentialEmail,
   loginDirectorySecretVerifier,
@@ -137,8 +137,13 @@ export async function provisionTenant(
     name,
     username,
     ...(linkedAccount ? { baseCurrency: registration.base_currency } : {}),
+    // Only an explicit zone is part of the request identity, so replays of requests
+    // made before time zones existed still match.
+    ...(registration.time_zone ? { timeZone: registration.time_zone } : {}),
   };
   const fingerprint = securityStateHash(profile);
+  // The contract has already checked an explicit zone against the country.
+  const timeZone = registration.time_zone ?? defaultTimeZone(registration.country_code) ?? null;
   const passwordHash = config.linkedAccount ? null : await hashPassword(config.registration.admin_password);
   const client = await pool.connect();
   try {
@@ -172,8 +177,8 @@ export async function provisionTenant(
     const result = { tenantId, userId, companyId, credentialEmailQueued: config.emailDelivery !== null };
     await client.query(
       `insert into tenant (id,name,plan,region,status,default_locale,organisation_type,country_code,
-         financial_year_start_month,registered_at,registered_by,organisation_field)
-       values ($1,$2,'enterprise',$3,'active','en-US',$4,$3,$5,now(),$6,$7)`,
+         financial_year_start_month,registered_at,registered_by,organisation_field,time_zone)
+       values ($1,$2,'enterprise',$3,'active','en-US',$4,$3,$5,now(),$6,$7,$8)`,
       [
         tenantId,
         organisation,
@@ -182,6 +187,7 @@ export async function provisionTenant(
         profile.financialYearStartMonth,
         userId,
         profile.organisationField ?? null,
+        timeZone,
       ],
     );
     await client.query(

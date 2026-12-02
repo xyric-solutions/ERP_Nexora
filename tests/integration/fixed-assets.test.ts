@@ -101,7 +101,8 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
     expect(asset.cost).toBe("250000.00000000");
     await expectAssistantEvidence(
       { assets: f.service }, f.maker, f.company, `What is the cost of asset ${asset.code}?`,
-      "asset", asset.id, `Acquisition cost: ${asset.base_currency} ${asset.cost}`,
+      // Answers show ledger amounts at cents.
+      "asset", asset.id, `Acquisition cost: ${asset.base_currency} 250000.00`,
       async (id) => (await f.service.detail(f.maker, f.company, id)).asset,
     );
     expect(detail.source.source_type).toBe("bank_payment");

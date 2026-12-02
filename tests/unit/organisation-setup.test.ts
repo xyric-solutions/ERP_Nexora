@@ -21,6 +21,7 @@ const valid = {
   industry: "Retail",
   workspace_slug: "khan-traders",
   country_code: "PK",
+  time_zone: "Asia/Karachi",
   tax_registration_number: "",
   financial_year_start_month: 7,
   base_currency: "PKR",
@@ -64,6 +65,17 @@ describe("organisation setup", () => {
     expect(readOrganisationSetup("tenant-a")?.company_name).toBe("Khan Traders");
     expect(readOrganisationSetup("tenant-b")).toBeNull();
     expect(JSON.stringify(window.localStorage)).not.toMatch(/password/i);
+  });
+
+  it("requires a time zone and still reads setups saved before time zones existed", () => {
+    const { time_zone: _zone, ...withoutZone } = valid;
+    expect(organisationSetupSchema.safeParse(withoutZone).error?.issues.map((issue) => issue.path[0])).toEqual([
+      "time_zone",
+    ]);
+    const { time_zone: _storedZone, ...older } = stored();
+    window.localStorage.setItem("nexora.organisation-setup.v1:tenant-a", JSON.stringify(older));
+    expect(readOrganisationSetup("tenant-a")).toMatchObject({ company_name: "Khan Traders" });
+    expect(readOrganisationSetup("tenant-a")?.time_zone).toBeUndefined();
   });
 
   it("ignores a corrupted saved record", () => {

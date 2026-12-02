@@ -1596,4 +1596,41 @@ describe("Canonical persistent commercial Sales", () => {
       client.release();
     }
   });
+
+  it("counts orders created this month on the company's calendar, not the server's", async () => {
+    const [order] = (
+      await db.pool.query<{ id: string }>(
+        "select id from sales_document where tenant_id=$1 and company_id=$2 and kind='order' order by id limit 1",
+        [fixture.tenant, fixture.company],
+      )
+    ).rows;
+    expect(order).toBeDefined();
+    // 00:30 PKT on 1 December is 19:30 UTC on 30 November. Set it directly (triggers off
+    // for this one transaction) because creation times are never client-supplied.
+    const setUp = async (timeZone: string) => {
+      const client = await db.pool.connect();
+      try {
+        await client.query("begin");
+        await client.query("set local session_replication_role = replica");
+        await client.query("update sales_document set created_at='2026-11-30T19:30:00Z' where tenant_id=$1 and id=$2", [
+          fixture.tenant,
+          order!.id,
+        ]);
+        await client.query("update tenant set time_zone=$2 where id=$1", [fixture.tenant, timeZone]);
+        await client.query("commit");
+      } finally {
+        client.release();
+      }
+    };
+    const later = new Date("2026-12-01T03:00:00Z");
+    await setUp("Asia/Karachi");
+    expect(await repo.ordersCreatedThisMonth(actor(), fixture.company, later)).toContainEqual(
+      expect.objectContaining({ id: order!.id, created_on: "2026-12-01" }),
+    );
+    // On a UTC calendar the same order was created in November.
+    await setUp("UTC");
+    expect(await repo.ordersCreatedThisMonth(actor(), fixture.company, later)).not.toContainEqual(
+      expect.objectContaining({ id: order!.id }),
+    );
+  });
 });

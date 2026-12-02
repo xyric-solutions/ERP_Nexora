@@ -40,6 +40,7 @@ import { productUnitChoices } from "../inventory/units-repository.js";
 import { SourceSubledgerRepository } from "../finance/subledger/source-repository.js";
 import { itemBalancesSql } from "../finance/subledger/queries.js";
 import { companyAuthoritySql } from "../security/company-authority.js";
+import { companyClock } from "../shared/company-clock.js";
 
 /** Sales owns commercial sources; Inventory/Finance retain all posting effects. */
 export class SourceSalesRepository {
@@ -162,23 +163,27 @@ export class SourceSalesRepository {
       return salesDirectorySchema.parse({ items: rows.map((row) => salesDocumentSchema.parse(row.record)), total });
     });
   }
-  ordersCreatedThisMonth(context: ReferenceMasterContext, company: string) {
+  /** Sales orders created in the current month of the company’s calendar (`now` is for tests). */
+  ordersCreatedThisMonth(context: ReferenceMasterContext, company: string, now = new Date()) {
     return this.transaction(
       context,
       company,
       "sales.document.read",
       false,
-      async (client) =>
-        (
+      async (client) => {
+        // "This month" and the creation date are the company's calendar, not the server's.
+        const clock = await companyClock(client, context.tenantId, company, now);
+        return (
           await client.query<{ id: string; code: string; created_on: string; state: string }>(
-            `select d.id,d.code,d.created_at::date::text as created_on,d.state from sales_document d
+            `select d.id,d.code,(d.created_at at time zone $4)::date::text as created_on,d.state from sales_document d
         where d.tenant_id=$1 and d.company_id=$2 and d.kind='order'
-          and d.created_at>=date_trunc('month',current_timestamp)
-          and d.created_at<date_trunc('month',current_timestamp)+interval '1 month'
+          and d.created_at>=$5::date::timestamp at time zone $4
+          and d.created_at<($6::date+1)::timestamp at time zone $4
         order by d.created_at desc,d.id limit $3`,
-            [context.tenantId, company, assistantEvidenceLimit + 1],
+            [context.tenantId, company, assistantEvidenceLimit + 1, clock.timeZone, clock.monthStart, clock.monthEnd],
           )
-        ).rows,
+        ).rows;
+      },
     );
   }
 
@@ -201,7 +206,7 @@ export class SourceSalesRepository {
 
   private receivableInvoices(context: ReferenceMasterContext, company: string, overdueOnly: boolean, date?: string) {
     return this.withReceivablesRead(context, company, async (client) => {
-      const asOf = date ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const asOf = date ?? (await companyClock(client, context.tenantId, company)).today;
       const overdue = "b.age_1_30+b.age_31_60+b.age_61_90+b.age_over_90";
       return (
         await client.query<{ id: string; code: string; currency: string; amount: string; as_of: string }>(
@@ -255,11 +260,11 @@ export class SourceSalesRepository {
           join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
           where i.tenant_id=$1 and i.company_id=$2 and i.side='receivable'
             and ((d.kind='invoice' and i.kind='invoice') or (d.kind='credit' and i.kind='credit_note'))
-            and o.state='posted' and o.operation_date<=coalesce($3::date,current_date)
+            and o.state='posted' and o.operation_date<=$3::date
             and not exists(select 1 from finance_subledger_operation reversal
               where reversal.tenant_id=i.tenant_id and reversal.company_id=i.company_id
                 and reversal.type='reversal' and reversal.state='posted'
-                and reversal.operation_date<=coalesce($3::date,current_date)
+                and reversal.operation_date<=$3::date
                 and reversal.payload->>'operation_id'=o.id)
         ), totals as (
           select customer_id,base_currency,sum(original_base) as total
@@ -273,7 +278,7 @@ export class SourceSalesRepository {
         from leaders l join posted p using(customer_id,base_currency)
         join finance_party_directory c on(c.tenant_id,c.company_id,c.id)=($1,$2,p.customer_id) and c.kind='customer'
         order by row_number() over(partition by p.customer_id order by p.operation_date desc,p.id),c.code,p.id limit $4`,
-            [context.tenantId, company, date ?? null, assistantEvidenceLimit + 1],
+            [context.tenantId, company, date ?? (await companyClock(client, context.tenantId, company)).today, assistantEvidenceLimit + 1],
           )
         ).rows,
     );

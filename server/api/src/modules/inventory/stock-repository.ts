@@ -31,6 +31,7 @@ import { FinancePostingService } from "../finance/posting/service.js";
 import { createFinanceTransactionClient } from "../finance/posting/types.js";
 import { resolveCompanyBaseCurrency } from "../finance/currencies/company-authority.js";
 import { buildStockPreview } from "./stock-preview.js";
+import { companyClock } from "../shared/company-clock.js";
 
 const operationProjection =
   "id,company_id,code,kind,movement_date::text as date,state,version,maker_id,approver_id,poster_id,journal_id,accounting_event_id,payload as input,preview";
@@ -751,7 +752,7 @@ export class SourceStockRepository {
   valuationSummary(context: InventoryContext, company: string, asOf?: string) {
     return this.transaction(context, company, "inventory.stock.read", false, async (client) => {
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
-      const date = asOf ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const date = asOf ?? (await companyClock(client, context.tenantId, company)).today;
       const rows = await client.query<{
         id: string; code: string; kind: string; date: string; value: string; total: string; count: number; base_only: boolean;
       }>(

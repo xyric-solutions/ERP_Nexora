@@ -3,6 +3,7 @@ import { createStockRouter, type StockRepository } from "./modules/inventory/sto
 import { createSalesRouter, type SalesRepository } from "./modules/sales/router.js";
 import { createAssistantRouter } from "./modules/assistant/router.js";
 import type { AssistantRateLimiter } from "./modules/assistant/rate-limit.js";
+import type { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
 import { createManufacturingRouter, type ManufacturingRepository } from "./modules/manufacturing/router.js";
@@ -92,6 +93,8 @@ export interface AppDependencies {
   metrics: Metrics;
   authService?: TenantAuthApiService;
   assistantRateLimiter?: AssistantRateLimiter;
+  /** Each company's calendar in its own time zone, for the assistant's dates. */
+  companyClock?: Pick<SourceCompanyClock, "read">;
   registrationService?: TenantAuthRouterDependencies["registration"];
   tenantSelectionService?: TenantSelectionApiService;
   passwordChangeService?: PasswordChangeApiService;
@@ -573,6 +576,7 @@ export function createApp(dependencies: AppDependencies): Express {
           journals: dependencies.financeJournalRepository,
           nominals: dependencies.financeNominalRepository,
           masters: dependencies.referenceMasterRepository,
+          clock: dependencies.companyClock,
         },
         authentication: dependencies.authService,
         sessions: dependencies.sessionService,
