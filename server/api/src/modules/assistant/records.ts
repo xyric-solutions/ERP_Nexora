@@ -33,6 +33,9 @@ import type { AssetReportService } from "../fixed-assets/reports.js";
 import type { BudgetReporting } from "../budget/reporting.js";
 import type { SubledgerReports } from "../finance/subledger/reports.js";
 import type { SourceCompanyClock } from "../shared/company-clock.js";
+import type { Understanding } from "./intents/catalogue.js";
+import type { AdvicePack } from "./insights/packs.js";
+import type { AssistantAnswer } from "@nexora/contracts";
 import {
   normalizeIdentifier,
   type DirectoryQuestion,
@@ -58,7 +61,10 @@ export interface AssistantSources {
   receipts?: Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list" | "count"> | undefined;
   bankTransfers?: Pick<NonNullable<AppDependencies["bankingTransferRepository"]>, "list"> | undefined;
   people?: Pick<NonNullable<AppDependencies["hrRepository"]>, "listEmployees"> | undefined;
-  subledger?: Pick<NonNullable<AppDependencies["subledgerRepository"]>, "customerMasters"> | undefined;
+  subledger?:
+    | (Pick<NonNullable<AppDependencies["subledgerRepository"]>, "customerMasters"> &
+        Partial<Pick<NonNullable<AppDependencies["subledgerRepository"]>, "ageingTotals">>)
+    | undefined;
   manufacturing?:
     Pick<NonNullable<AppDependencies["manufacturingRepository"]>, "orders" | "plans" | "boms"> | undefined;
   fleet?:
@@ -74,6 +80,16 @@ export interface AssistantSources {
   masters?: Pick<NonNullable<AppDependencies["referenceMasterRepository"]>, "list"> | undefined;
   /** The company's calendar (its own time zone); without it dates are UTC. */
   clock?: Pick<SourceCompanyClock, "read"> | undefined;
+  /** Gemini reading of questions the rule-based grammar does not cover; without it they are not understood. */
+  ai?: AssistantAi | undefined;
+}
+
+export interface AssistantAi {
+  understand(input: { question: string; prior: readonly string[]; today: string }): Promise<Understanding | undefined>;
+  /** Guidance about Nexora from the knowledge base; undefined when no usable reply was produced. */
+  help(input: { question: string; query?: string | undefined }): Promise<AssistantAnswer | undefined>;
+  /** Recommendations written only from the pack's figures. */
+  advise(input: { question: string; pack: AdvicePack }): Promise<AssistantAnswer>;
 }
 
 /** Today in the company's time zone, or the UTC date when no clock is available. */

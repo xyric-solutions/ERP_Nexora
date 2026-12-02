@@ -127,26 +127,8 @@ export async function readAssistantReport(
       if (!reports?.run) return;
       const window = await resolvePeriod(reports, context, company, intent.period, await companyToday(sources, context, company));
       if (!window) return;
-      const rows: { id: string; code: string; name: string; type: string; balance: string }[] = [];
-      let currency = "";
-      for (let offset = 0; ; offset += 100) {
-        const page = await reports.run(context, {
-          company_id: company,
-          report: "profit_loss",
-          from: window.from,
-          as_of: window.to,
-          limit: 100,
-          offset,
-        });
-        currency = page.base_currency;
-        rows.push(...page.rows);
-        if (offset + 100 >= page.total_rows) break;
-      }
-      // Balances are debit minus credit: revenue is credit-natured, so it is negated.
-      const revenue = rows.filter((row) => row.type === "revenue").reduce((sum, row) => sum - decimal(row.balance, 8, true), 0n);
-      const expenses = rows.filter((row) => row.type === "expense").reduce((sum, row) => sum + decimal(row.balance, 8, true), 0n);
-      // Amounts are carried at 8 decimal places; show them at currency precision.
-      const money = (amount: bigint) => `${currency} ${decimalText(amount, 8).replace(/(\.\d{2})\d*$/, "$1")}`;
+      const { rows, currency, revenue, expenses } = await profitAndLoss(reports, context, company, window.from, window.to);
+      const money = (amount: bigint) => `${currency} ${cents(amount)}`;
       const types = intent.measure === "revenue" ? ["revenue"] : intent.measure === "expenses" ? ["expense"] : ["revenue", "expense"];
       const accounts = rows
         .filter((row) => types.includes(row.type) && decimal(row.balance, 8, true) !== 0n)
@@ -187,6 +169,32 @@ export async function readAssistantReport(
 }
 
 const abs = (value: bigint) => (value < 0n ? -value : value);
+/** An 8-decimal ledger amount at currency precision. */
+export const cents = (amount: bigint) => decimalText(amount, 8).replace(/(\.\d{2})\d*$/, "$1");
+
+/**
+ * Posted revenue and expenses between two dates, from the profit and loss report.
+ * Balances are debit minus credit: revenue is credit-natured, so it is negated.
+ */
+export async function profitAndLoss(
+  reports: Pick<NonNullable<AssistantSources["financeReports"]>, "run">,
+  context: BankingActorContext,
+  company: string,
+  from: string,
+  to: string,
+) {
+  const rows: { id: string; code: string; name: string; type: string; balance: string }[] = [];
+  let currency = "";
+  for (let offset = 0; ; offset += 100) {
+    const page = await reports.run(context, { company_id: company, report: "profit_loss", from, as_of: to, limit: 100, offset });
+    currency = page.base_currency;
+    rows.push(...page.rows);
+    if (offset + 100 >= page.total_rows) break;
+  }
+  const revenue = rows.filter((row) => row.type === "revenue").reduce((sum, row) => sum - decimal(row.balance, 8, true), 0n);
+  const expenses = rows.filter((row) => row.type === "expense").reduce((sum, row) => sum + decimal(row.balance, 8, true), 0n);
+  return { rows, currency, revenue, expenses };
+}
 const day = (date: Date) => date.toISOString().slice(0, 10);
 const addDays = (date: string, days: number) => day(new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000));
 

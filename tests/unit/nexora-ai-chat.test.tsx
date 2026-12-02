@@ -274,6 +274,33 @@ describe("Nexora AI Assistant chat", () => {
     expect(hasButton("Rename")).toBe(false);
   });
 
+  it("shows help with links to Nexora pages and advice with the figures it is based on", async () => {
+    answers.push(
+      {
+        status: "help",
+        message: "1. Go to Banking & Treasury > Bank > Bank Payments.\n2. Add the lines.",
+        links: [{ label: "Banking & Treasury › Bank Payments", module_id: "banking", page_id: "bank-payments" }],
+      },
+      {
+        status: "advice",
+        message: "1. Chase the PKR 100.00 over 90 days overdue.",
+        figures: [{ label: "Receivables over 90 days overdue (PKR)", value: "PKR 100.00" }],
+        based_on: [{ source: "sales-invoice", record_id: "inv-1", label: "INV-001", detail: "Overdue: PKR 100.00" }],
+      },
+    );
+    typeQuestion("How do I record a bank payment?");
+    await click("Send");
+    const link = host.querySelector<HTMLAnchorElement>('[aria-label="Open in Nexora"] a')!;
+    expect(link.textContent).toContain("Bank Payments");
+    expect(link.getAttribute("href")).toBe("#/banking/bank-payments");
+    typeQuestion("Who should we chase?");
+    await click("Send");
+    expect(messages()).toContain("Chase the PKR 100.00");
+    expect(host.querySelector("details summary")?.textContent).toBe("Based on");
+    expect(host.querySelector("details dd")?.textContent).toBe("PKR 100.00");
+    expect(host.querySelector<HTMLAnchorElement>('[aria-label="Records behind these figures"] a')?.getAttribute("href")).toBe("#/sales/invoices/inv-1");
+  });
+
   it("retries a failed question and explains the question limit", async () => {
     api.postAssistantMessage.mockRejectedValueOnce(new Error("Connection lost"));
     typeQuestion("Show cash position");

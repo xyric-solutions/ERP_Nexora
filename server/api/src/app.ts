@@ -4,6 +4,7 @@ import { createSalesRouter, type SalesRepository } from "./modules/sales/router.
 import { createAssistantRouter } from "./modules/assistant/router.js";
 import type { AssistantRateLimiter } from "./modules/assistant/rate-limit.js";
 import type { SourceAssistantConversationRepository } from "./modules/assistant/conversations.js";
+import type { AssistantAi } from "./modules/assistant/records.js";
 import type { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
@@ -95,6 +96,8 @@ export interface AppDependencies {
   authService?: TenantAuthApiService;
   assistantRateLimiter?: AssistantRateLimiter;
   assistantConversations?: SourceAssistantConversationRepository;
+  /** Gemini understanding for questions outside the rule-based grammar (only with GEMINI_API_KEY). */
+  assistantAi?: AssistantAi | undefined;
   /** Each company's calendar in its own time zone, for the assistant's dates. */
   companyClock?: Pick<SourceCompanyClock, "read">;
   registrationService?: TenantAuthRouterDependencies["registration"];
@@ -579,6 +582,7 @@ export function createApp(dependencies: AppDependencies): Express {
           nominals: dependencies.financeNominalRepository,
           masters: dependencies.referenceMasterRepository,
           clock: dependencies.companyClock,
+          ai: dependencies.assistantAi,
         },
         authentication: dependencies.authService,
         sessions: dependencies.sessionService,

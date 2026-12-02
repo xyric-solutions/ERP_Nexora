@@ -59,6 +59,18 @@ export const assistantSourceSchema = z.enum([
   "location",
 ]);
 
+export const assistantHelpLimit = 4000;
+export const assistantHelpLinkLimit = 6;
+export const assistantGreetingMessage =
+  "Hello! I can find records in your Nexora data, explain how Nexora works, and point you to the right page. What would you like to know?";
+const pageIdentity = z.string().trim().min(1).max(120).regex(/^[a-z0-9][a-z0-9-]*$/);
+export const assistantHelpLinkSchema = z.strictObject({
+  label: z.string().trim().min(1).max(120),
+  module_id: pageIdentity,
+  page_id: pageIdentity,
+});
+export type AssistantHelpLink = z.infer<typeof assistantHelpLinkSchema>;
+
 const recordReference = z.strictObject({
   source: assistantSourceSchema,
   record_id: identity,
@@ -92,6 +104,33 @@ export const assistantAnswerSchema = z.discriminatedUnion("status", [
   }),
   z.strictObject({ status: z.literal("out_of_scope"), message: z.literal(assistantOutOfScopeMessage) }),
   z.strictObject({ status: z.literal("language_unsupported"), message: z.literal(assistantLanguageUnsupportedMessage) }),
+  /**
+   * Guidance about Nexora itself (how to do something, where to find it), or a
+   * greeting. Links are in-app pages named by module and page; the client builds
+   * and checks the route.
+   */
+  z.strictObject({
+    status: z.literal("help"),
+    message: z.string().trim().min(1).max(assistantHelpLimit),
+    links: z.array(assistantHelpLinkSchema).max(assistantHelpLinkLimit),
+    /** Set when the assistant could do this task itself once asked to (for example "create customer"). */
+    offer_action: z.string().trim().min(1).max(80).optional(),
+  }),
+  /**
+   * Recommendations drawn only from the company's own figures. Every number in the
+   * message appears in the data the advice was built from; based_on links to it.
+   */
+  z.strictObject({
+    status: z.literal("advice"),
+    message: z.string().trim().min(1).max(assistantHelpLimit),
+    /** The figures the advice was built from, exactly as read. */
+    figures: z
+      .array(z.strictObject({ label: z.string().trim().min(1).max(200), value: z.string().trim().min(1).max(200) }))
+      .min(1)
+      .max(40),
+    /** Records behind the figures, where there is one to open. */
+    based_on: z.array(assistantEvidenceSchema).max(assistantEvidenceLimit),
+  }),
 ]);
 
 export type AssistantQuestion = z.infer<typeof assistantQuestionSchema>;

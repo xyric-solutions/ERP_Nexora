@@ -14,7 +14,15 @@ npx tsx scripts/assistant-dataset/verify-dataset.ts                 # compare ex
 npx tsx scripts/assistant-dataset/verify-counts.ts                  # assistant counts against SQL count(*)
 npx tsx scripts/assistant-dataset/ask.ts "How many approved sales orders are there?"   # ask the assistant
 npx tsx scripts/assistant-dataset/bench.ts [--http] [--rounds=5]    # latency p50/p95, slowest SQL
+npx tsx scripts/assistant-dataset/ask.ts --ai "How can we improve cash flow?"  # with Gemini (GEMINI_API_KEY in .env)
+npx tsx scripts/assistant-dataset/evaluate-gemini.ts [--only=help]   # golden set against real Gemini
 ```
+
+`evaluate-gemini.ts` asks the golden evaluation set (`tests/fixtures/assistant/golden-set.ts`,
+over 200 prompts: off-topic, non-English, data, help, advice, greetings and prompt
+injection) through the full pipeline with real Gemini and checks the Phase 5 exit
+criteria. It makes real API calls (one or two per prompt); every answer is written
+to `tmp/assistant-dataset/gemini-eval.json`.
 
 `bench.ts` asks 52 realistic questions (records, directories, topics, reports),
 reports p50/p95, the slowest questions, the answers that run the most SQL, and the

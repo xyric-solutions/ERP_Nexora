@@ -19,11 +19,15 @@ import { SourceReferenceMasterRepository } from "../../server/api/src/modules/ma
 import { SourceManufacturingRepository } from "../../server/api/src/modules/manufacturing/source-repository.js";
 import { SourceFleetRepository } from "../../server/api/src/modules/fleet/source-repository.js";
 import { SourceCompanyClock } from "../../server/api/src/modules/shared/company-clock.js";
+import { createGeminiAssistant } from "../../server/api/src/modules/assistant/gemini/index.js";
 import { pool } from "./guard.js";
 import { createRepositories } from "./masters.js";
 
-/** Every assistant source, built from the real repositories the way server.ts builds them. */
-export function assistantSources(): AssistantSources {
+/**
+ * Every assistant source, built from the real repositories the way server.ts builds them.
+ * With `ai`, questions outside the rule-based grammar go to Gemini (GEMINI_API_KEY from .env).
+ */
+export function assistantSources(options: { ai?: boolean } = {}): AssistantSources {
   const repos = createRepositories();
   const config = loadConfig();
   const assets = new FixedAssetsService(pool);
@@ -54,5 +58,20 @@ export function assistantSources(): AssistantSources {
     nominals: new SourceFinanceNominalRepository(pool),
     masters: new SourceReferenceMasterRepository(pool),
     clock: new SourceCompanyClock(pool),
+    ...(options.ai ? { ai: geminiFromEnv() } : {}),
   };
+}
+
+function geminiFromEnv() {
+  try {
+    process.loadEnvFile(new URL("../../.env", import.meta.url));
+  } catch {
+    // The key may already be in the environment.
+  }
+  const ai = createGeminiAssistant({
+    apiKey: process.env.GEMINI_API_KEY ?? null,
+    model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  });
+  if (!ai) throw new Error("--ai needs GEMINI_API_KEY in .env or the environment.");
+  return ai;
 }

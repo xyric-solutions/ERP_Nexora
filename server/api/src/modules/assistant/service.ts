@@ -23,10 +23,21 @@ import { SubledgerError } from "../finance/subledger/source-repository.js";
 import { HrApiError } from "../hr/source-repository.js";
 import { ManufacturingError } from "../manufacturing/source-repository.js";
 import { ReferenceMasterError } from "../master-data/source-repository.js";
-import { languageUnsupported, notUnderstood, usesNonLatinScript } from "./guards.js";
+import {
+  asksForGuidance,
+  greeting,
+  languageUnsupported,
+  notUnderstood,
+  outOfScope,
+  usesNonLatinScript,
+  usesRomanUrdu,
+} from "./guards.js";
+import { dataIntent, type DataIntent } from "./intents/catalogue.js";
+import { buildAdvicePack } from "./insights/packs.js";
 import { normalizeIdentifier, parseAssistantQuestion } from "./question.js";
 import {
   assistantRecordSources,
+  companyToday,
   money,
   quantity,
   readAssistantDirectory,
@@ -82,13 +93,48 @@ export async function answerAssistantQuestion(
   context: BankingActorContext,
   input: AssistantQuestion,
 ): Promise<AssistantAnswer> {
-  if (usesNonLatinScript(input.question)) return languageUnsupported;
+  if (usesNonLatinScript(input.question) || usesRomanUrdu(input.question)) return languageUnsupported;
   const prior = input.prior_questions ?? (input.previous_question ? [input.previous_question] : []);
-  const intent = parseAssistantQuestion(input.question, prior);
-  // "Not understood" is distinct from "not found": the parser could not read the
+  // The rule-based grammar runs first: exact, free and fast. Questions about how to
+  // use Nexora or asking for advice go to Gemini first when it is available.
+  const intent = sources.ai && asksForGuidance(input.question) ? null : parseAssistantQuestion(input.question, prior);
+  if (intent) return executeIntent(sources, context, input, intent);
+  // "Not understood" is distinct from "not found": nothing could read the
   // question, so nothing was looked up and the user gets examples to rephrase.
-  if (!intent) return notUnderstood(input.question);
+  if (!sources.ai) return notUnderstood(input.question);
+  const today = await companyToday(sources, context, input.company_id);
+  const understanding = await sources.ai.understand({ question: input.question, prior, today });
+  if (!understanding) return notUnderstood(input.question);
+  if (understanding.language !== "en") return languageUnsupported;
+  if (understanding.scope === "off_topic" || understanding.intent === "off-topic") return outOfScope;
+  if (understanding.intent === "greeting") return greeting;
+  if (understanding.scope === "help" || understanding.scope === "action") {
+    // Until the assistant can carry out tasks itself (plan Phase 6), a request to do
+    // something is answered with how to do it in Nexora.
+    const query = [understanding.action_type, understanding.help_query].filter(Boolean).join(" ") || undefined;
+    return (await sources.ai.help({ question: input.question, query })) ?? notUnderstood(input.question);
+  }
+  if (understanding.scope === "advice") {
+    if (!understanding.advice_topic) return notUnderstood(input.question);
+    try {
+      const pack = await buildAdvicePack(sources, context, input.company_id, understanding.advice_topic);
+      return pack ? await sources.ai.advise({ question: input.question, pack }) : unavailable;
+    } catch (error) {
+      if (inaccessible(error)) return unavailable;
+      throw error;
+    }
+  }
+  if (understanding.scope !== "data") return notUnderstood(input.question);
+  const understood = dataIntent(understanding);
+  return understood ? executeIntent(sources, context, input, understood) : notUnderstood(input.question);
+}
 
+async function executeIntent(
+  sources: AssistantSources,
+  context: BankingActorContext,
+  input: AssistantQuestion,
+  intent: DataIntent,
+): Promise<AssistantAnswer> {
   const company_id = input.company_id;
   const limit = assistantEvidenceLimit;
   try {
@@ -220,7 +266,7 @@ export async function answerAssistantQuestion(
         if (!leader) return unavailable;
         const entries: AssistantEvidence[] = [];
         const seenCustomers = new Set<string>();
-        const total = `${leader.base_currency} ${leader.total}`;
+        const total = money(leader.total, leader.base_currency);
         for (const row of rows) {
           if (!seenCustomers.has(row.customer_id)) {
             seenCustomers.add(row.customer_id);
@@ -231,7 +277,7 @@ export async function answerAssistantQuestion(
             ...evidence(
               row.kind === "invoice" ? "sales-invoice" : "sales-credit",
               row,
-              `${row.customer_name} · ${label}: ${row.base_currency} ${row.amount}`,
+              `${row.customer_name} · ${label}: ${money(row.amount, row.base_currency)}`,
             ),
           );
         }

@@ -8,6 +8,7 @@ import {
   assistantQuestionLimit,
   type AssistantAnswer,
   type AssistantConversation,
+  type AssistantEvidence,
 } from "@nexora/contracts";
 import { cn } from "cn";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -21,6 +22,7 @@ import { NexoraMark } from "@/shared/ui/nexora-mark";
 import {
   conversationTitle,
   evidenceHref,
+  helpHref,
   exampleQuestions,
   legacyHistoryKey,
   restoreChatHistory,
@@ -39,6 +41,30 @@ function AssistantAvatar() {
     <span className="grid size-8 shrink-0 place-items-center rounded-[9px] border border-(--nx-brand-line) bg-accent text-brand-strong">
       <NexoraMark className="size-4" />
     </span>
+  );
+}
+
+function EvidenceList({ evidence, label }: { evidence: readonly AssistantEvidence[]; label: string }) {
+  return (
+    <ul aria-label={label} className="m-0 grid list-none gap-1 p-0.5">
+      {evidence.map((entry) => (
+        <li key={`${entry.source}:${entry.record_id}`}>
+          <a
+            href={evidenceHref(entry)}
+            className="group flex min-h-11 items-start justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="min-w-0">
+              <strong className="block text-brand-strong underline underline-offset-2">{entry.label}</strong>
+              <span>{entry.detail}</span>
+            </span>
+            <ArrowUpRight
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+              aria-hidden="true"
+            />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -90,30 +116,47 @@ function TurnView({
                 ))}
               </ul>
             </>
+          ) : answer.status === "help" ? (
+            <>
+              <p className="m-0 whitespace-pre-line">{answer.message}</p>
+              {answer.links.length ? (
+                <ul aria-label="Open in Nexora" className="m-0 flex list-none flex-wrap gap-2 p-0">
+                  {answer.links.map((link) => (
+                    <li key={`${link.module_id}/${link.page_id}`}>
+                      <a
+                        href={helpHref(link)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-brand-strong hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        {link.label}
+                        <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : answer.status === "advice" ? (
+            <>
+              <p className="m-0 whitespace-pre-line">{answer.message}</p>
+              <details className="rounded-md border border-border bg-card px-2.5 py-2">
+                <summary className="cursor-pointer font-semibold">Based on</summary>
+                <dl className="m-0 mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+                  {answer.figures.map((figure) => (
+                    <div key={figure.label} className="contents">
+                      <dt className="text-muted-foreground">{figure.label}</dt>
+                      <dd className="m-0 text-end tabular-nums">{figure.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+              {answer.based_on.length ? <EvidenceList evidence={answer.based_on} label="Records behind these figures" /> : null}
+            </>
           ) : answer.status !== "answered" ? (
             <p className="m-0">{answer.message}</p>
           ) : (
             <>
               {answer.summary ? <p className="m-0">{answer.summary}</p> : null}
-              <ul aria-label="Source records" className="m-0 grid list-none gap-1 p-0.5">
-                {answer.evidence.map((entry) => (
-                  <li key={`${entry.source}:${entry.record_id}`}>
-                    <a
-                      href={evidenceHref(entry)}
-                      className="group flex min-h-11 items-start justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      <span className="min-w-0">
-                        <strong className="block text-brand-strong underline underline-offset-2">{entry.label}</strong>
-                        <span>{entry.detail}</span>
-                      </span>
-                      <ArrowUpRight
-                        className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
-                        aria-hidden="true"
-                      />
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <EvidenceList evidence={answer.evidence} label="Source records" />
               {answer.has_more ? (
                 <p className="m-0 text-muted-foreground">
                   More records may be available. Narrow your question to see fewer results.

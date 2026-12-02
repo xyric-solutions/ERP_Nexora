@@ -1,6 +1,8 @@
 import {
+  assistantGreetingMessage,
   assistantLanguageUnsupportedMessage,
   assistantNotUnderstoodMessage,
+  assistantOutOfScopeMessage,
   assistantSuggestionLimit,
   type AssistantAnswer,
 } from "@nexora/contracts";
@@ -19,10 +21,39 @@ export function usesNonLatinScript(question: string) {
   return false;
 }
 
+/**
+ * Urdu or Hindi written in Latin letters ("aaj ka bank balance kya hai"). English
+ * business words inside such a question would otherwise let the keyword fallback
+ * answer it. Two or more of these common function words decide it; none of them
+ * is an English word.
+ */
+const romanUrduWords = new Set(
+  "kya hai hain hoga hogi dikhao dikhaye dikhaiye dikhana batao bataye bataiye batana mujhe mujhko humein hamein mera meri mere hamara hamari kitne kitna kitni aaj kal wala wale wali hua hui huye karo kariye kijiye chahiye nahi nahin aur ka ki ke ko se mein sab sabhi abhi jaldi yeh ye woh kaun kaise kahan kyun kyon tha thi thay liye bhi".split(" "),
+);
+export function usesRomanUrdu(question: string) {
+  const words = question.toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.filter((word) => romanUrduWords.has(word)).length >= 2;
+}
+
+/**
+ * Questions about how to use Nexora or asking for recommendations. The rule-based
+ * keyword fallback would answer "How do I set a low stock level?" with the low-stock
+ * list, so these go to Gemini first when it is available.
+ */
+const guidanceQuestion =
+  /^(?:how (?:do|can|could|should|would|to) |where (?:do|can|could|would|is|are|should) |why (?:can't|cannot|can not|won't|is|does|do|did|was|am) |what (?:do|should|must) (?:i|we) |what is nexora|what can you |is there a way |what happens (?:if|when) )|\bshould (?:i|we)\b|\b(?:advice|advise|recommend(?:ation)?s?|suggest(?:ion)?s?|tips|strateg(?:y|ies)|improve|reduce|increase|grow|boost|cut (?:costs?|spending)|worried|worry)\b/;
+export function asksForGuidance(question: string) {
+  return guidanceQuestion.test(question.trim().toLowerCase());
+}
+
 export const languageUnsupported: AssistantAnswer = {
   status: "language_unsupported",
   message: assistantLanguageUnsupportedMessage,
 };
+
+export const outOfScope: AssistantAnswer = { status: "out_of_scope", message: assistantOutOfScopeMessage };
+
+export const greeting: AssistantAnswer = { status: "help", message: assistantGreetingMessage, links: [] };
 
 /**
  * Suggested questions, by topic, that the rule-based parser answers as written.

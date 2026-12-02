@@ -3,6 +3,7 @@ import {
   type AssistantAnswer,
   type AssistantConversation,
   type AssistantEvidence,
+  type AssistantHelpLink,
   type AssistantMessage,
   type PurchaseKind,
 } from "@nexora/contracts";
@@ -157,6 +158,11 @@ const sourceRoutes: Record<AssistantEvidence["source"], CitationRoute> = {
   project: { moduleId: "finance", pageId: "reporting-projects", prefix: "view:" },
   location: { moduleId: "finance", pageId: "reporting-locations", prefix: "view:" },
 };
+
+/** An in-app page a help answer links to; the server only names working pages. */
+export function helpHref({ module_id, page_id }: AssistantHelpLink) {
+  return hashForRoute({ moduleId: module_id, pageId: page_id });
+}
 
 export function evidenceHref({ source, record_id }: AssistantEvidence) {
   const { moduleId, pageId, prefix = "" } = sourceRoutes[source];

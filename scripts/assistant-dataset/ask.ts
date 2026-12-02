@@ -7,7 +7,8 @@ import { readRunRecord } from "./run-record.js";
 /**
  * Asks the assistant questions against a seeded company with the real
  * repositories (no HTTP), printing each answer. Usage:
- *   tsx scripts/assistant-dataset/ask.ts [--run=full] "question" ["question" …]
+ *   tsx scripts/assistant-dataset/ask.ts [--run=full] [--ai] "question" ["question" …]
+ * With --ai, questions the rule-based grammar does not cover go to Gemini.
  */
 const label = process.argv.find((argument) => argument.startsWith("--run="))?.slice("--run=".length) ?? "full";
 const questions = process.argv.slice(2).filter((argument) => !argument.startsWith("--"));
@@ -15,7 +16,7 @@ const questions = process.argv.slice(2).filter((argument) => !argument.startsWit
 try {
   const record = await readRunRecord(label);
   const { maker } = await loadActors(record.companyId);
-  const sources = assistantSources();
+  const sources = assistantSources({ ai: process.argv.includes("--ai") });
   for (const question of questions) {
     const started = performance.now();
     const answer = await answerAssistantQuestion(sources, maker, { company_id: record.companyId, question });

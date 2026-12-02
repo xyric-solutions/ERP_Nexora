@@ -130115,6 +130115,182 @@
               "message"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "help"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "links": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "module_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    },
+                    "page_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "module_id",
+                    "page_id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "offer_action": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "status",
+              "message",
+              "links"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "advice"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "figures": {
+                "minItems": 1,
+                "maxItems": 40,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "based_on": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "sales-order",
+                        "sales-invoice",
+                        "quotation",
+                        "sales-delivery",
+                        "sales-return",
+                        "sales-credit",
+                        "recurring-bill",
+                        "purchase-order",
+                        "purchase-request",
+                        "purchase-quotation",
+                        "goods-receipt",
+                        "supplier-bill",
+                        "supplier-payment",
+                        "multi-supplier-payment",
+                        "customer",
+                        "supplier",
+                        "product",
+                        "warehouse",
+                        "stock-movement",
+                        "bank-account",
+                        "bank-payment",
+                        "bank-receipt",
+                        "bank-transfer",
+                        "employee",
+                        "manufacturing-order",
+                        "production-plan",
+                        "bill-of-materials",
+                        "fleet-vehicle",
+                        "fleet-driver",
+                        "fleet-fuel",
+                        "fleet-maintenance",
+                        "asset",
+                        "budget-version",
+                        "tax-definition",
+                        "journal",
+                        "expense-account",
+                        "nominal-account",
+                        "project",
+                        "location"
+                      ]
+                    },
+                    "record_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "detail": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "record_id",
+                    "label",
+                    "detail"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "status",
+              "message",
+              "figures",
+              "based_on"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -130512,6 +130688,182 @@
                             "message"
                           ],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "help"
+                            },
+                            "message": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4000
+                            },
+                            "links": {
+                              "maxItems": 6,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "module_id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  },
+                                  "page_id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "module_id",
+                                  "page_id"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "offer_action": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "message",
+                            "links"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "advice"
+                            },
+                            "message": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4000
+                            },
+                            "figures": {
+                              "minItems": 1,
+                              "maxItems": 40,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "value": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "based_on": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "sales-order",
+                                      "sales-invoice",
+                                      "quotation",
+                                      "sales-delivery",
+                                      "sales-return",
+                                      "sales-credit",
+                                      "recurring-bill",
+                                      "purchase-order",
+                                      "purchase-request",
+                                      "purchase-quotation",
+                                      "goods-receipt",
+                                      "supplier-bill",
+                                      "supplier-payment",
+                                      "multi-supplier-payment",
+                                      "customer",
+                                      "supplier",
+                                      "product",
+                                      "warehouse",
+                                      "stock-movement",
+                                      "bank-account",
+                                      "bank-payment",
+                                      "bank-receipt",
+                                      "bank-transfer",
+                                      "employee",
+                                      "manufacturing-order",
+                                      "production-plan",
+                                      "bill-of-materials",
+                                      "fleet-vehicle",
+                                      "fleet-driver",
+                                      "fleet-fuel",
+                                      "fleet-maintenance",
+                                      "asset",
+                                      "budget-version",
+                                      "tax-definition",
+                                      "journal",
+                                      "expense-account",
+                                      "nominal-account",
+                                      "project",
+                                      "location"
+                                    ]
+                                  },
+                                  "record_id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "detail": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "record_id",
+                                  "label",
+                                  "detail"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "message",
+                            "figures",
+                            "based_on"
+                          ],
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -130820,6 +131172,182 @@
                               "message"
                             ],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "help"
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4000
+                              },
+                              "links": {
+                                "maxItems": 6,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120
+                                    },
+                                    "module_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                    },
+                                    "page_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "module_id",
+                                    "page_id"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "offer_action": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "message",
+                              "links"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "advice"
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4000
+                              },
+                              "figures": {
+                                "minItems": 1,
+                                "maxItems": 40,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "based_on": {
+                                "maxItems": 20,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "sales-order",
+                                        "sales-invoice",
+                                        "quotation",
+                                        "sales-delivery",
+                                        "sales-return",
+                                        "sales-credit",
+                                        "recurring-bill",
+                                        "purchase-order",
+                                        "purchase-request",
+                                        "purchase-quotation",
+                                        "goods-receipt",
+                                        "supplier-bill",
+                                        "supplier-payment",
+                                        "multi-supplier-payment",
+                                        "customer",
+                                        "supplier",
+                                        "product",
+                                        "warehouse",
+                                        "stock-movement",
+                                        "bank-account",
+                                        "bank-payment",
+                                        "bank-receipt",
+                                        "bank-transfer",
+                                        "employee",
+                                        "manufacturing-order",
+                                        "production-plan",
+                                        "bill-of-materials",
+                                        "fleet-vehicle",
+                                        "fleet-driver",
+                                        "fleet-fuel",
+                                        "fleet-maintenance",
+                                        "asset",
+                                        "budget-version",
+                                        "tax-definition",
+                                        "journal",
+                                        "expense-account",
+                                        "nominal-account",
+                                        "project",
+                                        "location"
+                                      ]
+                                    },
+                                    "record_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "detail": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "record_id",
+                                    "label",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "message",
+                              "figures",
+                              "based_on"
+                            ],
+                            "additionalProperties": false
                           }
                         ]
                       },
@@ -131062,6 +131590,182 @@
                             "required": [
                               "status",
                               "message"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "help"
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4000
+                              },
+                              "links": {
+                                "maxItems": 6,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120
+                                    },
+                                    "module_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                    },
+                                    "page_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "module_id",
+                                    "page_id"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "offer_action": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "message",
+                              "links"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "const": "advice"
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4000
+                              },
+                              "figures": {
+                                "minItems": 1,
+                                "maxItems": 40,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "based_on": {
+                                "maxItems": 20,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "sales-order",
+                                        "sales-invoice",
+                                        "quotation",
+                                        "sales-delivery",
+                                        "sales-return",
+                                        "sales-credit",
+                                        "recurring-bill",
+                                        "purchase-order",
+                                        "purchase-request",
+                                        "purchase-quotation",
+                                        "goods-receipt",
+                                        "supplier-bill",
+                                        "supplier-payment",
+                                        "multi-supplier-payment",
+                                        "customer",
+                                        "supplier",
+                                        "product",
+                                        "warehouse",
+                                        "stock-movement",
+                                        "bank-account",
+                                        "bank-payment",
+                                        "bank-receipt",
+                                        "bank-transfer",
+                                        "employee",
+                                        "manufacturing-order",
+                                        "production-plan",
+                                        "bill-of-materials",
+                                        "fleet-vehicle",
+                                        "fleet-driver",
+                                        "fleet-fuel",
+                                        "fleet-maintenance",
+                                        "asset",
+                                        "budget-version",
+                                        "tax-definition",
+                                        "journal",
+                                        "expense-account",
+                                        "nominal-account",
+                                        "project",
+                                        "location"
+                                      ]
+                                    },
+                                    "record_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "detail": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "source",
+                                    "record_id",
+                                    "label",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "message",
+                              "figures",
+                              "based_on"
                             ],
                             "additionalProperties": false
                           }

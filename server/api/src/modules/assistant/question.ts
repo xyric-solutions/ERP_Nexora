@@ -38,7 +38,7 @@ export type RecordField =
   | "source_document"
   | "balance";
 
-type Entity = { names: readonly string[]; prefixes: readonly string[]; fields: readonly RecordField[] };
+export type Entity = { names: readonly string[]; prefixes: readonly string[]; fields: readonly RecordField[] };
 const documentFields = [
   "status",
   "total",
@@ -170,6 +170,8 @@ const entities = {
 } as const satisfies Record<AssistantEvidence["source"], Entity>;
 
 export type RecordSource = keyof typeof entities;
+/** Each record source with its names (the first is its display name), code prefixes and readable fields. */
+export const assistantEntities: Readonly<Record<RecordSource, Entity>> = entities;
 export type RecordQuestion = {
   kind: "record";
   source: RecordSource;
@@ -186,7 +188,7 @@ export type DirectoryQuestion = {
   createdByActor?: true;
   filter?: { field: RecordField; value: string } | { field: "date" | "created_date"; from: string; through: string };
 };
-type ComparisonQuestion = { kind: "comparison"; records: readonly [RecordQuestion, RecordQuestion] };
+export type ComparisonQuestion = { kind: "comparison"; records: readonly [RecordQuestion, RecordQuestion] };
 /**
  * Find one record by exact code or name. With `field`, the question named a
  * field but no record type ("email of Amber House"), so only `sources` that
@@ -210,7 +212,7 @@ export type ReportQuestion =
     }
   | { kind: "report"; report: "profit-loss"; measure: "revenue" | "expenses" | "profit" | "statement"; period: ReportPeriod }
   | { kind: "report"; report: "sales-total"; period: ReportPeriod };
-type ListQuestion = {
+export type ListQuestion = {
   kind:
     | "pending-purchases"
     | "overdue-invoices"
@@ -423,7 +425,7 @@ function recordQuestion(named: string | undefined, value: string, asked?: string
   };
 }
 
-function hasField(source: RecordSource, field: RecordField) {
+export function hasField(source: RecordSource, field: RecordField) {
   return (entities[source].fields as readonly RecordField[]).includes(field);
 }
 
