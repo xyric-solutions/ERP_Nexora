@@ -1,0 +1,107 @@
+# Assistant Scale Test dataset
+
+Seeds the company **"Juniper Lantern Works — Scale Test"** (CO-003) in the local
+synthetic tenant `nexora-assistant-synthetic`. It gives the Nexora Assistant a large,
+realistic and fully deterministic dataset. This is Phase 1 of the assistant
+phased development plan.
+
+```powershell
+# Local stack only (tmp/local-setup). Take a pg_dump restore point first.
+npx tsx scripts/assistant-dataset/seed.ts --scale=0.05   # quick trial
+npx tsx scripts/assistant-dataset/seed.ts                # full volumes
+npx tsx scripts/assistant-dataset/verify-dataset.ts      # compare expected.json with Nexora
+```
+
+## Safety
+
+- `guard.ts` refuses to run unless both database URLs point at
+  `127.0.0.1:55435/nexora` with the expected roles and the synthetic tenant exists.
+- CO-001 (the original synthetic company) and CO-002 (the isolation probe) are never written to.
+- All writes go through the existing repositories and workflows: submit, approve, post.
+  Raw SQL is used only where the existing seed already uses it, for company access rows.
+- Every write has a deterministic idempotency key `asst-scale-<entity>-<n>[-<action>]`.
+  Replaying a key with the same payload returns the stored result. The progress
+  log under `tmp/assistant-dataset/` lets an interrupted run resume.
+
+## Constraints from the ERP (why the seeder works the way it does)
+
+### Company setup
+
+The administration "create company" endpoint has no implementation. Use
+`SourceChartTemplateRepository.initializeBusiness` **without** `company_id` instead.
+It creates CO-003 with its chart, PKR base currency, AR/AP policy and transfer/FX policy.
+
+That call does not create:
+
+- **Fiscal calendars.** Create FY2025-26 and FY2026-27 with `SourceFiscalCalendarRepository.create`.
+  Periods start as `soft_close`, so open them with `SourceFinancePeriodRepository.change`.
+- **USD.** Activate it with `SourceFinanceCurrencyRepository.activateCompanyCurrency`.
+- **Bank ledger nominals.** Create them through the governed bank nominal flow.
+
+Other setup rules:
+
+- **Exchange rates.** Rates are per company. Load **all** rates before creating any document;
+  a rate added later makes reviews stale (`SALES_REVIEW_STALE`).
+- **Company access for checker and poster.** Grant it with `is_default=false`. A second
+  default row is silently skipped by a partial unique index.
+
+### Ordering
+
+Every rule below that involves dates is satisfied by running all steps in date order.
+
+| Area | Rule |
+|---|---|
+| Fiscal periods | Every posting needs one open period covering its date. |
+| Bank settlements | Rejected if the bank's ledger has later-dated posted activity (`BANK_DATE_CONFLICT`). |
+| Stock movements | Must be chronological per product and warehouse (`STOCK_DATE_CUTOFF`). |
+| Opening stock | Only one opening per product and warehouse. |
+| Purchase bills | Tracked goods need **posted stock receipts** dated on or before the bill. Post the receipt first, then recognise the bill. |
+| Supplier payments | Checked against the all-time bank balance, so banks must be funded first. |
+| Fleet fuel and maintenance | Dates must be no later than today. Each fuel odometer must be strictly greater than the vehicle's last reading. |
+| Fixed assets | The creator can never approve or activate (`ASSET_SELF_APPROVAL_DENIED`). Disposal dates must be no later than today. |
+
+### Lifecycles
+
+**Sales**
+
+1. Approve the document (the maker may approve when there is no named approver).
+2. `subledger.prepareSales` → submit (maker) → approve (checker) → post (poster).
+
+Further rules:
+
+- Customers need `configureParty` with a large `credit_limit` before posting.
+- To control ageing, give invoices an explicit `due_date` with `payment_term: null`.
+- **Customer payments** are subledger `settlement` operations allocated to invoice
+  open items. The open item id equals the posting operation id. Bank receipts
+  cannot touch accounts receivable.
+- **Credit notes** create a separate negative open item. Post an `offset` to
+  reduce the invoice balance.
+- **Deliveries** need stock on hand and `sales.prepareStock`, then the stock
+  submit → approve → post chain.
+
+**Procurement**
+
+1. Request → RFQ → order → receipt → bill. Each step: submit, then the assigned approver approves.
+2. Set the approver on the request; later documents inherit it.
+3. Goods receipt: a stock movement of kind `receipt`, then submit → approve → post.
+4. Bill: `subledger.preparePurchase`, then the same chain.
+5. Payment: needs `payment_details.bank_account_id`, then `preparePurchase`, then the same chain.
+
+**Banking**
+
+- Receipts and payments post to nominal accounts only.
+- The approver is set at submit.
+- Maker, checker and poster must all be different users.
+
+**Manual journals**
+
+- Use chart-managed nominals only.
+- `decide(action: "post")` approves and posts in one step.
+
+### Known assistant behaviours this dataset exposes (Phase 2 work)
+
+- `belowLowStockLevel` ignores tracked products with no stock entries (NULL on-hand).
+- `ordersCreatedThisMonth` uses `created_at`, not `document_date`. Every seeded
+  order is "created this month" on the day the seeder runs.
+- The budget "exceeded" answer only reviews plans whose fiscal year contains today.
+- Evidence lists are capped at 21 rows.
