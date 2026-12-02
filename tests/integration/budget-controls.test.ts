@@ -187,7 +187,13 @@ describe("Atomic purchase commitments and GL budget controls", () => {
       ).record;
     return d;
   }
-  async function document(kind: PurchaseKind, source?: PurchaseDocument, quantity = "10", price = "10") {
+  async function document(
+    kind: PurchaseKind,
+    source?: PurchaseDocument,
+    quantity = "10",
+    price = "10",
+    account = f.policy.expense_account_id,
+  ) {
     return (
       await purchasing.save(
         actor(),
@@ -211,7 +217,7 @@ describe("Atomic purchase commitments and GL budget controls", () => {
               uom: "Each",
               unit_price: price,
               tax_percent: "0",
-              nominal_account_id: f.policy.expense_account_id,
+              nominal_account_id: account,
             },
           ],
         }),
@@ -220,10 +226,10 @@ describe("Atomic purchase commitments and GL budget controls", () => {
       )
     ).record;
   }
-  async function purchaseOrder(quantity = "10", price = "10") {
-    const request = await approve(await document("request", undefined, quantity, price)),
-      rfq = await approve(await document("rfq", request, quantity, price));
-    return document("order", rfq, quantity, price);
+  async function purchaseOrder(quantity = "10", price = "10", account = f.policy.expense_account_id) {
+    const request = await approve(await document("request", undefined, quantity, price, account)),
+      rfq = await approve(await document("rfq", request, quantity, price, account));
+    return document("order", rfq, quantity, price, account);
   }
   const report = () =>
     budget.report(
@@ -578,5 +584,21 @@ describe("Atomic purchase commitments and GL budget controls", () => {
     expect(
       (await purchasing.action(actor("r06.checker"), pending.id, decision, key, randomUUID())).budget_warnings,
     ).toEqual(result.budget_warnings);
+  });
+  it("reports a commitment on an account without a budget line as an unbudgeted row", async () => {
+    // Regression: commitment-only fields (source document, reserved, remaining…) used to be
+    // copied into the unbudgeted report row, which the strict row schema then rejected.
+    const unbudgeted = (
+      await db.pool.query<{ id: string }>(
+        "select id from account where tenant_id=$1 and company_id=$2 and type='expense' and not is_header and status='active' and id<>$3 order by code limit 1",
+        [f.tenant, f.company, f.policy.expense_account_id],
+      )
+    ).rows[0]!.id;
+    const unbudgetedOrder = await approve(await purchaseOrder("2", "15", unbudgeted));
+    const r = await report();
+    const row = r.rows.find((item) => item.unbudgeted && item.account_id === unbudgeted);
+    expect(row?.commitment).toBe("30.00000000");
+    expect(Object.keys(row!)).not.toContain("source_document_id");
+    expect(r.commitments.some((c) => c.source_document_id === unbudgetedOrder.id)).toBe(true);
   });
 });

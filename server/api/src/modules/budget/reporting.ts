@@ -215,10 +215,11 @@ export async function loadBudgetReport(
       const key = budgetHash([row.account_id, row.period_id, budgetDimensionKey(row.dimensions)]);
       bucket = buckets.get(key);
       if (!bucket) {
-        const { amount: _amount, ...source } = row;
-        void _amount;
+        // Copy only the report-row fields: commitment movements also carry their
+        // purchase source, quantities and rate, which the strict row schema rejects.
+        const { account_id, account_code, account_name, account_type, period_id, period_start, period_end, dimensions } = row;
         bucket = {
-          source: { ...source, id: key },
+          source: { account_id, account_code, account_name, account_type, period_id, period_start, period_end, dimensions, id: key },
           budget: 0n,
           transfers: 0n,
           actual: 0n,
