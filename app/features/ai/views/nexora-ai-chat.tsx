@@ -20,6 +20,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/generated";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/session/session-provider";
 import { application } from "@/shared/constants/application";
@@ -31,6 +32,9 @@ import {
   restoreChatHistory,
   type ChatHistory,
 } from "../model/nexora-ai-chat";
+
+/** A question that got no answer: the request failed, or the user hit the question limit (HTTP 429). */
+type Failure = "error" | "rate-limited";
 
 function AssistantAvatar() {
   return (
@@ -50,7 +54,7 @@ function Conversation({
   onAsk: (question: string) => void;
 }) {
   const { api } = useSession();
-  const [answers, setAnswers] = useState<Array<AssistantAnswer | "error" | undefined>>([]);
+  const [answers, setAnswers] = useState<Array<AssistantAnswer | Failure | undefined>>([]);
   const next = questions.findIndex((_, index) => !answers[index]);
   const prompt = questions[next];
   const latestReply = useRef<HTMLElement>(null);
@@ -68,12 +72,12 @@ function Conversation({
   const prior: string[] = [];
   for (let index = next - 1; index >= 0 && prior.length < assistantContextLimit; index--) {
     const answer = answers[index];
-    if (!answer || answer === "error" || answer.status !== "answered") break;
+    if (!answer || typeof answer === "string" || answer.status !== "answered") break;
     prior.unshift(questions[index]);
   }
   const previous = answers[next - 1];
   const verified =
-    previous && previous !== "error" && previous.status === "answered" && previous.evidence.length === 1
+    previous && typeof previous !== "string" && previous.status === "answered" && previous.evidence.length === 1
       ? previous.evidence[0]
       : undefined;
   const priorKey = JSON.stringify(
@@ -88,7 +92,7 @@ function Conversation({
   useEffect(() => {
     if (next < 0 || !prompt) return;
     let active = true;
-    function store(answer: AssistantAnswer | "error") {
+    function store(answer: AssistantAnswer | Failure) {
       if (!active) return;
       setAnswers((current) => Object.assign(current.slice(), { [next]: answer }));
     }
@@ -100,7 +104,7 @@ function Conversation({
         ...context,
       })
       .then((response) => store(assistantAnswerSchema.parse(response)))
-      .catch(() => store("error"));
+      .catch((error: unknown) => store(error instanceof ApiError && error.status === 429 ? "rate-limited" : "error"));
     return () => {
       active = false;
     };
@@ -123,10 +127,12 @@ function Conversation({
             <strong className="text-label font-semibold">Nexora Assistant</strong>
             {!answer ? (
               <p className="m-0 text-muted-foreground">Checking Nexora records…</p>
-            ) : answer === "error" ? (
+            ) : typeof answer === "string" ? (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="m-0 text-muted-foreground">
-                  The assistant couldn&apos;t check Nexora records. Please retry.
+                  {answer === "rate-limited"
+                    ? "You\u2019ve asked a lot of questions in the last minute. Please wait a moment, then retry."
+                    : "The assistant couldn\u2019t check Nexora records. Please retry."}
                 </p>
                 <Button
                   size="sm"

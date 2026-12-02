@@ -101,8 +101,11 @@ export class SubledgerReports {
       });
       const pScale = closing.sourceDecimalPlaces;
       const rateCache = new Map<string, typeof closing>([[query.as_of, closing]]);
+      // Presenting in the base currency translates at 1 on every date, so the closing
+      // authority serves all of them (it does not depend on the date).
+      const sameCurrency = presentation === base.code;
       const translate = async (amount: bigint, date: string) => {
-        let rate = rateCache.get(date);
+        let rate = sameCurrency ? closing : rateCache.get(date);
         if (!rate) {
           rate = await resolveCompanyCurrencyAuthority(client, {
             tenantId: context.tenantId,

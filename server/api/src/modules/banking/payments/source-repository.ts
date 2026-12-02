@@ -276,7 +276,7 @@ export class SourceBankPaymentRepository {
   ) {}
 
   /** The directory filter, shared by the list and its count. Uses `payment` and its `bank` account. */
-  private directoryFilter(context: BankingActorContext, query: BankPaymentDirectoryQuery) {
+  private directoryFilter(context: BankingActorContext, query: BankPaymentDirectoryQuery, exactIdentifier?: string) {
     const values: unknown[] = [context.tenantId, query.company_id];
     const filters = ["payment.tenant_id=$1", "payment.company_id=$2"];
     const add = (value: unknown): string => {
@@ -285,6 +285,7 @@ export class SourceBankPaymentRepository {
     };
     if (query.bank_account_id) filters.push(`payment.bank_account_id=${add(query.bank_account_id)}`);
     if (query.state) filters.push(`payment.state=${add(query.state)}`);
+    if (exactIdentifier) filters.push(`lower(payment.reference)=${add(exactIdentifier)}`);
     if (query.posting_date_from) filters.push(`payment.posting_date>=${add(query.posting_date_from)}::date`);
     if (query.posting_date_to) filters.push(`payment.posting_date<=${add(query.posting_date_to)}::date`);
     if (query.search) {
@@ -313,12 +314,17 @@ export class SourceBankPaymentRepository {
     });
   }
 
-  list(context: BankingActorContext, query: BankPaymentDirectoryQuery): Promise<BankPaymentDirectory> {
+  /** With `exactIdentifier` (lower case), only payments whose reference equals it, ignoring case. */
+  list(
+    context: BankingActorContext,
+    query: BankPaymentDirectoryQuery,
+    exactIdentifier?: string,
+  ): Promise<BankPaymentDirectory> {
     return this.read(context, async (client) => {
       await this.requireScopedPermission(client, context, "banking.payment.read", query.company_id);
       await this.requireCompanyAccess(client, context, query.company_id);
       const cursor = decodeCursor(query.cursor, query);
-      const { values, filters, add } = this.directoryFilter(context, query);
+      const { values, filters, add } = this.directoryFilter(context, query, exactIdentifier);
       const sortExpressions = {
         posting_date: "payment.posting_date",
         reference: "payment.reference",

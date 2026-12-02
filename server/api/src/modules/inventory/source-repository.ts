@@ -205,7 +205,8 @@ export class SourceInventoryRepository {
   private continuation(id: string, scope: unknown) {
     return Buffer.from(JSON.stringify({ id, scope: hash(scope) })).toString("base64url");
   }
-  list(context: InventoryContext, query: ProductQuery) {
+  /** With `exactIdentifier` (lower case), only products whose code or name equals it, ignoring case. */
+  list(context: InventoryContext, query: ProductQuery, exactIdentifier?: string) {
     return this.transaction(context, query.company_id, false, async (client) => {
       const scope = { tenant: context.tenantId, ...query, cursor: undefined },
         after = this.cursor(query.cursor, scope);
@@ -214,6 +215,7 @@ export class SourceInventoryRepository {
        and ($3::text is null or p.type=$3) and ($4::text is null or p.status=$4) and ($5::text is null or p.category=$5)
        and (p.name ilike $6 escape '\\' or p.code ilike $6 escape '\\' or p.barcode ilike $6 escape '\\' or p.reference ilike $6 escape '\\')
        and ($9::text is null or p.category_id=$9) and(not $10::boolean or p.category_id is null)
+       and ($11::text is null or lower(p.code)=$11 or lower(p.name)=$11)
        and ($7::text is null or p.code>(select anchor.code from inventory_product anchor where anchor.tenant_id=$1 and anchor.company_id=$2 and anchor.id=$7)) order by p.code limit $8`,
         [
           context.tenantId,
@@ -226,6 +228,7 @@ export class SourceInventoryRepository {
           query.limit + 1,
           query.category_id ?? null,
           query.legacy_unmapped ?? false,
+          exactIdentifier ?? null,
         ],
       );
       const items = result.rows.slice(0, query.limit).map((r) => productSchema.parse(r.record));

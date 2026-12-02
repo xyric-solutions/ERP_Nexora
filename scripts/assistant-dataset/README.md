@@ -13,7 +13,14 @@ npx tsx scripts/assistant-dataset/seed.ts                           # full volum
 npx tsx scripts/assistant-dataset/verify-dataset.ts                 # compare expected results with Nexora
 npx tsx scripts/assistant-dataset/verify-counts.ts                  # assistant counts against SQL count(*)
 npx tsx scripts/assistant-dataset/ask.ts "How many approved sales orders are there?"   # ask the assistant
+npx tsx scripts/assistant-dataset/bench.ts [--http] [--rounds=5]    # latency p50/p95, slowest SQL
 ```
+
+`bench.ts` asks 52 realistic questions (records, directories, topics, reports),
+reports p50/p95, the slowest questions, the answers that run the most SQL, and the
+statements that took the most time, ready for `EXPLAIN ANALYZE`. With `--http`
+each question goes through the Express app, including session loading and the
+Redis rate limiter.
 
 Before re-seeding into a restored database, move the old `progress-full.jsonl` and
 `run-full.json` out of `tmp/assistant-dataset/`, or the run resumes from them.

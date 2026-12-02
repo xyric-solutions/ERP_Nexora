@@ -293,15 +293,17 @@ export class SourceSubledgerRepository {
     });
   }
 
-  async customerMasters(context: BankingActorContext, query: CustomerMasterQuery) {
+  /** With `exactIdentifier` (lower case), only customers whose code or name equals it, ignoring case. */
+  async customerMasters(context: BankingActorContext, query: CustomerMasterQuery, exactIdentifier?: string) {
     return this.transaction(context, query.company_id, "finance.subledger.read", false, async (client) => {
       const filter = `d.tenant_id=$1 AND d.company_id=$2 AND d.kind='customer'
         AND ($3='' OR strpos(lower(d.code || ' ' || p.name || ' ' || p.tax_id || ' ' || coalesce(c.email,'')),lower($3))>0)
-        AND ($4::text IS NULL OR p.status=$4)`;
-      const args = [context.tenantId, query.company_id, query.search, query.status ?? null];
+        AND ($4::text IS NULL OR p.status=$4)
+        AND ($5::text IS NULL OR lower(d.code)=$5 OR lower(p.name)=$5)`;
+      const args = [context.tenantId, query.company_id, query.search, query.status ?? null, exactIdentifier ?? null];
       const rows = await client.query(
         `select ${customerSummary} from ${customerSource} where ${filter}
-        order by d.code desc,d.id limit $5 offset $6`,
+        order by d.code desc,d.id limit $6 offset $7`,
         [...args, query.limit, query.offset],
       );
       const count = await client.query<{ total: number }>(

@@ -72,14 +72,15 @@ import {
 export type ProcurementContext = ReferenceMasterContext;
 
 /** The purchase directory filter, shared by the list and its count. Uses `d` and `s` from `documentJoins`. */
-function purchaseFilter(context: ProcurementContext, query: PurchaseQuery) {
+function purchaseFilter(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
   return {
     filter: `d.tenant_id=$1 and d.company_id=$2 and ($3::text is null or d.kind=$3) and ($4::text is null or d.state=$4)
        and (d.code ilike $5 escape '\\' or d.reference ilike $5 escape '\\' or s.name ilike $5 escape '\\')
        and ($6::text is null or d.supplier_id=$6)
        and ($7::date is null or d.document_date>=$7) and ($8::date is null or d.document_date<=$8)
        and ($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC')
-       and ($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')`,
+       and ($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')
+       and ($11::text is null or lower(d.code)=$11)`,
     values: [
       context.tenantId,
       query.company_id,
@@ -91,6 +92,7 @@ function purchaseFilter(context: ProcurementContext, query: PurchaseQuery) {
       query.document_date_to ?? null,
       query.created_from ?? null,
       query.created_to ?? null,
+      exactIdentifier ?? null,
     ],
   };
 }
@@ -240,10 +242,11 @@ export class SourceProcurementRepository {
       return { items: rows.rows };
     });
   }
-  async list(context: ProcurementContext, query: PurchaseQuery) {
+  /** With `exactIdentifier` (lower case), only documents whose code equals it, ignoring case. */
+  async list(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
     return this.transaction(context, query.company_id, "procurement.document.read", false, async (client) => {
       const cursor = this.cursor(query.cursor, { tenant: context.tenantId, ...query, cursor: undefined });
-      const { filter, values } = purchaseFilter(context, query);
+      const { filter, values } = purchaseFilter(context, query, exactIdentifier);
       const result = await client.query(
         `select ${documentProjection} ${documentJoins}
        where ${filter} and ($${values.length + 1}::text is null or d.id>$${values.length + 1}) order by d.id limit $${values.length + 2}`,
@@ -545,13 +548,22 @@ export class SourceProcurementRepository {
       });
     });
   }
-  suppliers(context: ProcurementContext, query: PurchaseQuery) {
+  /** With `exactIdentifier` (lower case), only suppliers whose code or name equals it, ignoring case. */
+  suppliers(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
     return this.transaction(context, query.company_id, "procurement.vendor.read", false, async (client) => {
       const cursor = this.cursor(query.cursor, { tenant: context.tenantId, ...query, cursor: undefined });
       const result = await client.query(
         `select id,company_id,code,name,tax_id,email,phone,address,profile,status,risk_status,row_version as version from procurement_supplier
-       where tenant_id=$1 and company_id=$2 and (name ilike $3 escape '\\' or code ilike $3 escape '\\') and ($4::text is null or id>$4) order by id limit $5`,
-        [context.tenantId, query.company_id, `%${query.search.replace(/[\\%_]/g, "\\$&")}%`, cursor, query.limit + 1],
+       where tenant_id=$1 and company_id=$2 and (name ilike $3 escape '\\' or code ilike $3 escape '\\') and ($4::text is null or id>$4)
+         and ($6::text is null or lower(code)=$6 or lower(name)=$6) order by id limit $5`,
+        [
+          context.tenantId,
+          query.company_id,
+          `%${query.search.replace(/[\\%_]/g, "\\$&")}%`,
+          cursor,
+          query.limit + 1,
+          exactIdentifier ?? null,
+        ],
       );
       const items = result.rows.slice(0, query.limit).map((row) =>
         supplierSchema.parse({

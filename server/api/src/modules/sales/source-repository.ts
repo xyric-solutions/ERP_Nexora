@@ -124,7 +124,8 @@ export class SourceSalesRepository {
       this.detail(client, context.tenantId, company, id),
     );
   }
-  list(context: ReferenceMasterContext, raw: SalesQuery) {
+  /** With `exactIdentifier` (lower case), only documents whose code equals it, ignoring case. */
+  list(context: ReferenceMasterContext, raw: SalesQuery, exactIdentifier?: string) {
     const query = salesQuerySchema.parse(raw),
       pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
     return this.transaction(context, query.company_id, "sales.document.read", false, async (client) => {
@@ -139,14 +140,16 @@ export class SourceSalesRepository {
         query.document_date_to ?? null,
         query.created_from ?? null,
         query.created_to ?? null,
+        exactIdentifier ?? null,
       ];
       const filter =
         "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\') and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6)" +
         " and($7::date is null or d.document_date>=$7) and($8::date is null or d.document_date<=$8)" +
-        " and($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC') and($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')";
+        " and($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC') and($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')" +
+        " and($11::text is null or lower(d.code)=$11)";
       const rows = (
         await client.query<{ record: unknown }>(
-          `${salesDocumentSelect} where ${filter} order by d.document_date desc,d.created_at desc,d.id limit $11 offset $12`,
+          `${salesDocumentSelect} where ${filter} order by d.document_date desc,d.created_at desc,d.id limit $12 offset $13`,
           [...params, query.limit, query.offset],
         )
       ).rows;

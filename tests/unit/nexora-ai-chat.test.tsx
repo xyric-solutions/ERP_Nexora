@@ -10,6 +10,7 @@ import {
   assistantUnavailableMessage,
 } from "@nexora/contracts";
 import { NexoraAiChat } from "../../app/features/ai/views/nexora-ai-chat";
+import { ApiError } from "../../app/lib/api/generated";
 import { evidenceHref } from "../../app/features/ai/model/nexora-ai-chat";
 import { findPrototypePage } from "../../app/shell/config/prototype-data";
 
@@ -217,5 +218,11 @@ describe("Nexora AI Assistant chat", () => {
     await act(async () => button("Retry").click());
     expect(messages()).toContain(assistantUnavailableMessage);
     expect(host.querySelector('[role="status"]')?.textContent).toContain("couldn’t be saved");
+    // Over the per-user question limit (HTTP 429) the reply says to wait, not that Nexora failed.
+    typeQuestion("Show cash position again");
+    askAssistant.mockRejectedValueOnce(new ApiError(429, "Too many questions. Try again shortly.", "ASSISTANT_RATE_LIMITED"));
+    await act(async () => button("Send").click());
+    expect(messages()).toContain("Please wait a moment, then retry.");
+    expect(messages()).not.toContain("couldn’t check Nexora records. Please retry.\nShow cash position again");
   });
 });

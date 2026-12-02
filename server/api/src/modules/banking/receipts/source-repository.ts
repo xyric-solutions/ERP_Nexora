@@ -276,7 +276,12 @@ export class SourceBankReceiptRepository {
   ) {}
 
   /** The directory filter, shared by the list and its count. Uses `receipt` and its `bank` account. */
-  private directoryFilter(context: BankingActorContext, query: BankReceiptDirectoryQuery, scope?: "created-by-actor") {
+  private directoryFilter(
+    context: BankingActorContext,
+    query: BankReceiptDirectoryQuery,
+    scope?: "created-by-actor",
+    exactIdentifier?: string,
+  ) {
     const values: unknown[] = [context.tenantId, query.company_id];
     const filters = ["receipt.tenant_id=$1", "receipt.company_id=$2"];
     const add = (value: unknown): string => {
@@ -286,6 +291,7 @@ export class SourceBankReceiptRepository {
     if (scope === "created-by-actor") filters.push(`receipt.created_by=${add(context.actor.userId)}`);
     if (query.bank_account_id) filters.push(`receipt.bank_account_id=${add(query.bank_account_id)}`);
     if (query.state) filters.push(`receipt.state=${add(query.state)}`);
+    if (exactIdentifier) filters.push(`lower(receipt.reference)=${add(exactIdentifier)}`);
     if (query.posting_date_from) filters.push(`receipt.posting_date>=${add(query.posting_date_from)}::date`);
     if (query.posting_date_to) filters.push(`receipt.posting_date<=${add(query.posting_date_to)}::date`);
     if (query.search) {
@@ -318,12 +324,14 @@ export class SourceBankReceiptRepository {
     context: BankingActorContext,
     query: BankReceiptDirectoryQuery,
     scope?: "created-by-actor",
+    /** Lower case: only receipts whose reference equals it, ignoring case. */
+    exactIdentifier?: string,
   ): Promise<BankReceiptDirectory> {
     return this.read(context, async (client) => {
       await this.requireScopedPermission(client, context, "banking.receipt.read", query.company_id);
       await this.requireCompanyAccess(client, context, query.company_id);
       const cursor = decodeCursor(query.cursor, query);
-      const { values, filters, add } = this.directoryFilter(context, query, scope);
+      const { values, filters, add } = this.directoryFilter(context, query, scope, exactIdentifier);
       const sortExpressions = {
         posting_date: "receipt.posting_date",
         reference: "receipt.reference",

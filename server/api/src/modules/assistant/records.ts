@@ -82,6 +82,8 @@ type Lookup = {
   createdByActor?: true;
   /** List-query parameters that apply a directory filter in SQL. */
   query?: Record<string, string>;
+  /** Look up one record: the lower-case code or name, matched exactly in SQL (readers with `exact`). */
+  exact?: string;
 };
 type Page = { cursor?: string; offset?: number };
 type Directory<T> = { items: T[]; total?: number; next_cursor?: string | null };
@@ -100,6 +102,8 @@ type RecordReader = {
     page: Page,
   ) => Promise<RecordPage | undefined>;
   filter?: ListFilter | undefined;
+  /** The list matches `Lookup.exact` in SQL, so a record lookup needs one small query. */
+  exact?: boolean | undefined;
   /** The exact number of records the lookup matches, ignoring paging; undefined when it cannot be counted. */
   count?:
     | ((sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number | undefined>)
@@ -138,7 +142,7 @@ function listFilters(...filters: ListFilter[]): ListFilter {
 }
 
 /** The lookup as list-query fields, with any SQL filter parameters merged in. */
-function listQuery<T extends object>({ query, ...lookup }: Lookup, extra: T) {
+function listQuery<T extends object>({ query, exact: _exact, ...lookup }: Lookup, extra: T) {
   return { ...lookup, ...query, ...extra } as Lookup & T;
 }
 
@@ -165,18 +169,20 @@ function read<T extends Identity>(
     sources: AssistantSources,
     actor: BankingActorContext,
     lookup: Lookup & Page,
+    exact: string | undefined,
   ) => Promise<Directory<T> | undefined> | undefined,
   identifiers: (row: T) => [string, ...Array<string | null | undefined>],
   facts: (row: T) => Facts,
   options: {
     offset?: true;
+    exact?: true;
     include?: (row: T) => boolean;
     filter?: ListFilter;
     count?: (sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number> | undefined;
   } = {},
 ): RecordReader {
   const page: RecordReader["page"] = async (sources, actor, lookup, page) => {
-    const directory = await load(sources, actor, listQuery(lookup, page));
+    const directory = await load(sources, actor, listQuery(lookup, page), lookup.exact);
     if (!directory) return undefined;
     const { items, total, next_cursor } = directory;
     const end = (page.offset ?? 0) + items.length;
@@ -209,6 +215,7 @@ function read<T extends Identity>(
   return {
     page,
     filter: options.filter,
+    exact: options.exact,
     count: count && (async (sources, actor, lookup) => count(sources, actor, listQuery(lookup, {}))),
   };
 }
@@ -221,7 +228,7 @@ const postingDates = dateParameters({ date: ["posting_date_from", "posting_date_
 
 function sale(kind: SalesKind, title: string) {
   return read(
-    (s, a, q) => s.sales?.list(a, salesQuerySchema.parse({ ...q, kind })),
+    (s, a, q, exact) => s.sales?.list(a, salesQuerySchema.parse({ ...q, kind }), exact),
     (r) => [r.code],
     (r) => ({
       record: title,
@@ -241,13 +248,13 @@ function sale(kind: SalesKind, title: string) {
       project: fact("Project", r.project_name),
       location: fact("Location", r.location_name),
     }),
-    { offset: true, filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates) },
+    { offset: true, exact: true, filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates) },
   );
 }
 
 function purchase(kind: PurchaseKind, title: string) {
   return read(
-    (s, a, q) => s.purchases?.list(a, purchaseQuerySchema.parse({ ...q, kind })),
+    (s, a, q, exact) => s.purchases?.list(a, purchaseQuerySchema.parse({ ...q, kind }), exact),
     (r) => [r.code],
     (r) => ({
       record: title,
@@ -263,6 +270,7 @@ function purchase(kind: PurchaseKind, title: string) {
       source_document: fact("Source document reference", r.source_code),
     }),
     {
+      exact: true,
       filter: listFilters(stateParameter("state", purchaseStateSchema.options), documentDates),
       count: (s, a, q) => s.purchases?.count?.(a, purchaseQuerySchema.parse({ ...q, kind })),
     },
@@ -324,7 +332,7 @@ const readers = {
   "supplier-payment": purchase("payment", "Supplier payment"),
   "multi-supplier-payment": purchase("multi_payment", "Multi-supplier payment"),
   customer: read(
-    (s, a, q) => s.subledger?.customerMasters(a, customerMasterQuerySchema.parse(q)),
+    (s, a, q, exact) => s.subledger?.customerMasters(a, customerMasterQuerySchema.parse(q), exact),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -334,10 +342,10 @@ const readers = {
       phone: fact("Phone", r.phone),
       currency: fact("Default currency", r.default_currency),
     }),
-    { offset: true, filter: stateParameter("status", ["active", "inactive"]) },
+    { offset: true, exact: true, filter: stateParameter("status", ["active", "inactive"]) },
   ),
   supplier: read(
-    (s, a, q) => s.purchases?.suppliers(a, purchaseQuerySchema.parse(q)),
+    (s, a, q, exact) => s.purchases?.suppliers(a, purchaseQuerySchema.parse(q), exact),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -347,9 +355,10 @@ const readers = {
       phone: fact("Phone", r.phone),
       risk: fact("Risk status", status(r.risk_status)),
     }),
+    { exact: true },
   ),
   product: read(
-    (s, a, q) => s.inventory?.list(a, productQuerySchema.parse(q)),
+    (s, a, q, exact) => s.inventory?.list(a, productQuerySchema.parse(q), exact),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -362,6 +371,7 @@ const readers = {
       low_stock: fact("Low stock level", r.track_inventory ? quantity(r.low_stock_level, r.unit) : null),
     }),
     {
+      exact: true,
       filter: stateParameter("status", ["active", "inactive"]),
       count: (s, a, q) => s.inventory?.count?.(a, productQuerySchema.parse(q)),
     },
@@ -405,20 +415,27 @@ const readers = {
     }),
   ),
   "bank-payment": read(
-    (s, a, q) => s.payments?.list(a, bankPaymentDirectoryQuerySchema.parse(q)),
+    (s, a, q, exact) => s.payments?.list(a, bankPaymentDirectoryQuerySchema.parse(q), exact),
     (r) => [r.reference],
     (r) => ({ record: "Bank payment", ...bankTransaction(r) }),
     {
+      exact: true,
       filter: listFilters(stateParameter("state", bankPaymentStateSchema.options), postingDates),
       count: (s, a, q) => s.payments?.count?.(a, bankPaymentDirectoryQuerySchema.parse(q)),
     },
   ),
   "bank-receipt": read(
-    (s, a, { createdByActor, ...q }) =>
-      s.receipts?.list(a, bankReceiptDirectoryQuerySchema.parse(q), createdByActor ? "created-by-actor" : undefined),
+    (s, a, { createdByActor, ...q }, exact) =>
+      s.receipts?.list(
+        a,
+        bankReceiptDirectoryQuerySchema.parse(q),
+        createdByActor ? "created-by-actor" : undefined,
+        exact,
+      ),
     (r) => [r.reference],
     (r) => ({ record: "Bank receipt", ...bankTransaction(r), payer: fact("Payer", r.payer_summary) }),
     {
+      exact: true,
       filter: listFilters(stateParameter("state", bankReceiptStateSchema.options), postingDates),
       count: (s, a, { createdByActor, ...q }) =>
         s.receipts?.count?.(
@@ -673,8 +690,21 @@ export async function readAssistantRecordCandidates(
   company_id: string,
   intent: RecordQuestion,
 ) {
-  const search = /^[a-z0-9./_-]+$/.test(intent.identifier) ? intent.identifier.toUpperCase() : intent.identifier;
-  const result = await scan(sources, actor, intent.source, { company_id, search, limit: pageSize }, () => false);
+  // Lists that match exactly in SQL need one query for at most two rows: one is the
+  // answer, two means the identifier is ambiguous. Others scan substring matches.
+  const result = readers[intent.source].exact
+    ? await scan(sources, actor, intent.source, { company_id, search: "", exact: intent.identifier, limit: 2 }, () => false, 1)
+    : await scan(
+        sources,
+        actor,
+        intent.source,
+        {
+          company_id,
+          search: /^[a-z0-9./_-]+$/.test(intent.identifier) ? intent.identifier.toUpperCase() : intent.identifier,
+          limit: pageSize,
+        },
+        () => false,
+      );
   if (!result) return [];
   if (!result.complete) return null;
   const requested = [intent.field, ...(intent.additionalFields ?? [])];

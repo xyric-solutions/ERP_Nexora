@@ -2,6 +2,7 @@ import { createInventoryRouter, type InventoryRepository } from "./modules/inven
 import { createStockRouter, type StockRepository } from "./modules/inventory/stock-router.js";
 import { createSalesRouter, type SalesRepository } from "./modules/sales/router.js";
 import { createAssistantRouter } from "./modules/assistant/router.js";
+import type { AssistantRateLimiter } from "./modules/assistant/rate-limit.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
 import { createManufacturingRouter, type ManufacturingRepository } from "./modules/manufacturing/router.js";
@@ -90,6 +91,7 @@ export interface AppDependencies {
   logger: Logger;
   metrics: Metrics;
   authService?: TenantAuthApiService;
+  assistantRateLimiter?: AssistantRateLimiter;
   registrationService?: TenantAuthRouterDependencies["registration"];
   tenantSelectionService?: TenantSelectionApiService;
   passwordChangeService?: PasswordChangeApiService;
@@ -576,6 +578,7 @@ export function createApp(dependencies: AppDependencies): Express {
         sessions: dependencies.sessionService,
         secureCookies: dependencies.config.nodeEnv === "production",
         allowedOrigins: dependencies.config.allowedOrigins,
+        rateLimiter: dependencies.assistantRateLimiter,
       }),
     );
   }

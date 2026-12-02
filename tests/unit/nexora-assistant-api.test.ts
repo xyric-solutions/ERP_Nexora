@@ -13,6 +13,7 @@ import type { TenantAuthApiService, TenantSessionApiService } from "../../server
 import type { SalesRepository } from "../../server/api/src/modules/sales/router.js";
 import { OperationalError } from "../../server/api/src/modules/shared/operational-transaction.js";
 import { parseAssistantQuestion } from "../../server/api/src/modules/assistant/question.js";
+import type { AssistantRateLimiter } from "../../server/api/src/modules/assistant/rate-limit.js";
 
 const fullPath = "/api/v1/assistant/questions";
 const cookie = "nexora_session=assistant-test";
@@ -33,7 +34,7 @@ const order = {
 const unavailable = { status: "unavailable", message: assistantUnavailableMessage };
 const notUnderstood = { status: "not_understood", message: assistantNotUnderstoodMessage };
 
-function testApi(company: string | null = selectedCompany) {
+function testApi(company: string | null = selectedCompany, assistantRateLimiter?: AssistantRateLimiter) {
   const list = vi.fn<SalesRepository["list"]>().mockResolvedValue({
     items: [{ ...order, id: "partial", code: "SO-0329" }, order],
     total: 2,
@@ -56,6 +57,7 @@ function testApi(company: string | null = selectedCompany) {
     authService: authentication,
     sessionService: sessions,
     salesRepository: { list } as unknown as SalesRepository,
+    ...(assistantRateLimiter ? { assistantRateLimiter } : {}),
   });
   return {
     app,
@@ -69,6 +71,23 @@ function testApi(company: string | null = selectedCompany) {
 }
 
 describe("Nexora assistant API", () => {
+  it("limits questions per signed-in user and fails closed when the limit cannot be read", async () => {
+    const take = vi.fn<AssistantRateLimiter["take"]>().mockResolvedValue(null);
+    const { ask, list } = testApi(selectedCompany, { take });
+    expect((await ask("Count sales orders.")).status).toBe(200);
+    expect(take).toHaveBeenCalledWith(activeSession.tenantId, activeSession.userId);
+    take.mockResolvedValue(42);
+    const limited = await ask("Count sales orders.");
+    expect(limited.status).toBe(429);
+    expect(limited.headers["retry-after"]).toBe("42");
+    expect(limited.body).toMatchObject({ code: "ASSISTANT_RATE_LIMITED", status: 429 });
+    take.mockRejectedValue(new Error("redis down"));
+    const unavailableLimit = await ask("Count sales orders.");
+    expect(unavailableLimit.status).toBe(503);
+    expect(unavailableLimit.body).toMatchObject({ code: "ASSISTANT_RATE_LIMIT_UNAVAILABLE", status: 503 });
+    // Refused questions never reach the records.
+    expect(list).toHaveBeenCalledTimes(1);
+  });
   it.each([
     [
       "Summarize the financial position of our company using available records.",
@@ -197,6 +216,7 @@ describe("Nexora assistant API", () => {
     expect(list).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({ kind: "order", state: "approved", search: "" }),
+      undefined,
     );
     list.mockResolvedValue({ items: [order], total: 107 });
     expect((await ask("How many sales orders dated between 2026-01-01 and 2026-03-31?")).body).toMatchObject({
@@ -205,10 +225,15 @@ describe("Nexora assistant API", () => {
     expect(list).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({ document_date_from: "2026-01-01", document_date_to: "2026-03-31" }),
+      undefined,
     );
     // "Pending approval" is stored as submitted.
     await ask("How many pending approval sales orders are there?");
-    expect(list).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ state: "submitted" }));
+    expect(list).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ state: "submitted" }),
+      undefined,
+    );
   });
   it("uses the actual reference family to disambiguate common document names", () => {
     expect(parseAssistantQuestion("How much was payment PAY-012?")).toMatchObject({
@@ -251,9 +276,11 @@ describe("Nexora assistant API", () => {
       has_more: false,
       evidence: [{ source: "sales-order", record_id: order.id, label: order.code, detail: "Status: Approved" }],
     });
+    // A record is looked up by exact code in SQL, two rows at most (two means ambiguous).
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ tenantId: activeSession.tenantId }),
-      expect.objectContaining({ company_id: selectedCompany, kind: "order", search: order.code }),
+      expect.objectContaining({ company_id: selectedCompany, kind: "order", search: "", limit: 2 }),
+      order.code.toLowerCase(),
     );
     const followUp = await ask("And what is its total?", "Show SO-032");
     expect(followUp.body.evidence).toEqual([
