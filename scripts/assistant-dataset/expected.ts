@@ -1,6 +1,11 @@
 import { usdRate } from "./company.js";
 import type { MasterPlan } from "./plan-masters.js";
 import { invoiceTotal, type SalesPlan } from "./plan-sales.js";
+import { purchaseTotal, type PlannedPurchase } from "./plan-purchases.js";
+import type { BankingPlan } from "./plan-banking.js";
+import { assetCategories, assetLossAccount, disposalDate, monthsDepreciated, type PlannedAssetPurchase } from "./plan-assets.js";
+import type { OperationsPlan } from "./plan-operations.js";
+import type { PeoplePlan } from "./plan-people.js";
 import { daysBetween, toCents, toMoney } from "./random.js";
 import { calendar } from "./volumes.js";
 
@@ -31,7 +36,16 @@ export interface Expected {
   /** Customer plan index with the highest posted sales (base currency, gross, less credits). */
   topCustomer: { customer: number; total: string; tied: number };
   /** Per fiscal year (start date) in PKR. */
-  profitAndLoss: { from: string; asOf: string; salesRevenue: string; costOfSales: string; fxGain: string; fxLoss: string }[];
+  /** Per fiscal year in PKR; `accounts` = expense and other-income totals by account code. */
+  profitAndLoss: { from: string; asOf: string; salesRevenue: string; costOfSales: string; fxGain: string; fxLoss: string; accounts: Record<string, string> }[];
+  payables: Record<string, AgeingTotals>;
+  fixedAssets: { active: number; disposed: number; cost: string; netBookValue: string };
+  budgets: { name: string; reviewedByAssistant: boolean; exceededRows: number }[];
+  workforce: { registeredEmployees: number; drivers: number; vehicles: number; fuelEntries: number; fuelAmount: string; maintenanceEntries: number; maintenanceAmount: string };
+  manufacturing: { boms: number; plans: number; orders: number; approvedOrders: number };
+  purchaseDocuments: Record<"request" | "rfq" | "order" | "receipt" | "bill" | "payment", number>;
+  pendingPurchaseOrders: number;
+  bankDocuments: Record<"payment" | "receipt" | "transfer" | "journal", number>;
 }
 
 /** PKR cents for a document-currency amount on a date (rates are first-of-month, two decimals). */
@@ -49,7 +63,17 @@ function bucketOf(dueDate: string, asOf: string): keyof Omit<AgeingTotals, "outs
   return "days_over_90";
 }
 
-export function expectedFromPlan(masters: MasterPlan, sales: SalesPlan): Expected {
+export interface PlanSet {
+  masters: MasterPlan;
+  sales: SalesPlan;
+  purchases: PlannedPurchase[];
+  banking: BankingPlan;
+  assets: PlannedAssetPurchase[];
+  operations: OperationsPlan;
+  people: PeoplePlan;
+}
+
+export function expectedFromPlan({ masters, sales, purchases, banking, assets, operations, people }: PlanSet): Expected {
   const asOf = calendar.asOf;
   const cost = (product: number) => masters.products[product]!.unitCost;
 
@@ -127,6 +151,90 @@ export function expectedFromPlan(masters: MasterPlan, sales: SalesPlan): Expecte
     }
   }
 
+  // Procurement: stock receipts at planned cost, bills to payables (expense lines to P&L), supplier payments.
+  const expenseByYear = new Map<string, Map<string, number>>();
+  const addAccount = (date: string, code: string, cents: number) => {
+    const year = expenseByYear.get(fiscalStart(date)) ?? new Map<string, number>();
+    year.set(code, (year.get(code) ?? 0) + cents);
+    expenseByYear.set(fiscalStart(date), year);
+  };
+  const payables: Record<keyof AgeingTotals, number> = { outstanding: 0, current: 0, days_1_30: 0, days_31_60: 0, days_61_90: 0, days_over_90: 0 };
+  const purchaseBank = bankFor("PKR");
+  for (const purchase of purchases) {
+    if (purchase.receiptDate)
+      for (const line of purchase.lines)
+        if (line.product !== null) {
+          onHand.set(line.product, (onHand.get(line.product) ?? 0) + line.quantity);
+          stockValue += line.quantity * line.price;
+        }
+    if (!purchase.bill) continue;
+    for (const line of purchase.lines) if (line.expense) addAccount(purchase.bill.date, line.expense, line.quantity * line.price);
+    let outstanding = purchaseTotal(purchase);
+    for (const payment of purchase.payments) {
+      outstanding -= payment.amount;
+      bankCents[purchaseBank]! -= payment.amount;
+    }
+    if (outstanding > 0) {
+      payables.outstanding += outstanding;
+      payables[bucketOf(purchase.bill.dueDate, asOf)] += outstanding;
+    }
+  }
+
+  // Bank receipts/payments to nominals, transfers between banks, and accrual journals.
+  for (const document of banking.documents)
+    for (const line of document.lines) {
+      bankCents[document.bank]! += document.kind === "receipt" ? line.amount : -line.amount;
+      addAccount(document.date, line.account, line.amount);
+    }
+  for (const transfer of banking.transfers) {
+    bankCents[transfer.from]! -= transfer.amount;
+    bankCents[transfer.to]! += transfer.amount;
+  }
+  for (const journal of banking.journals) addAccount(journal.date, journal.expense, journal.amount);
+
+  // Fixed assets: purchase payments, monthly straight-line depreciation, scrapped disposals.
+  let netBookValue = 0;
+  let assetCost = 0;
+  let activeAssets = 0;
+  for (const purchase of assets) {
+    const category = assetCategories[purchase.category]!;
+    bankCents[purchase.bank]! -= purchase.units.reduce((sum, unit) => sum + unit.cost, 0);
+    const months = monthsDepreciated(purchase.depreciationStart, category.life);
+    for (const unit of purchase.units) {
+      for (let month = 0; month < months; month++) {
+        const [year, first] = purchase.depreciationStart.split("-").map(Number) as [number, number];
+        const date = new Date(Date.UTC(year, first - 1 + month, 1)).toISOString().slice(0, 10);
+        addAccount(date, category.expense, unit.monthly);
+      }
+      const carrying = unit.cost - months * unit.monthly;
+      if (unit.disposed) addAccount(disposalDate, assetLossAccount, carrying);
+      else {
+        netBookValue += carrying;
+        assetCost += unit.cost;
+        activeAssets++;
+      }
+    }
+  }
+
+  // Manufacturing moves stock between components and finished goods at cost (total value unchanged).
+  for (const order of operations.orders) {
+    if (!order.production) continue;
+    const bom = operations.boms.find((row) => row.product === order.product)!;
+    for (const component of bom.components) onHand.set(component.product, (onHand.get(component.product) ?? 0) - component.quantity * order.quantity);
+    onHand.set(order.product, (onHand.get(order.product) ?? 0) + order.quantity);
+  }
+
+  // Budgets: an allocation row is exceeded when the month's posted actual is above it.
+  const today = calendar.asOf;
+  const budgetOverruns = operations.budgets.map((budget) => {
+    const year = calendar.fiscalYears.find((row) => row.year === budget.fiscalYear)!;
+    return {
+      name: budget.name,
+      reviewedByAssistant: year.start <= today && today <= year.end,
+      exceededRows: budget.lines.reduce((sum, line) => sum + (line.factor < 1 ? line.allocations.length : 0), 0),
+    };
+  });
+
   const ranking = [...customerSales.entries()].sort((a, b) => b[1] - a[1]);
   const leader = ranking[0] ?? [-1, 0];
   const tracked = masters.products.filter((product) => product.tracked && product.lowStockLevel > 0);
@@ -163,6 +271,39 @@ export function expectedFromPlan(masters: MasterPlan, sales: SalesPlan): Expecte
         Object.fromEntries(Object.entries(totals).map(([key, cents]) => [key, toMoney(cents)])) as unknown as AgeingTotals,
       ]),
     ),
+    fixedAssets: { active: activeAssets, disposed: assets.reduce((sum, purchase) => sum + purchase.units.filter((unit) => unit.disposed).length, 0), cost: toMoney(assetCost), netBookValue: toMoney(netBookValue) },
+    budgets: budgetOverruns,
+    workforce: {
+      registeredEmployees: people.employees.length,
+      drivers: people.drivers.length,
+      vehicles: people.vehicles.length,
+      fuelEntries: people.fuel.length,
+      fuelAmount: toMoney(people.fuel.reduce((sum, entry) => sum + (entry.litres * entry.rate) / 10, 0)),
+      maintenanceEntries: people.maintenance.length,
+      maintenanceAmount: toMoney(people.maintenance.reduce((sum, entry) => sum + entry.labour + entry.parts, 0)),
+    },
+    manufacturing: {
+      boms: operations.boms.length,
+      plans: operations.productionPlans.length,
+      orders: operations.orders.length,
+      approvedOrders: operations.orders.filter((order) => order.approved).length,
+    },
+    payables: { PKR: Object.fromEntries(Object.entries(payables).map(([key, cents]) => [key, toMoney(cents)])) as unknown as AgeingTotals },
+    purchaseDocuments: {
+      request: purchases.length,
+      rfq: purchases.filter((purchase) => purchase.rfqDate).length,
+      order: purchases.filter((purchase) => purchase.orderDate).length,
+      receipt: purchases.filter((purchase) => purchase.receiptDate).length,
+      bill: purchases.filter((purchase) => purchase.bill).length,
+      payment: purchases.reduce((sum, purchase) => sum + purchase.payments.length, 0),
+    },
+    pendingPurchaseOrders: purchases.filter((purchase) => purchase.orderDate && !purchase.orderApproved).length,
+    bankDocuments: {
+      payment: banking.documents.filter((document) => document.kind === "payment").length,
+      receipt: banking.documents.filter((document) => document.kind === "receipt").length,
+      transfer: banking.transfers.length,
+      journal: banking.journals.length + 1,
+    },
     unpaidInvoices: unpaid,
     overdueInvoices: overdue,
     topCustomer: { customer: leader[0], total: toMoney(leader[1]), tied: ranking.filter(([, total]) => total === leader[1]).length },
@@ -173,6 +314,9 @@ export function expectedFromPlan(masters: MasterPlan, sales: SalesPlan): Expecte
       costOfSales: toMoney(cogsByYear.get(year.start) ?? 0),
       fxGain: toMoney(fxGain.get(year.start) ?? 0),
       fxLoss: toMoney(fxLoss.get(year.start) ?? 0),
+      accounts: Object.fromEntries(
+        [...(expenseByYear.get(year.start) ?? new Map<string, number>()).entries()].sort().map(([code, cents]) => [code, toMoney(cents)]),
+      ),
     })),
   };
 }

@@ -4,6 +4,12 @@ import { SourceBankingRepository } from "../../server/api/src/modules/banking/so
 import { BankingIdentifierCrypto } from "../../server/api/src/modules/banking/crypto.js";
 import { SourceSalesRepository } from "../../server/api/src/modules/sales/source-repository.js";
 import { SubledgerReports } from "../../server/api/src/modules/finance/subledger/reports.js";
+import { FixedAssetsService } from "../../server/api/src/modules/fixed-assets/service.js";
+import { BudgetService } from "../../server/api/src/modules/budget/service.js";
+import { SourceBudgetRepository } from "../../server/api/src/modules/budget/source-repository.js";
+import { SourceHrRepository } from "../../server/api/src/modules/hr/source-repository.js";
+import { SourceFleetRepository } from "../../server/api/src/modules/fleet/source-repository.js";
+import { SourceManufacturingRepository } from "../../server/api/src/modules/manufacturing/source-repository.js";
 import { loadActors } from "./actors.js";
 import { closePools, pool } from "./guard.js";
 import { createRepositories } from "./masters.js";
@@ -75,20 +81,31 @@ try {
     check(`Sales documents: ${kind}`, count, listed.total);
   }
 
-  // Receivables ageing from the finance workspace, summed across customers per currency.
-  const ageing: Record<string, Record<string, number>> = {};
-  for (let offset = 0; ; offset += 100) {
-    const page = await repos.subledger.workspace(maker, contract.subledgerQuerySchema.parse({ company_id, as_of: expected.asOf, side: "receivable", limit: 100, offset }));
-    for (const balance of page.balances) {
-      const totals = (ageing[balance.currency] ??= {});
-      for (const field of ["outstanding", "current", "days_1_30", "days_31_60", "days_61_90", "days_over_90"] as const)
-        totals[field] = (totals[field] ?? 0) + Number(balance[field]);
+  // Receivables and payables ageing from the finance workspace, summed across parties per currency.
+  const ageingFields = ["outstanding", "current", "days_1_30", "days_31_60", "days_61_90", "days_over_90"] as const;
+  for (const [side, label, planned] of [["receivable", "Receivables", expected.receivables], ["payable", "Payables", expected.payables]] as const) {
+    const ageing: Record<string, Record<string, number>> = {};
+    for (let offset = 0; ; offset += 100) {
+      const page = await repos.subledger.workspace(maker, contract.subledgerQuerySchema.parse({ company_id, as_of: expected.asOf, side, limit: 100, offset }));
+      for (const balance of page.balances) {
+        const totals = (ageing[balance.currency] ??= {});
+        for (const field of ageingFields) totals[field] = (totals[field] ?? 0) + Number(balance[field]);
+      }
+      if (offset + 100 >= page.total_balances) break;
     }
-    if (offset + 100 >= page.total_balances) break;
+    for (const currency of new Set([...Object.keys(planned), ...Object.keys(ageing)]))
+      for (const field of ageingFields)
+        check(`${label} ${currency} ${field}`, money(planned[currency]?.[field] ?? "0"), (ageing[currency]?.[field] ?? 0).toFixed(2));
   }
-  for (const currency of new Set([...Object.keys(expected.receivables), ...Object.keys(ageing)]))
-    for (const field of ["outstanding", "current", "days_1_30", "days_31_60", "days_61_90", "days_over_90"] as const)
-      check(`Receivables ${currency} ${field}`, money(expected.receivables[currency]?.[field] ?? "0"), (ageing[currency]?.[field] ?? 0).toFixed(2));
+
+  // Procurement documents by kind, and orders still awaiting approval (the assistant's "pending purchases").
+  const countPurchases = (kind: string, state?: string) =>
+    countPages((cursor) =>
+      repos.procurement.list(maker, contract.purchaseQuerySchema.parse({ company_id, kind, ...(state ? { state } : {}), limit: 100, ...(cursor ? { cursor } : {}) })),
+    );
+  for (const [kind, count] of Object.entries(expected.purchaseDocuments))
+    check(`Purchase documents: ${kind}`, count, await countPurchases(kind));
+  check("Purchase orders awaiting approval", expected.pendingPurchaseOrders, await countPurchases("order", "submitted"));
 
   const unpaid = await sales.unpaidInvoices(maker, company_id, expected.asOf);
   check("Unpaid invoices listed (capped at 21)", Math.min(expected.unpaidInvoices, 21), unpaid.length);
@@ -114,7 +131,64 @@ try {
     check(`${label} cost of sales (510401)`, money(year.costOfSales), Math.abs(sum((code) => code === "510401")).toFixed(2));
     check(`${label} realised FX gain (710706)`, money(year.fxGain), Math.abs(sum((code) => code === "710706")).toFixed(2));
     check(`${label} realised FX loss (710707)`, money(year.fxLoss), Math.abs(sum((code) => code === "710707")).toFixed(2));
+    for (const [code, amount] of Object.entries(year.accounts))
+      check(`${label} account ${code}`, money(amount), Math.abs(sum((row) => row === code)).toFixed(2));
   }
+
+  // Fixed assets: the register total the assistant quotes.
+  const fa = new FixedAssetsService(pool);
+  const register = await fa.reports.registerValue(maker, company_id);
+  check("Fixed assets net book value", money(expected.fixedAssets.netBookValue), money(register[0]?.total ?? "0"));
+  check("Fixed assets cost (excluding disposed)", money(expected.fixedAssets.cost), money(register[0]?.total_cost ?? "0"));
+
+  // Budgets: exceeded allocation rows per latest approved version, as the assistant counts them.
+  // A failing report is a finding in itself: record it and continue with the other checks.
+  const budgets = await new BudgetService(new SourceBudgetRepository(pool)).reporting.spendAgainstAllocations(maker, company_id).catch((error: Error) => {
+    check("Budget spend report loads", "loads", `error: ${error.message.split("\n")[0]!.slice(0, 160)}`);
+    return undefined;
+  });
+  if (budgets) for (const budget of expected.budgets.filter((row) => row.reviewedByAssistant)) {
+    const found = budgets?.reports.find((row) => row.version.name.startsWith(budget.name));
+    const over = found?.report?.rows.filter(
+      (row) => ["expense", "asset"].includes(row.account_type) && !row.unbudgeted && Number(row.actual) > Number(row.budget) + Number(row.transfers),
+    ).length;
+    check(`Budget exceeded allocations: ${budget.name}`, budget.exceededRows, over ?? "missing");
+  }
+
+  // Workforce and fleet.
+  const hr = new SourceHrRepository(pool);
+  const registered = await hr.listEmployees(maker, contract.hrEmployeeDirectoryQuerySchema.parse({ company_id, limit: 1 }), "registered");
+  check("Registered employees", expected.workforce.registeredEmployees, registered.total);
+  const fleet = new SourceFleetRepository(pool);
+  const fleetPages = async (read: (query: contract.FleetDirectoryQuery) => Promise<{ items: object[]; next_cursor: string | null }>) => {
+    let count = 0;
+    let amount = 0;
+    let cursor: string | null = null;
+    do {
+      const page = await read(contract.fleetDirectoryQuerySchema.parse({ company_id, limit: 100, ...(cursor ? { cursor } : {}) }));
+      count += page.items.length;
+      amount += page.items.reduce((sum: number, item) => { const row = item as { amount?: string; total_amount?: string }; return sum + Number(row.amount ?? row.total_amount ?? 0); }, 0);
+      cursor = page.next_cursor;
+    } while (cursor);
+    return { count, amount: amount.toFixed(2) };
+  };
+  check("Fleet vehicles", expected.workforce.vehicles, (await fleetPages((query) => fleet.vehicles(maker, query))).count);
+  check("Fleet drivers", expected.workforce.drivers, (await fleetPages((query) => fleet.drivers(maker, query))).count);
+  const fuel = await fleetPages((query) => fleet.fuel(maker, query));
+  check("Fleet fuel entries", expected.workforce.fuelEntries, fuel.count);
+  check("Fleet fuel amount", money(expected.workforce.fuelAmount), fuel.amount);
+  const maintenance = await fleetPages((query) => fleet.maintenance(maker, query));
+  check("Fleet maintenance entries", expected.workforce.maintenanceEntries, maintenance.count);
+  check("Fleet maintenance amount", money(expected.workforce.maintenanceAmount), maintenance.amount);
+
+  // Manufacturing.
+  const manufacturing = new SourceManufacturingRepository(pool);
+  const manufacturingPages = (read: (cursor: string | null) => Promise<{ items: unknown[]; next_cursor: string | null }>) => countPages(read);
+  const mfgQuery = (cursor: string | null, extra: Record<string, unknown> = {}) =>
+    contract.manufacturingDirectoryQuerySchema.parse({ company_id, limit: 100, ...extra, ...(cursor ? { cursor } : {}) });
+  check("Bills of materials", expected.manufacturing.boms, await manufacturingPages((cursor) => manufacturing.boms(maker, mfgQuery(cursor))));
+  check("Production plans", expected.manufacturing.plans, await manufacturingPages((cursor) => manufacturing.plans(maker, mfgQuery(cursor))));
+  check("Manufacturing orders", expected.manufacturing.orders, await manufacturingPages((cursor) => manufacturing.orders(maker, mfgQuery(cursor))));
 
   const failures = checks.filter((item) => item.expected !== item.actual);
   for (const item of checks)

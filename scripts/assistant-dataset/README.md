@@ -7,10 +7,27 @@ phased development plan.
 
 ```powershell
 # Local stack only (tmp/local-setup). Take a pg_dump restore point first.
-npx tsx scripts/assistant-dataset/seed.ts --scale=0.05   # quick trial
-npx tsx scripts/assistant-dataset/seed.ts                # full volumes
-npx tsx scripts/assistant-dataset/verify-dataset.ts      # compare expected.json with Nexora
+npx tsx scripts/assistant-dataset/seed.ts --scale=0.05 --trial=7    # quick trial in its own company
+npx tsx scripts/assistant-dataset/verify-dataset.ts --run=trial-7
+npx tsx scripts/assistant-dataset/seed.ts                           # full volumes (about 17 minutes)
+npx tsx scripts/assistant-dataset/verify-dataset.ts                 # compare expected results with Nexora
 ```
+
+Steps run in one global date order. A trial therefore cannot be extended with a new
+module afterwards: use a fresh `--trial=N`, which gets its own company
+("Juniper Lantern Works — Scale Trial N"), idempotency keys and progress log.
+
+What gets seeded, in order:
+
+1. **Company setup.** Chart of accounts, PKR base currency, USD with monthly rates,
+   two fiscal years of open periods, and company access for the checker and poster.
+2. **Masters and opening balances.** Projects, locations, warehouses, categories,
+   banks, customers, suppliers and products; opening stock and capital; tax
+   definitions and bills of materials.
+3. **Dated timeline.** Sales, procurement, bank receipts, payments and transfers,
+   manual journals, fixed-asset purchases and manufacturing, all in date order.
+4. **After the timeline.** Asset capitalisation, monthly depreciation and disposals;
+   budgets; HR (governed hires); fleet.
 
 ## Safety
 
@@ -97,6 +114,35 @@ Further rules:
 
 - Use chart-managed nominals only.
 - `decide(action: "post")` approves and posts in one step.
+
+**Other modules**
+
+- **Manufacturing.** Material issues must match the approved recipe's product
+  *and warehouse*, so BOM lines carry each component's warehouse. Only one BOM is
+  allowed per finished product.
+- **Budgets.** Allocations must use periods of the plan's own fiscal calendar. The
+  assistant compares actuals with allocations per account per month.
+- **Fixed assets.** Use `calculation_basis: "legacy_monthly"`. Make cost a whole
+  multiple of the useful life and start depreciation on the 1st of a month, so
+  straight-line monthly depreciation is exact.
+- **HR.** A branch's parent is a division and a department's parent is a branch.
+  The working pattern must be one of `on_site`, `hybrid`, `remote` or `client_site`.
+- **Customers.** Finance terms (`configureParty`) can only be set on active customers.
+
+### ERP bugs found by verification
+
+- **Budget report crash** (fixed in `8e6958e`). A purchase commitment on an
+  unbudgeted account made the budget report, and the assistant's budget answer, fail
+  schema validation.
+- **Depreciation runs could not post more than about 12 assets** (fixed in
+  `38f95ad`). Posting copied every asset's run detail into `payloadHashMaterial`,
+  which the finance posting service caps at 4 KB. The run was created and approved,
+  then failed at post. It now hashes a digest of the details. The seeder still
+  depreciates in runs of 8 assets, which is harmless and keeps its idempotency keys
+  stable.
+- **An approved depreciation run cannot be rejected or cancelled** (open). If posting
+  fails for any other reason, the run stays approved and keeps reserving its assets
+  for that period.
 
 ### Known assistant behaviours this dataset exposes (Phase 2 work)
 
