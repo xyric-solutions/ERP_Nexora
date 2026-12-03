@@ -44,7 +44,7 @@ export type InventoryRepository = Pick<
   | "units"
   | "categories"
   | "attachments"
->;
+> & Partial<Pick<SourceInventoryRepository, "count">>;
 const identity = z.string().trim().min(1).max(128),
   companyQuery = z.strictObject({ company_id: identity });
 export function createInventoryRouter(
