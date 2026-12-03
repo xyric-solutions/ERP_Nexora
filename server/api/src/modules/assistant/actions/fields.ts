@@ -102,6 +102,13 @@ export interface ActionField {
   applies?(scope: FieldScope): boolean;
   /** How a skipped answer reads in the summary, such as "Automatic" for a code the server allocates. */
   skipped?: string;
+  /**
+   * How the edit form shows it (text when not given). A choice or record is shown by
+   * its label, anything else by its value: both are what `parse` accepts back.
+   */
+  input?: "text" | "date" | "amount" | "choice" | "record";
+  /** A choice that also accepts an answer not among `choices` (a record found by its code or name). */
+  open?: boolean;
   /** Line items: these fields are asked for each line, then "add another or done". */
   lines?: {
     noun: string;
@@ -208,6 +215,8 @@ export function choiceField(
     prompt,
     required,
     choices,
+    input: "choice",
+    ...(candidates ? { open: true } : {}),
     async parse(text, action, scope) {
       const wanted = text.trim().toLowerCase();
       const options = candidates ? await candidates(action, text.trim()) : await choices(action, scope);
@@ -249,6 +258,8 @@ export function recordField(
     prompt,
     required: options.required ?? true,
     ...(options.applies ? { applies: options.applies } : {}),
+    input: "record",
+    open: true,
     async choices(action, scope) {
       return (await find(action, "", scope)).slice(0, options.offer ?? 8).map(({ label, value }) => ({ label, value }));
     },
@@ -327,6 +338,7 @@ export function dateField(
     prompt,
     required: options.required ?? true,
     ...(options.applies ? { applies: options.applies } : {}),
+    input: "date",
     async choices() {
       return [
         { label: "Today", value: "today" },
@@ -363,6 +375,7 @@ export function amountField(
     required: options.required ?? true,
     ...(options.applies ? { applies: options.applies } : {}),
     ...(options.suggest ? { choices: options.suggest } : {}),
+    input: "amount",
     async parse(text) {
       const cleaned = text
         .trim()

@@ -69,6 +69,9 @@ import { stockPaths } from "./inventory/stock-openapi.js";
 import { salesPaths } from "./sales/openapi.js";
 import {
   assistantActionDecisionSchema,
+  assistantActionEditResultSchema,
+  assistantActionEditSchema,
+  assistantActionFormSchema,
   assistantActionSchema,
   assistantAnswerSchema,
   assistantConversationDetailSchema,
@@ -836,6 +839,35 @@ function assistantConversationPaths() {
         responses: {
           200: { description: "The request as it now stands", content: json("AssistantAction") },
           ...errors(400, 401, 403, 404, 503),
+        },
+      },
+    },
+    "/assistant/actions/{id}/form": {
+      get: {
+        operationId: "getAssistantActionForm",
+        summary: "The details of an assistant request awaiting confirmation, for editing by hand",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company],
+        responses: {
+          200: { description: "The editable details at the request's version", content: json("AssistantActionForm") },
+          ...errors(400, 401, 403, 404, 409, 503),
+        },
+      },
+    },
+    "/assistant/actions/{id}/edit": {
+      post: {
+        operationId: "editAssistantAction",
+        summary:
+          "Change details of an assistant request awaiting confirmation by hand; each is checked as in chat and nothing changes unless all are accepted",
+        security: [{ cookieAuth: [] }],
+        parameters: [id, company, csrfParameter],
+        requestBody: { required: true, content: json("AssistantActionEdit") },
+        responses: {
+          200: {
+            description: "The request as it now stands, with any details that were not accepted",
+            content: json("AssistantActionEditResult"),
+          },
+          ...errors(400, 401, 403, 404, 429, 503),
         },
       },
     },
@@ -8939,6 +8971,9 @@ export function buildOpenApiDocument() {
         AssistantAnswer: schema(assistantAnswerSchema),
         AssistantAction: schema(assistantActionSchema),
         AssistantActionDecision: schema(assistantActionDecisionSchema),
+        AssistantActionForm: schema(assistantActionFormSchema),
+        AssistantActionEdit: schema(assistantActionEditSchema),
+        AssistantActionEditResult: schema(assistantActionEditResultSchema),
         AssistantConversation: schema(assistantConversationSchema),
         AssistantConversationDirectory: schema(assistantConversationDirectorySchema),
         AssistantConversationDetail: schema(assistantConversationDetailSchema),

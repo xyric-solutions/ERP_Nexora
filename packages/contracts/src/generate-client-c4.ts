@@ -21,7 +21,7 @@ import type {SubledgerWorkspace,SubledgerReport,SubledgerParty,SubledgerPartyInp
 import type {CustomerMaster,CustomerMasterDirectory,CustomerMasterInput,CustomerMasterMutation,CustomerMasterUpdate} from "@nexora/contracts";
 import type {StockWorkspace,StockOperation,StockMovementInput,StockAction,StockPolicyInput,StockPolicy,StockValuationInput,StockValuation,StockLookupDirectory} from "@nexora/contracts";
 import type {SalesDocumentInput,SalesDocumentUpdate,SalesDirectory,SalesDetail,SalesLookupDirectory,SalesAction,SalesDerivedDraftInput,SalesSourcePrepare,SalesStockPrepare,SalesOverview} from "@nexora/contracts";
-import type {AssistantQuestion,AssistantAnswer,AssistantConversation,AssistantConversationDirectory,AssistantConversationDetail,AssistantMessageTurn,UpdateAssistantConversationRequest,AssistantAction} from "@nexora/contracts";
+import type {AssistantQuestion,AssistantAnswer,AssistantConversation,AssistantConversationDirectory,AssistantConversationDetail,AssistantMessageTurn,UpdateAssistantConversationRequest,AssistantAction,AssistantActionForm,AssistantActionEditResult} from "@nexora/contracts";
 import type {CustomerMasterSummary,SupplierSummary,FleetFuelEntry,FleetMaintenanceEntry} from "@nexora/contracts";
 import type {HrLearningWorkspace,HrLearningAction,HrLearningCertificate} from "@nexora/contracts";
 import type {CreateHrPersonalCorrection,HrPersonalCorrectionAction,HrPersonalCorrectionWorkspace,HrReportGovernanceAction,HrReportGovernanceWorkspace,HrReportGovernanceResult} from '@nexora/contracts';
@@ -1437,6 +1437,12 @@ export class NexoraApiClient {
   }
   cancelAssistantAction(company: string, id: string, version: number, csrf: string): Promise<AssistantAction> {
     return this.request("/api/v1/assistant/actions/" + encodeURIComponent(id) + "/cancel?company_id=" + encodeURIComponent(company), {method:"POST",headers:{"x-csrf-token":csrf},body:JSON.stringify({version})});
+  }
+  getAssistantActionForm(company: string, id: string): Promise<AssistantActionForm> {
+    return this.request("/api/v1/assistant/actions/" + encodeURIComponent(id) + "/form?company_id=" + encodeURIComponent(company));
+  }
+  editAssistantAction(company: string, id: string, version: number, values: Record<string, string>, csrf: string): Promise<AssistantActionEditResult> {
+    return this.request("/api/v1/assistant/actions/" + encodeURIComponent(id) + "/edit?company_id=" + encodeURIComponent(company), {method:"POST",headers:{"x-csrf-token":csrf},body:JSON.stringify({version,values})});
   }
   getCustomerMasterSummary(id: string, company: string): Promise<CustomerMasterSummary> {
     return this.request("/api/v1/finance/subledger/customers/" + encodeURIComponent(id) + "/summary?" + new URLSearchParams({company_id: company}));

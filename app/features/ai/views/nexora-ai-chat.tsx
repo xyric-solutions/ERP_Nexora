@@ -8,6 +8,8 @@ import {
   assistantFollowUpContext,
   assistantQuestionLimit,
   type AssistantAction,
+  type AssistantActionEditResult,
+  type AssistantActionForm,
   type AssistantAnswer,
   type AssistantConversation,
   type AssistantEvidence,
@@ -16,7 +18,10 @@ import { cn } from "cn";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { ApiError } from "@/lib/api/generated";
 import { useSession } from "@/lib/session/session-provider";
 import { application } from "@/shared/constants/application";
 import { NexoraMark } from "@/shared/ui/nexora-mark";
@@ -155,25 +160,184 @@ function EvidenceList({ evidence, label }: { evidence: readonly AssistantEvidenc
 }
 
 type Decision = "confirm" | "cancel";
+type EditError = AssistantActionEditResult["errors"][number];
+/** Opens the edit form: the form, or why the request can't be edited now. */
+type OpenEdit = () => Promise<AssistantActionForm | string>;
+/** Saves edited details: the errors of details not accepted (none when saved). */
+type SaveEdit = (version: number, values: Record<string, string>) => Promise<EditError[]>;
+
+const controlClass = "h-9 text-xs md:text-xs";
+
+/**
+ * The details of a request awaiting confirmation, edited by hand. Only changed details
+ * are sent; the server checks each as it would the same answer in chat, and changes
+ * nothing unless all are accepted.
+ */
+function ActionEditForm({
+  form,
+  onSave,
+  onDiscard,
+}: {
+  form: AssistantActionForm;
+  onSave: SaveEdit;
+  onDiscard: () => void;
+}) {
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(form.fields.map((field) => [field.key, field.text])));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const prefix = useId();
+  const first = useRef<HTMLInputElement & HTMLSelectElement>(null);
+  useEffect(() => first.current?.focus(), []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const changed = Object.fromEntries(
+      form.fields.filter((field) => drafts[field.key] !== field.text).map((field) => [field.key, drafts[field.key]!]),
+    );
+    if (!Object.keys(changed).length) return onDiscard();
+    setSaving(true);
+    try {
+      const rejected = await onSave(form.version, changed);
+      setErrors(Object.fromEntries(rejected.flatMap((error) => (error.field ? [[error.field, error.message]] : []))));
+      const firstError = rejected.find((error) => error.field);
+      if (firstError) document.getElementById(`${prefix}-${firstError.field}`)?.focus();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="grid gap-3" aria-label="Edit details" noValidate onSubmit={(event) => void save(event)}>
+      <div className="grid gap-2">
+        {form.fields.map((field, index) => {
+          const id = `${prefix}-${field.key}`;
+          const error = errors[field.key];
+          const describedBy = error ? `${id}-error` : undefined;
+          const value = drafts[field.key] ?? "";
+          const change = (text: string) => setDrafts((current) => ({ ...current, [field.key]: text }));
+          const common = {
+            id,
+            ref: index === 0 ? first : undefined,
+            "aria-invalid": error ? true : undefined,
+            "aria-describedby": describedBy,
+            "aria-required": field.required || undefined,
+            disabled: saving,
+          };
+          const select = field.input === "choice" && !field.open && field.options?.length;
+          const options = field.options ?? [];
+          return (
+            <div key={field.key} className="contents">
+              {field.group && field.group !== form.fields[index - 1]?.group ? (
+                <p className="m-0 mt-1 text-xs font-semibold">{field.group}</p>
+              ) : null}
+              <div className="grid gap-1 @min-[640px]:grid-cols-[minmax(7rem,34%)_minmax(0,1fr)] @min-[640px]:items-start @min-[640px]:gap-3">
+                <Label htmlFor={id} className="text-xs font-normal text-muted-foreground @min-[640px]:min-h-9">
+                  {field.group ? <span className="sr-only">{field.group} </span> : null}
+                  {field.label}
+                  {field.required ? <span aria-hidden="true">*</span> : null}
+                </Label>
+                <div className="grid min-w-0 gap-1">
+                  {select ? (
+                    <NativeSelect
+                      {...common}
+                      value={value}
+                      className={controlClass}
+                      onChange={(event) => change(event.target.value)}
+                    >
+                      {/* An optional choice can be left empty; the current answer is always listed. */}
+                      {!field.required || !value ? (
+                        <option value="">{field.required ? "Choose…" : "None"}</option>
+                      ) : null}
+                      {[...(value && !options.includes(value) ? [value] : []), ...options].map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  ) : (
+                    <>
+                      <Input
+                        {...common}
+                        type={field.input === "date" ? "date" : "text"}
+                        inputMode={field.input === "amount" ? "decimal" : undefined}
+                        list={options.length ? `${id}-options` : undefined}
+                        autoComplete="off"
+                        value={value}
+                        className={controlClass}
+                        onChange={(event) => change(event.target.value)}
+                      />
+                      {options.length ? (
+                        <datalist id={`${id}-options`}>
+                          {options.map((option) => (
+                            <option key={option} value={option} />
+                          ))}
+                        </datalist>
+                      ) : null}
+                    </>
+                  )}
+                  {error ? (
+                    <p id={describedBy} className="m-0 flex items-start gap-1.5 text-xs text-destructive">
+                      <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{error}</span>
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="m-0 text-xs text-muted-foreground">
+        Save your changes, then confirm. You can also tell me in the chat what to change.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" type="submit" disabled={saving}>
+          {saving ? "Saving changes…" : "Save changes"}
+        </Button>
+        <Button size="sm" variant="ghost" type="button" disabled={saving} onClick={onDiscard}>
+          Discard changes
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 /**
  * A request to create or change a record. The server asks for each detail and
- * saves only after Confirm; only the latest turn's card can be answered.
+ * saves only after Confirm; before that its details can be edited here or in the
+ * chat, both changing the same pending request. Only the latest turn's card can be answered.
  */
 function ActionCard({
   action,
   interactive,
   onAsk,
   onDecide,
+  onOpenEdit,
+  onSaveEdit,
 }: {
   action: AssistantAction;
   interactive: boolean;
   onAsk: (answer: string) => void;
   onDecide: (decision: Decision) => Promise<void>;
+  onOpenEdit?: OpenEdit | undefined;
+  onSaveEdit?: SaveEdit | undefined;
 }) {
-  const [busy, setBusy] = useState<Decision | null>(null);
+  const [busy, setBusy] = useState<Decision | "edit" | null>(null);
+  // The form and the card version it was opened from: any newer state of the request closes it.
+  const [form, setForm] = useState<{ form: AssistantActionForm; from: number } | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
   const open = action.state === "collecting" || action.state === "awaiting_confirmation";
   const live = interactive && open && !busy;
+  const editing = Boolean(
+    form && interactive && action.state === "awaiting_confirmation" && form.from === action.version,
+  );
+  useEffect(() => {
+    if (!editing && refocus.current) {
+      refocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
   async function decide(decision: Decision) {
     setBusy(decision);
     try {
@@ -181,6 +345,24 @@ function ActionCard({
     } finally {
       setBusy(null);
     }
+  }
+  async function startEditing() {
+    if (!onOpenEdit) return;
+    setBusy("edit");
+    try {
+      const opened = await onOpenEdit();
+      if (typeof opened !== "string") setForm({ form: opened, from: action.version });
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function saveEdit(version: number, values: Record<string, string>) {
+    const rejected = (await onSaveEdit?.(version, values)) ?? [];
+    if (!rejected.some((error) => error.field)) {
+      refocus.current = true;
+      setForm(null);
+    }
+    return rejected;
   }
   const updating = action.summary?.some((row) => row.before !== undefined);
   return (
@@ -191,7 +373,7 @@ function ActionCard({
       className={cn(
         "grid gap-2.5 rounded-lg border bg-card p-3",
         action.state === "completed"
-          ? "border-(--nx-success,#15803d)/50"
+          ? "border-(--nx-success)/50"
           : action.state === "failed"
             ? "border-destructive/50"
             : "border-border",
@@ -213,7 +395,16 @@ function ActionCard({
           }
         </span>
       </div>
-      {action.summary?.length ? (
+      {editing && form ? (
+        <ActionEditForm
+          form={form.form}
+          onSave={saveEdit}
+          onDiscard={() => {
+            refocus.current = true;
+            setForm(null);
+          }}
+        />
+      ) : action.summary?.length ? (
         <table className="w-full border-collapse text-xs">
           <caption className="sr-only">{updating ? "Changes" : "Details"}</caption>
           <thead className="sr-only">
@@ -248,11 +439,11 @@ function ActionCard({
           </span>
         </p>
       ) : null}
-      {action.prompt && open ? <p className="m-0">{action.prompt}</p> : null}
+      {action.prompt && open && !editing ? <p className="m-0">{action.prompt}</p> : null}
       {action.message ? (
         <p className={cn("m-0 flex items-start gap-2", action.state === "failed" && "text-destructive")}>
           {action.state === "completed" ? (
-            <CircleCheck className="mt-0.5 size-4 shrink-0 text-(--nx-success,#15803d)" aria-hidden="true" />
+            <CircleCheck className="mt-0.5 size-4 shrink-0 text-(--nx-success)" aria-hidden="true" />
           ) : action.state === "failed" ? (
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           ) : null}
@@ -265,7 +456,7 @@ function ActionCard({
           {action.state === "completed" ? (
             <a
               href={evidenceHref(action.result)}
-              className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md bg-(--nx-sidebar-accent) px-3 py-1.5 font-medium text-(--nx-action-text,#fff) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring"
+              className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md bg-(--nx-sidebar-accent) px-3 py-1.5 font-medium text-(--nx-action-text) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring"
             >
               Open {action.result.label}
               <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
@@ -273,7 +464,7 @@ function ActionCard({
           ) : null}
         </div>
       ) : null}
-      {interactive && open ? (
+      {interactive && open && !editing ? (
         <div className="flex flex-wrap gap-2">
           {action.state === "collecting"
             ? (action.choices ?? []).map((choice) => (
@@ -299,6 +490,18 @@ function ActionCard({
               {busy === "confirm" ? "Saving…" : "Confirm"}
             </Button>
           ) : null}
+          {action.state === "awaiting_confirmation" && onOpenEdit ? (
+            <Button
+              ref={editButton}
+              size="sm"
+              variant="outline"
+              type="button"
+              disabled={!live}
+              onClick={() => void startEditing()}
+            >
+              {busy === "edit" ? "Opening…" : "Edit"}
+            </Button>
+          ) : null}
           <Button size="sm" variant="ghost" type="button" disabled={!live} onClick={() => void decide("cancel")}>
             {busy === "cancel" ? "Cancelling…" : "Cancel"}
           </Button>
@@ -316,6 +519,8 @@ function TurnView({
   onNewChat,
   onAsk,
   onDecide,
+  onOpenEdit,
+  onSaveEdit,
 }: {
   turn: Turn;
   latest?: React.Ref<HTMLElement>;
@@ -324,6 +529,8 @@ function TurnView({
   onNewChat: () => void;
   onAsk: (question: string) => void;
   onDecide?: (action: AssistantAction, decision: Decision) => Promise<void>;
+  onOpenEdit?: (action: AssistantAction) => ReturnType<OpenEdit>;
+  onSaveEdit?: (action: AssistantAction, ...edit: Parameters<SaveEdit>) => ReturnType<SaveEdit>;
 }) {
   const { answer } = turn;
   return (
@@ -378,6 +585,8 @@ function TurnView({
               interactive={interactive && Boolean(onDecide)}
               onAsk={onAsk}
               onDecide={(decision) => onDecide?.(answer.action, decision) ?? Promise.resolve()}
+              onOpenEdit={onOpenEdit && (() => onOpenEdit(answer.action))}
+              onSaveEdit={onSaveEdit && ((version, values) => onSaveEdit(answer.action, version, values))}
             />
           ) : answer.status === "advice" ? (
             <>
@@ -625,6 +834,56 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
     input.current?.focus();
   }
 
+  const problem = (error: unknown) => {
+    // The server says in words why a request can't be edited now; anything else is described generally.
+    if (error instanceof ApiError && error.code === "ASSISTANT_ACTION_NOT_EDITABLE") return error.message;
+    const failure = failureFrom(error);
+    return `${failure.message}${failure.reference ? ` Reference: ${failure.reference}.` : ""}`;
+  };
+
+  /** The details of a request awaiting confirmation, for editing by hand. */
+  async function openEdit(action: AssistantAction): Promise<AssistantActionForm | string> {
+    if (!company || !activeId || activeId === unsaved) return "";
+    setNotice("");
+    try {
+      return await api.getAssistantActionForm(company, action.id);
+    } catch (error) {
+      const message = `The details couldn’t be opened for editing. ${problem(error)}`;
+      setNotice(message);
+      return message;
+    }
+  }
+
+  /**
+   * Saves details edited by hand to the same pending request the chat changes. With a
+   * rejected detail nothing changes and the form shows why; otherwise the card shows the
+   * request as it now stands (its summary, or the question the edit made necessary).
+   */
+  async function saveEdit(
+    turn: Turn,
+    action: AssistantAction,
+    version: number,
+    values: Record<string, string>,
+  ): Promise<EditError[]> {
+    if (!company || !activeId || activeId === unsaved) return [];
+    const id = activeId;
+    setNotice("");
+    try {
+      const result = await api.editAssistantAction(company, action.id, version, values, csrfToken());
+      if (result.action.version !== action.version || result.action.state !== action.state)
+        settle(id, turn, { status: "action", action: result.action });
+      const general = result.errors.filter((error) => !error.field).map((error) => error.message);
+      if (general.length) setNotice(general.join(" "));
+      // A question the edit made necessary is answered in the message box.
+      if (result.action.state === "collecting") input.current?.focus();
+      return result.errors;
+    } catch (error) {
+      const message = `The changes couldn’t be saved. ${problem(error)}`;
+      setNotice(message);
+      return [{ message }];
+    }
+  }
+
   function retry(turn: Turn) {
     if (!activeId) return;
     const id = activeId;
@@ -824,6 +1083,8 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                     onNewChat={() => openConversation(null)}
                     onAsk={(suggestion) => void sendQuestion(suggestion)}
                     onDecide={(action, decision) => decide(turn, action, decision)}
+                    onOpenEdit={openEdit}
+                    onSaveEdit={(action, version, values) => saveEdit(turn, action, version, values)}
                   />
                 ))
               )

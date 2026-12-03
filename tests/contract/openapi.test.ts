@@ -205,6 +205,8 @@ describe("OpenAPI contract", () => {
       "/assistant/conversations/{id}/messages",
       "/assistant/actions/{id}/confirm",
       "/assistant/actions/{id}/cancel",
+      "/assistant/actions/{id}/form",
+      "/assistant/actions/{id}/edit",
       "/manufacturing/material-balance",
       "/manufacturing/requirements",
       "/manufacturing/products/{id}/units",

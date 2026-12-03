@@ -1,5 +1,12 @@
 # Remaining UI migration checklist
 
+## 2026-12-03 - Assistant requests can be edited by hand before confirming
+
+- A request awaiting confirmation now offers Edit beside Confirm and Cancel. Edit opens the draft's details in the card (text, date, amount, select or text with suggestions for records). Saving sends only the changed details to `POST /api/v1/assistant/actions/{id}/edit`; the form comes from `GET /api/v1/assistant/actions/{id}/form`.
+- Hand edits and chat answers change the same pending action at the same version. The server checks each edited detail with the same parser chat uses, re-checks later details of a new record that depend on it (a project under the chosen location), and changes nothing unless all are accepted. A detail an edit makes necessary is then asked in the chat. Adding or removing a document line stays a chat request.
+- The view uses the shared `Input`, `NativeSelect`, `Label` and `Button` primitives and semantic tokens only. The unused hex fallbacks on `--nx-success` and `--nx-action-text` in the chat view were removed; the theme audit now reports no colour exceptions.
+- Chrome verified the flow against the local API (`tmp/assistant-audit/browser-edit.mjs`): edit, chat change on the same draft, inline rejection, discard and cancel, with light, dark and 390 px screenshots (`tmp/assistant-audit/browser-edit-*.png`). Nothing was saved, and the test conversation was deleted.
+
 ## 2026-12-01 - Assistant report and source discovery verification
 
 - The assistant now resolves report measures separately from question phrasing and routes them to company-scoped ledger, budget, fixed asset, HR, stock and banking queries. An exact name or reference in a search without a module can be resolved across the authorized source catalogue. Ambiguous or incomplete matches remain unavailable.

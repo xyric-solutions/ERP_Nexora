@@ -28,6 +28,8 @@ const { api, sessionScope } = vi.hoisted(() => {
     postAssistantMessage: vi.fn(),
     confirmAssistantAction: vi.fn(),
     cancelAssistantAction: vi.fn(),
+    getAssistantActionForm: vi.fn(),
+    editAssistantAction: vi.fn(),
   };
   return {
     api,
@@ -416,6 +418,141 @@ describe("Nexora AI Assistant chat", () => {
     expect(hasButton("Confirm")).toBe(false);
     // The keyboard goes back to the message box once the buttons are gone.
     expect(document.activeElement).toBe(host.querySelector("textarea"));
+  });
+
+  it("edits a request's details by hand before it is confirmed", async () => {
+    const id = "6f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b";
+    const base = { id, label: "New employee draft", state: "awaiting_confirmation" as const };
+    answers.push({
+      status: "action",
+      action: {
+        ...base,
+        version: 4,
+        summary: [
+          { field: "First name", value: "Shoaib" },
+          { field: "Location", value: "LCN-001 · Head Office" },
+        ],
+        prompt: "Check the details, then confirm to create the employee draft.",
+      },
+    });
+    typeQuestion("Add employee Shoaib");
+    await click("Send");
+    api.getAssistantActionForm.mockResolvedValue({
+      id,
+      version: 4,
+      fields: [
+        { key: "first_name", label: "First name", input: "text", text: "Shoaib", required: true },
+        { key: "joined_on", label: "Joining date", input: "date", text: "2026-12-03", required: true },
+        {
+          key: "location_id",
+          label: "Location",
+          input: "record",
+          text: "LCN-001 · Head Office",
+          required: false,
+          open: true,
+          options: ["LCN-001 · Head Office", "LCN-002 · Karachi"],
+        },
+        {
+          key: "status",
+          label: "Status",
+          input: "choice",
+          text: "Active",
+          required: true,
+          options: ["Active", "Inactive"],
+        },
+      ],
+    });
+    await click("Edit");
+    expect(api.getAssistantActionForm).toHaveBeenCalledWith("company-a", id);
+    const form = host.querySelector<HTMLFormElement>('form[aria-label="Edit details"]')!;
+    expect(hasButton("Confirm")).toBe(false);
+    const name = form.querySelector<HTMLInputElement>("input")!;
+    expect(document.activeElement).toBe(name);
+    expect(form.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2026-12-03");
+    expect([...form.querySelectorAll("datalist option")].map((option) => option.getAttribute("value"))).toEqual([
+      "LCN-001 · Head Office",
+      "LCN-002 · Karachi",
+    ]);
+    expect([...form.querySelectorAll("select option")].map((option) => option.textContent)).toEqual([
+      "Active",
+      "Inactive",
+    ]);
+
+    // A detail that isn't accepted is shown beside it and nothing changes.
+    typeInto(name, "");
+    api.editAssistantAction.mockResolvedValueOnce({
+      action: { ...base, version: 4 },
+      errors: [{ field: "first_name", message: "First name is needed." }],
+    });
+    await click("Save changes");
+    expect(api.editAssistantAction).toHaveBeenLastCalledWith("company-a", id, 4, { first_name: "" }, "csrf-token");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(name.getAttribute("aria-describedby")!)?.textContent).toBe("First name is needed.");
+    expect(document.activeElement).toBe(name);
+
+    typeInto(name, "Shoaib Ali");
+    api.editAssistantAction.mockResolvedValueOnce({
+      action: {
+        ...base,
+        version: 5,
+        summary: [
+          { field: "First name", value: "Shoaib Ali" },
+          { field: "Location", value: "LCN-001 · Head Office" },
+        ],
+        prompt: "Check the details, then confirm to create the employee draft.",
+      },
+      errors: [],
+    });
+    await click("Save changes");
+    // Only the changed detail is sent.
+    expect(api.editAssistantAction).toHaveBeenLastCalledWith(
+      "company-a",
+      id,
+      4,
+      { first_name: "Shoaib Ali" },
+      "csrf-token",
+    );
+    expect(host.querySelector('form[aria-label="Edit details"]')).toBeNull();
+    expect(messages()).toContain("Shoaib Ali");
+    expect(document.activeElement).toBe(button("Edit"));
+
+    // The confirmation goes out at the edited version.
+    api.confirmAssistantAction.mockResolvedValue({ ...base, version: 6, state: "completed", message: "Created." });
+    await click("Confirm");
+    expect(api.confirmAssistantAction).toHaveBeenCalledWith("company-a", id, 5, "csrf-token");
+  });
+
+  it("says why a request can't be edited, and closes the form when the chat moves on", async () => {
+    const id = "6f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b";
+    const waiting: AssistantAnswer = {
+      status: "action",
+      action: { id, label: "New customer", state: "awaiting_confirmation", version: 2, prompt: "Check the details." },
+    };
+    answers.push(waiting);
+    typeQuestion("Create customer");
+    await click("Send");
+    api.getAssistantActionForm.mockRejectedValueOnce(
+      new ApiError(409, "This request can no longer be edited.", "ASSISTANT_ACTION_NOT_EDITABLE"),
+    );
+    await click("Edit");
+    expect(host.textContent).toContain(
+      "The details couldn’t be opened for editing. This request can no longer be edited.",
+    );
+    expect(host.querySelector('form[aria-label="Edit details"]')).toBeNull();
+
+    api.getAssistantActionForm.mockResolvedValue({
+      id,
+      version: 2,
+      fields: [{ key: "phone", label: "Phone", input: "text", text: "1", required: false }],
+    });
+    await click("Edit");
+    expect(host.querySelector('form[aria-label="Edit details"]')).not.toBeNull();
+    // Telling the assistant in chat instead answers on the same request; the old form closes.
+    answers.push({ ...waiting, action: { ...waiting.action, version: 3 } });
+    typeQuestion("change the phone to 2");
+    await click("Send");
+    expect(host.querySelector('form[aria-label="Edit details"]')).toBeNull();
+    expect(hasButton("Edit")).toBe(true);
   });
 
   it("explains failures from the API's problem details", async () => {

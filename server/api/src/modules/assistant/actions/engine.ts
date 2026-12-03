@@ -1,4 +1,12 @@
-import { assistantActionSchema, type AssistantAction, type AssistantAnswer } from "@nexora/contracts";
+import {
+  assistantActionFormSchema,
+  assistantActionSchema,
+  type AssistantAction,
+  type AssistantActionEditResult,
+  type AssistantActionForm,
+  type AssistantActionFormField,
+  type AssistantAnswer,
+} from "@nexora/contracts";
 import type { ConversationOwner } from "../conversations.js";
 import {
   linesOf,
@@ -7,6 +15,7 @@ import {
   type ActionField,
   type ActionContext,
   type FieldScope,
+  type FieldValue,
   type FieldValues,
 } from "./fields.js";
 import { actionLifetimeMinutes, type PendingAction, type SourceAssistantActionRepository } from "./store.js";
@@ -502,6 +511,199 @@ export async function confirmAction(
   }
   const finished = await runtime.store.update(runtime.owner, claimed, { state, result, asking: null });
   return describe(definition, runtime, finished ?? claimed);
+}
+
+// ——— Editing by hand ———
+
+/** The current answer as the edit form shows it, in a form `parse` accepts back. */
+function formText(field: ActionField, value: FieldValue | null | undefined) {
+  if (!value?.value) return "";
+  return field.input === "choice" || field.input === "record" ? value.display : value.value;
+}
+
+interface Editable {
+  key: string;
+  field: ActionField;
+  scope: FieldScope;
+  /** The line it belongs to, such as "Item 2". */
+  group?: string;
+}
+
+/**
+ * The details that can be edited by hand, in the order they are asked. It reads
+ * `values` as it goes, so a detail is offered (and checked) with the answers before
+ * it as they stand at that point, including any just edited. Adding or removing a
+ * line stays a chat request.
+ */
+function* editable(definition: ActionDefinition, values: FieldValues): Generator<Editable> {
+  for (const field of definition.fields) {
+    if (!field.lines) {
+      if (applies(field, { values })) yield { key: field.key, field, scope: { values } };
+      continue;
+    }
+    for (let index = 0; index < lineCount(values, field.key); index++)
+      for (const sub of field.lines.fields) {
+        const scope = { values, line: { index, values: linesOf(values, field.key)[index] ?? {} } };
+        if (applies(sub, scope))
+          yield {
+            key: `${field.key}.${index}.${sub.key}`,
+            field: sub,
+            scope,
+            group: `${capital(field.lines.noun)} ${index + 1}`,
+          };
+      }
+  }
+}
+
+/** A detail's current answer: the new one while updating, else the record's own. */
+const currentValue = (pending: PendingAction, key: string) =>
+  pending.values[key] !== undefined ? pending.values[key] : pending.target?.values[key];
+
+const notEditable = (pending: PendingAction) =>
+  pending.state === "collecting"
+    ? "Answer the question in the chat first; the details can be edited once they are all in."
+    : "This request can no longer be edited.";
+
+/** The edit form of a request awaiting confirmation; undefined once it can no longer be edited. */
+export async function editForm(
+  runtime: ActionRuntime,
+  definition: ActionDefinition,
+  id: string,
+): Promise<AssistantActionForm | { problem: string }> {
+  const pending = await runtime.store.get(runtime.owner, id);
+  if (!pending) throw new Error("ACTION_NOT_FOUND");
+  const refused = refusal(definition, runtime);
+  if (refused?.status === "help") return { problem: refused.message };
+  if (pending.state !== "awaiting_confirmation") return { problem: notEditable(pending) };
+  const fields: AssistantActionFormField[] = [];
+  for (const { key, field, scope, group } of editable(definition, pending.values)) {
+    let options: string[] | undefined;
+    // Dates get a date picker; anything else offers its usual answers as suggestions.
+    if (field.choices && field.input !== "date")
+      options = await field
+        .choices(runtime.action, scope)
+        .then((choices) => [...new Set(choices.map((choice) => choice.label))].slice(0, 25))
+        .catch(() => undefined);
+    fields.push({
+      key,
+      label: field.label,
+      ...(group ? { group } : {}),
+      input: field.input ?? "text",
+      text: formText(field, currentValue(pending, key)),
+      required: field.required,
+      ...(options?.length ? { options } : {}),
+      ...(field.open || (options?.length && field.input !== "choice") ? { open: true } : {}),
+    });
+  }
+  return assistantActionFormSchema.parse({ id: pending.id, version: pending.version, fields });
+}
+
+/** Values of details that no longer apply after an edit (another type of receipt, no product on a line…). */
+function withoutInapplicable(definition: ActionDefinition, values: FieldValues): FieldValues {
+  const kept = { ...values };
+  for (const field of definition.fields) {
+    if (!field.lines) {
+      if (!applies(field, { values: kept })) delete kept[field.key];
+      continue;
+    }
+    for (let index = 0; index < lineCount(kept, field.key); index++)
+      for (const sub of field.lines.fields)
+        if (!applies(sub, { values: kept, line: { index, values: linesOf(kept, field.key)[index] ?? {} } }))
+          delete kept[`${field.key}.${index}.${sub.key}`];
+  }
+  return kept;
+}
+
+/**
+ * Applies details edited by hand to a request awaiting confirmation, at the version the
+ * user saw. Every edited detail is checked exactly as the same answer in chat would be,
+ * and so is every later detail of a new record that depends on it (a project must sit
+ * under the chosen location); nothing changes unless all are accepted. Afterwards the
+ * request shows its summary again, or asks in chat for anything an edit made necessary.
+ */
+export async function editAction(
+  runtime: ActionRuntime,
+  definition: ActionDefinition,
+  id: string,
+  version: number,
+  edits: Record<string, string>,
+): Promise<AssistantActionEditResult> {
+  const pending = await runtime.store.get(runtime.owner, id);
+  if (!pending) throw new Error("ACTION_NOT_FOUND");
+  const unchanged = async (message: string) => ({
+    action: await describe(definition, runtime, pending),
+    errors: [{ message }],
+  });
+  const refused = refusal(definition, runtime);
+  if (refused?.status === "help") return unchanged(refused.message);
+  if (pending.state !== "awaiting_confirmation") return unchanged(notEditable(pending));
+  if (pending.version !== version)
+    return unchanged("These details were changed meanwhile, in the chat or another tab. Check them and edit again.");
+
+  const values: FieldValues = { ...pending.values };
+  const errors: { field: string; message: string }[] = [];
+  const seen = new Set<string>();
+  let edited = false;
+  for (const { key, field, scope } of editable(definition, values)) {
+    seen.add(key);
+    const shown = formText(field, currentValue(pending, key));
+    const sent = edits[key];
+    const changed = sent !== undefined && sent.trim() !== shown.trim();
+    // After an edit, a new record's later answers are checked again against it.
+    const recheck = edited && definition.mode === "create" && Boolean(shown);
+    if (!changed && !recheck) continue;
+    const text = (changed ? sent! : shown).trim();
+    if (!text && definition.mode === "create") {
+      if (field.required) errors.push({ field: key, message: `${field.label} is needed.` });
+      else values[key] = null;
+      edited = true;
+      continue;
+    }
+    // On an update an empty answer clears the value, as it does in chat.
+    const parsed = await field.parse(text, runtime.action, scope);
+    if ("error" in parsed) {
+      errors.push({ field: key, message: parsed.error || `Check the ${field.label.toLowerCase()}.` });
+      continue;
+    }
+    if (definition.mode === "update" && parsed.value === pending.target?.values[key]?.value) delete values[key];
+    else values[key] = parsed;
+    if (changed) edited = true;
+  }
+  const known = (key: string) =>
+    definition.fields.some((field) =>
+      field.lines
+        ? key.startsWith(`${field.key}.`) && field.lines.fields.some((sub) => key.endsWith(`.${sub.key}`))
+        : field.key === key,
+    );
+  // A detail that stopped applying because of another edit is left out; one never offered is refused.
+  for (const key of Object.keys(edits))
+    if (!seen.has(key) && !known(key)) errors.push({ field: key, message: "This detail can't be edited here." });
+  if (errors.length) return { action: await describe(definition, runtime, pending), errors };
+  if (!edited) return { action: await describe(definition, runtime, pending), errors: [] };
+
+  let change: Parameters<ActionRuntime["store"]["update"]>[2];
+  if (definition.mode === "update")
+    change = Object.keys(values).length
+      ? { values, asking: null, state: "awaiting_confirmation" }
+      : { values, asking: choosingField, state: "collecting" };
+  else {
+    const kept = withoutInapplicable(definition, values);
+    const next = nextQuestion(definition, kept);
+    change = next
+      ? { values: kept, asking: next, state: "collecting" }
+      : { values: kept, asking: null, state: "awaiting_confirmation" };
+  }
+  const updated = await runtime.store.update(runtime.owner, pending, change);
+  if (!updated) {
+    const current = (await runtime.store.get(runtime.owner, id)) ?? pending;
+    return {
+      action: await describe(definition, runtime, current),
+      errors: [
+        { message: "These details were changed meanwhile, in the chat or another tab. Check them and edit again." },
+      ],
+    };
+  }
+  return { action: await describe(definition, runtime, updated), errors: [] };
 }
 
 /** Cancels an unfinished action at the version the user saw. */

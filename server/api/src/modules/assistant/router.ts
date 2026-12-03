@@ -7,6 +7,9 @@ import {
   assistantConversationSchema,
   assistantConversationScopeSchema,
   assistantActionDecisionSchema,
+  assistantActionEditResultSchema,
+  assistantActionEditSchema,
+  assistantActionFormSchema,
   assistantActionSchema,
   assistantMessageTurnSchema,
   assistantQuestionSchema,
@@ -29,7 +32,15 @@ import {
 } from "./conversations.js";
 import type { AssistantRateLimiter } from "./rate-limit.js";
 import { actionDefinition, type ActionSources } from "./actions/definitions.js";
-import { cancelAction, confirmAction, continueAction, startAction, type ActionRuntime } from "./actions/engine.js";
+import {
+  cancelAction,
+  confirmAction,
+  continueAction,
+  editAction,
+  editForm,
+  startAction,
+  type ActionRuntime,
+} from "./actions/engine.js";
 import type { SourceAssistantActionRepository } from "./actions/store.js";
 import { answerAssistantQuestion, type AssistantSources } from "./service.js";
 
@@ -238,6 +249,48 @@ export function createAssistantRouter(
         });
       res.json(assistantActionSchema.parse(action));
     });
+
+  /** The owner's action and its definition, or 404. */
+  async function ownAction(scope: ConversationOwner, id: string) {
+    const store = dependencies.actions?.store;
+    const pending = store && (await store.get(scope, id));
+    const definition = pending ? actionDefinition(pending.action) : undefined;
+    if (!pending || !definition) throw new HttpError(404, "ASSISTANT_ACTION_NOT_FOUND", "The request was not found.");
+    return { pending, definition };
+  }
+
+  /** The details of a request awaiting confirmation, for editing by hand. */
+  router.get("/actions/:id/form", async (req, res) => {
+    const company = scopeOf(req);
+    const id = conversationId.parse(req.params.id);
+    const { context, scope } = await owner(req, company, false);
+    const { pending, definition } = await ownAction(scope, id);
+    const form = await editForm(actionRuntime(context, scope, company, pending.conversationId)!, definition, id);
+    if ("problem" in form) throw new HttpError(409, "ASSISTANT_ACTION_NOT_EDITABLE", form.problem);
+    res.json(assistantActionFormSchema.parse(form));
+  });
+
+  /**
+   * Details edited by hand on a request awaiting confirmation, at the version the user
+   * saw. The same pending request chat answers change; the stored answer is updated to match.
+   */
+  router.post("/actions/:id/edit", async (req, res) => {
+    const { version, values } = assistantActionEditSchema.parse(req.body);
+    const company = scopeOf(req);
+    const id = conversationId.parse(req.params.id);
+    const { repository, context, scope } = await owner(req, company, true);
+    // Edits share the per-user limit: each one looks records up.
+    await limit(context, res);
+    const { pending, definition } = await ownAction(scope, id);
+    const runtime = actionRuntime(context, scope, company, pending.conversationId)!;
+    const result = await editAction(runtime, definition, id, version, values);
+    if (result.action.version !== pending.version && pending.messageSequence)
+      await repository.replaceAnswer(scope, pending.conversationId, pending.messageSequence, {
+        status: "action",
+        action: result.action,
+      });
+    res.json(assistantActionEditResultSchema.parse(result));
+  });
 
   return router;
 }

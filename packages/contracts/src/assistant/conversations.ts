@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  assistantActionSchema,
   assistantAnswerSchema,
   assistantContextLimit,
   assistantQuestionLimit,
@@ -108,6 +109,69 @@ export type PostAssistantMessageRequest = z.infer<typeof postAssistantMessageReq
 /** Confirm or cancel an action at the version the user saw. */
 export const assistantActionDecisionSchema = z.strictObject({ version: z.number().int().positive() });
 export type AssistantActionDecision = z.infer<typeof assistantActionDecisionSchema>;
+
+/** Details one edit form may hold: every detail of a document with its full set of lines. */
+export const assistantActionFormFieldLimit = 160;
+/** A detail of a pending action: "phone", or a line's detail such as "lines.0.quantity". */
+const actionFieldKey = z
+  .string()
+  .max(80)
+  .regex(/^[a-z][a-z0-9_]*(?:\.\d{1,2}\.[a-z][a-z0-9_]*)?$/);
+
+/**
+ * One detail of a request awaiting confirmation, as the edit form shows it. `text`
+ * is the current answer in a form the assistant accepts back (a date as YYYY-MM-DD,
+ * a record or option by its label), so an unchanged detail reads the same.
+ */
+export const assistantActionFormFieldSchema = z.strictObject({
+  key: actionFieldKey,
+  label: z.string().trim().min(1).max(120),
+  /** The line a line's detail belongs to, such as "Item 2". */
+  group: z.string().trim().min(1).max(120).optional(),
+  input: z.enum(["text", "date", "amount", "choice", "record"]),
+  text: z.string().max(assistantQuestionLimit),
+  required: z.boolean(),
+  /** Answers to pick from (labels); with `open`, any other code or name may be typed too. */
+  options: z.array(z.string().trim().min(1).max(200)).max(25).optional(),
+  open: z.boolean().optional(),
+});
+export type AssistantActionFormField = z.infer<typeof assistantActionFormFieldSchema>;
+
+/** The details of a request awaiting confirmation that can be edited by hand, at the action's version. */
+export const assistantActionFormSchema = z.strictObject({
+  id: z.uuid(),
+  version: z.number().int().positive(),
+  fields: z.array(assistantActionFormFieldSchema).max(assistantActionFormFieldLimit),
+});
+export type AssistantActionForm = z.infer<typeof assistantActionFormSchema>;
+
+/**
+ * Details changed by hand on a request awaiting confirmation, at the version the user
+ * saw. Each is checked exactly as the same answer in chat would be; nothing is changed
+ * unless every one is accepted.
+ */
+export const assistantActionEditSchema = z.strictObject({
+  version: z.number().int().positive(),
+  values: z
+    .record(actionFieldKey, z.string().max(assistantQuestionLimit))
+    .refine((values) => Object.keys(values).length <= assistantActionFormFieldLimit, {
+      message: `at most ${assistantActionFormFieldLimit} details can be changed at once`,
+    }),
+});
+export type AssistantActionEdit = z.infer<typeof assistantActionEditSchema>;
+
+/**
+ * The request as it now stands. With errors nothing was changed: an error naming a
+ * field belongs to that detail; one without a field applies to the whole request
+ * (for example, it was changed meanwhile in chat or another tab).
+ */
+export const assistantActionEditResultSchema = z.strictObject({
+  action: assistantActionSchema,
+  errors: z
+    .array(z.strictObject({ field: actionFieldKey.optional(), message: z.string().trim().min(1).max(600) }))
+    .max(assistantActionFormFieldLimit),
+});
+export type AssistantActionEditResult = z.infer<typeof assistantActionEditResultSchema>;
 
 /** The stored question and answer, and the conversation as it now stands. */
 export const assistantMessageTurnSchema = z.strictObject({
