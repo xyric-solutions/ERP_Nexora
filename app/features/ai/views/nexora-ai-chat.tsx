@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, ArrowUpRight, CircleAlert, CircleCheck, MessageSquare, Plus } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CircleAlert, CircleCheck, MessageSquare, Plus, Trash2 } from "lucide-react";
 import {
   assistantAnswerSchema,
   assistantConversationRetentionDays,
@@ -640,6 +640,8 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
   const [editing, setEditing] = useState<"rename" | "delete" | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** The conversation in the history list whose delete is being confirmed. */
+  const [removing, setRemoving] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const historyId = useId();
   const questionId = useId();
@@ -650,6 +652,12 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
   const composer = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
+  const newChatButton = useRef<HTMLButtonElement>(null);
+  const historyButtons = useRef(new Map<string, HTMLButtonElement>());
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+  const keepButton = useRef<HTMLButtonElement>(null);
+  /** Where the keyboard goes once the history list has re-rendered. */
+  const historyFocus = useRef<{ id: string; on: "open" | "delete" } | "new chat" | "keep" | null>(null);
   const active = conversations.find(({ id }) => id === activeId);
   const turns = activeId ? threads[activeId] : undefined;
   const waiting = Boolean(turns?.some((turn) => !turn.answer));
@@ -686,6 +694,15 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
   useEffect(() => {
     if (editing === "rename") titleInput.current?.focus();
   }, [editing]);
+
+  useLayoutEffect(() => {
+    const next = historyFocus.current;
+    if (!next) return;
+    historyFocus.current = null;
+    if (next === "new chat") newChatButton.current?.focus();
+    else if (next === "keep") keepButton.current?.focus();
+    else (next.on === "open" ? historyButtons : deleteButtons).current.get(next.id)?.focus();
+  });
 
   // History: move any tab-only history from before conversations were stored, then list.
   useEffect(() => {
@@ -731,6 +748,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
   function openConversation(id: string | null) {
     setActiveId(id);
     setEditing(null);
+    setRemoving(null);
     setNotice("");
     setHistoryOpen(false);
     setQuestion("");
@@ -905,17 +923,46 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
     }
   }
 
-  async function remove() {
-    if (!company || !active) return;
+  /**
+   * Deletes a conversation, from its header or from the history list. Deleted from the
+   * list, the keyboard moves to the conversation now in its place (or New chat).
+   */
+  async function remove(target: AssistantConversation, fromHistory = false) {
+    if (!company) return;
+    const rest = conversations.filter((entry) => entry.id !== target.id);
+    const place = conversations.findIndex((entry) => entry.id === target.id);
     try {
-      await api.deleteAssistantConversation(company, active.id, csrfToken());
-      setConversations((current) => current.filter((entry) => entry.id !== active.id));
-      setThreads((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== active.id)));
-      setEditing(null);
-      setActiveId(null);
+      await api.deleteAssistantConversation(company, target.id, csrfToken());
+      setConversations((current) => current.filter((entry) => entry.id !== target.id));
+      setThreads((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== target.id)));
+      setRemoving(null);
+      if (target.id === activeId) {
+        setEditing(null);
+        setActiveId(null);
+      }
+      if (fromHistory) {
+        const next = rest[place] ?? rest[place - 1];
+        historyFocus.current = next ? { id: next.id, on: "open" } : "new chat";
+      }
     } catch {
       setNotice("The conversation couldn’t be deleted. Please try again.");
     }
+  }
+
+  function confirmRemoving(id: string) {
+    setRemoving(id);
+    historyFocus.current = "keep";
+  }
+
+  function keep(id: string) {
+    setRemoving(null);
+    historyFocus.current = { id, on: "delete" };
+  }
+
+  function keepOnEscape(event: KeyboardEvent<HTMLButtonElement>, id: string) {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    keep(id);
   }
 
   const title =
@@ -960,7 +1007,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
             ) : editing === "delete" ? (
               <div className="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label="Delete conversation">
                 <p className="m-0 text-xs text-muted-foreground">Delete this conversation and its answers?</p>
-                <Button size="sm" variant="destructive" type="button" onClick={() => void remove()}>
+                <Button size="sm" variant="destructive" type="button" onClick={() => active && void remove(active)}>
                   Delete
                 </Button>
                 <Button size="sm" variant="outline" type="button" onClick={() => setEditing(null)}>
@@ -1021,6 +1068,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
             <strong className="font-semibold">{application.name}</strong>
           </div>
           <Button
+            ref={newChatButton}
             type="button"
             variant="outline"
             className="h-11 w-full gap-2 rounded-[9px] border-(--nx-sidebar-line) bg-(--nx-sidebar-hover)! px-2.5 text-(--nx-sidebar-text)! hover:border-(--nx-sidebar-accent)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)!"
@@ -1035,24 +1083,86 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
           </h2>
           <nav aria-label="Previous conversations" className="relative max-h-96 overflow-y-auto p-0.5">
             <ul className="m-0 grid list-none gap-[3px] p-0">
-              {conversations.map((conversation) => (
-                <li key={conversation.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-current={conversation.id === activeId ? true : undefined}
-                    className="group/history h-auto min-h-11 w-full justify-start gap-[9px] rounded-md px-2.5 py-2 text-start text-label leading-[1.55] font-normal whitespace-normal text-(--nx-sidebar-text)! hover:bg-(--nx-sidebar-hover)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! aria-[current=true]:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_16%,var(--nx-sidebar))]! aria-[current=true]:font-semibold aria-[current=true]:shadow-[inset_2px_0_var(--nx-sidebar-accent)]"
-                    onClick={() => openConversation(conversation.id)}
-                    onKeyDown={handleHistoryKey}
-                  >
-                    <MessageSquare
-                      className="size-[13px] text-(--nx-sidebar-muted) group-aria-[current=true]/history:text-(--nx-sidebar-accent)"
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 wrap-anywhere">{conversationTitle(conversation)}</span>
-                  </Button>
-                </li>
-              ))}
+              {conversations.map((conversation) => {
+                const name = conversationTitle(conversation);
+                const current = conversation.id === activeId;
+                return (
+                  <li key={conversation.id} className="group/row relative">
+                    {removing === conversation.id ? (
+                      <div
+                        role="group"
+                        aria-label={`Delete conversation: ${name}`}
+                        className="grid gap-2 rounded-md bg-(--nx-sidebar-hover) px-2.5 py-2 text-label leading-[1.55]"
+                      >
+                        <p className="m-0 wrap-anywhere">Delete “{name}” and its answers?</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            type="button"
+                            className="border-(--nx-danger-border) bg-(--nx-danger-soft)! text-(--nx-danger-text)! hover:border-(--nx-danger)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)!"
+                            onClick={() => void remove(conversation, true)}
+                            onKeyDown={(event) => keepOnEscape(event, conversation.id)}
+                          >
+                            Delete
+                          </Button>
+                          <Button
+                            ref={keepButton}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                            className="border-(--nx-sidebar-line) bg-transparent! text-(--nx-sidebar-text)! hover:border-(--nx-sidebar-accent)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)!"
+                            onClick={() => keep(conversation.id)}
+                            onKeyDown={(event) => keepOnEscape(event, conversation.id)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <Button
+                          ref={(element) => {
+                            if (element) historyButtons.current.set(conversation.id, element);
+                            else historyButtons.current.delete(conversation.id);
+                          }}
+                          type="button"
+                          variant="ghost"
+                          aria-current={current ? true : undefined}
+                          className={cn(
+                            "group/history h-auto min-h-11 w-full justify-start gap-[9px] rounded-md px-2.5 py-2 text-start text-label leading-[1.55] font-normal whitespace-normal text-(--nx-sidebar-text)! hover:bg-(--nx-sidebar-hover)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! aria-[current=true]:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_16%,var(--nx-sidebar))]! aria-[current=true]:font-semibold aria-[current=true]:shadow-[inset_2px_0_var(--nx-sidebar-accent)]",
+                            !readOnly && "pe-11",
+                          )}
+                          onClick={() => openConversation(conversation.id)}
+                          onKeyDown={handleHistoryKey}
+                        >
+                          <MessageSquare
+                            className="size-[13px] text-(--nx-sidebar-muted) group-aria-[current=true]/history:text-(--nx-sidebar-accent)"
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 wrap-anywhere">{name}</span>
+                        </Button>
+                        {readOnly || (current && waiting) ? null : (
+                          <Button
+                            ref={(element) => {
+                              if (element) deleteButtons.current.set(conversation.id, element);
+                              else deleteButtons.current.delete(conversation.id);
+                            }}
+                            type="button"
+                            variant="ghost"
+                            aria-label={`Delete conversation: ${name}`}
+                            title="Delete conversation"
+                            className="absolute inset-e-0 top-0 size-11 rounded-md text-(--nx-sidebar-muted)! opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-[color-mix(in_srgb,var(--nx-danger)_30%,var(--nx-sidebar))]! hover:text-(--nx-sidebar-text)! focus-visible:opacity-100 focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! pointer-coarse:opacity-100"
+                            onClick={() => confirmRemoving(conversation.id)}
+                            onKeyDown={handleHistoryKey}
+                          >
+                            <Trash2 className="size-[15px]" aria-hidden="true" />
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </nav>
           <p className="mx-2.5 mt-3 mb-0 text-xs leading-[1.55] text-(--nx-sidebar-muted)">

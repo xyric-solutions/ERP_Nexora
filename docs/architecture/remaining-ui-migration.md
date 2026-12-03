@@ -1,5 +1,12 @@
 # Remaining UI migration checklist
 
+## 2026-12-03 - Assistant conversations can be deleted from the history list
+
+- Each conversation in the assistant's History list now has a delete button. On a mouse it appears when the row is pointed at or has the keyboard; on touch screens (`pointer-coarse`) it is always shown. It is not offered while impersonating, or on the open conversation while an answer is pending.
+- Deleting asks first, inside the row ("Delete “…” and its answers?"), with Cancel focused. Escape or Cancel keeps the conversation and returns the keyboard to its delete button. A confirmed delete uses the existing `DELETE /api/v1/assistant/conversations/{id}` and moves the keyboard to the conversation now in its place (or New chat). Deleting the open conversation starts a new chat. A failed delete keeps the question open and shows the existing notice. No contract or API change.
+- The confirm button uses `--nx-danger-soft` / `--nx-danger-text` / `--nx-danger-border` so it reads on the dark sidebar in both themes. The theme audit still reports no colour exceptions.
+- Chrome verified the flow against the local API (`tmp/assistant-audit/browser-history-delete.mjs`): hover reveal, confirmation, Escape, delete, and the conversation still gone after reload. It took light, dark and 390 px screenshots (`tmp/assistant-audit/browser-history-delete-*.png`). The only conversation deleted was the one the script created.
+
 ## 2026-12-03 - Assistant requests can be edited by hand before confirming
 
 - A request awaiting confirmation now offers Edit beside Confirm and Cancel. Edit opens the draft's details in the card (text, date, amount, select or text with suggestions for records). Saving sends only the changed details to `POST /api/v1/assistant/actions/{id}/edit`; the form comes from `GET /api/v1/assistant/actions/{id}/form`.
