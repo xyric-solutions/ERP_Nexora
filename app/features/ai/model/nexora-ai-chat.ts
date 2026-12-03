@@ -7,6 +7,7 @@ import {
   type AssistantMessage,
   type PurchaseKind,
 } from "@nexora/contracts";
+import { ApiError } from "@/lib/api/generated";
 import { salesPages } from "@/features/sales/model/persistent-sales";
 import { purchaseSteps } from "@/features/purchasing/model/purchase-workflow";
 import { hashForRoute } from "@/shell/config/prototype-route";
@@ -24,8 +25,64 @@ export const exampleQuestions = [
   },
 ] as const;
 
-/** A question that got no answer: the request failed, or the user hit the question limit (HTTP 429). */
-export type Failure = "error" | "rate-limited";
+/**
+ * A request that got no answer, from the API's problem details: what happened in
+ * plain words, whether trying again can help, and the reference support can trace.
+ */
+export interface Failure {
+  kind: "rate-limited" | "session" | "forbidden" | "conversation-full" | "timeout" | "unavailable" | "error";
+  message: string;
+  retry: boolean;
+  reference?: string;
+}
+
+/** The problem an API call ended with, as the chat shows it. */
+export function failureFrom(error: unknown): Failure {
+  const status = error instanceof ApiError ? error.status : 0;
+  const code = error instanceof ApiError ? error.code : "";
+  const reference = error instanceof ApiError && error.correlationId ? { reference: error.correlationId } : {};
+  if (status === 429)
+    return {
+      kind: "rate-limited",
+      message: "You’ve asked a lot of questions in the last minute. Please wait a moment, then retry.",
+      retry: true,
+    };
+  if (status === 401)
+    return { kind: "session", message: "Your session has ended. Sign in again to continue.", retry: false };
+  if (code === "ASSISTANT_CONVERSATION_FULL")
+    return {
+      kind: "conversation-full",
+      message: "This conversation is full. Start a new chat to keep asking.",
+      retry: false,
+    };
+  if (status === 403)
+    return {
+      kind: "forbidden",
+      message:
+        code === "IMPERSONATION_RESTRICTED"
+          ? "Changes can’t be made while you are impersonating another user."
+          : "You don’t have access to this in the selected company.",
+      retry: false,
+      ...reference,
+    };
+  if (status === 408) return { kind: "timeout", message: "Nexora took too long to answer. Please retry.", retry: true };
+  if (status === 503)
+    return {
+      kind: "unavailable",
+      message: "The assistant can’t reach Nexora’s records right now. Please retry in a moment.",
+      retry: true,
+      ...reference,
+    };
+  return {
+    kind: "error",
+    message: "The assistant couldn’t check Nexora records. Please retry.",
+    retry: true,
+    ...reference,
+  };
+}
+
+export const isFailure = (answer: AssistantAnswer | Failure | undefined): answer is Failure =>
+  Boolean(answer && "kind" in answer);
 
 /** One question and its answer; no answer yet means it is being checked. */
 export interface Turn {

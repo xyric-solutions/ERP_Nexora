@@ -13,7 +13,12 @@ describe("Nexora assistant guards", () => {
   it("rejects non-Latin scripts and keeps Latin-script text, including accented names", () => {
     for (const question of ["میرا انوائس کہاں ہے؟", "ما هو رصيد البنك؟", "मेरा बिल कहाँ है?", "我的发票在哪里"])
       expect(usesNonLatinScript(question), question).toBe(true);
-    for (const question of ["Show SO-032", "What is the email of Müller & Söhne GmbH?", "Café Lumière — invoice 12", "Mera invoice kahan hai?"])
+    for (const question of [
+      "Show SO-032",
+      "What is the email of Müller & Söhne GmbH?",
+      "Café Lumière — invoice 12",
+      "Mera invoice kahan hai?",
+    ])
       expect(usesNonLatinScript(question), question).toBe(false);
   });
 
@@ -28,6 +33,8 @@ describe("Nexora assistant guards", () => {
     expect(suggestionsFor("tell me a joke")).toEqual([...generalSuggestions].slice(0, assistantSuggestionLimit));
     for (const question of ["invoice bank stock employee budget asset supplier order", "hello"])
       expect(suggestionsFor(question).length).toBeLessThanOrEqual(assistantSuggestionLimit);
-    expect(assistantAnswerSchema.parse(notUnderstood("Where do things stand?"))).toMatchObject({ status: "not_understood" });
+    expect(assistantAnswerSchema.parse(notUnderstood("Where do things stand?"))).toMatchObject({
+      status: "not_understood",
+    });
   });
 });

@@ -26,6 +26,8 @@ const { api, sessionScope } = vi.hoisted(() => {
     updateAssistantConversation: vi.fn(),
     deleteAssistantConversation: vi.fn(),
     postAssistantMessage: vi.fn(),
+    confirmAssistantAction: vi.fn(),
+    cancelAssistantAction: vi.fn(),
   };
   return {
     api,
@@ -73,7 +75,8 @@ function button(label: string) {
   if (!match) throw new Error(`No button named ${label}`);
   return match;
 }
-const hasButton = (label: string) => [...host.querySelectorAll("button")].some((item) => item.textContent?.trim() === label);
+const hasButton = (label: string) =>
+  [...host.querySelectorAll("button")].some((item) => item.textContent?.trim() === label);
 
 async function click(label: string) {
   await act(async () => button(label).click());
@@ -137,7 +140,9 @@ describe("Nexora AI Assistant chat", () => {
       expect(decodeURIComponent(path), source).toMatch(/record\/id$/);
     }
     expect(evidenceHref({ ...evidence, source: "sales-invoice" })).toBe("#/sales/invoices/record%2Fid");
-    expect(evidenceHref({ ...evidence, source: "bank-account" })).toBe("#/banking/bank-account-detail/ledger%3Arecord%2Fid");
+    expect(evidenceHref({ ...evidence, source: "bank-account" })).toBe(
+      "#/banking/bank-account-detail/ledger%3Arecord%2Fid",
+    );
   });
 
   it("stores a new chat on the server and sends only the question; follow-up context stays on the server", async () => {
@@ -175,7 +180,11 @@ describe("Nexora AI Assistant chat", () => {
 
     await click("New chat");
     await click("Overdue customer invoices");
-    expect(api.createAssistantConversation).toHaveBeenLastCalledWith("company-a", "csrf-token", "Overdue customer invoices");
+    expect(api.createAssistantConversation).toHaveBeenLastCalledWith(
+      "company-a",
+      "csrf-token",
+      "Overdue customer invoices",
+    );
     expect(messages()).not.toContain("What is its total?");
   });
 
@@ -186,7 +195,10 @@ describe("Nexora AI Assistant chat", () => {
         : { role: "assistant", sequence: index + 1, answer: index === 19 ? record : unavailable, created_at: at },
     );
     api.listAssistantConversations.mockResolvedValue({ items: [conversation("c-1", "Earlier questions")] });
-    api.getAssistantConversation.mockResolvedValue({ conversation: conversation("c-1", "Earlier questions"), messages: stored });
+    api.getAssistantConversation.mockResolvedValue({
+      conversation: conversation("c-1", "Earlier questions"),
+      messages: stored,
+    });
     // A reload (or another device) starts from the stored history.
     act(() => root.unmount());
     root = createRoot(host);
@@ -209,7 +221,11 @@ describe("Nexora AI Assistant chat", () => {
 
   it("offers suggested questions when a request is not understood and asks the one chosen", async () => {
     answers.push(
-      { status: "not_understood", message: assistantNotUnderstoodMessage, suggestions: ["Show me all unpaid invoices."] },
+      {
+        status: "not_understood",
+        message: assistantNotUnderstoodMessage,
+        suggestions: ["Show me all unpaid invoices."],
+      },
       { status: "language_unsupported", message: assistantLanguageUnsupportedMessage },
     );
     typeQuestion("Where do things stand?");
@@ -236,10 +252,19 @@ describe("Nexora AI Assistant chat", () => {
     await click("Rename");
     typeInto(host.querySelector<HTMLInputElement>("header input")!, "Cash review");
     await click("Save");
-    expect(api.updateAssistantConversation).toHaveBeenCalledWith("company-a", "c-1", { title: "Cash review" }, "csrf-token");
+    expect(api.updateAssistantConversation).toHaveBeenCalledWith(
+      "company-a",
+      "c-1",
+      { title: "Cash review" },
+      "csrf-token",
+    );
     expect(hasButton("Cash review")).toBe(true);
     await click("Delete");
-    await act(async () => [...host.querySelectorAll('[aria-label="Delete conversation"] button')][0]!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await act(async () =>
+      [...host.querySelectorAll('[aria-label="Delete conversation"] button')][0]!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      ),
+    );
     expect(api.deleteAssistantConversation).toHaveBeenCalledWith("company-a", "c-1", "csrf-token");
     expect(hasButton("Cash review")).toBe(false);
     expect(messages()).toContain("What can I help you with?");
@@ -298,7 +323,9 @@ describe("Nexora AI Assistant chat", () => {
     expect(messages()).toContain("Chase the PKR 100.00");
     expect(host.querySelector("details summary")?.textContent).toBe("Based on");
     expect(host.querySelector("details dd")?.textContent).toBe("PKR 100.00");
-    expect(host.querySelector<HTMLAnchorElement>('[aria-label="Records behind these figures"] a')?.getAttribute("href")).toBe("#/sales/invoices/inv-1");
+    expect(
+      host.querySelector<HTMLAnchorElement>('[aria-label="Records behind these figures"] a')?.getAttribute("href"),
+    ).toBe("#/sales/invoices/inv-1");
   });
 
   it("retries a failed question and explains the question limit", async () => {
@@ -319,16 +346,108 @@ describe("Nexora AI Assistant chat", () => {
     const scope = JSON.stringify(["tenant-a", "company-a", "user-a"]);
     sessionStorage.setItem(
       legacyHistoryKey(scope),
-      JSON.stringify({ activeId: null, threads: [{ id: "newer", questions: ["Show SO-2"] }, { id: "older", questions: ["Show SO-1", "And its total?"] }] }),
+      JSON.stringify({
+        activeId: null,
+        threads: [
+          { id: "newer", questions: ["Show SO-2"] },
+          { id: "older", questions: ["Show SO-1", "And its total?"] },
+        ],
+      }),
     );
     act(() => root.unmount());
     root = createRoot(host);
     await render();
-    expect(api.postAssistantMessage.mock.calls.map((call) => call[2])).toEqual(["Show SO-1", "And its total?", "Show SO-2"]);
+    expect(api.postAssistantMessage.mock.calls.map((call) => call[2])).toEqual([
+      "Show SO-1",
+      "And its total?",
+      "Show SO-2",
+    ]);
     expect(sessionStorage.getItem(legacyHistoryKey(scope))).toBeNull();
     act(() => root.unmount());
     root = createRoot(host);
     await render();
     expect(api.postAssistantMessage).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows why an answer was not taken, then a success card that opens the saved record", async () => {
+    const id = "6f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b";
+    const base = { id, label: "New customer", version: 3 };
+    answers.push({
+      status: "action",
+      action: {
+        ...base,
+        state: "collecting",
+        note: "Enter a valid email address, such as accounts@example.com.",
+        prompt: "What is their email address?",
+        skippable: true,
+      },
+    });
+    typeQuestion("not-an-email");
+    await click("Send");
+    const log = host.querySelector('[role="log"]')!;
+    expect(log.textContent).toContain("Not accepted: Enter a valid email address, such as accounts@example.com.");
+    expect(log.textContent).toContain("What is their email address?");
+    answers.push({
+      status: "action",
+      action: {
+        ...base,
+        version: 9,
+        state: "awaiting_confirmation",
+        summary: [{ field: "Name", value: "Lahore Traders" }],
+        prompt: "Check the details.",
+      },
+    });
+    typeQuestion("accounts@lahore.example");
+    await click("Send");
+    api.confirmAssistantAction.mockResolvedValue({
+      ...base,
+      version: 11,
+      state: "completed",
+      message: "Created customer CUS-301 Lahore Traders.",
+      result: { source: "customer", record_id: "party-301", label: "CUS-301", detail: "Lahore Traders · Active · PKR" },
+    });
+    await click("Confirm");
+    expect(api.confirmAssistantAction).toHaveBeenCalledWith("company-a", id, 9, "csrf-token");
+    const open = [...log.querySelectorAll("a")].find((link) => link.textContent?.includes("Open CUS-301"));
+    expect(open?.getAttribute("href")).toBe(
+      evidenceHref({ source: "customer", record_id: "party-301", label: "CUS-301", detail: "" }),
+    );
+    expect(log.textContent).toContain("Created customer CUS-301 Lahore Traders.");
+    expect(hasButton("Confirm")).toBe(false);
+    // The keyboard goes back to the message box once the buttons are gone.
+    expect(document.activeElement).toBe(host.querySelector("textarea"));
+  });
+
+  it("explains failures from the API's problem details", async () => {
+    api.postAssistantMessage.mockRejectedValueOnce(
+      new ApiError(409, "This conversation is full.", "ASSISTANT_CONVERSATION_FULL", "corr-123"),
+    );
+    typeQuestion("One more question");
+    await click("Send");
+    expect(messages()).toContain("This conversation is full. Start a new chat to keep asking.");
+    expect(hasButton("Retry")).toBe(false);
+    await click("New chat");
+    expect(messages()).toContain("What can I help you with?");
+    api.postAssistantMessage.mockRejectedValueOnce(
+      new ApiError(503, "Unavailable", "ASSISTANT_SOURCE_UNAVAILABLE", "corr-456"),
+    );
+    typeQuestion("Show cash position");
+    await click("Send");
+    expect(messages()).toContain("can’t reach Nexora’s records right now");
+    expect(messages()).toContain("Reference: corr-456");
+    expect(hasButton("Retry")).toBe(true);
+  });
+
+  it("shows help as steps and states how long conversations are kept", async () => {
+    answers.push({
+      status: "help",
+      message: "To raise an invoice: 1. Open Sales > Invoices. 2. Choose New invoice. 3. Save it as a draft.",
+      links: [],
+    });
+    typeQuestion("How do I raise an invoice?");
+    await click("Send");
+    const steps = [...host.querySelectorAll('[role="log"] ol li')].map((item) => item.textContent);
+    expect(steps).toEqual(["Open Sales > Invoices.", "Choose New invoice.", "Save it as a draft."]);
+    expect(host.textContent).toContain("Conversations are kept for 180 days after the last message.");
   });
 });

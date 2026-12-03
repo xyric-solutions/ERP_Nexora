@@ -223,6 +223,8 @@ export function createAssistantRouter(
       const company = scopeOf(req);
       const id = conversationId.parse(req.params.id);
       const { repository, context, scope } = await owner(req, company, true);
+      // Decisions share the per-user limit: a confirm saves a record.
+      await limit(context, res);
       const store = dependencies.actions?.store;
       const pending = store && (await store.get(scope, id));
       const definition = pending ? actionDefinition(pending.action) : undefined;

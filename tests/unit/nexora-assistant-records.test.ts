@@ -4,7 +4,10 @@ import type { BankingActorContext } from "../../server/api/src/modules/banking/s
 import { money } from "../../server/api/src/modules/assistant/records.js";
 
 const company = "company-a";
-const context = { tenantId: "tenant-a", actor: { userId: "user-a", permissions: [] } } as unknown as BankingActorContext;
+const context = {
+  tenantId: "tenant-a",
+  actor: { userId: "user-a", permissions: [] },
+} as unknown as BankingActorContext;
 const ask = (sources: AssistantSources, question: string) =>
   answerAssistantQuestion(sources, context, { company_id: company, question });
 
@@ -43,7 +46,14 @@ describe("Nexora assistant record lookups", () => {
   });
 
   it("counts with the repository count, past any page limit, and passes status filters to it", async () => {
-    const product = { id: "p1", company_id: company, code: "PRD-001", name: "Panel", status: "active", track_inventory: false };
+    const product = {
+      id: "p1",
+      company_id: company,
+      code: "PRD-001",
+      name: "Panel",
+      status: "active",
+      track_inventory: false,
+    };
     const list = vi.fn(async () => ({ items: [product], next_cursor: "more" }));
     const count = vi.fn(async () => 600);
     const inventory = { list, count } as unknown as NonNullable<AssistantSources["inventory"]>;

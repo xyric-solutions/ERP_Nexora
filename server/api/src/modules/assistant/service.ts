@@ -47,7 +47,7 @@ import {
   status,
   type AssistantSources,
 } from "./records.js";
-import { readAssistantReport } from "./report-answers.js";
+import { readAssistantReport, salesOrdersInPeriod } from "./report-answers.js";
 export type { AssistantSources } from "./records.js";
 
 const unavailable: AssistantAnswer = { status: "unavailable", message: assistantUnavailableMessage };
@@ -70,8 +70,13 @@ const sourceErrors = [
 const inaccessible = (error: unknown) =>
   sourceErrors.some((SourceError) => error instanceof SourceError && (error.status === 403 || error.status === 404));
 
-function answer(evidence: AssistantEvidence[], hasMore = false, summary?: string): AssistantAnswer {
-  return evidence.length
+/**
+ * An answer cites the records it rests on; without any it is "unavailable". A
+ * computed total is the exception (`total`): when nothing was posted in the
+ * period, zero is the answer and the summary says why.
+ */
+function answer(evidence: AssistantEvidence[], hasMore = false, summary?: string, total = false): AssistantAnswer {
+  return evidence.length || (total && summary)
     ? {
         status: "answered",
         ...(summary ? { summary } : {}),
@@ -201,7 +206,7 @@ async function executeIntent(
       }
       case "report": {
         const report = await readAssistantReport(sources, context, company_id, intent, limit);
-        return report ? answer(report.evidence, report.hasMore, report.summary) : unavailable;
+        return report ? answer(report.evidence, report.hasMore, report.summary, report.total) : unavailable;
       }
       case "registered-employees": {
         const directory = await sources.people?.listEmployees(
@@ -261,13 +266,15 @@ async function executeIntent(
         );
       }
       case "orders-created-this-month": {
-        const rows = await sources.sales?.ordersCreatedThisMonth?.(context, company_id);
-        return answer(
-          rows?.flatMap((row) =>
-            evidence("sales-order", row, `Created ${row.created_on} · Status: ${status(row.state)}`),
-          ) ?? [],
-          (rows?.length ?? 0) > limit,
+        const report = await salesOrdersInPeriod(
+          sources,
+          context,
+          company_id,
+          "created",
+          { kind: "relative", unit: "month", offset: 0 },
+          limit,
         );
+        return report ? answer(report.evidence, report.hasMore, report.summary, report.total) : unavailable;
       }
       case "unpaid-invoices": {
         const rows = await sources.sales?.unpaidInvoices?.(context, company_id);

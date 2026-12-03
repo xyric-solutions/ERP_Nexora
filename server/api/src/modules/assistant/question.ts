@@ -222,7 +222,9 @@ export type ReportQuestion =
       measure: "revenue" | "expenses" | "profit" | "statement";
       period: ReportPeriod;
     }
-  | { kind: "report"; report: "sales-total"; period: ReportPeriod };
+  | { kind: "report"; report: "sales-total"; period: ReportPeriod }
+  /** Sales orders in a period, counted by creation date and by order date; `basis` is the one asked about. */
+  | { kind: "report"; report: "sales-orders"; basis: "created" | "dated"; period: ReportPeriod };
 export type ListQuestion = {
   kind:
     | "pending-purchases"
@@ -759,8 +761,10 @@ const measures: readonly [RegExp, "revenue" | "expenses" | "profit" | "statement
     "statement",
   ],
   [/^(?:(?:the|our|total|net|gross|operating) )*(?:revenue|income|turnover|earnings)$/, "revenue"],
+  // Sales revenue is what customers were invoiced, less credit notes; revenue above also counts other
+  // income such as interest and rent.
   [
-    /^(?:(?:the|our|total|gross) )*sales(?: total| amount| value| figure)?$|^how much (?:did we sell|have we sold|sales did we (?:make|do))$/,
+    /^(?:(?:the|our|total|gross|net) )*sales(?: total| amount| value| figure| revenue| income| turnover)?$|^(?:(?:the|our|total) )*(?:revenue|income) from sales$|^how much (?:did we sell|have we sold|sales did we (?:make|do))$/,
     "sales",
   ],
   [
@@ -840,6 +844,21 @@ function reportQuestion(text: string): ReportQuestion | ListQuestion | null {
   )
     return { kind: "registered-employees" };
   return cutoff ? null : financialPeriodQuestion(topic);
+}
+
+// "Created" is when an order was entered in Nexora; "dated" or "placed" is its order date.
+const salesOrderPeriod =
+  /^(?:how many|count(?: the)?|(?:what is|what's) the number of|number of) sales orders (?:were |have been |are |was |did we )?(created|entered|added|recorded|dated|placed|booked|raised|receive|get)(?: (?:so far|to date))? (.+)$/;
+
+/** "How many sales orders were created this month", "… are dated last month", "… placed in november 2026". */
+function salesOrderPeriodQuestion(text: string): ReportQuestion | null {
+  const match = salesOrderPeriod.exec(text);
+  if (!match) return null;
+  const period = parsePeriod(match[2]!);
+  if (!period || period.kind === "fiscal-label" || (period.kind === "relative" && period.unit === "fiscal-year"))
+    return null;
+  const basis = /^(?:created|entered|added|recorded)$/.test(match[1]!) ? "created" : "dated";
+  return { kind: "report", report: "sales-orders", basis, period };
 }
 
 function directoryQuestion(text: string): DirectoryQuestion | null {
@@ -927,6 +946,8 @@ export function parseAssistantQuestion(
     )
   )
     return { kind: "orders-created-this-month" };
+  const orders = salesOrderPeriodQuestion(text);
+  if (orders) return orders;
   if (
     /^(?:(?:which|what) customer has the (?:highest|most) (?:total )?sales|(?:who is|who's) (?:our |the )?top customer by (?:total )?sales)$/.test(
       text,

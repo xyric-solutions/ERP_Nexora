@@ -127,21 +127,21 @@ describe("manual journal from a conversation", () => {
     expect(firstAccount.prompt).toBe("Line 1: Which account? Type its code or name.");
     // Accounts that need dimensions are not offered.
     expect(firstAccount.choices?.map((choice) => choice.label)).toEqual(["1001 · Cash in hand", "6001 · Rent expense"]);
-    expect((await reply("project costs")).prompt).toMatch(/^I couldn't find an account matching "project costs"\./);
+    expect((await reply("project costs")).note).toMatch(/^I couldn't find an account matching "project costs"\./);
     // A journal needs two lines, so the second is asked without "add another?".
     expect((await reply("rent", "Debit", "5,000", "March rent")).prompt).toBe(
       "Line 2: Which account? Type its code or name.",
     );
     expect((await reply("1001", "credit", "4000", "March rent")).prompt).toBe("Add another line, or is that all?");
     const unbalanced = await reply("That's all");
-    expect(unbalanced.prompt).toMatch(/^The journal doesn't balance: debits are 5,000 and credits are 4,000\./);
+    expect(unbalanced.note).toMatch(/^The journal doesn't balance: debits are 5,000 and credits are 4,000\./);
     expect(unbalanced.summary).toContainEqual({ field: "Total credits", value: "4,000" });
     expect((await confirmAction(runtime, definition, unbalanced.id, unbalanced.version)).state).toBe(
       "awaiting_confirmation",
     );
     expect(journals.create).not.toHaveBeenCalled();
 
-    expect((await reply("remove line 2")).prompt).toMatch(/^The journal needs at least 2 lines\./);
+    expect((await reply("remove line 2")).note).toMatch(/^The journal needs at least 2 lines\./);
     expect((await reply("add a line")).prompt).toBe("Line 3: Which account? Type its code or name.");
     const three = await reply("Cash in hand", "Credit", "1000", "Rounding");
     expect(three.summary?.filter((row) => row.field.startsWith("Line"))).toHaveLength(3);
@@ -242,8 +242,8 @@ describe("expense from a conversation", () => {
       expect.anything(),
       expect.objectContaining({ account_type: "expense" }),
     );
-    expect((await reply("sales")).prompt).toMatch(/^I couldn't find an account matching "sales"\./);
-    expect((await reply("skip")).prompt).toMatch(/^An account is needed here\./);
+    expect((await reply("sales")).note).toMatch(/^I couldn't find an account matching "sales"\./);
+    expect((await reply("skip")).note).toMatch(/^An account is needed here\./);
     await reply("site", "PKR 12,500.50", "Cement delivery", "Cheque", "CHQ-1001");
     const project = await reply("That's all");
     expect(project.prompt).toBe("That account needs a project. Which project is it for?");
@@ -347,7 +347,7 @@ describe("sales invoice from a conversation", () => {
     const started = action(
       await startAction(runtime, actionDefinition("sales-invoice.create")!, { fields: { customer_id: "Lahore" } }),
     );
-    expect(started.prompt).toMatch(
+    expect(started.note).toMatch(
       /^Customer: Several customer records match "Lahore": CUS-001 · Lahore Traders, CUS-002 · Lahore Traders Export\./,
     );
     const currency = await reply("CUS-001", "today");

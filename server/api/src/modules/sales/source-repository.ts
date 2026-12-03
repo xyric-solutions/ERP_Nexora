@@ -163,28 +163,42 @@ export class SourceSalesRepository {
       return salesDirectorySchema.parse({ items: rows.map((row) => salesDocumentSchema.parse(row.record)), total });
     });
   }
-  /** Sales orders created in the current month of the company’s calendar (`now` is for tests). */
-  ordersCreatedThisMonth(context: ReferenceMasterContext, company: string, now = new Date()) {
-    return this.transaction(
-      context,
-      company,
-      "sales.document.read",
-      false,
-      async (client) => {
-        // "This month" and the creation date are the company's calendar, not the server's.
-        const clock = await companyClock(client, context.tenantId, company, now);
-        return (
-          await client.query<{ id: string; code: string; created_on: string; state: string }>(
-            `select d.id,d.code,(d.created_at at time zone $4)::date::text as created_on,d.state from sales_document d
-        where d.tenant_id=$1 and d.company_id=$2 and d.kind='order'
-          and d.created_at>=$5::date::timestamp at time zone $4
-          and d.created_at<($6::date+1)::timestamp at time zone $4
-        order by d.created_at desc,d.id limit $3`,
-            [context.tenantId, company, assistantEvidenceLimit + 1, clock.timeZone, clock.monthStart, clock.monthEnd],
-          )
-        ).rows;
-      },
-    );
+  /**
+   * Sales orders of any status in a period, counted two ways: by when they were created
+   * (entered in Nexora, on the company's calendar, not the server's) and by their order
+   * date. The orders listed are those that match `basis`, newest first.
+   */
+  ordersInPeriod(
+    context: ReferenceMasterContext,
+    company: string,
+    from: string,
+    to: string,
+    basis: "created" | "dated" = "created",
+  ) {
+    return this.transaction(context, company, "sales.document.read", false, async (client) => {
+      const { timeZone } = await companyClock(client, context.tenantId, company);
+      const created =
+        "d.created_at>=$3::date::timestamp at time zone $5 and d.created_at<($4::date+1)::timestamp at time zone $5";
+      const dated = "d.document_date between $3::date and $4::date";
+      const scope = "d.tenant_id=$1 and d.company_id=$2 and d.kind='order'";
+      const params = [context.tenantId, company, from, to, timeZone];
+      const counts = (
+        await client.query<{ created: number; dated: number }>(
+          `select count(*) filter(where ${created})::int created,count(*) filter(where ${dated})::int dated
+             from sales_document d where ${scope} and((${created})or(${dated}))`,
+          params,
+        )
+      ).rows[0]!;
+      const orders = (
+        await client.query<{ id: string; code: string; created_on: string; document_date: string; state: string }>(
+          `select d.id,d.code,(d.created_at at time zone $5)::date::text created_on,d.document_date::text document_date,d.state
+             from sales_document d where ${scope} and ${basis === "created" ? created : dated}
+             order by ${basis === "created" ? "d.created_at desc" : "d.document_date desc,d.created_at desc"},d.id limit $6`,
+          [...params, assistantEvidenceLimit + 1],
+        )
+      ).rows;
+      return { ...counts, orders };
+    });
   }
 
   private withReceivablesRead<T>(
@@ -278,7 +292,12 @@ export class SourceSalesRepository {
         from leaders l join posted p using(customer_id,base_currency)
         join finance_party_directory c on(c.tenant_id,c.company_id,c.id)=($1,$2,p.customer_id) and c.kind='customer'
         order by row_number() over(partition by p.customer_id order by p.operation_date desc,p.id),c.code,p.id limit $4`,
-            [context.tenantId, company, date ?? (await companyClock(client, context.tenantId, company)).today, assistantEvidenceLimit + 1],
+            [
+              context.tenantId,
+              company,
+              date ?? (await companyClock(client, context.tenantId, company)).today,
+              assistantEvidenceLimit + 1,
+            ],
           )
         ).rows,
     );

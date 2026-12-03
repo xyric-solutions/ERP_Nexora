@@ -12,7 +12,14 @@ import type { AssistantRateLimiter } from "../../server/api/src/modules/assistan
 const company = "company-a";
 const id = "4c8e1f0a-5b2d-4e7a-9c3f-1a2b3c4d5e6f";
 const cookie = "nexora_session=conversation-test";
-const order = { id: "order-1", code: "SO-032", state: "approved", kind: "order", currency: "PKR", total_amount: "10.00" } as SalesDocument;
+const order = {
+  id: "order-1",
+  code: "SO-032",
+  state: "approved",
+  kind: "order",
+  currency: "PKR",
+  total_amount: "10.00",
+} as SalesDocument;
 const conversation = {
   id,
   company_id: company,
@@ -79,12 +86,17 @@ const owner = { tenantId: "tenant-a", companyId: company, userId: "user-a" };
 describe("Nexora assistant conversations API", () => {
   it("lists, opens, renames and deletes the signed-in user's conversations in the session's company", async () => {
     const { app, repository, csrf } = testApp();
-    const listed = await request(app).get(`/api/v1/assistant/conversations?company_id=${company}`).set("cookie", cookie);
+    const listed = await request(app)
+      .get(`/api/v1/assistant/conversations?company_id=${company}`)
+      .set("cookie", cookie);
     expect(listed.status).toBe(200);
     expect(listed.body).toEqual({ items: [conversation] });
     expect(listed.headers["cache-control"]).toBe("no-store");
     expect(repository.list).toHaveBeenCalledWith(owner, false);
-    await request(app).get(`/api/v1/assistant/conversations/${id}?company_id=${company}`).set("cookie", cookie).expect(200);
+    await request(app)
+      .get(`/api/v1/assistant/conversations/${id}?company_id=${company}`)
+      .set("cookie", cookie)
+      .expect(200);
     expect(repository.get).toHaveBeenCalledWith(owner, id);
     await csrf(request(app).patch(`/api/v1/assistant/conversations/${id}?company_id=${company}`))
       .send({ title: "Renamed" })
@@ -94,7 +106,10 @@ describe("Nexora assistant conversations API", () => {
     repository.remove.mockResolvedValueOnce(false);
     await csrf(request(app).delete(`/api/v1/assistant/conversations/${id}?company_id=${company}`)).expect(404);
     repository.get.mockResolvedValueOnce(undefined as never);
-    await request(app).get(`/api/v1/assistant/conversations/${id}?company_id=${company}`).set("cookie", cookie).expect(404);
+    await request(app)
+      .get(`/api/v1/assistant/conversations/${id}?company_id=${company}`)
+      .set("cookie", cookie)
+      .expect(404);
   });
 
   it("refuses another company, missing CSRF tokens and writes while impersonating", async () => {
@@ -116,7 +131,10 @@ describe("Nexora assistant conversations API", () => {
       .send({ company_id: company })
       .expect(403);
     // Reading is allowed, as the impersonated user.
-    await request(impersonated.app).get(`/api/v1/assistant/conversations?company_id=${company}`).set("cookie", cookie).expect(200);
+    await request(impersonated.app)
+      .get(`/api/v1/assistant/conversations?company_id=${company}`)
+      .set("cookie", cookie)
+      .expect(200);
     expect(impersonated.repository.list).toHaveBeenCalledWith({ ...owner, userId: "user-b" }, false);
   });
 
@@ -126,7 +144,9 @@ describe("Nexora assistant conversations API", () => {
       prior_questions: ["Show SO-032"],
       prior_record: { source: "sales-order", record_id: "order-1" },
     } as never);
-    const turn = await csrf(request(app).post(`/api/v1/assistant/conversations/${id}/messages?company_id=${company}`)).send({
+    const turn = await csrf(
+      request(app).post(`/api/v1/assistant/conversations/${id}/messages?company_id=${company}`),
+    ).send({
       question: "And its status?",
     });
     expect(turn.status).toBe(201);
@@ -134,7 +154,12 @@ describe("Nexora assistant conversations API", () => {
       role: "assistant",
       answer: { status: "answered", evidence: [{ record_id: "order-1", detail: "Status: Approved" }] },
     });
-    expect(repository.append).toHaveBeenCalledWith(owner, id, "And its status?", expect.objectContaining({ status: "answered" }));
+    expect(repository.append).toHaveBeenCalledWith(
+      owner,
+      id,
+      "And its status?",
+      expect.objectContaining({ status: "answered" }),
+    );
     expect(take).toHaveBeenCalledWith("tenant-a", "user-a");
     expect(list).toHaveBeenCalled();
     // A client cannot supply its own context: unknown fields are refused.
@@ -142,7 +167,9 @@ describe("Nexora assistant conversations API", () => {
       .send({ question: "And its status?", prior_record: { source: "sales-order", record_id: "someone-elses" } })
       .expect(400);
     // Without stored context the follow-up has nothing to refer to.
-    const lone = await csrf(request(app).post(`/api/v1/assistant/conversations/${id}/messages?company_id=${company}`)).send({
+    const lone = await csrf(
+      request(app).post(`/api/v1/assistant/conversations/${id}/messages?company_id=${company}`),
+    ).send({
       question: "And its status?",
     });
     expect(lone.body.messages[1].answer.status).toBe("not_understood");
@@ -156,7 +183,9 @@ describe("Nexora assistant conversations API", () => {
       .expect(404);
     expect(take).not.toHaveBeenCalled();
     take.mockResolvedValueOnce(30);
-    const limited = await csrf(request(app).post(`/api/v1/assistant/conversations/${id}/messages?company_id=${company}`)).send({
+    const limited = await csrf(
+      request(app).post(`/api/v1/assistant/conversations/${id}/messages?company_id=${company}`),
+    ).send({
       question: "Show SO-032",
     });
     expect(limited.status).toBe(429);

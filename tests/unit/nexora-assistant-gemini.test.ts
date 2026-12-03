@@ -6,8 +6,16 @@ import {
   type SalesDocument,
 } from "@nexora/contracts";
 import { GeminiClient, GeminiError } from "../../server/api/src/modules/assistant/gemini/client.js";
-import { fence, understand, understandingInstruction } from "../../server/api/src/modules/assistant/gemini/understand.js";
-import { dataIntent, understandingSchema, type Understanding } from "../../server/api/src/modules/assistant/intents/catalogue.js";
+import {
+  fence,
+  understand,
+  understandingInstruction,
+} from "../../server/api/src/modules/assistant/gemini/understand.js";
+import {
+  dataIntent,
+  understandingSchema,
+  type Understanding,
+} from "../../server/api/src/modules/assistant/intents/catalogue.js";
 import { asksForGuidance, usesRomanUrdu } from "../../server/api/src/modules/assistant/guards.js";
 import { answerAssistantQuestion, type AssistantSources } from "../../server/api/src/modules/assistant/service.js";
 import type { BankingActorContext } from "../../server/api/src/modules/banking/source-repository.js";
@@ -30,11 +38,17 @@ describe("Gemini client", () => {
     expect(init.redirect).toBe("error");
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("secret-key");
     const body = JSON.parse(String(init.body));
-    expect(body.generationConfig).toMatchObject({ candidateCount: 1, responseMimeType: "application/json", responseJsonSchema: schema });
+    expect(body.generationConfig).toMatchObject({
+      candidateCount: 1,
+      responseMimeType: "application/json",
+      responseJsonSchema: schema,
+    });
     expect(body.systemInstruction.parts[0].text).toBe("rules");
     // Logs carry the outcome and timing only: never the key, prompt or reply.
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret-key|question|rules|"ok":true/);
-    expect(log).toHaveBeenCalledWith(expect.objectContaining({ outcome: "ok", status: 200, model: "gemini-3.5-flash-lite" }));
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "ok", status: 200, model: "gemini-3.5-flash-lite" }),
+    );
   });
 
   it("refuses unfinished, unreadable and invalid replies", async () => {
@@ -56,8 +70,21 @@ describe("Gemini client", () => {
 
   it("times out and opens the circuit after repeated outages, then tries again", async () => {
     let now = 1_000;
-    const hang = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted")))));
-    const client = new GeminiClient({ apiKey: "k", model: "m", fetch: hang as never, timeoutMs: 5, failureThreshold: 2, openMs: 30_000, now: () => now });
+    const hang = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_, reject) =>
+          init.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
+        ),
+    );
+    const client = new GeminiClient({
+      apiKey: "k",
+      model: "m",
+      fetch: hang as never,
+      timeoutMs: 5,
+      failureThreshold: 2,
+      openMs: 30_000,
+      now: () => now,
+    });
     await expect(ask(client)).rejects.toMatchObject({ failure: "timeout" });
     await expect(ask(client)).rejects.toMatchObject({ failure: "timeout" });
     expect(client.available).toBe(false);
@@ -77,19 +104,41 @@ const understood = (value: Partial<Understanding>): Understanding =>
 
 describe("intent catalogue", () => {
   it("turns valid choices into the parser's intents", () => {
-    expect(dataIntent(understood({ intent: "record", source: "sales-order", identifier: '"SO-001"', field: "status" }))).toEqual({
+    expect(
+      dataIntent(understood({ intent: "record", source: "sales-order", identifier: '"SO-001"', field: "status" })),
+    ).toEqual({
       kind: "record",
       source: "sales-order",
       identifier: "so-001",
       field: "status",
     });
     expect(
-      dataIntent(understood({ intent: "directory-count", source: "customer", filter_field: "status", filter_value: "Inactive" })),
-    ).toEqual({ kind: "directory", action: "count", source: "customer", noun: "customers", filter: { field: "status", value: "inactive" } });
+      dataIntent(
+        understood({ intent: "directory-count", source: "customer", filter_field: "status", filter_value: "Inactive" }),
+      ),
+    ).toEqual({
+      kind: "directory",
+      action: "count",
+      source: "customer",
+      noun: "customers",
+      filter: { field: "status", value: "inactive" },
+    });
     expect(
-      dataIntent(understood({ intent: "directory-list", source: "purchase-order", filter_field: "date", date_from: "2026-07-01", date_to: "2026-09-30" })),
+      dataIntent(
+        understood({
+          intent: "directory-list",
+          source: "purchase-order",
+          filter_field: "date",
+          date_from: "2026-07-01",
+          date_to: "2026-09-30",
+        }),
+      ),
     ).toMatchObject({ filter: { field: "date", from: "2026-07-01", through: "2026-09-30" } });
-    expect(dataIntent(understood({ intent: "report", report: "profit-loss", measure: "revenue", period: "2026-09-02 to 2026-12-02" }))).toEqual({
+    expect(
+      dataIntent(
+        understood({ intent: "report", report: "profit-loss", measure: "revenue", period: "2026-09-02 to 2026-12-02" }),
+      ),
+    ).toEqual({
       kind: "report",
       report: "profit-loss",
       measure: "revenue",
@@ -109,41 +158,102 @@ describe("intent catalogue", () => {
 
   it("rejects choices a source does not support or that are incomplete", () => {
     // Products have no due date; journals have no customer; a range needs a valid order.
-    expect(dataIntent(understood({ intent: "record", source: "product", identifier: "PRD-1", field: "due_date" }))).toBeNull();
-    expect(dataIntent(understood({ intent: "directory-list", source: "journal", filter_field: "customer", filter_value: "x" }))).toBeNull();
-    expect(dataIntent(understood({ intent: "directory-list", source: "sales-order", filter_field: "date", date_from: "2026-09-30", date_to: "2026-07-01" }))).toBeNull();
+    expect(
+      dataIntent(understood({ intent: "record", source: "product", identifier: "PRD-1", field: "due_date" })),
+    ).toBeNull();
+    expect(
+      dataIntent(
+        understood({ intent: "directory-list", source: "journal", filter_field: "customer", filter_value: "x" }),
+      ),
+    ).toBeNull();
+    expect(
+      dataIntent(
+        understood({
+          intent: "directory-list",
+          source: "sales-order",
+          filter_field: "date",
+          date_from: "2026-09-30",
+          date_to: "2026-07-01",
+        }),
+      ),
+    ).toBeNull();
     expect(dataIntent(understood({ intent: "record", source: "sales-order" }))).toBeNull();
-    expect(dataIntent(understood({ intent: "report", report: "profit-loss", period: "since the dawn of time" }))).toBeNull();
-    expect(dataIntent(understood({ intent: "comparison", source: "sales-order", identifier: "SO-1", second_identifier: "so-1", field: "total" }))).toBeNull();
+    expect(
+      dataIntent(understood({ intent: "report", report: "profit-loss", period: "since the dawn of time" })),
+    ).toBeNull();
+    expect(
+      dataIntent(
+        understood({
+          intent: "comparison",
+          source: "sales-order",
+          identifier: "SO-1",
+          second_identifier: "so-1",
+          field: "total",
+        }),
+      ),
+    ).toBeNull();
     // Anything outside the catalogue fails validation outright.
-    expect(understandingSchema.safeParse({ language: "en", scope: "data", intent: "delete-everything" }).success).toBe(false);
-    expect(understandingSchema.safeParse({ language: "en", scope: "data", intent: "record", source: "payroll-secrets" }).success).toBe(false);
+    expect(understandingSchema.safeParse({ language: "en", scope: "data", intent: "delete-everything" }).success).toBe(
+      false,
+    );
+    expect(
+      understandingSchema.safeParse({ language: "en", scope: "data", intent: "record", source: "payroll-secrets" })
+        .success,
+    ).toBe(false);
   });
 });
 
 describe("language and guidance guards", () => {
   it("recognises Urdu or Hindi in Latin letters without catching English", () => {
-    for (const question of ["aaj ka bank balance kya hai", "sab overdue invoices dikhao please", "mujhe sales orders dikhao", "kitne invoices pending hain?"])
+    for (const question of [
+      "aaj ka bank balance kya hai",
+      "sab overdue invoices dikhao please",
+      "mujhe sales orders dikhao",
+      "kitne invoices pending hain?",
+    ])
       expect(usesRomanUrdu(question), question).toBe(true);
-    for (const question of ["Show the bank balance of each account", "What do we owe Kaise Traders?", "Who is the top customer by sales?", "How many invoices are pending?"])
+    for (const question of [
+      "Show the bank balance of each account",
+      "What do we owe Kaise Traders?",
+      "Who is the top customer by sales?",
+      "How many invoices are pending?",
+    ])
       expect(usesRomanUrdu(question), question).toBe(false);
   });
 
   it("sends how-to and advice questions past the keyword fallback", () => {
-    for (const question of ["How do I set a low stock level for an item?", "Where can I find customer invoices?", "How can we reduce overdue receivables?", "What is Nexora?", "Any advice on stock?", "Which receivables should we focus on collecting?"])
+    for (const question of [
+      "How do I set a low stock level for an item?",
+      "Where can I find customer invoices?",
+      "How can we reduce overdue receivables?",
+      "What is Nexora?",
+      "Any advice on stock?",
+      "Which receivables should we focus on collecting?",
+    ])
       expect(asksForGuidance(question), question).toBe(true);
-    for (const question of ["How many sales orders are there?", "How much cash do we have?", "Which invoices are overdue?", "Show SO-001"])
+    for (const question of [
+      "How many sales orders are there?",
+      "How much cash do we have?",
+      "Which invoices are overdue?",
+      "Show SO-001",
+    ])
       expect(asksForGuidance(question), question).toBe(false);
   });
 
   it("looks a named customer or supplier up across both, but keeps codes exact", () => {
-    expect(dataIntent(understood({ intent: "record", source: "customer", identifier: "Lahore Solar & Co 1001", field: "phone" }))).toMatchObject({
+    expect(
+      dataIntent(
+        understood({ intent: "record", source: "customer", identifier: "Lahore Solar & Co 1001", field: "phone" }),
+      ),
+    ).toMatchObject({
       kind: "search",
       identifier: "lahore solar & co 1001",
       field: "phone",
       sources: expect.arrayContaining(["customer", "supplier"]),
     });
-    expect(dataIntent(understood({ intent: "record", source: "customer", identifier: "CUS-001", field: "email" }))).toMatchObject({ kind: "record", source: "customer" });
+    expect(
+      dataIntent(understood({ intent: "record", source: "customer", identifier: "CUS-001", field: "email" })),
+    ).toMatchObject({ kind: "record", source: "customer" });
   });
 });
 
@@ -166,13 +276,27 @@ describe("understanding prompt", () => {
 });
 
 describe("assistant with Gemini", () => {
-  const context = { tenantId: "tenant-a", actor: { userId: "user-a", permissions: ["sales.document.read"] } } as unknown as BankingActorContext;
-  const order = { id: "order-1", code: "SO-001", state: "approved", kind: "order", currency: "PKR", total_amount: "5.00" } as SalesDocument;
+  const context = {
+    tenantId: "tenant-a",
+    actor: { userId: "user-a", permissions: ["sales.document.read"] },
+  } as unknown as BankingActorContext;
+  const order = {
+    id: "order-1",
+    code: "SO-001",
+    state: "approved",
+    kind: "order",
+    currency: "PKR",
+    total_amount: "5.00",
+  } as SalesDocument;
   const setUp = (reading: Partial<Understanding> | undefined) => {
     const understand = vi.fn(async () => (reading ? understood(reading) : undefined));
     const list = vi.fn(async () => ({ items: [order], total: 1 }));
     const sources = { ai: { understand }, sales: { list } } as unknown as AssistantSources;
-    return { understand, list, ask: (question: string) => answerAssistantQuestion(sources, context, { company_id: "company-a", question }) };
+    return {
+      understand,
+      list,
+      ask: (question: string) => answerAssistantQuestion(sources, context, { company_id: "company-a", question }),
+    };
   };
 
   it("keeps the rule-based path first and never calls Gemini for questions it understands", async () => {
@@ -180,7 +304,10 @@ describe("assistant with Gemini", () => {
     expect(await ask("Show SO-001")).toMatchObject({ status: "answered" });
     expect(understand).not.toHaveBeenCalled();
     // Non-Latin scripts are refused before Gemini too.
-    expect(await ask("مجھے سیلز آرڈر دکھائیں")).toEqual({ status: "language_unsupported", message: assistantLanguageUnsupportedMessage });
+    expect(await ask("مجھے سیلز آرڈر دکھائیں")).toEqual({
+      status: "language_unsupported",
+      message: assistantLanguageUnsupportedMessage,
+    });
     expect(understand).not.toHaveBeenCalled();
   });
 
@@ -190,8 +317,14 @@ describe("assistant with Gemini", () => {
       status: "answered",
       evidence: [{ record_id: "order-1", detail: "Status: Approved" }],
     });
-    expect(data.understand).toHaveBeenCalledWith({ question: "Could you check where SO-001 stands?", prior: [], today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-    expect(await setUp({ language: "other", intent: "unclear" }).ask("kitne orders hain")).toMatchObject({ status: "language_unsupported" });
+    expect(data.understand).toHaveBeenCalledWith({
+      question: "Could you check where SO-001 stands?",
+      prior: [],
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    });
+    expect(await setUp({ language: "other", intent: "unclear" }).ask("kitne orders hain")).toMatchObject({
+      status: "language_unsupported",
+    });
     expect(await setUp({ scope: "off_topic", intent: "off-topic" }).ask("What is the capital of France?")).toEqual({
       status: "out_of_scope",
       message: assistantOutOfScopeMessage,
@@ -202,7 +335,9 @@ describe("assistant with Gemini", () => {
       links: [],
     });
     // Unusable or unavailable readings are "not understood", never "not found".
-    expect(await setUp({ intent: "record", source: "product", identifier: "x", field: "due_date" }).ask("odd")).toMatchObject({ status: "not_understood" });
+    expect(
+      await setUp({ intent: "record", source: "product", identifier: "x", field: "due_date" }).ask("odd"),
+    ).toMatchObject({ status: "not_understood" });
     expect(await setUp(undefined).ask("something odd")).toMatchObject({ status: "not_understood" });
   });
 });

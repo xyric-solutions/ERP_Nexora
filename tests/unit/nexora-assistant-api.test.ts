@@ -140,7 +140,9 @@ describe("Nexora assistant API", () => {
           })
       ).body.evidence[0].detail,
     ).toBe("Total: PKR 12600.25");
-    expect((await ask("Where do things stand with sales order SO-032 as of last year?")).body).toMatchObject(notUnderstood);
+    expect((await ask("Where do things stand with sales order SO-032 as of last year?")).body).toMatchObject(
+      notUnderstood,
+    );
   });
   it("handles directory questions, combined fields, exact names, and explicit record comparisons", async () => {
     const { ask } = testApi();
@@ -219,8 +221,8 @@ describe("Nexora assistant API", () => {
       undefined,
     );
     list.mockResolvedValue({ items: [order], total: 107 });
-    expect((await ask("How many sales orders dated between 2026-01-01 and 2026-03-31?")).body).toMatchObject({
-      summary: "107 matching sales orders in this company.",
+    expect((await ask("How many sales invoices dated between 2026-01-01 and 2026-03-31?")).body).toMatchObject({
+      summary: "107 matching sales invoices in this company.",
     });
     expect(list).toHaveBeenLastCalledWith(
       expect.anything(),

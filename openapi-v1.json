@@ -130218,7 +130218,6 @@
                 "minLength": 1
               },
               "evidence": {
-                "minItems": 1,
                 "maxItems": 20,
                 "type": "array",
                 "items": {
@@ -130406,6 +130405,11 @@
                     "maximum": 9007199254740991
                   },
                   "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
+                  "note": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 600
@@ -130784,6 +130788,11 @@
             "maximum": 9007199254740991
           },
           "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "note": {
             "type": "string",
             "minLength": 1,
             "maxLength": 600
@@ -131169,7 +131178,6 @@
                               "minLength": 1
                             },
                             "evidence": {
-                              "minItems": 1,
                               "maxItems": 20,
                               "type": "array",
                               "items": {
@@ -131357,6 +131365,11 @@
                                   "maximum": 9007199254740991
                                 },
                                 "prompt": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 600
+                                },
+                                "note": {
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 600
@@ -131842,7 +131855,6 @@
                                 "minLength": 1
                               },
                               "evidence": {
-                                "minItems": 1,
                                 "maxItems": 20,
                                 "type": "array",
                                 "items": {
@@ -132030,6 +132042,11 @@
                                     "maximum": 9007199254740991
                                   },
                                   "prompt": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  },
+                                  "note": {
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 600
@@ -132451,7 +132468,6 @@
                                 "minLength": 1
                               },
                               "evidence": {
-                                "minItems": 1,
                                 "maxItems": 20,
                                 "type": "array",
                                 "items": {
@@ -132639,6 +132655,11 @@
                                     "maximum": 9007199254740991
                                   },
                                   "prompt": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 600
+                                  },
+                                  "note": {
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 600

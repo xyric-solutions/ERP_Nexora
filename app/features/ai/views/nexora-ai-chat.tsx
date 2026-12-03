@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowUp, ArrowUpRight, MessageSquare, Plus } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CircleAlert, CircleCheck, MessageSquare, Plus } from "lucide-react";
 import {
   assistantAnswerSchema,
+  assistantConversationRetentionDays,
   assistantConversationTitleLimit,
   assistantFollowUpContext,
   assistantQuestionLimit,
@@ -15,7 +16,6 @@ import { cn } from "cn";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/generated";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/session/session-provider";
 import { application } from "@/shared/constants/application";
@@ -25,6 +25,8 @@ import {
   evidenceHref,
   helpHref,
   exampleQuestions,
+  failureFrom,
+  isFailure,
   legacyHistoryKey,
   restoreChatHistory,
   turnsFromMessages,
@@ -35,8 +37,90 @@ import {
 /** The unsaved conversation used while impersonating (answers are not stored then). */
 const unsaved = "unsaved";
 
-const failureOf = (error: unknown): Failure =>
-  error instanceof ApiError && error.status === 429 ? "rate-limited" : "error";
+/**
+ * Plain text from help and advice, shown as paragraphs and numbered or bulleted
+ * lists ("1. Open Sales > Invoices"); nothing in it is treated as markup.
+ */
+function RichText({ text }: { text: string }) {
+  const lines = text
+    .replace(/\s+(?=\d{1,2}[.)]\s)/g, (space, offset: number, whole: string) =>
+      /[.:!?]$/.test(whole.slice(0, offset).trimEnd()) ? "\n" : space,
+    )
+    .split(/\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const blocks: { kind: "p" | "ol" | "ul"; items: string[] }[] = [];
+  for (const line of lines) {
+    const kind = /^\d{1,2}[.)]\s/.test(line) ? "ol" : /^[-•*]\s/.test(line) ? "ul" : "p";
+    const item = kind === "p" ? line : line.replace(/^(?:\d{1,2}[.)]|[-•*])\s+/, "");
+    const last = blocks.at(-1);
+    if (kind !== "p" && last?.kind === kind) last.items.push(item);
+    else blocks.push({ kind, items: [item] });
+  }
+  return (
+    <div className="grid gap-2">
+      {blocks.map((block, index) =>
+        block.kind === "p" ? (
+          <p key={index} className="m-0">
+            {block.items[0]}
+          </p>
+        ) : block.kind === "ol" ? (
+          <ol key={index} className="m-0 grid list-decimal gap-1 ps-5">
+            {block.items.map((item, position) => (
+              <li key={position}>{item}</li>
+            ))}
+          </ol>
+        ) : (
+          <ul key={index} className="m-0 grid list-disc gap-1 ps-5">
+            {block.items.map((item, position) => (
+              <li key={position}>{item}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** A request that got no answer: what happened, and what the user can do next. */
+function FailureCard({
+  failure,
+  onRetry,
+  onNewChat,
+}: {
+  failure: Failure;
+  onRetry: () => void;
+  onNewChat: () => void;
+}) {
+  return (
+    <div className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+      <p className="m-0 flex items-start gap-2">
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+        <span>{failure.message}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {failure.retry ? (
+          <Button size="sm" variant="outline" type="button" onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null}
+        {failure.kind === "conversation-full" ? (
+          <Button size="sm" variant="outline" type="button" onClick={onNewChat}>
+            New chat
+          </Button>
+        ) : null}
+        {failure.kind === "session" ? (
+          <a className="text-brand-strong underline underline-offset-2" href="/login">
+            Sign in
+          </a>
+        ) : null}
+        {failure.reference ? (
+          <span className="text-xs text-muted-foreground">Reference: {failure.reference}</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 function AssistantAvatar() {
   return (
@@ -100,7 +184,19 @@ function ActionCard({
   }
   const updating = action.summary?.some((row) => row.before !== undefined);
   return (
-    <section aria-label={action.label} className="grid gap-2.5 rounded-lg border border-border bg-card p-3">
+    // A labelled group, not a landmark: a conversation can hold several cards with the same name.
+    <div
+      role="group"
+      aria-label={action.label}
+      className={cn(
+        "grid gap-2.5 rounded-lg border bg-card p-3",
+        action.state === "completed"
+          ? "border-(--nx-success,#15803d)/50"
+          : action.state === "failed"
+            ? "border-destructive/50"
+            : "border-border",
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="font-semibold">{action.label}</strong>
         <span className="text-xs text-muted-foreground">
@@ -143,9 +239,40 @@ function ActionCard({
           </tbody>
         </table>
       ) : null}
+      {action.note && open ? (
+        <p className="m-0 flex items-start gap-2 text-destructive">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="sr-only">Not accepted: </span>
+            {action.note}
+          </span>
+        </p>
+      ) : null}
       {action.prompt && open ? <p className="m-0">{action.prompt}</p> : null}
-      {action.message ? <p className="m-0">{action.message}</p> : null}
-      {action.result ? <EvidenceList evidence={[action.result]} label="Saved record" /> : null}
+      {action.message ? (
+        <p className={cn("m-0 flex items-start gap-2", action.state === "failed" && "text-destructive")}>
+          {action.state === "completed" ? (
+            <CircleCheck className="mt-0.5 size-4 shrink-0 text-(--nx-success,#15803d)" aria-hidden="true" />
+          ) : action.state === "failed" ? (
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          ) : null}
+          <span>{action.message}</span>
+        </p>
+      ) : null}
+      {action.result ? (
+        <div className="grid gap-2">
+          <EvidenceList evidence={[action.result]} label="Saved record" />
+          {action.state === "completed" ? (
+            <a
+              href={evidenceHref(action.result)}
+              className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md bg-(--nx-sidebar-accent) px-3 py-1.5 font-medium text-(--nx-action-text,#fff) hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Open {action.result.label}
+              <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
+      ) : null}
       {interactive && open ? (
         <div className="flex flex-wrap gap-2">
           {action.state === "collecting"
@@ -177,7 +304,7 @@ function ActionCard({
           </Button>
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }
 
@@ -186,6 +313,7 @@ function TurnView({
   latest,
   interactive = false,
   onRetry,
+  onNewChat,
   onAsk,
   onDecide,
 }: {
@@ -193,6 +321,7 @@ function TurnView({
   latest?: React.Ref<HTMLElement>;
   interactive?: boolean;
   onRetry: () => void;
+  onNewChat: () => void;
   onAsk: (question: string) => void;
   onDecide?: (action: AssistantAction, decision: Decision) => Promise<void>;
 }) {
@@ -209,17 +338,8 @@ function TurnView({
           <strong className="text-label font-semibold">Nexora Assistant</strong>
           {!answer ? (
             <p className="m-0 text-muted-foreground">Checking Nexora records…</p>
-          ) : typeof answer === "string" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="m-0 text-muted-foreground">
-                {answer === "rate-limited"
-                  ? "You’ve asked a lot of questions in the last minute. Please wait a moment, then retry."
-                  : "The assistant couldn’t check Nexora records. Please retry."}
-              </p>
-              <Button size="sm" variant="outline" type="button" onClick={onRetry}>
-                Retry
-              </Button>
-            </div>
+          ) : isFailure(answer) ? (
+            <FailureCard failure={answer} onRetry={onRetry} onNewChat={onNewChat} />
           ) : answer.status === "not_understood" ? (
             <>
               <p className="m-0">{answer.message}</p>
@@ -235,7 +355,7 @@ function TurnView({
             </>
           ) : answer.status === "help" ? (
             <>
-              <p className="m-0 whitespace-pre-line">{answer.message}</p>
+              <RichText text={answer.message} />
               {answer.links.length ? (
                 <ul aria-label="Open in Nexora" className="m-0 flex list-none flex-wrap gap-2 p-0">
                   {answer.links.map((link) => (
@@ -261,7 +381,7 @@ function TurnView({
             />
           ) : answer.status === "advice" ? (
             <>
-              <p className="m-0 whitespace-pre-line">{answer.message}</p>
+              <RichText text={answer.message} />
               <details className="rounded-md border border-border bg-card px-2.5 py-2">
                 <summary className="cursor-pointer font-semibold">Based on</summary>
                 <dl className="m-0 mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs">
@@ -282,7 +402,7 @@ function TurnView({
           ) : (
             <>
               {answer.summary ? <p className="m-0">{answer.summary}</p> : null}
-              <EvidenceList evidence={answer.evidence} label="Source records" />
+              {answer.evidence.length ? <EvidenceList evidence={answer.evidence} label="Source records" /> : null}
               {answer.has_more ? (
                 <p className="m-0 text-muted-foreground">
                   More records may be available. Narrow your question to see fewer results.
@@ -445,11 +565,17 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
         const answer = await api.askAssistant({
           company_id: company,
           question: prompt,
-          ...assistantFollowUpContext(before),
+          // A failed turn has no answer to follow up on.
+          ...assistantFollowUpContext(
+            before.map((entry) => ({
+              question: entry.question,
+              answer: isFailure(entry.answer) ? undefined : entry.answer,
+            })),
+          ),
         });
         settle(unsaved, turn, assistantAnswerSchema.parse(answer));
       } catch (error) {
-        settle(unsaved, turn, failureOf(error));
+        settle(unsaved, turn, failureFrom(error));
       }
       return;
     }
@@ -471,10 +597,10 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
     try {
       const stored = await api.postAssistantMessage(company, target, prompt, csrfToken());
       const [, reply] = stored.messages;
-      settle(target, turn, reply.role === "assistant" ? reply.answer : "error");
+      settle(target, turn, reply.role === "assistant" ? reply.answer : failureFrom(undefined));
       setConversations((current) => [stored.conversation, ...current.filter((entry) => entry.id !== target)]);
     } catch (error) {
-      settle(target, turn, failureOf(error));
+      settle(target, turn, failureFrom(error));
     }
   }
 
@@ -487,13 +613,16 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
       const call = decision === "confirm" ? api.confirmAssistantAction : api.cancelAssistantAction;
       const updated = await call.call(api, company, action.id, action.version, csrfToken());
       settle(id, turn, { status: "action", action: updated });
-    } catch {
+    } catch (error) {
+      const failure = failureFrom(error);
       setNotice(
-        decision === "confirm"
-          ? "The request couldn’t be confirmed. Please try again."
-          : "The request couldn’t be cancelled. Please try again.",
+        `${decision === "confirm" ? "The request couldn’t be confirmed." : "The request couldn’t be cancelled."} ${failure.message}${
+          failure.reference ? ` Reference: ${failure.reference}.` : ""
+        }`,
       );
     }
+    // The buttons are gone once decided: keep the keyboard in the message box.
+    input.current?.focus();
   }
 
   function retry(turn: Turn) {
@@ -541,7 +670,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
     <div className="@container mx-auto w-full max-w-[1024px]">
       <section
         aria-label="Nexora AI Assistant"
-        className="isolate grid min-h-[530px] min-w-0 grid-cols-[minmax(196px,24%)_minmax(0,1fr)] grid-rows-[auto_1fr] overflow-clip rounded-2xl border border-border bg-background font-sans text-body leading-[1.55] text-foreground @max-[580px]:min-h-0 @max-[580px]:grid-cols-1 @max-[580px]:grid-rows-[auto_auto_1fr]"
+        className="relative isolate grid min-h-[530px] min-w-0 grid-cols-[minmax(196px,24%)_minmax(0,1fr)] grid-rows-[auto_1fr] overflow-clip rounded-2xl border border-border bg-background font-sans text-body leading-[1.55] text-foreground @max-[580px]:min-h-0 @max-[580px]:grid-cols-1 @max-[580px]:grid-rows-[auto_auto_1fr]"
       >
         <header className="col-start-2 row-start-1 flex min-h-[76px] items-center justify-between gap-4 border-b border-border bg-card px-6 py-[13px] @max-[580px]:col-start-1 @max-[580px]:min-h-[67px] @max-[580px]:px-[15px]">
           <div className="min-w-0 wrap-anywhere">
@@ -620,9 +749,9 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
           </div>
         </header>
 
-        <aside
+        {/* Not a landmark of its own: it sits inside the assistant region; the list inside is the navigation. */}
+        <div
           id={historyId}
-          aria-label="Conversation history"
           className={cn(
             "col-start-1 row-span-2 row-start-1 min-w-0 bg-(--nx-sidebar) px-3.5 py-[23px] text-(--nx-sidebar-text) @max-[580px]:row-span-1 @max-[580px]:row-start-2 @max-[580px]:px-[15px] @max-[580px]:py-[13px]",
             !historyOpen && "@max-[580px]:hidden",
@@ -645,7 +774,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
           <h2 className="mx-2.5 mt-[23px] mb-2 text-xs leading-[1.55] font-semibold text-(--nx-sidebar-muted) @max-[580px]:mt-[13px]">
             History
           </h2>
-          <nav aria-label="Previous conversations" className="max-h-96 overflow-y-auto p-0.5">
+          <nav aria-label="Previous conversations" className="relative max-h-96 overflow-y-auto p-0.5">
             <ul className="m-0 grid list-none gap-[3px] p-0">
               {conversations.map((conversation) => (
                 <li key={conversation.id}>
@@ -667,7 +796,10 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
               ))}
             </ul>
           </nav>
-        </aside>
+          <p className="mx-2.5 mt-3 mb-0 text-xs leading-[1.55] text-(--nx-sidebar-muted)">
+            Conversations are kept for {assistantConversationRetentionDays} days after the last message.
+          </p>
+        </div>
 
         <div className="col-start-2 row-start-2 mx-auto flex w-full max-w-[692px] min-w-0 flex-col gap-[27px] px-[26px] pt-[30px] pb-[23px] @max-[580px]:col-start-1 @max-[580px]:row-start-3 @max-[580px]:min-h-[399px] @max-[580px]:gap-[23px] @max-[580px]:px-3.5 @max-[580px]:pt-5 @max-[580px]:pb-3.5">
           <div
@@ -676,7 +808,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
             aria-label="Chat messages"
             aria-live="polite"
             aria-relevant="additions text"
-            className="flex max-h-[min(30rem,62dvh)] min-w-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain @max-[580px]:gap-5"
+            className="relative flex max-h-[min(30rem,62dvh)] min-w-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain @max-[580px]:gap-5"
           >
             {activeId && company ? (
               opening && !turns ? (
@@ -689,6 +821,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                     latest={index === (turns?.length ?? 0) - 1 ? latestReply : undefined}
                     interactive={!readOnly && !waiting && index === (turns?.length ?? 0) - 1}
                     onRetry={() => retry(turn)}
+                    onNewChat={() => openConversation(null)}
                     onAsk={(suggestion) => void sendQuestion(suggestion)}
                     onDecide={(action, decision) => decide(turn, action, decision)}
                   />

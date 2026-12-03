@@ -176,7 +176,8 @@ Further rules:
 - Fixed in Phase 2: `belowLowStockLevel` ignored tracked products with no stock
   entries (NULL on-hand), and counts with a status or date filter, or on lists
   without a total, failed beyond 400 records. `verify-counts.ts` covers the latter.
-- `ordersCreatedThisMonth` uses `created_at`, not `document_date`. Every seeded
-  order is "created this month" on the day the seeder runs.
+- Every seeded order is created (entered in Nexora) on the day the seeder runs,
+  whatever its order date. Questions about sales orders in a period (`ordersInPeriod`)
+  answer with both counts, by creation date and by order date, and say which is which.
 - The budget "exceeded" answer only reviews plans whose fiscal year contains today.
 - Evidence lists are capped at 21 rows.

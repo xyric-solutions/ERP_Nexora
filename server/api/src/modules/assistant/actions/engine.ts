@@ -139,23 +139,23 @@ export async function describe(
     label: target ? `${definition.label}: ${target.code} ${target.name}` : definition.label,
     state: pending.state,
     version: pending.version,
+    // Why the last answer was not taken, shown apart from the question (inline validation).
+    ...(note ? { note } : {}),
   };
-  const withNote = (text: string) => (note ? `${note} ${text}` : text);
   switch (pending.state) {
     case "collecting": {
       if (pending.asking === choosingField)
         return assistantActionSchema.parse({
           ...base,
-          prompt: withNote(`What would you like to change about ${target?.name ?? `this ${definition.noun}`}?`),
+          prompt: `What would you like to change about ${target?.name ?? `this ${definition.noun}`}?`,
           choices: definition.fields.map((field) => ({ label: field.label, value: field.key })),
         });
       const question = questionFor(definition, pending.asking, pending.values);
-      if (!question)
-        return assistantActionSchema.parse({ ...base, prompt: withNote("What would you like to do next?") });
+      if (!question) return assistantActionSchema.parse({ ...base, prompt: "What would you like to do next?" });
       if (question.more)
         return assistantActionSchema.parse({
           ...base,
-          prompt: withNote(question.prompt),
+          prompt: question.prompt,
           choices: [
             { label: `Add another ${question.more.lines!.noun}`, value: "add" },
             { label: "That's all", value: "done" },
@@ -166,7 +166,7 @@ export async function describe(
         : undefined;
       return assistantActionSchema.parse({
         ...base,
-        prompt: withNote(question.prompt),
+        prompt: question.prompt,
         ...(choices?.length ? { choices } : {}),
         // On an update, an empty answer would clear the value rather than skip it.
         ...(question.field.required || definition.mode === "update" ? {} : { skippable: true }),
@@ -188,15 +188,15 @@ export async function describe(
       return assistantActionSchema.parse({
         ...base,
         summary,
-        prompt: withNote(
-          problem
-            ? `${problem} Tell me which detail to change${lines ? `, add ${article(lines.noun)} or remove one` : ""}, or cancel.`
-            : definition.mode === "create"
-              ? `${definition.notice ? `${definition.notice} ` : ""}Check the details, then confirm to create the ${definition.noun}. You can also tell me which detail to change${
-                  lines ? `, add ${article(lines.noun)} or remove one (for example "remove ${lines.noun} 2")` : ""
-                }, or cancel.`
-              : `Check the changes, then confirm to save them. You can also tell me another detail to change, or cancel.`,
-        ),
+        // A rule the answers break is shown like a rejected answer; nothing is saved until it is fixed.
+        ...(problem ? { note: note ? `${note} ${problem}` : problem } : {}),
+        prompt: problem
+          ? `Tell me which detail to change${lines ? `, add ${article(lines.noun)} or remove one` : ""}, or cancel.`
+          : definition.mode === "create"
+            ? `${definition.notice ? `${definition.notice} ` : ""}Check the details, then confirm to create the ${definition.noun}. You can also tell me which detail to change${
+                lines ? `, add ${article(lines.noun)} or remove one (for example "remove ${lines.noun} 2")` : ""
+              }, or cancel.`
+            : `Check the changes, then confirm to save them. You can also tell me another detail to change, or cancel.`,
       });
     }
     case "executing":

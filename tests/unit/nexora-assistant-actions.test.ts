@@ -144,22 +144,24 @@ describe("assistant actions", () => {
     const { customers, sources } = customerSources();
     const { runtime, reply, store } = runtimeWith(sources);
     const definition = actionDefinition("customer.create")!;
+    // The email in the request was not valid, so it is asked for again in its turn.
     expect(
-      action(await startAction(runtime, definition, { fields: { name: "Lahore Traders", email: "bad" } })).prompt,
-      // The email in the request was not valid, so it is asked for again in its turn.
-    ).toBe(
-      "Email: Enter a valid email address, such as accounts@example.com. Who is the contact person at this customer?",
-    );
+      action(await startAction(runtime, definition, { fields: { name: "Lahore Traders", email: "bad" } })),
+    ).toMatchObject({
+      note: "Email: Enter a valid email address, such as accounts@example.com.",
+      prompt: "Who is the contact person at this customer?",
+    });
     await reply("Ali");
     await reply("skip");
-    expect(action(await reply("still-bad")).prompt).toBe(
-      "Enter a valid email address, such as accounts@example.com. What is their email address?",
-    );
+    expect(action(await reply("still-bad"))).toMatchObject({
+      note: "Enter a valid email address, such as accounts@example.com.",
+      prompt: "What is their email address?",
+    });
     await reply("ali@traders.example");
     await reply("none");
     await reply("n/a");
     const currency = action(await reply("rupees"));
-    expect(currency.prompt).toMatch(/^Choose one of: PKR, USD\. /);
+    expect(currency.note).toBe("Choose one of: PKR, USD.");
     // The base currency is offered first.
     expect(currency.choices).toEqual([
       { label: "PKR", value: "PKR" },

@@ -50,7 +50,7 @@ export interface AssistantSources {
   sales?:
     | Pick<
         NonNullable<AppDependencies["salesRepository"]>,
-        "list" | "overdueInvoices" | "ordersCreatedThisMonth" | "unpaidInvoices" | "topCustomerSales" | "salesTotal"
+        "list" | "overdueInvoices" | "ordersInPeriod" | "unpaidInvoices" | "topCustomerSales" | "salesTotal"
       >
     | undefined;
   purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers" | "count"> | undefined;

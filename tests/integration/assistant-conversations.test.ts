@@ -7,6 +7,8 @@ import {
   SourceAssistantConversationRepository,
   type ConversationOwner,
 } from "../../server/api/src/modules/assistant/conversations.js";
+import { SourceAssistantActionRepository } from "../../server/api/src/modules/assistant/actions/store.js";
+import { PostgresAssistantRetentionRepository } from "../../server/worker/src/jobs/assistant-retention.js";
 
 const answered = (record_id: string): AssistantAnswer => ({
   status: "answered",
@@ -119,9 +121,10 @@ describe("assistant conversations on PostgreSQL", () => {
         const conversations = await client.query("select count(*)::int as n from assistant_conversation where id=$1", [
           mine.id,
         ]);
-        const messages = await client.query("select count(*)::int as n from assistant_message where conversation_id=$1", [
-          mine.id,
-        ]);
+        const messages = await client.query(
+          "select count(*)::int as n from assistant_message where conversation_id=$1",
+          [mine.id],
+        );
         return [conversations.rows[0].n, messages.rows[0].n];
       };
       expect(await count(tenant)).toEqual([1, 2]);
@@ -133,5 +136,37 @@ describe("assistant conversations on PostgreSQL", () => {
       await client.query(`drop role ${role}`);
       client.release();
     }
+  });
+
+  it("deletes conversations past retention with their messages and actions, and nothing else", async () => {
+    const actions = new SourceAssistantActionRepository(db.pool);
+    const other: ConversationOwner = { tenantId: otherTenant, companyId: companyA, userId: user };
+    const old = await repo.create(owner, "Old");
+    const recent = await repo.create(owner, "Recent");
+    const otherOld = await repo.create(other, "Other tenant");
+    await repo.append(owner, old.id, "Show SO-001", answered("order-1"));
+    await actions.create(owner, old.id, { action: "customer.create", state: "collecting", values: {}, asking: "name" });
+    const age = async (tenantId: string, id: string) => {
+      const client = await db.pool.connect();
+      try {
+        await client.query("begin");
+        await client.query("select set_config('nexora.tenant_id',$1,true)", [tenantId]);
+        await client.query("update assistant_conversation set updated_at=now()-interval '200 days' where id=$1", [id]);
+        await client.query("commit");
+      } finally {
+        client.release();
+      }
+    };
+    await age(tenant, old.id);
+    await age(otherTenant, otherOld.id);
+    const retention = new PostgresAssistantRetentionRepository(db.pool);
+    const cutoff = new Date(Date.now() - 180 * 86_400_000);
+    expect(await retention.deleteBefore(tenant, cutoff, 100)).toBe(1);
+    expect(await repo.get(owner, old.id)).toBeUndefined();
+    expect(await actions.open(owner, old.id)).toBeUndefined();
+    expect(await repo.get(owner, recent.id)).toMatchObject({ conversation: { id: recent.id } });
+    // Another tenant's old conversation waits for its own turn.
+    expect(await repo.get(other, otherOld.id)).toMatchObject({ conversation: { id: otherOld.id } });
+    expect(await retention.activeTenants(10_000)).toEqual(expect.arrayContaining([tenant, otherTenant]));
   });
 });

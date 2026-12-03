@@ -85,7 +85,10 @@ describe("assistant actions on PostgreSQL", () => {
     });
 
     const invalid = await answer(runtime, ["Ravi Kumar", "+92 300 0000000", "not-an-email"]);
-    expect(invalid.prompt).toMatch(/^Enter a valid email address.*What is their email address\?$/);
+    expect(invalid).toMatchObject({
+      note: expect.stringMatching(/^Enter a valid email address/),
+      prompt: "What is their email address?",
+    });
     const currency = await answer(runtime, ["accounts@ravi.example", "Plot 4, Faisalabad", "skip"]);
     expect(currency.choices?.map((choice) => choice.label)).toContain("PKR");
     const summary = await answer(runtime, ["PKR", "Active"]);

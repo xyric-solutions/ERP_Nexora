@@ -17,7 +17,16 @@ export async function readAssistantReport(
   company: string,
   intent: ReportQuestion,
   limit: number,
-): Promise<{ evidence: AssistantEvidence[]; summary: string; hasMore: boolean } | undefined> {
+): Promise<
+  | {
+      evidence: AssistantEvidence[];
+      summary: string;
+      hasMore: boolean;
+      /** A computed total: zero (nothing posted in the period) is an answer, with no records to cite. */
+      total?: boolean;
+    }
+  | undefined
+> {
   switch (intent.report) {
     case "financial-position": {
       const report = await sources.financeReports?.financialPosition(context, company, intent.asOf);
@@ -150,13 +159,22 @@ export async function readAssistantReport(
       const accounts = rows
         .filter((row) => types.includes(row.type) && decimal(row.balance, 8, true) !== 0n)
         .sort((a, b) => (abs(decimal(b.balance, 8, true)) > abs(decimal(a.balance, 8, true)) ? 1 : -1));
-      if (!accounts.length) return;
       const figure = {
         revenue: `Revenue: ${money(revenue)}.`,
         expenses: `Expenses: ${money(expenses)}.`,
         profit: `Net ${revenue - expenses >= 0n ? "profit" : "loss"}: ${money(abs(revenue - expenses))} (revenue ${money(revenue)} less expenses ${money(expenses)}).`,
         statement: `Revenue ${money(revenue)}, expenses ${money(expenses)}, net ${revenue - expenses >= 0n ? "profit" : "loss"} ${money(abs(revenue - expenses))}.`,
       }[intent.measure];
+      // Nothing posted to these accounts in the period: the figure is zero, not missing.
+      if (!accounts.length)
+        return {
+          evidence: [],
+          hasMore: false,
+          total: true,
+          summary: `${window.label} (${window.from} to ${window.to}), from posted ledger entries. ${figure} Nothing has been posted to ${
+            intent.measure === "revenue" ? "revenue" : intent.measure === "expenses" ? "expense" : "revenue or expense"
+          } accounts in this period yet.`,
+        };
       return {
         evidence: accounts
           .slice(0, limit)
@@ -184,7 +202,28 @@ export async function readAssistantReport(
       if (!window) return;
       const rows = await sources.sales.salesTotal(context, company, window.from, window.to);
       const first = rows[0];
-      if (!first || first.currencies !== 1) return;
+      if (!first) {
+        // No invoice or credit note was posted in the period: total sales are zero.
+        const base = reports.run
+          ? (
+              await reports.run(context, {
+                company_id: company,
+                report: "profit_loss",
+                from: window.from,
+                as_of: window.to,
+                limit: 1,
+                offset: 0,
+              })
+            ).base_currency
+          : "";
+        return {
+          evidence: [],
+          hasMore: false,
+          total: true,
+          summary: `${window.label} (${window.from} to ${window.to}): total sales ${base ? `${base} ` : ""}0.00. No customer invoices or credit notes have been posted in this period yet; draft invoices and invoices waiting for approval are not counted until they are posted.`,
+        };
+      }
+      if (first.currencies !== 1) return;
       const cents = (value: string) => value.replace(/(\.\d{2})\d*$/, "$1");
       return {
         evidence: rows
@@ -200,7 +239,67 @@ export async function readAssistantReport(
         summary: `${window.label} (${window.from} to ${window.to}): total sales ${first.base_currency} ${cents(first.total)} from ${first.invoices} posted customer ${first.invoices === 1 ? "invoice" : "invoices"} less ${first.credits} credit ${first.credits === 1 ? "note" : "notes"}, including tax, in the base currency.`,
       };
     }
+    case "sales-orders":
+      return salesOrdersInPeriod(sources, context, company, intent.basis, intent.period, limit);
   }
+}
+
+const orders = (count: number) => `${count} sales ${count === 1 ? "order" : "orders"}`;
+
+/**
+ * Sales orders in a period, counted by both dates an order has: when it was created
+ * (entered in Nexora) and its order date. They differ when orders are entered after
+ * the date on the order, so the answer always gives both and says which is which.
+ */
+export async function salesOrdersInPeriod(
+  sources: AssistantSources,
+  context: BankingActorContext,
+  company: string,
+  basis: "created" | "dated",
+  period: ReportPeriod,
+  limit: number,
+) {
+  if (!sources.sales?.ordersInPeriod) return;
+  const window = await resolvePeriod(
+    sources.financeReports,
+    context,
+    company,
+    period,
+    await companyToday(sources, context, company),
+  );
+  if (!window) return;
+  const found = await sources.sales.ordersInPeriod(context, company, window.from, window.to, basis);
+  const were = (count: number) => (count === 1 ? "was" : "were");
+  const are = (count: number) => (count === 1 ? "is" : "are");
+  const [asked, other] =
+    basis === "created"
+      ? [
+          `${orders(found.created)} (any status) ${were(found.created)} created in Nexora in this period (creation date)`,
+          `By order date, ${found.dated} ${are(found.dated)} dated in this period`,
+        ]
+      : [
+          `${orders(found.dated)} (any status) ${are(found.dated)} dated in this period (order date)`,
+          `By creation date, ${found.created} ${were(found.created)} created in Nexora in this period`,
+        ];
+  const differ =
+    found.created === found.dated
+      ? ""
+      : " The counts differ because the creation date is when an order was entered in Nexora and the order date is the date on the order, so orders entered later (such as imported older orders) fall in different periods.";
+  const count = basis === "created" ? found.created : found.dated;
+  return {
+    evidence: found.orders
+      .slice(0, limit)
+      .map((row) =>
+        cite(
+          "sales-order",
+          row,
+          `Created ${row.created_on} · Order date ${row.document_date} · Status: ${status(row.state)}`,
+        ),
+      ),
+    hasMore: count > Math.min(found.orders.length, limit),
+    total: true,
+    summary: `${window.label} (${window.from} to ${window.to}): ${asked}. ${other}.${differ}`,
+  };
 }
 
 const abs = (value: bigint) => (value < 0n ? -value : value);
@@ -249,7 +348,7 @@ const addDays = (date: string, days: number) => day(new Date(Date.parse(date + "
  * company's time zone and end today when they are still running.
  */
 export async function resolvePeriod(
-  reports: NonNullable<AssistantSources["financeReports"]>,
+  reports: AssistantSources["financeReports"],
   context: BankingActorContext,
   company: string,
   period: ReportPeriod,
@@ -259,7 +358,7 @@ export async function resolvePeriod(
     from > today ? undefined : { from, to: to < today ? to : today, label };
   if (period.kind === "range") return capped(period.from, period.to, "Period");
   if (period.kind === "fiscal-label") {
-    const year = await reports.fiscalYearContaining?.(context, company, `${period.startYear}-12-31`);
+    const year = await reports?.fiscalYearContaining?.(context, company, `${period.startYear}-12-31`);
     return year
       ? capped(year.start, year.end, `Fiscal year ${period.startYear}-${String(period.startYear + 1).slice(2)}`)
       : undefined;
@@ -283,10 +382,10 @@ export async function resolvePeriod(
       return capped(`${year}-01-01`, `${year}-12-31`, back ? `Calendar year ${year}` : "This calendar year to date");
     }
     case "fiscal-year": {
-      const current = await reports.fiscalYearContaining?.(context, company, today);
+      const current = await reports?.fiscalYearContaining?.(context, company, today);
       if (!current) return;
       if (!back) return capped(current.start, current.end, "This fiscal year to date");
-      const previous = await reports.fiscalYearContaining?.(context, company, addDays(current.start, -1));
+      const previous = await reports?.fiscalYearContaining?.(context, company, addDays(current.start, -1));
       return previous ? capped(previous.start, previous.end, "Last fiscal year") : undefined;
     }
   }

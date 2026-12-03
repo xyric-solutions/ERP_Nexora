@@ -8,7 +8,10 @@
  *   consecutive failures calls are refused for `openMs`, then one trial call is
  *   allowed. While open, the assistant answers with its rule-based path only.
  * - Logs carry the outcome, status and timing, never prompts, replies or the key.
+ * - Personal data (emails, phones, national IDs, tax and bank numbers) is redacted
+ *   from everything sent (see redact.ts).
  */
+import { redactPersonalData } from "./redact.js";
 export type GeminiFailure = "timeout" | "http" | "blocked" | "invalid" | "unavailable" | "circuit_open";
 
 export class GeminiError extends Error {
@@ -97,8 +100,9 @@ export class GeminiClient {
           signal: controller.signal,
           headers: { "content-type": "application/json", "x-goog-api-key": this.options.apiKey },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: input.system }] },
-            contents: [{ role: "user", parts: [{ text: input.user }] }],
+            // Personal data never leaves Nexora: both parts are redacted here, the only way out.
+            systemInstruction: { parts: [{ text: redactPersonalData(input.system) }] },
+            contents: [{ role: "user", parts: [{ text: redactPersonalData(input.user) }] }],
             generationConfig: {
               candidateCount: 1,
               temperature: input.temperature ?? 0,

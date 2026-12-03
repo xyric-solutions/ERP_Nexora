@@ -22,6 +22,11 @@ import {
   processRecurringJournalGeneration,
   type RecurringJournalGenerationRepository,
 } from "./jobs/recurring-journal-generation.js";
+import {
+  ASSISTANT_RETENTION_JOB,
+  processAssistantRetention,
+  type AssistantRetentionRepository,
+} from "./jobs/assistant-retention.js";
 
 export async function processQueuedJob(
   job: Job<WorkerJobData>,
@@ -29,7 +34,30 @@ export async function processQueuedJob(
   cleanup?: CleanupRuntimeOptions,
   revaluations?: RevaluationRuntimeOptions | null,
   recurringJournals?: RecurringJournalRuntimeOptions,
+  assistantRetention?: AssistantRetentionRuntimeOptions,
 ) {
+  if (job.name === ASSISTANT_RETENTION_JOB) {
+    if (!assistantRetention) throw new Error("Assistant retention dependencies are unavailable");
+    const data = job.data as AssistantRetentionJobData;
+    return withExtractedSpan(
+      "worker.jobs.assistant_retention.process",
+      data.traceContext,
+      {
+        kind: "consumer",
+        attributes: { "messaging.system": "bullmq", "messaging.message.id": job.id ?? ASSISTANT_RETENTION_JOB },
+      },
+      async () =>
+        processAssistantRetention(
+          {
+            now: new Date(),
+            retentionDays: assistantRetention.retentionDays,
+            tenantLimit: assistantRetention.tenantLimit,
+            batchSize: assistantRetention.batchSize,
+          },
+          assistantRetention.repository,
+        ),
+    );
+  }
   if (job.name === BANK_STATEMENT_CLEANUP_JOB) {
     if (!cleanup) throw new Error("Bank Statement cleanup dependencies are unavailable");
     const data = job.data as BankStatementCleanupJobData;
@@ -119,8 +147,21 @@ export async function processQueuedJob(
 type BankStatementCleanupJobData = { correlationId: string; traceContext: Record<string, string> };
 type BankRevaluationReversalJobData = { correlationId: string; traceContext: Record<string, string> };
 type RecurringJournalGenerationJobData = { correlationId: string; traceContext: Record<string, string> };
+type AssistantRetentionJobData = { correlationId: string; traceContext: Record<string, string> };
 type WorkerJobData =
-  SampleJobData | BankStatementCleanupJobData | BankRevaluationReversalJobData | RecurringJournalGenerationJobData;
+  | SampleJobData
+  | BankStatementCleanupJobData
+  | BankRevaluationReversalJobData
+  | RecurringJournalGenerationJobData
+  | AssistantRetentionJobData;
+
+type AssistantRetentionRuntimeOptions = {
+  repository: AssistantRetentionRepository;
+  retentionDays: number;
+  tenantLimit: number;
+  batchSize: number;
+  everyMs: number;
+};
 
 type CleanupRuntimeOptions = {
   storage: BankStatementCleanupStorage;
@@ -151,6 +192,7 @@ export function createJobRuntime(options: {
   cleanup?: CleanupRuntimeOptions;
   revaluations?: RevaluationRuntimeOptions | null;
   recurringJournals?: RecurringJournalRuntimeOptions;
+  assistantRetention?: AssistantRetentionRuntimeOptions;
 }) {
   const queueName = options.queueName ?? "nexora";
   const queue = new Queue<WorkerJobData>(queueName, { connection: options.connection });
@@ -158,7 +200,14 @@ export function createJobRuntime(options: {
   const worker = new Worker<WorkerJobData>(
     queueName,
     async (job) =>
-      processQueuedJob(job, options.repository, options.cleanup, options.revaluations, options.recurringJournals),
+      processQueuedJob(
+        job,
+        options.repository,
+        options.cleanup,
+        options.revaluations,
+        options.recurringJournals,
+        options.assistantRetention,
+      ),
     {
       connection: options.connection,
       concurrency: 5,
@@ -196,6 +245,17 @@ export function createJobRuntime(options: {
           {
             name: RECURRING_JOURNAL_GENERATION_JOB,
             data: { correlationId: "scheduled-recurring-journal-generation", traceContext: {} },
+            opts: { attempts: 3, backoff: { type: "exponential", delay: 5_000 }, removeOnComplete: 100 },
+          },
+        )
+      : Promise.resolve(),
+    options.assistantRetention
+      ? queue.upsertJobScheduler(
+          ASSISTANT_RETENTION_JOB,
+          { every: options.assistantRetention.everyMs },
+          {
+            name: ASSISTANT_RETENTION_JOB,
+            data: { correlationId: "scheduled-assistant-retention", traceContext: {} },
             opts: { attempts: 3, backoff: { type: "exponential", delay: 5_000 }, removeOnComplete: 100 },
           },
         )

@@ -642,8 +642,15 @@ describe("Canonical persistent commercial Sales", () => {
         winner_count: 1,
       }),
     );
-    const createdThisMonth = await repo.ordersCreatedThisMonth(actor(), fixture.company);
+    const today = new Date().toISOString().slice(0, 10);
+    const { orders: createdThisMonth, created } = await repo.ordersInPeriod(
+      actor(),
+      fixture.company,
+      `${today.slice(0, 8)}01`,
+      today,
+    );
     expect(createdThisMonth.length).toBeGreaterThan(0);
+    expect(created).toBeGreaterThanOrEqual(createdThisMonth.length);
     expect(createdThisMonth.every((order) => order.code.startsWith("SO-"))).toBe(true);
     expect(createdThisMonth.some((order) => order.id === invoice.record.id)).toBe(false);
     expect(await repo.overdueInvoices(actor(), fixture.company, "2026-12-20")).not.toContainEqual(
@@ -1622,15 +1629,22 @@ describe("Canonical persistent commercial Sales", () => {
         client.release();
       }
     };
-    const later = new Date("2026-12-01T03:00:00Z");
+    const december = async () =>
+      (await repo.ordersInPeriod(actor(), fixture.company, "2026-12-01", "2026-12-31")).orders;
     await setUp("Asia/Karachi");
-    expect(await repo.ordersCreatedThisMonth(actor(), fixture.company, later)).toContainEqual(
-      expect.objectContaining({ id: order!.id, created_on: "2026-12-01" }),
-    );
+    expect(await december()).toContainEqual(expect.objectContaining({ id: order!.id, created_on: "2026-12-01" }));
     // On a UTC calendar the same order was created in November.
     await setUp("UTC");
-    expect(await repo.ordersCreatedThisMonth(actor(), fixture.company, later)).not.toContainEqual(
-      expect.objectContaining({ id: order!.id }),
-    );
+    expect(await december()).not.toContainEqual(expect.objectContaining({ id: order!.id }));
+    // Counted by order date instead, it is in the month of its document date.
+    const { document_date } = (
+      await db.pool.query<{ document_date: string }>(
+        "select document_date::text document_date from sales_document where tenant_id=$1 and id=$2",
+        [fixture.tenant, order!.id],
+      )
+    ).rows[0]!;
+    const dated = await repo.ordersInPeriod(actor(), fixture.company, document_date, document_date, "dated");
+    expect(dated.orders).toContainEqual(expect.objectContaining({ id: order!.id, document_date }));
+    expect(dated.dated).toBe(dated.orders.length);
   });
 });

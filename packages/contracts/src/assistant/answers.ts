@@ -116,8 +116,10 @@ export const assistantActionSchema = z.strictObject({
   label: z.string().trim().min(1).max(120),
   state: z.enum(assistantActionStates),
   version: z.number().int().positive(),
-  /** The next question, or why the last answer was not accepted followed by the question. */
+  /** The next question or instruction. */
   prompt: z.string().trim().min(1).max(600).optional(),
+  /** Why the last answer was not accepted, or what must be fixed before saving. */
+  note: z.string().trim().min(1).max(600).optional(),
   choices: z
     .array(z.strictObject({ label: z.string().trim().min(1).max(120), value: z.string().trim().min(1).max(200) }))
     .max(12)
@@ -142,12 +144,18 @@ export const assistantActionSchema = z.strictObject({
 export type AssistantAction = z.infer<typeof assistantActionSchema>;
 
 export const assistantAnswerSchema = z.discriminatedUnion("status", [
-  z.strictObject({
-    status: z.literal("answered"),
-    summary: z.string().trim().min(1).optional(),
-    evidence: z.array(assistantEvidenceSchema).min(1).max(assistantEvidenceLimit),
-    has_more: z.boolean(),
-  }),
+  z
+    .strictObject({
+      status: z.literal("answered"),
+      summary: z.string().trim().min(1).optional(),
+      /** The records behind the answer; none only for a computed total that is zero (then the summary says so). */
+      evidence: z.array(assistantEvidenceSchema).max(assistantEvidenceLimit),
+      has_more: z.boolean(),
+    })
+    .refine((answer) => answer.evidence.length > 0 || Boolean(answer.summary), {
+      message: "An answer without records must say what was found.",
+      path: ["evidence"],
+    }),
   z.strictObject({ status: z.literal("unavailable"), message: z.literal(assistantUnavailableMessage) }),
   z.strictObject({
     status: z.literal("not_understood"),

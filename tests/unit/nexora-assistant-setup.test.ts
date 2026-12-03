@@ -150,7 +150,7 @@ describe("tax definition", () => {
     const { tax, sources } = taxSources();
     const { runtime, reply } = runtimeWith(sources);
     await startAction(runtime, actionDefinition("tax-definition.create")!, { fields: { name: "GST 17% on services" } });
-    expect((await reply("GST", "117")).prompt).toMatch(/^Enter a rate from 0 to 100/);
+    expect((await reply("GST", "117")).note).toMatch(/^Enter a rate from 0 to 100/);
     const uses = await reply("17 %");
     expect(uses.choices?.map((choice) => choice.label)).not.toContain(expect.stringMatching(/payroll/i));
     const accounts = await reply("Tax charged on sales (output tax)");
@@ -219,8 +219,8 @@ describe("fleet entries", () => {
       await startAction(runtime, actionDefinition("fleet-fuel.create")!, { fields: { vehicle: "LEA-1234" } }),
     );
     expect(started.prompt).toBe("When was it filled?");
-    expect((await reply("4 Dec 2026")).prompt).toMatch(/^The date can't be in the future\./);
-    expect((await reply("today", "45,100")).prompt).toMatch(
+    expect((await reply("4 Dec 2026")).note).toMatch(/^The date can't be in the future\./);
+    expect((await reply("today", "45,100")).note).toMatch(
       /^The odometer must be higher than the last reading, 45,210 km\./,
     );
     // A supplier's phone number is never shown.
@@ -255,11 +255,11 @@ describe("fleet entries", () => {
     const cost = await reply("today", "Oil change", "In-house");
     expect(cost.prompt).toBe("What was the labour cost? Skip if none.");
     const zero = await reply("skip", "skip");
-    expect(zero.prompt).toMatch(/^Enter the labour or parts cost; they can't both be zero\./);
+    expect(zero.note).toMatch(/^Enter the labour or parts cost; they can't both be zero\./);
     const workshop = await reply("change done by", "Outside workshop");
     expect(workshop.prompt).toBe("Which workshop did the work?");
     // The invoice number now applies too; then the summary still needs a cost.
-    expect((await reply("SUP-001", "INV-77")).prompt).toMatch(/^Enter the labour or parts cost/);
+    expect((await reply("SUP-001", "INV-77")).note).toMatch(/^Enter the labour or parts cost/);
     await reply("change labour", "1,500");
     expect(await reply("confirm")).toMatchObject({ state: "completed", result: { label: "MNT-0151" } });
     expect(fleet.createMaintenance).toHaveBeenCalledWith(

@@ -35,6 +35,8 @@ export const assistantConversationListLimit = 50;
 /** Messages a conversation may hold (each question and each answer is one). */
 export const assistantConversationMessageLimit = 400;
 export const assistantConversationTitleLimit = 120;
+/** Days a conversation is kept after its last message; the worker deletes older ones with their messages. */
+export const assistantConversationRetentionDays = 180;
 
 const identity = z.string().trim().min(1).max(128);
 const question = z.string().trim().min(1).max(assistantQuestionLimit);

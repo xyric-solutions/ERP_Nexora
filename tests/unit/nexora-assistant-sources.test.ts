@@ -286,9 +286,9 @@ describe("fixed asset from a posted amount", () => {
     const cost = await reply("cat-vehicles", "SUP-001", "Delivery van");
     expect(cost.choices).toEqual([{ label: "350,000", value: "350000.00000000" }]);
     const tooMuch = await reply("400000", "Used", "2 Dec 2026", "skip");
-    expect(tooMuch.prompt).toMatch(/^The cost is more than the 350,000 still available on BP-2026-00000321\./);
+    expect(tooMuch.note).toMatch(/^The cost is more than the 350,000 still available on BP-2026-00000321\./);
     const early = await reply("change cost", "350,000");
-    expect(early.prompt).toMatch(/^The date can't be before 3 Dec 2026, when BP-2026-00000321 was posted\./);
+    expect(early.note).toMatch(/^The date can't be before 3 Dec 2026, when BP-2026-00000321 was posted\./);
     const done = await reply("change in service from", "today", "confirm");
     expect(done).toMatchObject({ state: "completed", result: { source: "asset", label: "FA-121" } });
     expect(repository.create).toHaveBeenCalledWith(
