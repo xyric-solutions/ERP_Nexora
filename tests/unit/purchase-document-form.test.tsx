@@ -253,14 +253,113 @@ describe("Persisted Purchase creation and approval form", () => {
       "Saved custom service",
     );
   });
-  it("updates the RFQ breakdown for discounts and taxed freight", async () => {
-    harness.api.getPurchaseDocument.mockResolvedValue({ ...record(), kind: "rfq" });
+  it("keeps RFQ lines compact and preserves saved accounting and amount data when editing", async () => {
+    const originalLine = {
+      ...record().lines[0],
+      product_id: "product-one",
+      product_name: "Oil",
+      item_code: "PRD-004",
+      nominal_account_id: "product-account",
+      discount_amount: "1.00",
+      tax_percent: "5",
+    };
+    const rfq = {
+      ...record(),
+      kind: "rfq",
+      invited_supplier_ids: ["supplier-one"],
+      lines: [originalLine, { ...originalLine, id: "line-two" }],
+    };
+    harness.api.getPurchaseDocument.mockResolvedValue(rfq);
+    harness.api.savePurchaseDocument.mockImplementation(async (_id, input) => ({
+      record: { ...rfq, ...input, version: 2 },
+    }));
+    await act(async () =>
+      root.render(
+        <PurchaseDocumentForm
+          {...props}
+          kind="rfq"
+          reference="purchase-one"
+          options={{
+            ...props.options,
+            nominals: [
+              { id: "product-account", code: "5001", name: "Product expense", type: "expense", fixed_asset: false },
+            ],
+          }}
+        />,
+      ),
+    );
+    await settle();
+    expect([...container.querySelectorAll("thead th:not(.hidden)")].map((cell) => cell.textContent)).toEqual([
+      "Product code · name",
+      "Description *",
+      "Unit *",
+      "Quantity *",
+      "Actions",
+    ]);
+    expect(container.querySelectorAll("colgroup col")).toHaveLength(5);
+    for (const label of ["nominal account", "unit price", "tax percent", "tax definition", "discount"])
+      expect(container.querySelector(`[aria-label="Line 1 ${label}"]`)).toBeNull();
+    const unit = container.querySelector('[aria-label="Line 1 unit"]')!;
+    const quantity = container.querySelector('[aria-label="Line 1 quantity"]')!;
+    expect(unit.compareDocumentPosition(quantity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const remove = container.querySelector<HTMLButtonElement>('[aria-label="Delete line 2"]')!;
+    expect(remove.querySelector("svg")).not.toBeNull();
+    expect(remove.textContent).toBe("");
+    await act(async () => remove.click());
+    expect(container.querySelector('[aria-label="Line 2 quantity"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Delete line 1"]')).toHaveProperty("disabled", true);
+    change("Line 1 quantity", "2");
+    await click("Save Draft");
+    expect(harness.api.savePurchaseDocument).toHaveBeenCalledWith(
+      "purchase-one",
+      expect.objectContaining({ lines: [expect.objectContaining({ ...originalLine, quantity: "2" })] }),
+      "test-csrf",
+      expect.any(String),
+    );
+  });
+  it("updates the Order breakdown for discounts and taxed freight", async () => {
+    harness.api.getPurchaseDocument.mockResolvedValue({ ...record(), kind: "order" });
     harness.api.savePurchaseDocument.mockImplementation(async (_id, input) => ({
       record: { ...record(), ...input, version: 2, total_amount: "22.50" },
     }));
-    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="rfq" reference="purchase-one" />));
+    await act(async () =>
+      root.render(
+        <PurchaseDocumentForm
+          {...props}
+          kind="order"
+          reference="purchase-one"
+          options={{
+            ...props.options,
+            nominals: [
+              { id: "product-account", code: "5001", name: "Product expense", type: "expense", fixed_asset: false },
+            ],
+          }}
+        />,
+      ),
+    );
     await settle();
+    expect([...container.querySelectorAll("thead th:not(.hidden)")].map((cell) => cell.textContent)).toEqual([
+      "Product code · name",
+      "Description *",
+      "Unit *",
+      "Quantity *",
+      "Unit price",
+      "Discount",
+      "Tax %",
+      "Amount",
+      "Actions",
+    ]);
+    expect(container.querySelectorAll("colgroup col")).toHaveLength(9);
+    expect(container.querySelector('[aria-label="Line 1 nominal account"]')).toBeNull();
+    const price = container.querySelector('[aria-label="Line 1 unit price"]')!;
+    const discount = container.querySelector('[aria-label="Line 1 discount"]')!;
+    expect(price.closest("td")).not.toBe(discount.closest("td"));
+    const unit = container.querySelector('[aria-label="Line 1 unit"]')!;
+    const quantity = container.querySelector('[aria-label="Line 1 quantity"]')!;
+    expect(unit.compareDocumentPosition(quantity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     change("Line 1 quantity", "2");
+    const lineAmount = container.querySelector('[aria-label="Line 1 amount"]')!;
+    expect(lineAmount.textContent).toBe("USD 20.00");
     change("Line 1 tax percent", "10");
     change("Line 1 discount", "2.00");
     change("Overall purchase discount", "3.00");
@@ -274,9 +373,27 @@ describe("Persisted Purchase creation and approval form", () => {
     expect(summary.textContent).toContain("Total TaxUSD 2.50");
     expect(summary.textContent).toContain("Additional ChargesUSD 5.00");
     expect(summary.textContent).toContain("Grand TotalUSD 22.50");
+    expect(lineAmount.textContent).toBe("USD 16.50");
     change("Line 1 unit price", "");
     expect(summary.textContent).toContain("Grand Total—");
     expect(summary.textContent).not.toContain("22.50");
+    expect(lineAmount.textContent).toBe("—");
+  });
+  it("rounds the PO line amount with the shared purchase calculation and rejects excess discounts", async () => {
+    harness.api.getPurchaseDocument.mockResolvedValue({ ...record(), kind: "order" });
+    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="order" reference="purchase-one" />));
+    await settle();
+    change("Line 1 quantity", "1.25");
+    change("Line 1 unit price", "10.01");
+    change("Line 1 discount", "0.03");
+    change("Line 1 tax percent", "17.5");
+    const amount = container.querySelector('[aria-label="Line 1 amount"]')!;
+    expect(amount.textContent).toBe("USD 14.66");
+    change("Line 1 discount", "99.00");
+    expect(amount.textContent).toBe("—");
+    expect(container.textContent).toContain("Line discount cannot exceed the line subtotal.");
+    change("Line 1 discount", "0.03");
+    expect(amount.textContent).toBe("USD 14.66");
   });
   it("searches the real directory adapter inside the product dropdown without an external search", async () => {
     prepareComboboxDom();
@@ -328,6 +445,78 @@ describe("Persisted Purchase creation and approval form", () => {
     await act(async () => enterCustom.click());
     expect(container.querySelector('[aria-label="Line 1 item code"]')).toHaveProperty("value", "");
     expect(container.querySelector('[aria-label="Line 1 product name"]')).toHaveProperty("value", "");
+  });
+  it("shows calculated Bill columns while retaining inherited terms and hidden accounting on save", async () => {
+    const invoice = {
+      ...record(),
+      kind: "bill",
+      supplier_id: "supplier-a",
+      reference: "INV-1",
+      bill_date: "2026-11-01",
+      discount_amount: "3.00",
+      lines: [
+        {
+          ...record().lines[0],
+          quantity: "2",
+          discount_amount: "2.00",
+          tax_percent: "10",
+          nominal_account_id: "product-account",
+        },
+      ],
+    };
+    harness.api.getPurchaseDocument.mockResolvedValue(invoice);
+    harness.api.savePurchaseDocument.mockImplementation(async (_id, input) => ({
+      record: { ...invoice, ...input, version: 2 },
+    }));
+    await act(async () =>
+      root.render(
+        <PurchaseDocumentForm
+          {...props}
+          kind="bill"
+          reference="purchase-one"
+          options={{
+            ...props.options,
+            nominals: [
+              { id: "product-account", code: "5001", name: "Product expense", type: "expense", fixed_asset: false },
+            ],
+          }}
+        />,
+      ),
+    );
+    await settle();
+    expect([...container.querySelectorAll("thead th:not(.hidden)")].map((cell) => cell.textContent)).toEqual([
+      "Product code · name",
+      "Description *",
+      "Unit *",
+      "Quantity *",
+      "Unit price",
+      "Discount",
+      "Tax %",
+      "Amount",
+      "Actions",
+    ]);
+    expect(container.querySelectorAll("colgroup col")).toHaveLength(9);
+    expect(container.querySelector('[aria-label="Line 1 nominal account"]')).toBeNull();
+    expect(container.textContent).not.toContain("Default purchase accounting");
+    for (const field of ["unit price", "discount", "tax percent"])
+      expect(container.querySelector(`[aria-label="Line 1 ${field}"]`)).toHaveProperty("disabled", true);
+    const price = container.querySelector('[aria-label="Line 1 unit price"]')!;
+    const discount = container.querySelector('[aria-label="Line 1 discount"]')!;
+    expect(price.closest("td")).not.toBe(discount.closest("td"));
+    const amount = container.querySelector('[aria-label="Line 1 amount"]')!;
+    expect(amount.textContent).toBe("USD 16.50");
+    change("Line 1 quantity", "3");
+    expect(amount.textContent).toBe("USD 27.50");
+    change("Line 1 quantity", "");
+    expect(amount.textContent).toBe("—");
+    change("Line 1 quantity", "2");
+    await click("Save Draft");
+    expect(harness.api.savePurchaseDocument).toHaveBeenCalledWith(
+      "purchase-one",
+      expect.objectContaining({ discount_amount: "3.00", lines: [expect.objectContaining(invoice.lines[0])] }),
+      "test-csrf",
+      expect.any(String),
+    );
   });
   it("reopens bill dates, recalculates terms from bill date and saves manual due dates", async () => {
     const invoice = {

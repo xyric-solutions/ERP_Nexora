@@ -89,6 +89,8 @@ export function PurchaseDocumentForm({
     notify = useActionFeedback(),
     step = purchaseSteps.find((item) => item.kind === kind)!;
   const payment = kind === "payment" || kind === "multi_payment";
+  const unpricedLines = kind === "request" || kind === "rfq";
+  const pricedLineColumns = kind === "order" || kind === "bill";
   const [assetOptions, setAssetOptions] = useState<AssetOptions | null>(null),
     [assetOptionsError, setAssetOptionsError] = useState(""),
     [assetLineIndex, setAssetLineIndex] = useState<number | null>(null);
@@ -1536,16 +1538,28 @@ export function PurchaseDocumentForm({
             <fieldset disabled={!editable || busy} className="m-0 min-w-0 border-0 p-0">
               <NativeTable
                 data-print-lines
-                className={`w-full table-fixed border-collapse text-sm print:min-w-0 print:table-auto ${kind === "request" ? "min-w-[680px]" : "min-w-[940px]"}`}
+                className={`w-full table-fixed border-collapse text-sm print:min-w-0 print:table-auto ${unpricedLines ? "min-w-[680px]" : pricedLineColumns ? "min-w-[1240px]" : "min-w-[940px]"}`}
               >
                 <colgroup className="print:hidden">
-                  {kind === "request" ? (
+                  {unpricedLines ? (
                     <>
                       <col className="w-[30%]" />
                       <col className="w-[30%]" />
                       <col className="w-[15%]" />
                       <col className="w-[15%]" />
                       <col className="w-[10%]" />
+                    </>
+                  ) : pricedLineColumns ? (
+                    <>
+                      <col className="w-[22%]" />
+                      <col className="w-[20%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[9%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[9%]" />
+                      <col className="w-[4%]" />
                     </>
                   ) : (
                     <>
@@ -1570,8 +1584,12 @@ export function PurchaseDocumentForm({
                     {[
                       "Product code · name",
                       "Description *",
-                      ...(kind === "request" ? ["Unit *", "Quantity *"] : ["Quantity *", "Unit *"]),
-                      ...(kind === "request" ? [] : ["Unit price", "Tax %"]),
+                      ...(unpricedLines || pricedLineColumns ? ["Unit *", "Quantity *"] : ["Quantity *", "Unit *"]),
+                      ...(unpricedLines
+                        ? []
+                        : pricedLineColumns
+                          ? ["Unit price", "Discount", "Tax %", "Amount"]
+                          : ["Unit price", "Tax %"]),
                       "Actions",
                     ].map((label) => (
                       <th
@@ -1586,6 +1604,17 @@ export function PurchaseDocumentForm({
                 </thead>
                 <tbody>
                   {input.lines.map((line, index) => {
+                    const lineAmount = breakdown?.lines[index]?.total;
+                    const discountInput = (
+                      <Input
+                        id={`purchase-discount-${line.id ?? index}`}
+                        aria-label={`Line ${index + 1} discount`}
+                        disabled={sourceLocked}
+                        inputMode="decimal"
+                        value={line.discount_amount ?? "0.00"}
+                        onChange={(event) => updateLine(index, { discount_amount: event.target.value })}
+                      />
+                    );
                     const quantityCell = (
                       <td className="p-2">
                         <Input
@@ -1757,37 +1786,6 @@ export function PurchaseDocumentForm({
                               ))}
                             </NativeSelect>
                           ) : null}
-                          {["rfq", "order", "bill"].includes(kind) && options.nominals?.length ? (
-                            <NativeSelect
-                              className={`${purchaseSelectClass} mt-2`}
-                              aria-label={`Line ${index + 1} nominal account`}
-                              value={line.nominal_account_id ?? ""}
-                              onChange={(event) => {
-                                if (
-                                  line.asset_registration &&
-                                  !window.confirm("Changing the nominal clears the saved asset details. Continue?")
-                                )
-                                  return;
-                                const category = assetOptions?.categories.find(
-                                  (value) => value.active && value.asset_account_id === event.target.value,
-                                );
-                                updateLine(index, {
-                                  nominal_account_id: event.target.value || undefined,
-                                  asset_category_id: category?.id,
-                                  create_fixed_asset: false,
-                                  asset_registration: undefined,
-                                });
-                              }}
-                            >
-                              <option value="">Default purchase accounting</option>
-                              {options.nominals.map((nominal) => (
-                                <option key={nominal.id} value={nominal.id}>
-                                  {nominal.code} · {nominal.name}
-                                  {nominal.fixed_asset ? " · Fixed Asset" : ""}
-                                </option>
-                              ))}
-                            </NativeSelect>
-                          ) : null}
                           {kind !== "request" && (
                             <PurchaseBudgetFields
                               line={line}
@@ -1853,7 +1851,7 @@ export function PurchaseDocumentForm({
                             </div>
                           ) : null}
                         </td>
-                        {kind !== "request" && quantityCell}
+                        {!unpricedLines && !pricedLineColumns && quantityCell}
                         <td className="p-2">
                           {line.product_id && kind === "request" ? (
                             <ProductUnitSelect
@@ -1897,8 +1895,8 @@ export function PurchaseDocumentForm({
                             </>
                           )}
                         </td>
-                        {kind === "request" && quantityCell}
-                        {kind !== "request" && (
+                        {(unpricedLines || pricedLineColumns) && quantityCell}
+                        {!unpricedLines && (
                           <>
                             <td className="p-2">
                               <Input
@@ -1908,21 +1906,17 @@ export function PurchaseDocumentForm({
                                 value={line.unit_price}
                                 onChange={(event) => updateLine(index, { unit_price: event.target.value })}
                               />
-                              <label
-                                htmlFor={`purchase-discount-${line.id ?? index}`}
-                                className="mt-2 grid gap-1 text-xs text-muted-foreground"
-                              >
-                                Line discount
-                                <Input
-                                  id={`purchase-discount-${line.id ?? index}`}
-                                  aria-label={`Line ${index + 1} discount`}
-                                  disabled={sourceLocked}
-                                  inputMode="decimal"
-                                  value={line.discount_amount ?? "0.00"}
-                                  onChange={(event) => updateLine(index, { discount_amount: event.target.value })}
-                                />
-                              </label>
+                              {!pricedLineColumns && (
+                                <label
+                                  htmlFor={`purchase-discount-${line.id ?? index}`}
+                                  className="mt-2 grid gap-1 text-xs text-muted-foreground"
+                                >
+                                  Line discount
+                                  {discountInput}
+                                </label>
+                              )}
                             </td>
+                            {pricedLineColumns && <td className="p-2">{discountInput}</td>}
                             <td className="p-2">
                               <Input
                                 aria-label={`Line ${index + 1} tax percent`}
@@ -1974,18 +1968,31 @@ export function PurchaseDocumentForm({
                                 </NativeSelect>
                               )}
                             </td>
+                            {pricedLineColumns && (
+                              <td className="p-2">
+                                <output
+                                  aria-label={`Line ${index + 1} amount`}
+                                  className="block py-2 text-right tabular-nums"
+                                >
+                                  {lineAmount !== undefined
+                                    ? `${input.currency} ${formatPurchaseMoney(lineAmount)}`
+                                    : "—"}
+                                </output>
+                              </td>
+                            )}
                           </>
                         )}
                         <td className="p-2 print:hidden">
                           <Button
                             type="button"
                             variant="ghost"
-                            size="sm"
-                            aria-label={`${kind === "request" ? "Delete" : "Remove"} line ${index + 1}`}
+                            size="icon-sm"
+                            aria-label={`Delete line ${index + 1}`}
+                            title={`Delete line ${index + 1}`}
                             disabled={input.lines.length === 1}
                             onClick={() => change({ lines: input.lines.filter((_, i) => i !== index) })}
                           >
-                            {kind === "request" ? <Trash2 aria-hidden="true" className="size-4" /> : "Remove"}
+                            <Trash2 aria-hidden="true" />
                           </Button>
                         </td>
                       </tr>

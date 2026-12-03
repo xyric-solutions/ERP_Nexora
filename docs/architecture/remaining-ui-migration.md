@@ -10350,3 +10350,99 @@ Remaining / resume point:
   `tmp/purchase-field-alignment/`, with browser results in `3000/` and `3200/`.
   Safe resume: refresh either local web address. The unrelated duplicate runtime
   migration version 3 remains outstanding; this UI change needs no migration.
+
+## 2026-12-03 - Compact RFQ product lines
+
+- Updated `purchase-document-form.tsx`: Request for Quotation now shares the
+  Purchase Request five-column layout (Product code/name, Description, Unit,
+  Quantity, Actions). Removed RFQ line account, unit price, tax and line discount
+  controls. Purchase Order and Bill pricing/account controls remain available.
+- Shared Purchase line delete actions now use the existing Trash2 icon and
+  icon-sized Button with an accessible Delete line label/title. Preserved the
+  last-line guard, row deletion callback, source line/unit identities, budget
+  dimensions, inherited nominal/amount/tax/discount data, document totals,
+  document-level adjustments, approval workflows and print attributes. No CSS
+  files were added or retired and no API/schema/posting behavior changed.
+- Added RFQ save/deletion regression coverage and moved the existing editable
+  line-price/discount calculation scenario to Order, where those controls remain.
+  `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx tests/unit/product-unit-select.test.tsx`
+  passes 35 tests. `npm.cmd run typecheck`, `npm.cmd run build:web`, targeted
+  ESLint, Prettier check, theme audit write/check and `git diff --check` pass.
+- `playwright test tests/e2e/purchase-flow-layout.spec.ts --workers=1` passes all
+  ten scenarios on the packaged production build: RFQ at 390/768/1440 in both
+  themes and the existing linked Bill/Receipt workflows. The initial new fixture
+  incorrectly returned the request-only expected_version field; it was corrected
+  and the entire suite rerun successfully. RFQ cases verify five visible columns,
+  keyboard scrolling, icon deletion, last-line guard, and saved data preservation.
+- Packaged the verified standalone web runtime under `tmp/rfq-line-cleanup/`,
+  switched both local web listeners (3000/3200), and updated only the web branch
+  of `tmp/latest-local-runtime/start.ps1`. Build ID: `Gn1EJNQzb5HUDG5E_qCoT`.
+  Desktop/light on 3000 and mobile/dark on 3200 each pass an additional live
+  browser smoke test. API 4000, database records and financial posting were not
+  changed. Browser writes are fixtures; no business document was saved by testing.
+- Evidence: `tmp/rfq-line-cleanup/{browser,live-3000,live-3200}/`; rollback metadata
+  and the previous launcher are retained beside the packaged runtime. The latest
+  existing approver alignment and product-unit selector behavior were preserved.
+  Safe resume: use this local web release on either port; the API remains on the
+  existing Bank approve/post release. Refresh any tab holding the previous bundle.
+
+## 2026-12-03 - Purchase Order columns and calculated line amounts
+
+- Updated `purchase-document-form.tsx`: removed the PO line account override and
+  placed Unit before Quantity. PO columns are Product code/name, Description,
+  Unit, Quantity, Unit price, Discount, Tax %, Amount, Actions. Line discount has
+  its own column. Existing RFQ/Request layouts and Bill account controls remain.
+- The read-only line Amount uses `purchaseTotals(...).lines[index].total`, the
+  existing exact-decimal calculation shared with the server. It includes line
+  discount, allocated document discount, tax and rounding, excludes separate
+  charges, and displays an em dash on incomplete/invalid document amounts.
+  Existing product/source/unit/account references, save contracts, document
+  adjustments, tax lookup controls, deletion guards and print data were preserved.
+- Verification passed: `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx tests/unit/purchase-amounts.test.ts tests/unit/product-unit-select.test.tsx`
+  (52 tests), `npm.cmd run typecheck`, `npm.cmd run build:web`, changed-file ESLint,
+  Prettier checks, theme audit write/check and `git diff --check`.
+- `playwright test tests/e2e/purchase-flow-layout.spec.ts --workers=1` passes 16
+  scenarios: PO and RFQ at 390/768/1440px in light/dark and existing linked
+  Bill/Receipt flows. Checks cover nine PO columns, no account selector, separate
+  discount cell, live amount recalculation/invalid input, saved references and
+  amounts, source unit order, row deletion, keyboard scrolling and page overflow.
+  Axe on the PO form reports no violations.
+- Activated the packaged standalone web build on both local ports 3000/3200 and
+  updated the web launcher branch to `tmp/po-line-layout/start.ps1`. Build ID:
+  `GJv4fYLm40Wvxdd4dbUvs`. Additional desktop/light (3000) and mobile/dark (3200)
+  PO browser checks pass, including `(12 × 12.50 - 2.50) + 10% tax = USD 162.25`.
+  Evidence and rollback metadata: `tmp/po-line-layout/`. Browser requests use
+  fixtures; no live business document, account assignment or posting was changed.
+- No new CSS, dependencies, database migration, contract change or API deployment
+  was needed. API 4000 stays on its existing release. The preview on port 3266
+  was stopped after validation; refresh existing tabs to load the new web bundle.
+
+## 2026-12-03 - Bill columns and automatic purchase accounting
+
+- Bills now reuse the Order's nine-column presentation: Product code/name,
+  Description, Unit, Quantity, Unit price, Discount, Tax %, Amount, Actions.
+  Discount has its own cell; Amount uses the shared `purchaseTotals` line total,
+  including line discount, allocated document discount, tax and rounding.
+- Removed the Bill line nominal-account selector. Existing account IDs remain
+  in saved inputs and the server's account resolution is unchanged. Asset category
+  selection and asset-registration controls remain available. Source locks on
+  Bill unit price, discount and tax, tax lookup controls, quantity editing, budget
+  dimensions, lifecycle actions, printable data and existing RFQ/Order work were
+  preserved. No API, migration, dependency or stylesheet change was needed.
+- Passed `npm.cmd run build` (typecheck and production build),
+  `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx tests/unit/product-unit-select.test.tsx`
+  (37 tests), changed-file ESLint, Prettier check, theme audit write/check,
+  Impeccable detector (no findings), and `git diff --check`.
+- `playwright test tests/e2e/purchase-flow-layout.spec.ts --workers=1` passed all
+  18 fixture-based scenarios against the packaged production build. Six Bill
+  cases cover 390/768/1440px in light/dark, the nine columns, separate Discount,
+  calculated Amount, hidden account control, inherited locks, accessibility,
+  responsive scrolling and linked Bill/Receipt navigation. The unit regression
+  also verifies recalculation, invalid input and preservation of a hidden account
+  on save. No browser test writes reached a business API.
+- Activated standalone build `WTMPH3jIA7xebOoAcL5Xs` on local ports 3000/3200;
+  all six Bill cases passed again on each address. Updated only the local web
+  launcher to `tmp/bill-line-layout/start.ps1`. API 4000 was preserved and its 20
+  readiness checks remain `ok`. Evidence, source baseline and rollback metadata
+  are under `tmp/bill-line-layout/`; the temporary preview on 3265 was stopped.
+  Safe resume: refresh either local web address to load the new bundle.
