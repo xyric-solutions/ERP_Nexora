@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { procurementLookupQuerySchema, purchaseLineSchema, savePurchaseInputSchema } from "@nexora/contracts";
+import {
+  procurementLookupQuerySchema,
+  purchaseLineSchema,
+  purchaseQuerySchema,
+  savePurchaseInputSchema,
+} from "@nexora/contracts";
 import {
   amountField,
   choiceField,
@@ -11,9 +16,11 @@ import {
   textField,
   times,
   valueOf,
+  type ActionContext,
   type ActionDefinition,
   type FieldValues,
   type ReadBack,
+  type RecordChoice,
 } from "./fields.js";
 
 /** Purchase requests saved as drafts through the procurement repository (assistant plan, Phase 7, wave B). */
@@ -136,4 +143,138 @@ export const purchaseRequestCreate: ActionDefinition = {
   expect: (values) => ({ lines: String(linesOf(values, "lines").length), total: estimate(values), state: "draft" }),
   nextStep:
     "Next step: open it in Purchases, choose an approver and submit it for approval. Once approved, it can become an RFQ or a purchase order.",
+};
+
+// ——— Purchase orders (wave C): only from an approved purchase request or RFQ ———
+
+type Source = Awaited<ReturnType<NonNullable<ActionContext["sources"]["purchases"]>["get"]>>;
+
+/** Approved requests and RFQs a purchase order can start from. */
+async function orderSources(action: ActionContext, search: string): Promise<RecordChoice[]> {
+  const lists = await Promise.all(
+    (["request", "rfq"] as const).map((kind) =>
+      action.sources.purchases!.list(
+        action.context,
+        purchaseQuerySchema.parse({ company_id: action.company, kind, state: "approved", search, limit: 25 }),
+      ),
+    ),
+  );
+  return lists
+    .flatMap((list) => list.items)
+    .map((document) => ({
+      value: document.id,
+      code: document.code,
+      name: document.code,
+      label: `${document.code} · ${document.supplier_name ?? (document.kind === "rfq" ? "quotation" : "no supplier yet")} · ${
+        document.lines.length
+      } item${document.lines.length === 1 ? "" : "s"} · ${document.currency} ${money(document.total_amount)}`,
+      meta: {
+        supplier: document.supplier_id ?? "",
+        invited: document.kind === "rfq" ? document.invited_supplier_ids.join(",") : "",
+      },
+    }));
+}
+
+/** The supplier an order goes to when its source names exactly one. */
+const sourceSupplier = (meta: Record<string, string> | undefined) =>
+  meta?.supplier || (meta?.invited && !meta.invited.includes(",") ? meta.invited : "");
+
+export const purchaseOrderCreate: ActionDefinition = {
+  id: "purchase-order.create",
+  mode: "create",
+  noun: "purchase order",
+  label: "New purchase order",
+  permissions: ["procurement.document.create", "procurement.document.read", "procurement.vendor.read"],
+  available: (sources) => Boolean(sources.purchases),
+  async prepare(action) {
+    if ((await orderSources(action, "")).length) return undefined;
+    return {
+      status: "help",
+      message:
+        'A purchase order starts from an approved purchase request or RFQ, and there is none in this company yet. I can create a purchase request for you: say "Raise a purchase request". Once it is approved, ask me for the purchase order again.',
+      links: [],
+    };
+  },
+  fields: [
+    recordField(
+      "source",
+      "From",
+      "Which approved purchase request or RFQ is it for? Type its code.",
+      (action, search) => orderSources(action, search),
+      { noun: "approved request or RFQ" },
+    ),
+    recordField(
+      "supplier_id",
+      "Supplier",
+      "Which supplier is the order for?",
+      async (action, search, scope) => {
+        const invited = scope.values.source?.meta?.invited?.split(",").filter(Boolean) ?? [];
+        const directory = await action.sources.purchases!.suppliers(
+          action.context,
+          purchaseQuerySchema.parse({ company_id: action.company, search: invited.length ? "" : search, limit: 50 }),
+        );
+        const wanted = search.toLowerCase();
+        return (
+          directory.items
+            .filter((supplier) => supplier.status === "active" && supplier.risk_status !== "blocked")
+            // An RFQ's order goes to one of the suppliers it invited.
+            .filter((supplier) => !invited.length || invited.includes(supplier.id))
+            .filter((supplier) => !wanted || `${supplier.code} ${supplier.name}`.toLowerCase().includes(wanted))
+            .map((supplier) => ({
+              value: supplier.id,
+              code: supplier.code,
+              name: supplier.name,
+              label: `${supplier.code} · ${supplier.name}`,
+            }))
+        );
+      },
+      {
+        noun: "supplier",
+        applies: (scope) => Boolean(scope.values.source) && !sourceSupplier(scope.values.source?.meta),
+      },
+    ),
+    dateField("document_date", "Date", "What is the order date?"),
+  ],
+  async execute(action, values, key) {
+    const source: Source = await action.sources.purchases!.get(action.context, action.company, values.source!.value);
+    // The order copies the approved source as the purchase order screen does; the module checks every line again.
+    const input = savePurchaseInputSchema.parse({
+      company_id: action.company,
+      kind: "order",
+      source_id: source.id,
+      supplier_id: values.supplier_id?.value ?? (sourceSupplier(values.source?.meta) || null),
+      approver_id: source.request_approver_id ?? source.approver_id ?? null,
+      currency: source.currency,
+      document_date: values.document_date!.value,
+      ...(source.discount_amount ? { discount_amount: source.discount_amount } : {}),
+      ...(source.additional_charges?.length
+        ? {
+            additional_charges: source.additional_charges.map((charge) => ({
+              ...charge,
+              id: `charge-${randomUUID()}`,
+              source_charge_id: charge.id,
+            })),
+          }
+        : {}),
+      lines: source.lines.map((line) => ({ ...line, id: `line-${randomUUID()}`, source_line_id: line.id ?? null })),
+    });
+    return (await action.sources.purchases!.save(action.context, null, input, key, randomUUID())).record;
+  },
+  async readBack(action, id): Promise<ReadBack> {
+    const record = await action.sources.purchases!.get(action.context, action.company, id);
+    const amount = `${record.currency} ${money(record.total_amount)}`;
+    return {
+      name: `to ${record.supplier_name ?? "the supplier"} from ${record.source_code ?? "its source"} (${record.state}, ${amount})`,
+      evidence: {
+        source: "purchase-order",
+        record_id: record.id,
+        label: record.code,
+        detail: `${record.state === "draft" ? "Draft" : record.state} · ${record.supplier_name ?? ""} · ${amount}`,
+      },
+      facts: { source: record.source_id ?? "", state: record.state },
+    };
+  },
+  expect: (values) => ({ source: values.source!.value, state: "draft" }),
+  nextStep:
+    "Next step: open it in Purchases and submit it for approval. It goes to the request's approver; you can't approve your own order without self-approval rights.",
 };

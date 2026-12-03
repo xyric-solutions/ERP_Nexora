@@ -24,7 +24,9 @@ import {
 } from "./fields.js";
 import { bankingActions } from "./banking.js";
 import { journalCreate } from "./journals.js";
-import { purchaseRequestCreate } from "./purchases.js";
+import { assetCreate, assetImprovementCreate } from "./assets.js";
+import { employeeCreate } from "./people.js";
+import { purchaseOrderCreate, purchaseRequestCreate } from "./purchases.js";
 import { salesActions } from "./sales.js";
 
 export type {
@@ -457,5 +459,9 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   ...salesActions,
   purchaseRequestCreate,
   journalCreate,
+  purchaseOrderCreate,
+  assetCreate,
+  assetImprovementCreate,
+  employeeCreate,
 ];
 export const actionDefinition = (id: string) => actionDefinitions.find((definition) => definition.id === id);

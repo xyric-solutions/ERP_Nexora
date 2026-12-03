@@ -142,6 +142,8 @@ const sourceRoutes: Record<AssistantEvidence["source"], CitationRoute> = {
   "bank-receipt": bankTransactionRoute,
   "bank-transfer": bankTransactionRoute,
   employee: { moduleId: "hr", pageId: "employee-record" },
+  // A draft has no page of its own until HR approves it; the drafts list shows it.
+  "employee-draft": { moduleId: "hr", pageId: "employee-drafts" },
   "manufacturing-order": { moduleId: "manufacturing", pageId: manufacturingSections.orders.formPage },
   "production-plan": { moduleId: "manufacturing", pageId: manufacturingSections.plans.formPage },
   "bill-of-materials": { moduleId: "manufacturing", pageId: manufacturingSections.boms.formPage },

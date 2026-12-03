@@ -97,8 +97,17 @@ export async function answerAssistantQuestion(
   if (usesNonLatinScript(input.question) || usesRomanUrdu(input.question)) return languageUnsupported;
   const prior = input.prior_questions ?? (input.previous_question ? [input.previous_question] : []);
   // A plain request to create or change a record starts collecting it (stored conversations only).
-  const requested = sources.actions ? matchActionRequest(input.question) : undefined;
-  if (requested) return sources.actions!.start(input.question, requested.definition.id, requested.request);
+  const requested = matchActionRequest(input.question);
+  if (requested && sources.actions)
+    return sources.actions.start(input.question, requested.definition.id, requested.request);
+  // Without stored conversations (while impersonating) nothing is created, and a
+  // request carrying personal data is answered here rather than read by Gemini.
+  if (requested?.definition.private)
+    return {
+      status: "help",
+      message: "Employee drafts can be added from a saved conversation, by a user who is not impersonating.",
+      links: [],
+    };
   // The rule-based grammar runs first: exact, free and fast. Questions about how to
   // use Nexora or asking for advice go to Gemini first when it is available.
   const intent = sources.ai && asksForGuidance(input.question) ? null : parseAssistantQuestion(input.question, prior);
@@ -178,6 +187,8 @@ async function executeIntent(
         }
         const [match] = matches.values();
         if (!match || !intent.field) return answer([...matches.values()]);
+        // Record searches never return drafts, which only actions cite.
+        if (match.source === "employee-draft") return unavailable;
         // The question asked for one field of the single matching record: answer that field.
         const record = await readAssistantRecord(sources, context, company_id, {
           kind: "record",

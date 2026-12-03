@@ -229,6 +229,9 @@ const answerOf = async (
 
 /** Whether the user may do this at all, checked before any question is asked. */
 function refusal(definition: ActionDefinition, runtime: ActionRuntime): AssistantAnswer | undefined {
+  // Writes are never made on someone else's behalf.
+  if (runtime.action.context.realActorId || runtime.action.context.impersonationRequestId)
+    return help("I can't create or change records while you are impersonating another user.");
   if (!definition.available(runtime.action.sources))
     return help(`Creating or changing ${definition.noun}s isn't available here yet.`);
   const permissions = runtime.action.context.actor.permissions;

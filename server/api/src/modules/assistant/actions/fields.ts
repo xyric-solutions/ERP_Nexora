@@ -33,7 +33,12 @@ export interface ActionSources {
         "create" | "get" | "options" | "listNominalAccounts" | "workflowOptions"
       >
     | undefined;
-  purchases?: Pick<Dependency<"procurementRepository">, "save" | "get" | "options" | "products" | "list"> | undefined;
+  purchases?:
+    | Pick<Dependency<"procurementRepository">, "save" | "get" | "options" | "products" | "list" | "suppliers">
+    | undefined;
+  assets?: Pick<Dependency<"fixedAssetsService">, "repository" | "lifecycle" | "detail"> | undefined;
+  people?:
+    Pick<Dependency<"hrRepository">, "createEmployeeDraft" | "getEmployeeDraft" | "listOrganizationUnits"> | undefined;
   sales?: Pick<Dependency<"salesRepository">, "save" | "get" | "lookups"> | undefined;
   journals?: Pick<Dependency<"financeJournalRepository">, "create" | "get" | "options"> | undefined;
 }

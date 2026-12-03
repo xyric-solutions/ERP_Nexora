@@ -167,7 +167,8 @@ const entities = {
   },
   project: { names: ["reporting project", "project"], prefixes: ["prj"], fields: ["name", "status"] },
   location: { names: ["reporting location", "location", "city"], prefixes: ["loc", "cty"], fields: ["name", "status"] },
-} as const satisfies Record<AssistantEvidence["source"], Entity>;
+  // Drafts are cited only by actions (an employee draft has no record page until approved).
+} as const satisfies Record<Exclude<AssistantEvidence["source"], "employee-draft">, Entity>;
 
 export type RecordSource = keyof typeof entities;
 /** Each record source with its names (the first is its display name), code prefixes and readable fields. */

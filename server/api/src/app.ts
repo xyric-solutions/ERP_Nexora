@@ -604,6 +604,8 @@ export function createApp(dependencies: AppDependencies): Express {
             purchases: dependencies.procurementRepository,
             sales: dependencies.salesRepository,
             journals: dependencies.financeJournalRepository,
+            assets: dependencies.fixedAssetsService,
+            people: dependencies.hrRepository,
           },
         },
       }),

@@ -6,6 +6,8 @@ import type { ActionRequest } from "./engine.js";
 
 /** What people call each record, longest first, and the definition it belongs to. */
 const nouns: readonly (readonly [string, string])[] = [
+  ["purchase order", "purchase-order"],
+  ["po", "purchase-order"],
   ["purchase requisition", "purchase-request"],
   ["purchase request", "purchase-request"],
   ["requisition", "purchase-request"],
@@ -20,6 +22,10 @@ const nouns: readonly (readonly [string, string])[] = [
   ["bank receipt", "bank-receipt"],
   ["receipt", "bank-receipt"],
   ["expense", "expense"],
+  ["capital improvement", "asset-improvement"],
+  ["fixed asset", "asset"],
+  ["asset", "asset"],
+  ["employee", "employee"],
   ["manual journal", "journal"],
   ["journal entry", "journal"],
   ["journal", "journal"],
@@ -52,11 +58,26 @@ export function definitionForActionType(actionType: string | undefined): ActionD
 const quoted = `["“']?(.+?)["”']?`;
 const lead = `^(?:please |can you |could you |i want to |i need to |i'd like to |let'?s )?`;
 const createRequest = new RegExp(
-  `${lead}(?:create|add|make|set up|register|record|raise|enter|draft|prepare|book|issue) (?:a |an )?(?:new )?(${nounPattern})(?: draft)?(?: (?:called|named) ${quoted}| for ${quoted})?[.!?]?$`,
+  `${lead}(?:create|add|make|set up|register|record|raise|enter|draft|prepare|book|issue) (?:a |an )?(?:new )?(${nounPattern})(?: draft)?(?: (?:called|named) ${quoted}| for ${quoted}| from ${quoted})?[.!?]?$`,
   "i",
 );
 const updateRequest = new RegExp(
   `${lead}(?:update|change|edit|modify) (?:the )?(customer|client|supplier|vendor|product|item) ${quoted}[.!?]?$`,
+  "i",
+);
+
+/** "Add this payment to fixed assets", "Capitalise BP-2026-00000012 as a fixed asset". */
+const toFixedAssets = new RegExp(
+  `${lead}(?:add|register|record|capitali[sz]e|put|move)\\b.*\\b(?:to|as|into|under) (?:a |the )?fixed assets?[.!?]?$`,
+  "i",
+);
+/**
+ * Any request to add an employee. Whatever else it says (names, phone numbers) is
+ * personal data: the request is matched here so it never goes to Gemini, and the
+ * details are asked for one by one.
+ */
+const employeeRequest = new RegExp(
+  `${lead}(?:(?:add|create|register|enter|set up|make) (?:a |an |the )?(?:new )?(?:employee|staff member|hire|joiner)s?\\b|(?:hire|onboard)\\b)`,
   "i",
 );
 
@@ -69,16 +90,20 @@ export function matchActionRequest(
   question: string,
 ): { definition: ActionDefinition; request: ActionRequest } | undefined {
   const text = question.trim().replace(/\s+/g, " ");
+  if (employeeRequest.test(text)) return { definition: actionDefinition("employee.create")!, request: {} };
+  if (toFixedAssets.test(text)) return { definition: actionDefinition("asset.create")!, request: {} };
   const created = createRequest.exec(text);
   if (created) {
     const base = baseOf(created[1]!);
-    const [named, forWhom] = [created[2], created[3]];
+    const [named, forWhom, from] = [created[2], created[3], created[4]];
     const definition = base ? actionDefinition(`${base}.create`) : undefined;
     if (!definition) return undefined;
     // "called X" names a new customer, supplier or product; "for X" names a sales document's customer.
     if (named && !masters.has(base!)) return undefined;
     if (forWhom && !definition.fields.some((field) => field.key === "customer_id")) return undefined;
-    const fields = named ? { name: named } : forWhom ? { customer_id: forWhom } : undefined;
+    // "from X" names the approved request or RFQ a purchase order is made from.
+    if (from && !definition.fields.some((field) => field.key === "source")) return undefined;
+    const fields = named ? { name: named } : forWhom ? { customer_id: forWhom } : from ? { source: from } : undefined;
     return { definition, request: fields ? { fields } : {} };
   }
   const updated = updateRequest.exec(text);

@@ -42,6 +42,7 @@ export const assistantSourceSchema = z.enum([
   "bank-receipt",
   "bank-transfer",
   "employee",
+  "employee-draft",
   "manufacturing-order",
   "production-plan",
   "bill-of-materials",
