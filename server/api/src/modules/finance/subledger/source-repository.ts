@@ -1189,8 +1189,8 @@ export class SourceSubledgerRepository {
           "Later bank activity exists. Use the current posting date or a governed correction.",
           "BANK_DATE_CONFLICT",
         );
-      if (!deferBankCash && dbMinor(position.balance, scale) + cash < -dbMinor(account.overdraft_limit, scale))
-        reject("This payment exceeds the bank's available balance and approved overdraft.", "BANK_INSUFFICIENT_FUNDS");
+      if (!deferBankCash && cash < 0n && dbMinor(position.balance, scale) + cash < 0n)
+        reject("This payment exceeds the bank's available balance.", "BANK_INSUFFICIENT_FUNDS");
     };
     if (input.type === "reversal") {
       const original = await this.loadOperation(client, context.tenantId, input.company_id, input.operation_id);

@@ -1886,6 +1886,7 @@ export class SourceBankPaymentRepository {
         "The Bank Payment accounting operation could not be completed safely.",
       );
     const mapping: Partial<Record<FinancePostingError["code"], string>> = {
+      BANK_INSUFFICIENT_FUNDS: "BANK_INSUFFICIENT_FUNDS",
       FINANCE_PERIOD_CLOSED_POST_BLOCKED: "PAYMENT_PERIOD_LOCKED",
       FINANCE_PERIOD_UNAVAILABLE: "PAYMENT_PERIOD_LOCKED",
       FINANCE_EXCHANGE_RATE_MISSING: "PAYMENT_FX_RATE_UNAVAILABLE",

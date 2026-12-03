@@ -7,6 +7,8 @@ import type { AuthenticatedAccount } from "../../packages/auth/src/index.js";
 import { createDatabasePool, type DatabasePool } from "../../packages/db/src/index.js";
 import { migrateSourceSchema } from "../../packages/db/src/source-migrations.js";
 import { SourceBankTransferRepository } from "../../server/api/src/modules/banking/transfers/source-repository.js";
+import { SourceFinancePostingRepository } from "../../server/api/src/modules/finance/posting/source-repository.js";
+import { createFinanceTransactionClient } from "../../server/api/src/modules/finance/posting/types.js";
 import type { BankingActorContext } from "../../server/api/src/modules/banking/source-repository.js";
 import {
   ensureCompanyCurrencyFixture,
@@ -260,6 +262,33 @@ run("Bank Transfer governed repository", () => {
     await expect(repository.options(maker, { company_id: companyId })).resolves.toMatchObject({
       fx_policy_configured: true,
     });
+  });
+
+  it("rejects an unfunded bank withdrawal while allowing an incoming movement", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("select set_config('nexora.tenant_id',$1,true)", [sourceTestTenantId]);
+      const financeClient = await createFinanceTransactionClient(client);
+      const finance = new SourceFinancePostingRepository();
+      const line = {
+        accountId: sourceLedgerId,
+        debit: "0",
+        credit: "1",
+        currency: baseCurrency,
+        fxRate: null,
+        baseDebit: "0",
+        baseCredit: "1",
+        dimensions: {},
+      };
+      await expect(finance.checkBankFunds(financeClient, sourceTestTenantId, companyId, [line])).resolves.toBe(false);
+      await expect(
+        finance.checkBankFunds(financeClient, sourceTestTenantId, companyId, [{ ...line, debit: "1", credit: "0" }]),
+      ).resolves.toBe(true);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
   });
 
   it("runs create through reversal with independent approval, posting and balanced journals", async () => {

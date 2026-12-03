@@ -24,7 +24,7 @@ import {
   type FinanceTransactionClient,
 } from "./types.js";
 import { CompanyCurrencyAuthorityError } from "../currencies/company-authority.js";
-import {BudgetError} from "../../budget/transaction.js";
+import { BudgetError } from "../../budget/transaction.js";
 
 const amountScale = 8;
 const rateScale = 18;
@@ -73,13 +73,7 @@ function financeError(
 
 function mappedFinanceError(error: unknown): FinancePostingError {
   if (error instanceof FinancePostingError) return error;
-  if (
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    error.code === "23514" &&
-    "constraint" in error
-  ) {
+  if (error && typeof error === "object" && "code" in error && error.code === "23514" && "constraint" in error) {
     if (error.constraint === "finance_subledger_control_required")
       return new FinancePostingError(
         409,
@@ -95,7 +89,8 @@ function mappedFinanceError(error: unknown): FinancePostingError {
         { cause: error },
       );
   }
-  if(error instanceof BudgetError)return new FinancePostingError(error.status,"FINANCE_BUDGET_BLOCKED",error.message,{cause:error});
+  if (error instanceof BudgetError)
+    return new FinancePostingError(error.status, "FINANCE_BUDGET_BLOCKED", error.message, { cause: error });
   if (
     error &&
     typeof error === "object" &&
@@ -641,7 +636,7 @@ export class FinancePostingService {
     const key = internalKey(command, "post");
     if (!(await this.repository.assertTenantContext(client, command.tenantId)))
       throw financeError(500, "FINANCE_AUTHORITY_INVALID", "Finance tenant context is unavailable.");
-    await this.repository.lockBudget?.(client,command.tenantId,command.companyId);
+    await this.repository.lockBudget?.(client, command.tenantId, command.companyId);
     await this.repository.lockSource(client, command.tenantId, command.sourceType, command.sourceId);
     const replay = await this.repository.findEventByKey(client, command.tenantId, key);
     if (replay)
@@ -725,6 +720,12 @@ export class FinancePostingService {
       };
     });
     validateBalance(persisted);
+    if (!(await this.repository.checkBankFunds(client, command.tenantId, command.companyId, persisted)))
+      throw financeError(
+        409,
+        "BANK_INSUFFICIENT_FUNDS",
+        "The bank account has insufficient funds for this transaction.",
+      );
     const resolved: ResolvedPayload = {
       base_currency: base.code,
       exchange_rate_id: rate.id,
@@ -756,7 +757,7 @@ export class FinancePostingService {
     });
     await this.repository.insertJournalLines(client, command.tenantId, journalId, persisted);
     await this.repository.postJournal(client, command.tenantId, journalId, period.id, entryNumber);
-    await this.repository.applyBudget?.(client,{...command,journalId});
+    await this.repository.applyBudget?.(client, { ...command, journalId });
     await this.repository.transitionEvent(client, command.tenantId, eventId, "validated", "posted");
     return {
       accountingEventId: eventId,
@@ -812,7 +813,7 @@ export class FinancePostingService {
     const key = internalKey(command, "post");
     if (!(await this.repository.assertTenantContext(client, command.tenantId)))
       throw financeError(500, "FINANCE_AUTHORITY_INVALID", "Finance tenant context is unavailable.");
-    await this.repository.lockBudget?.(client,command.tenantId,command.companyId);
+    await this.repository.lockBudget?.(client, command.tenantId, command.companyId);
     await this.repository.lockSource(client, command.tenantId, command.sourceType, command.sourceId);
     const replay = await this.repository.findEventByKey(client, command.tenantId, key);
     if (replay)
@@ -957,6 +958,12 @@ export class FinancePostingService {
       };
     });
     validateMultiCurrencyBalance(persisted);
+    if (!(await this.repository.checkBankFunds(client, command.tenantId, command.companyId, persisted)))
+      throw financeError(
+        409,
+        "BANK_INSUFFICIENT_FUNDS",
+        "The bank account has insufficient funds for this transaction.",
+      );
     const resolved: ResolvedPayload = {
       base_currency: base.code,
       exchange_rate_id: null,
@@ -989,7 +996,7 @@ export class FinancePostingService {
     });
     await this.repository.insertJournalLines(client, command.tenantId, journalId, persisted);
     await this.repository.postJournal(client, command.tenantId, journalId, period.id, entryNumber);
-    await this.repository.applyBudget?.(client,{...command,journalId});
+    await this.repository.applyBudget?.(client, { ...command, journalId });
     await this.repository.transitionEvent(client, command.tenantId, eventId, "validated", "posted");
     return {
       accountingEventId: eventId,
@@ -1025,7 +1032,7 @@ export class FinancePostingService {
     const key = internalKey(command, "reverse");
     if (!(await this.repository.assertTenantContext(client, command.tenantId)))
       throw financeError(500, "FINANCE_AUTHORITY_INVALID", "Finance tenant context is unavailable.");
-    await this.repository.lockBudget?.(client,command.tenantId,command.companyId);
+    await this.repository.lockBudget?.(client, command.tenantId, command.companyId);
     await this.repository.lockSource(client, command.tenantId, command.sourceType, command.sourceId);
     const replay = await this.repository.findEventByKey(client, command.tenantId, key);
     if (replay) {
@@ -1112,6 +1119,8 @@ export class FinancePostingService {
     }));
     if (originalResolved.multi_currency === true) validateMultiCurrencyBalance(reversedLines);
     else validateBalance(reversedLines);
+    if (!(await this.repository.checkBankFunds(client, command.tenantId, command.companyId, reversedLines)))
+      throw financeError(409, "BANK_INSUFFICIENT_FUNDS", "The bank account has insufficient funds for this reversal.");
     const resolved: ResolvedPayload = { ...originalResolved, period_id: period.id, posting_date: reversalDate };
     const eventId = await this.repository.insertEvent(client, {
       tenantId: command.tenantId,
@@ -1144,7 +1153,7 @@ export class FinancePostingService {
     await this.repository.insertJournalLines(client, command.tenantId, journalId, reversedLines);
     await this.repository.postJournal(client, command.tenantId, journalId, period.id, entryNumber);
     await this.repository.markOriginalReversed(client, command.tenantId, command.originalJournalId, journalId);
-    await this.repository.applyBudget?.(client,{...command,journalId,postingDate:reversalDate});
+    await this.repository.applyBudget?.(client, { ...command, journalId, postingDate: reversalDate });
     await this.repository.transitionEvent(client, command.tenantId, eventId, "validated", "posted");
     return {
       accountingEventId: eventId,

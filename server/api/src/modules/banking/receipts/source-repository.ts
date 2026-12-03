@@ -1932,6 +1932,7 @@ export class SourceBankReceiptRepository {
         "The Bank Receipt accounting operation could not be completed safely.",
       );
     const mapping: Partial<Record<FinancePostingError["code"], string>> = {
+      BANK_INSUFFICIENT_FUNDS: "BANK_INSUFFICIENT_FUNDS",
       FINANCE_PERIOD_CLOSED_POST_BLOCKED: "RECEIPT_PERIOD_LOCKED",
       FINANCE_PERIOD_UNAVAILABLE: "RECEIPT_PERIOD_LOCKED",
       FINANCE_EXCHANGE_RATE_MISSING: "RECEIPT_FX_RATE_UNAVAILABLE",
