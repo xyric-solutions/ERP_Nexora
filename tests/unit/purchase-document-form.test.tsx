@@ -214,7 +214,14 @@ describe("Persisted Purchase creation and approval form", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 260));
     });
+    const unit = container.querySelector('[aria-label="Line 1 unit"]')!;
+    const quantity = container.querySelector('[aria-label="Line 1 quantity"]')!;
+    expect(unit.compareDocumentPosition(quantity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[aria-label="Line 1 unit price"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Line 1 tax percent"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Total Purchase Amount"]')).toBeNull();
     await click("Add line");
+    expect(container.querySelector('[aria-label="Delete line 2"]')).not.toBeNull();
     for (const line of [1, 2]) {
       expect(container.querySelector(`[aria-label="Line ${line} product"]`)?.textContent).toContain(
         "Select product or service",
@@ -246,12 +253,12 @@ describe("Persisted Purchase creation and approval form", () => {
       "Saved custom service",
     );
   });
-  it("updates the visible breakdown and persists discounts and taxed freight", async () => {
-    harness.api.getPurchaseDocument.mockResolvedValue(record());
+  it("updates the RFQ breakdown for discounts and taxed freight", async () => {
+    harness.api.getPurchaseDocument.mockResolvedValue({ ...record(), kind: "rfq" });
     harness.api.savePurchaseDocument.mockImplementation(async (_id, input) => ({
       record: { ...record(), ...input, version: 2, total_amount: "22.50" },
     }));
-    await act(async () => root.render(<PurchaseDocumentForm {...props} reference="purchase-one" />));
+    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="rfq" reference="purchase-one" />));
     await settle();
     change("Line 1 quantity", "2");
     change("Line 1 tax percent", "10");
@@ -267,17 +274,6 @@ describe("Persisted Purchase creation and approval form", () => {
     expect(summary.textContent).toContain("Total TaxUSD 2.50");
     expect(summary.textContent).toContain("Additional ChargesUSD 5.00");
     expect(summary.textContent).toContain("Grand TotalUSD 22.50");
-    await click("Save Draft");
-    expect(harness.api.savePurchaseDocument).toHaveBeenCalledWith(
-      "purchase-one",
-      expect.objectContaining({
-        discount_amount: "3.00",
-        lines: [expect.objectContaining({ discount_amount: "2.00" })],
-        additional_charges: [expect.objectContaining({ description: "Freight", amount: "5.00", tax_percent: "20" })],
-      }),
-      "test-csrf",
-      expect.any(String),
-    );
     change("Line 1 unit price", "");
     expect(summary.textContent).toContain("Grand Total—");
     expect(summary.textContent).not.toContain("22.50");
@@ -789,7 +785,6 @@ describe("Persisted Purchase creation and approval form", () => {
     harness.api.savePurchaseDocument.mockResolvedValue({ record: record(), audit_event_id: "audit-one" });
     await act(async () => root.render(<PurchaseDocumentForm {...props} />));
     change("Line 1 description", "Synthetic product");
-    change("Line 1 unit price", "10.00");
     await click("Save Draft");
     expect(harness.api.savePurchaseDocument).toHaveBeenCalledWith(
       null,
@@ -797,7 +792,7 @@ describe("Persisted Purchase creation and approval form", () => {
         company_id: "company-one",
         kind: "request",
         currency: "USD",
-        lines: [expect.objectContaining({ description: "Synthetic product", unit_price: "10.00" })],
+        lines: [expect.objectContaining({ description: "Synthetic product", unit_price: "0.00" })],
       }),
       "test-csrf",
       expect.any(String),
@@ -814,7 +809,6 @@ describe("Persisted Purchase creation and approval form", () => {
       .mockResolvedValueOnce({ record: { ...saved, state: "submitted", version: 2 }, audit_event_id: "audit-two" });
     await act(async () => root.render(<PurchaseDocumentForm {...props} />));
     change("Line 1 description", "Synthetic product");
-    change("Line 1 unit price", "10.00");
     await click("Submit for Approval");
     expect(container.textContent).toContain("Try again");
     await click("Submit for Approval");

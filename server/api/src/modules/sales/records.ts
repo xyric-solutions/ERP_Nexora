@@ -22,7 +22,7 @@ export const salesSourceProjection = `jsonb_build_object(
  'project_id',d.project_id,'location_id',d.location_id,'warehouse_id',d.warehouse_id,'approver_id',d.approver_id,
  'reference',d.details->>'reference','notes',d.details->>'notes','no_tax_reason',d.details->>'no_tax_reason',
  'discount_amount',d.details->>'discount_amount','payment_term',d.details->'payment_term','valid_until',d.details->'valid_until',
- 'recurrence',d.details->'recurrence','readiness',d.details->'readiness',
+ 'recurrence',d.details->'recurrence','readiness',sales_configuration_readiness(d.details),
  'net_amount',d.net_amount::text,'tax_amount',d.tax_amount::text,'total_amount',d.total_amount::text,
  'exchange_rate_id',d.exchange_rate_id,'exchange_rate',d.exchange_rate::text,'exchange_rate_date',d.exchange_rate_date::text,
  'created_at',d.created_at::text,'updated_at',d.updated_at::text,'lines',${lines})`;

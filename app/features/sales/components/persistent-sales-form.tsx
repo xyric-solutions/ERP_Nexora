@@ -171,9 +171,7 @@ export function PersistentSalesForm({
     if (lock.current) return;
     setError("");
     if (draft.approver_id && draft.approver_id === (existing?.record.maker_id ?? session?.user.id)) {
-      setError(
-        "You cannot select the creator as an independent reviewer. Choose Creator approval (no reviewer) in the Approver field, or select another eligible reviewer.",
-      );
+      setError("Choose your name for Creator approval in the Approver field, or select another eligible reviewer.");
       return;
     }
     if (lines.some((line) => !line.charge && !line.input.product_id)) {
@@ -575,7 +573,7 @@ export function PersistentSalesForm({
             </div>
           ) : (
             <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
-              <Field label="Untaxed treatment reason">
+              <Field label="Untaxed treatment reason (optional)">
                 <Textarea
                   aria-label="Untaxed treatment reason"
                   value={draft.no_tax_reason}

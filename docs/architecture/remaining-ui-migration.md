@@ -58,7 +58,6 @@
   deployed migration history and all 11 banking tests pass there. Earlier parallel
   cold-build runs exceeded the 60-second fixture setup; completed final runs passed.
 
-
 ## 2026-12-03 - Bank transfer posting and balance visibility
 
 - Added an explicit authorized Post Transfer action to the transfer register,
@@ -116,6 +115,24 @@
   already-applied password-recovery migration set. Reconcile migration identities
   with deployed ledgers before applying the newer assistant migrations; do not
   renumber applied history or change the live ledger to bypass the guard.
+
+## 2026-12-03 - Purchase request lines
+
+- Simplified the request line table to product, description, unit, quantity and an
+  accessible delete icon; request pricing, tax, accounting and adjustment controls
+  are no longer displayed. Other purchase document forms retain those controls.
+- Existing saved financial values and API contracts remain in place; changing a
+  product unit continues to clear its saved price after confirmation.
+- Activated the corrected UI on localhost:3000 using an isolated build based on
+  the current banking release. The previous server was serving an older packaged
+  snapshot. Verified the served request at 1440, 768 and 390 pixels in light/dark
+  themes: five aligned columns, Unit before Quantity, no price/tax/discount
+  controls, working delete action and no JavaScript errors. Browser checks used
+  isolated API fixtures and made no business writes. Evidence and restart helper:
+  `tmp/purchase-request-columns/activation-report.json`,
+  `tmp/purchase-request-columns/browser-results.json`,
+  `tmp/purchase-request-columns/{light,dark}-{1440,768,390}.png`,
+  `tmp/purchase-request-columns/start-current.ps1`.
 
 ## 2026-12-02 - SMTP password recovery implementation
 
@@ -10214,3 +10231,94 @@ Remaining / resume point:
   were explicitly approved and implemented with zero rounding tolerance, existing
   permissions and immutable audit evidence; `/register` remains the existing
   tenant-signup prototype.
+
+## 2026-12-03 - Sales approval and optional tax
+
+- Updated `persistent-sales-record.tsx` so approval and submission work with an
+  empty action note; the API receives a standard audit reason. Explicit notes
+  retain validation. Rejection, cancellation, correction and accounting still
+  require an entered reason. Creator and assigned-reviewer authority is preserved.
+- Updated the Sales form and lookup: the creator option includes the signed-in
+  user's name (including Super Admin), other eligible reviewers display their
+  names, and untaxed treatment notes are labelled optional. Selecting the creator
+  retains the existing unassigned-reviewer path; independent self review is blocked.
+- Removed mandatory untaxed notes from Sales normalization. Sales migration 0006
+  retains tax snapshot/amount validation while permitting zero-tax lines without
+  a note. Its readiness helper ignores only the exact retired tax warning on
+  existing documents, without changing records, versions or audit snapshots.
+  Stock/Finance posting controls and selected-tax resolution remain unchanged.
+- Verification passed: `npm.cmd run typecheck`, `npm.cmd run build:web`, the four
+  Sales unit suites (44 tests), changed-file ESLint, theme audit write/check,
+  `git diff --check`, and all six `sales-form-layout.spec.ts` browser scenarios at
+  390/768/1440px in light/dark mode. Browser evidence is under
+  `tmp/sales-approval/browser/`, using API transport fixtures and a fresh build
+  served on port 3214; the first run was stopped after detecting the old build
+  still served on port 3200. No stylesheets were added or retired.
+- The standard Sales integration command is blocked during fixture setup by two
+  existing runtime migration 0003 files. A test-only directory filter under
+  `tmp/sales-approval/` excludes `0003_password_recovery_email.forward.sql` while
+  retaining all Sales migrations. The isolated command
+  `npx.cmd vitest run --config tmp/sales-approval/vitest.integration.config.mts tests/integration/sales-persistence.test.ts`
+  passes all 25 PostgreSQL scenarios, including creator/named untaxed approval,
+  historical readiness, taxed accounting/credits, authorization and immutable audit.
+  The unrelated runtime migration files were not changed.
+- Safe resume: resolve the runtime migration numbering conflict, then apply Sales
+  migration 0006 before deploying/restarting the updated API and web. No existing
+  business database was migrated and no financial document was posted by this work.
+
+### Local activation follow-up
+
+- The initial handoff changed source only. The user was still reaching older
+  pinned builds: web from `tmp/purchase-request-columns/current-release/source`
+  and API from `tmp/bank-balance-posting/release/source`.
+- Created `tmp/sales-approval-live/release/source` from those active releases,
+  preserving their Purchase and Banking fixes, and overlaid only the five Sales
+  source files and Sales migration 0006. Built API and web successfully with
+  `powershell -NoProfile -ExecutionPolicy Bypass -File tmp/sales-approval-live/build.ps1`.
+- Applied only Sales migration 0006 through `migrateSourceModule(..., 'sales',
+  {throughVersion: 6})` using the existing protected local runtime configuration.
+  Confirmed the Sales business-record count and digest did not change. This
+  bypasses the unrelated runtime migration-number conflict without editing it.
+- Switched local web port 3000 and API port 4000 to this release and updated
+  `tmp/latest-local-runtime/start.ps1` so restart uses the same release. Build ID:
+  `_6JoMl5FJ-g90848G3o-V`. Preview ports 3254/4054 were stopped after verification.
+- Verified `node tmp/sales-approval-live/verify-browser.mjs http://127.0.0.1:3000`
+  (four light/dark desktop/mobile cases). The fixtures use actual QTN-001 details
+  read locally; browser writes are intercepted. Approval is enabled with an empty
+  note, sends the standard audit reason, and the dropdown shows Shoaib by name.
+- Verified `node tmp/sales-approval-live/verify-live.mjs`: served Sales bundle hash
+  matches the new build, all 20 API readiness checks pass, unauthenticated Sales
+  requests remain 401. `verify-quotation.mjs` validates actual QTN-001 approval,
+  zero tax, full database constraints and an audit entry inside a rolled-back
+  transaction. QTN-001 remains draft version 1; no business approval was committed.
+- The live independent-reviewer directory is empty: Shoaib is currently the only
+  available creator-approval option. Other accounts must already have active
+  company access and Sales approval permission to appear as independent reviewers.
+- Evidence and restart/rollback metadata: `tmp/sales-approval-live/`. Users should
+  refresh `http://localhost:3000`; the unrelated old test server on 3200 was left
+  untouched. No remote deployment, permission grant or financial posting occurred.
+
+### Second local activation follow-up
+
+- Replaced the remaining stale web listener on port 3200 (old process 19984)
+  with the same verified Sales release used on 3000. Both local web addresses
+  now serve the updated dropdown and approval button.
+- Found a separate live transport failure: the API allowed origins on port 3000
+  but returned no CORS approval headers for localhost/127.0.0.1 port 3200.
+  Updated only the local release configuration helper to append those two exact
+  loopback origins, retaining the existing allowlist, cookies and CSRF checks.
+  Restarted API 4000 and refreshed the local launcher runtime metadata.
+- `node tmp/sales-approval-live/verify-browser.mjs http://127.0.0.1:3200` passes
+  all four light/dark desktop/mobile cases. The workflow requests are fixtures;
+  no business approval was committed by the browser checks.
+- `node tmp/sales-approval-live/verify-origins.mjs --check` passes real API
+  preflight checks for both hostname forms on 3000/3200. An unrelated external
+  origin still receives no allow-origin header.
+- `node tmp/sales-approval-live/verify-transport.mjs` passes four real browser
+  cross-origin POST checks against API 4000 without mocked transport: each
+  receives a readable 401 response with no session, proving CORS works while
+  authentication remains enforced. `verify-live.mjs` and rolled-back actual
+  QTN-001 approval/database-constraint validation also pass after restart.
+- Preview API 4054 was stopped. Evidence is under `tmp/sales-approval-live/`.
+  Port 3200 is no longer an old test build; both 3000 and 3200 are now supported
+  local web listeners. Refresh any browser tab that has older JavaScript loaded.

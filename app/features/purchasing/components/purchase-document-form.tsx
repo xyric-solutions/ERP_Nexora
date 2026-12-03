@@ -6,6 +6,7 @@ import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
 import { ProductUnitSelect } from "@/features/inventory/components/product-unit-select";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import {
   savePurchaseRequestSchema,
   purchaseTotals,
@@ -1534,16 +1535,28 @@ export function PurchaseDocumentForm({
             <fieldset disabled={!editable || busy} className="m-0 min-w-0 border-0 p-0">
               <NativeTable
                 data-print-lines
-                className="w-full min-w-[940px] table-fixed border-collapse text-sm print:min-w-0 print:table-auto"
+                className={`w-full table-fixed border-collapse text-sm print:min-w-0 print:table-auto ${kind === "request" ? "min-w-[680px]" : "min-w-[940px]"}`}
               >
                 <colgroup className="print:hidden">
-                  <col className="w-[25%]" />
-                  <col className="w-[20%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[13%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
+                  {kind === "request" ? (
+                    <>
+                      <col className="w-[30%]" />
+                      <col className="w-[30%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[10%]" />
+                    </>
+                  ) : (
+                    <>
+                      <col className="w-[25%]" />
+                      <col className="w-[20%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[13%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[10%]" />
+                    </>
+                  )}
                 </colgroup>
                 <thead className="bg-muted text-left">
                   <tr>
@@ -1556,10 +1569,8 @@ export function PurchaseDocumentForm({
                     {[
                       "Product code · name",
                       "Description *",
-                      "Quantity *",
-                      "Unit *",
-                      "Unit price",
-                      "Tax %",
+                      ...(kind === "request" ? ["Unit *", "Quantity *"] : ["Quantity *", "Unit *"]),
+                      ...(kind === "request" ? [] : ["Unit price", "Tax %"]),
                       "Actions",
                     ].map((label) => (
                       <th
@@ -1573,260 +1584,8 @@ export function PurchaseDocumentForm({
                   </tr>
                 </thead>
                 <tbody>
-                  {input.lines.map((line, index) => (
-                    <tr key={line.id} className="border-t border-border align-top">
-                      <td className="hidden p-2 print:table-cell">{line.item_code}</td>
-                      <td className="hidden p-2 print:table-cell">{line.product_name ?? ""}</td>
-                      <td className="p-2 print:hidden">
-                        {kind === "request" ? (
-                          <div className="grid gap-2">
-                            <SearchableSelect
-                              label={`Line ${index + 1} product`}
-                              value={line.product_id ?? (isCustomLine(line, index) ? CUSTOM_PRODUCT_VALUE : "")}
-                              placeholder="Select product or service"
-                              disabled={!canSave || busy}
-                              options={[
-                                { value: CUSTOM_PRODUCT_VALUE, label: "Enter custom product / service" },
-                                ...products.items.map((item) => ({
-                                  value: item.id,
-                                  label: `${item.code} · ${item.name}`,
-                                })),
-                                ...(line.product_id && !products.items.some((item) => item.id === line.product_id)
-                                  ? [
-                                      {
-                                        value: line.product_id,
-                                        label: `${line.item_code} · ${line.product_name ?? ""}`,
-                                      },
-                                    ]
-                                  : []),
-                              ]}
-                              search={products.search}
-                              searchLabel={`Search products and services for line ${index + 1}`}
-                              onSearchChange={products.setSearch}
-                              loading={products.busy}
-                              onValueChange={(value) => {
-                                if (value === CUSTOM_PRODUCT_VALUE) {
-                                  setCustomLines((current) => new Set(current).add(line.id ?? index));
-                                  updateLine(index, {
-                                    product_id: null,
-                                    unit_id: undefined,
-                                    unit_snapshot: undefined,
-                                    ...(line.product_id ? { item_code: "", product_name: "" } : {}),
-                                  });
-                                  return;
-                                }
-                                setCustomLines((current) => {
-                                  const next = new Set(current);
-                                  next.delete(line.id ?? index);
-                                  return next;
-                                });
-                                const selected = products.items.find((item) => item.id === value);
-                                if (selected)
-                                  updateLine(index, {
-                                    product_id: selected.id,
-                                    unit_id: undefined,
-                                    unit_snapshot: undefined,
-                                    item_code: selected.code,
-                                    product_name: selected.name,
-                                    uom: selected.uom,
-                                    description: line.description || selected.name,
-                                  });
-                                else if (!value)
-                                  updateLine(index, {
-                                    product_id: null,
-                                    unit_id: undefined,
-                                    unit_snapshot: undefined,
-                                    item_code: "",
-                                    product_name: "",
-                                  });
-                              }}
-                              footer={
-                                <div className="grid gap-1 text-sm">
-                                  {products.error ? (
-                                    <p role="alert" className="text-destructive">
-                                      {products.error}{" "}
-                                      <Button type="button" variant="link" onClick={products.retry}>
-                                        Retry
-                                      </Button>
-                                    </p>
-                                  ) : null}
-                                  {products.cursor ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      disabled={products.busy}
-                                      onClick={() => void products.more()}
-                                    >
-                                      Load more products
-                                    </Button>
-                                  ) : null}
-                                </div>
-                              }
-                            />
-                            {isCustomLine(line, index) ? (
-                              <div className="grid gap-2">
-                                <Input
-                                  aria-label={`Line ${index + 1} item code`}
-                                  placeholder="Custom code"
-                                  maxLength={64}
-                                  value={line.item_code}
-                                  onChange={(event) => updateLine(index, { item_code: event.target.value })}
-                                />
-                                <Input
-                                  aria-label={`Line ${index + 1} product name`}
-                                  placeholder="Product / service name"
-                                  maxLength={200}
-                                  value={line.product_name ?? ""}
-                                  onChange={(event) => updateLine(index, { product_name: event.target.value })}
-                                />
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="block break-words py-2">
-                            {[line.item_code, line.product_name].filter(Boolean).join(" · ") || "Custom service"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-2">
-                        <Input
-                          aria-label={`Line ${index + 1} description`}
-                          required
-                          maxLength={500}
-                          value={line.description}
-                          onChange={(event) => updateLine(index, { description: event.target.value })}
-                        />
-                        {options.asset_categories?.length || line.asset_category_id ? (
-                          <NativeSelect
-                            className={`${purchaseSelectClass} mt-2`}
-                            aria-label={`Line ${index + 1} asset category`}
-                            value={line.asset_category_id ?? ""}
-                            onChange={(event) => {
-                              if (
-                                line.asset_registration &&
-                                !window.confirm("Changing the category clears the saved asset details. Continue?")
-                              )
-                                return;
-                              const category = assetOptions?.categories.find(
-                                (value) => value.id === event.target.value,
-                              );
-                              updateLine(index, {
-                                asset_category_id: event.target.value || undefined,
-                                ...(!event.target.value &&
-                                (line.tax_snapshot?.module === "fixed_assets" ||
-                                  taxChoices.some(
-                                    (tax) => tax.id === line.tax_definition_id && tax.module === "fixed_assets",
-                                  ))
-                                  ? { tax_definition_id: undefined, tax_snapshot: undefined, tax_percent: "0" }
-                                  : {}),
-                                nominal_account_id: category?.asset_account_id,
-                                create_fixed_asset: false,
-                                asset_registration: undefined,
-                              });
-                            }}
-                          >
-                            <option value="">Expense / inventory purchase</option>
-                            {options.asset_categories?.map((category) => (
-                              <option key={category.id} value={category.id}>
-                                Fixed asset · {category.code} · {category.name}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        ) : null}
-                        {["request", "rfq", "order", "bill"].includes(kind) && options.nominals?.length ? (
-                          <NativeSelect
-                            className={`${purchaseSelectClass} mt-2`}
-                            aria-label={`Line ${index + 1} nominal account`}
-                            value={line.nominal_account_id ?? ""}
-                            onChange={(event) => {
-                              if (
-                                line.asset_registration &&
-                                !window.confirm("Changing the nominal clears the saved asset details. Continue?")
-                              )
-                                return;
-                              const category = assetOptions?.categories.find(
-                                (value) => value.active && value.asset_account_id === event.target.value,
-                              );
-                              updateLine(index, {
-                                nominal_account_id: event.target.value || undefined,
-                                asset_category_id: category?.id,
-                                create_fixed_asset: false,
-                                asset_registration: undefined,
-                              });
-                            }}
-                          >
-                            <option value="">Default purchase accounting</option>
-                            {options.nominals.map((nominal) => (
-                              <option key={nominal.id} value={nominal.id}>
-                                {nominal.code} · {nominal.name}
-                                {nominal.fixed_asset ? " · Fixed Asset" : ""}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        ) : null}
-                        <PurchaseBudgetFields
-                          line={line}
-                          index={index}
-                          options={options}
-                          disabled={!canSave || busy || (["receipt", "bill"].includes(kind) && !!input.source_id)}
-                          onChange={(patch) => updateLine(index, patch)}
-                        />
-                        {kind === "bill" &&
-                        options.nominals?.some(
-                          (nominal) => nominal.id === line.nominal_account_id && nominal.fixed_asset,
-                        ) ? (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <label
-                              htmlFor={`purchase-create-asset-${line.id ?? index}`}
-                              className="inline-flex items-center gap-2 text-sm"
-                            >
-                              <Checkbox
-                                id={`purchase-create-asset-${line.id ?? index}`}
-                                checked={line.create_fixed_asset ?? false}
-                                onCheckedChange={(checked) => {
-                                  if (
-                                    !checked &&
-                                    line.asset_registration &&
-                                    !window.confirm("Remove the saved asset registration details?")
-                                  )
-                                    return;
-                                  updateLine(index, {
-                                    create_fixed_asset: checked === true,
-                                    ...(!checked ? { asset_registration: undefined } : {}),
-                                  });
-                                }}
-                              />
-                              Create Fixed Asset
-                            </label>
-                            {line.create_fixed_asset && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={!assetOptions || !line.asset_category_id || !breakdown}
-                                onClick={() => setAssetLineIndex(index)}
-                              >
-                                {line.asset_registration ? "Edit Asset Details" : "Add Asset Details"}
-                              </Button>
-                            )}
-                            {line.create_fixed_asset && !line.asset_category_id && (
-                              <span className="text-xs text-destructive">
-                                Configure an asset category for this nominal first.
-                              </span>
-                            )}
-                            {line.create_fixed_asset && assetOptionsError && (
-                              <span role="alert" className="text-xs text-destructive">
-                                {assetOptionsError}
-                              </span>
-                            )}
-                            {line.asset_registration && (
-                              <span className="text-xs text-muted-foreground">
-                                {line.asset_registration.units.length} individual asset details saved
-                              </span>
-                            )}
-                          </div>
-                        ) : null}
-                      </td>
+                  {input.lines.map((line, index) => {
+                    const quantityCell = (
                       <td className="p-2">
                         <Input
                           aria-label={`Line ${index + 1} quantity`}
@@ -1836,138 +1595,401 @@ export function PurchaseDocumentForm({
                           onChange={(event) => updateLine(index, { quantity: event.target.value })}
                         />
                       </td>
-                      <td className="p-2">
-                        {line.product_id && kind === "request" ? (
-                          <ProductUnitSelect
-                            surface="purchases"
-                            company={company}
-                            product={line.product_id}
-                            quantity={line.quantity}
-                            value={line.unit_id}
-                            fallback={line.uom}
-                            label={`Line ${index + 1} unit`}
-                            disabled={sourceLocked}
-                            onChange={(id, name) => {
-                              if (
-                                Number(line.unit_price) > 0 &&
-                                !window.confirm(
-                                  "Change this unit and clear its unit price? Enter the price for the new unit before saving.",
+                    );
+                    return (
+                      <tr key={line.id} className="border-t border-border align-top">
+                        <td className="hidden p-2 print:table-cell">{line.item_code}</td>
+                        <td className="hidden p-2 print:table-cell">{line.product_name ?? ""}</td>
+                        <td className="p-2 print:hidden">
+                          {kind === "request" ? (
+                            <div className="grid gap-2">
+                              <SearchableSelect
+                                label={`Line ${index + 1} product`}
+                                value={line.product_id ?? (isCustomLine(line, index) ? CUSTOM_PRODUCT_VALUE : "")}
+                                placeholder="Select product or service"
+                                disabled={!canSave || busy}
+                                options={[
+                                  { value: CUSTOM_PRODUCT_VALUE, label: "Enter custom product / service" },
+                                  ...products.items.map((item) => ({
+                                    value: item.id,
+                                    label: `${item.code} · ${item.name}`,
+                                  })),
+                                  ...(line.product_id && !products.items.some((item) => item.id === line.product_id)
+                                    ? [
+                                        {
+                                          value: line.product_id,
+                                          label: `${line.item_code} · ${line.product_name ?? ""}`,
+                                        },
+                                      ]
+                                    : []),
+                                ]}
+                                search={products.search}
+                                searchLabel={`Search products and services for line ${index + 1}`}
+                                onSearchChange={products.setSearch}
+                                loading={products.busy}
+                                onValueChange={(value) => {
+                                  if (value === CUSTOM_PRODUCT_VALUE) {
+                                    setCustomLines((current) => new Set(current).add(line.id ?? index));
+                                    updateLine(index, {
+                                      product_id: null,
+                                      unit_id: undefined,
+                                      unit_snapshot: undefined,
+                                      ...(line.product_id ? { item_code: "", product_name: "" } : {}),
+                                    });
+                                    return;
+                                  }
+                                  setCustomLines((current) => {
+                                    const next = new Set(current);
+                                    next.delete(line.id ?? index);
+                                    return next;
+                                  });
+                                  const selected = products.items.find((item) => item.id === value);
+                                  if (selected)
+                                    updateLine(index, {
+                                      product_id: selected.id,
+                                      unit_id: undefined,
+                                      unit_snapshot: undefined,
+                                      item_code: selected.code,
+                                      product_name: selected.name,
+                                      uom: selected.uom,
+                                      description: line.description || selected.name,
+                                    });
+                                  else if (!value)
+                                    updateLine(index, {
+                                      product_id: null,
+                                      unit_id: undefined,
+                                      unit_snapshot: undefined,
+                                      item_code: "",
+                                      product_name: "",
+                                    });
+                                }}
+                                footer={
+                                  <div className="grid gap-1 text-sm">
+                                    {products.error ? (
+                                      <p role="alert" className="text-destructive">
+                                        {products.error}{" "}
+                                        <Button type="button" variant="link" onClick={products.retry}>
+                                          Retry
+                                        </Button>
+                                      </p>
+                                    ) : null}
+                                    {products.cursor ? (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={products.busy}
+                                        onClick={() => void products.more()}
+                                      >
+                                        Load more products
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                }
+                              />
+                              {isCustomLine(line, index) ? (
+                                <div className="grid gap-2">
+                                  <Input
+                                    aria-label={`Line ${index + 1} item code`}
+                                    placeholder="Custom code"
+                                    maxLength={64}
+                                    value={line.item_code}
+                                    onChange={(event) => updateLine(index, { item_code: event.target.value })}
+                                  />
+                                  <Input
+                                    aria-label={`Line ${index + 1} product name`}
+                                    placeholder="Product / service name"
+                                    maxLength={200}
+                                    value={line.product_name ?? ""}
+                                    onChange={(event) => updateLine(index, { product_name: event.target.value })}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span className="block break-words py-2">
+                              {[line.item_code, line.product_name].filter(Boolean).join(" · ") || "Custom service"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            aria-label={`Line ${index + 1} description`}
+                            required
+                            maxLength={500}
+                            value={line.description}
+                            onChange={(event) => updateLine(index, { description: event.target.value })}
+                          />
+                          {kind !== "request" && (options.asset_categories?.length || line.asset_category_id) ? (
+                            <NativeSelect
+                              className={`${purchaseSelectClass} mt-2`}
+                              aria-label={`Line ${index + 1} asset category`}
+                              value={line.asset_category_id ?? ""}
+                              onChange={(event) => {
+                                if (
+                                  line.asset_registration &&
+                                  !window.confirm("Changing the category clears the saved asset details. Continue?")
                                 )
-                              )
-                                return;
-                              updateLine(index, {
-                                unit_id: id,
-                                uom: name,
-                                unit_price: "0.00",
-                                unit_snapshot: undefined,
-                              });
-                            }}
-                          />
-                        ) : (
-                          <>
-                            <Input
-                              aria-label={`Line ${index + 1} unit`}
-                              required
-                              disabled={kind !== "request" || !!line.product_id}
-                              maxLength={32}
-                              value={line.uom}
-                              onChange={(event) => updateLine(index, { uom: event.target.value })}
-                            />
-                            {line.unit_snapshot ? (
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {line.unit_snapshot.base_quantity} {line.unit_snapshot.base_unit_name}
-                              </p>
-                            ) : null}
-                          </>
-                        )}
-                      </td>
-                      <td className="p-2">
-                        <Input
-                          aria-label={`Line ${index + 1} unit price`}
-                          disabled={sourceLocked}
-                          inputMode="decimal"
-                          value={line.unit_price}
-                          onChange={(event) => updateLine(index, { unit_price: event.target.value })}
-                        />
-                        <label
-                          htmlFor={`purchase-discount-${line.id ?? index}`}
-                          className="mt-2 grid gap-1 text-xs text-muted-foreground"
-                        >
-                          Line discount
-                          <Input
-                            id={`purchase-discount-${line.id ?? index}`}
-                            aria-label={`Line ${index + 1} discount`}
-                            disabled={sourceLocked}
-                            inputMode="decimal"
-                            value={line.discount_amount ?? "0.00"}
-                            onChange={(event) => updateLine(index, { discount_amount: event.target.value })}
-                          />
-                        </label>
-                      </td>
-                      <td className="p-2">
-                        <Input
-                          aria-label={`Line ${index + 1} tax percent`}
-                          disabled={sourceLocked || !!line.tax_definition_id}
-                          inputMode="decimal"
-                          value={line.tax_percent}
-                          onChange={(event) => updateLine(index, { tax_percent: event.target.value })}
-                        />
-                        {line.tax_snapshot?.print_label && (
-                          <p className="mt-1 text-xs text-muted-foreground">{line.tax_snapshot.print_label}</p>
-                        )}
-                        {index === 0 && session?.user.permissions.includes("finance.tax.read") && (
-                          <Input
-                            aria-label="Search purchase tax definitions"
-                            placeholder="Search taxes"
-                            value={taxSearch}
-                            onChange={(e) => setTaxSearch(e.target.value)}
-                          />
-                        )}
-                        {session?.user.permissions.includes("finance.tax.read") && (
-                          <NativeSelect
-                            aria-label={`Line ${index + 1} tax definition`}
-                            className={purchaseSelectClass}
-                            disabled={sourceLocked}
-                            value={line.tax_definition_id ?? ""}
-                            onChange={(e) => {
-                              const tax = taxChoices.find((t) => t.id === e.target.value);
-                              updateLine(index, {
-                                tax_definition_id: tax?.id,
-                                tax_snapshot: undefined,
-                                ...(tax ? { tax_percent: tax.rate } : {}),
-                              });
-                            }}
-                          >
-                            <option value="">Manual tax (legacy)</option>
-                            {line.tax_definition_id && !taxChoices.some((t) => t.id === line.tax_definition_id) && (
-                              <option value={line.tax_definition_id}>
-                                {line.tax_snapshot?.print_label || line.tax_snapshot?.code || "Retained tax"}
-                              </option>
-                            )}
-                            {taxChoices
-                              .filter((tax) => tax.module === "purchases" || !!line.asset_category_id)
-                              .map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
+                                  return;
+                                const category = assetOptions?.categories.find(
+                                  (value) => value.id === event.target.value,
+                                );
+                                updateLine(index, {
+                                  asset_category_id: event.target.value || undefined,
+                                  ...(!event.target.value &&
+                                  (line.tax_snapshot?.module === "fixed_assets" ||
+                                    taxChoices.some(
+                                      (tax) => tax.id === line.tax_definition_id && tax.module === "fixed_assets",
+                                    ))
+                                    ? { tax_definition_id: undefined, tax_snapshot: undefined, tax_percent: "0" }
+                                    : {}),
+                                  nominal_account_id: category?.asset_account_id,
+                                  create_fixed_asset: false,
+                                  asset_registration: undefined,
+                                });
+                              }}
+                            >
+                              <option value="">Expense / inventory purchase</option>
+                              {options.asset_categories?.map((category) => (
+                                <option key={category.id} value={category.id}>
+                                  Fixed asset · {category.code} · {category.name}
                                 </option>
                               ))}
-                          </NativeSelect>
+                            </NativeSelect>
+                          ) : null}
+                          {["rfq", "order", "bill"].includes(kind) && options.nominals?.length ? (
+                            <NativeSelect
+                              className={`${purchaseSelectClass} mt-2`}
+                              aria-label={`Line ${index + 1} nominal account`}
+                              value={line.nominal_account_id ?? ""}
+                              onChange={(event) => {
+                                if (
+                                  line.asset_registration &&
+                                  !window.confirm("Changing the nominal clears the saved asset details. Continue?")
+                                )
+                                  return;
+                                const category = assetOptions?.categories.find(
+                                  (value) => value.active && value.asset_account_id === event.target.value,
+                                );
+                                updateLine(index, {
+                                  nominal_account_id: event.target.value || undefined,
+                                  asset_category_id: category?.id,
+                                  create_fixed_asset: false,
+                                  asset_registration: undefined,
+                                });
+                              }}
+                            >
+                              <option value="">Default purchase accounting</option>
+                              {options.nominals.map((nominal) => (
+                                <option key={nominal.id} value={nominal.id}>
+                                  {nominal.code} · {nominal.name}
+                                  {nominal.fixed_asset ? " · Fixed Asset" : ""}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          ) : null}
+                          {kind !== "request" && (
+                            <PurchaseBudgetFields
+                              line={line}
+                              index={index}
+                              options={options}
+                              disabled={!canSave || busy || (["receipt", "bill"].includes(kind) && !!input.source_id)}
+                              onChange={(patch) => updateLine(index, patch)}
+                            />
+                          )}
+                          {kind === "bill" &&
+                          options.nominals?.some(
+                            (nominal) => nominal.id === line.nominal_account_id && nominal.fixed_asset,
+                          ) ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <label
+                                htmlFor={`purchase-create-asset-${line.id ?? index}`}
+                                className="inline-flex items-center gap-2 text-sm"
+                              >
+                                <Checkbox
+                                  id={`purchase-create-asset-${line.id ?? index}`}
+                                  checked={line.create_fixed_asset ?? false}
+                                  onCheckedChange={(checked) => {
+                                    if (
+                                      !checked &&
+                                      line.asset_registration &&
+                                      !window.confirm("Remove the saved asset registration details?")
+                                    )
+                                      return;
+                                    updateLine(index, {
+                                      create_fixed_asset: checked === true,
+                                      ...(!checked ? { asset_registration: undefined } : {}),
+                                    });
+                                  }}
+                                />
+                                Create Fixed Asset
+                              </label>
+                              {line.create_fixed_asset && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!assetOptions || !line.asset_category_id || !breakdown}
+                                  onClick={() => setAssetLineIndex(index)}
+                                >
+                                  {line.asset_registration ? "Edit Asset Details" : "Add Asset Details"}
+                                </Button>
+                              )}
+                              {line.create_fixed_asset && !line.asset_category_id && (
+                                <span className="text-xs text-destructive">
+                                  Configure an asset category for this nominal first.
+                                </span>
+                              )}
+                              {line.create_fixed_asset && assetOptionsError && (
+                                <span role="alert" className="text-xs text-destructive">
+                                  {assetOptionsError}
+                                </span>
+                              )}
+                              {line.asset_registration && (
+                                <span className="text-xs text-muted-foreground">
+                                  {line.asset_registration.units.length} individual asset details saved
+                                </span>
+                              )}
+                            </div>
+                          ) : null}
+                        </td>
+                        {kind !== "request" && quantityCell}
+                        <td className="p-2">
+                          {line.product_id && kind === "request" ? (
+                            <ProductUnitSelect
+                              surface="purchases"
+                              company={company}
+                              product={line.product_id}
+                              quantity={line.quantity}
+                              value={line.unit_id}
+                              fallback={line.uom}
+                              label={`Line ${index + 1} unit`}
+                              disabled={sourceLocked}
+                              onChange={(id, name) => {
+                                if (
+                                  Number(line.unit_price) > 0 &&
+                                  !window.confirm("Changing this unit clears the saved unit price. Continue?")
+                                )
+                                  return;
+                                updateLine(index, {
+                                  unit_id: id,
+                                  uom: name,
+                                  unit_price: "0.00",
+                                  unit_snapshot: undefined,
+                                });
+                              }}
+                            />
+                          ) : (
+                            <>
+                              <Input
+                                aria-label={`Line ${index + 1} unit`}
+                                required
+                                disabled={kind !== "request" || !!line.product_id}
+                                maxLength={32}
+                                value={line.uom}
+                                onChange={(event) => updateLine(index, { uom: event.target.value })}
+                              />
+                              {line.unit_snapshot ? (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {line.unit_snapshot.base_quantity} {line.unit_snapshot.base_unit_name}
+                                </p>
+                              ) : null}
+                            </>
+                          )}
+                        </td>
+                        {kind === "request" && quantityCell}
+                        {kind !== "request" && (
+                          <>
+                            <td className="p-2">
+                              <Input
+                                aria-label={`Line ${index + 1} unit price`}
+                                disabled={sourceLocked}
+                                inputMode="decimal"
+                                value={line.unit_price}
+                                onChange={(event) => updateLine(index, { unit_price: event.target.value })}
+                              />
+                              <label
+                                htmlFor={`purchase-discount-${line.id ?? index}`}
+                                className="mt-2 grid gap-1 text-xs text-muted-foreground"
+                              >
+                                Line discount
+                                <Input
+                                  id={`purchase-discount-${line.id ?? index}`}
+                                  aria-label={`Line ${index + 1} discount`}
+                                  disabled={sourceLocked}
+                                  inputMode="decimal"
+                                  value={line.discount_amount ?? "0.00"}
+                                  onChange={(event) => updateLine(index, { discount_amount: event.target.value })}
+                                />
+                              </label>
+                            </td>
+                            <td className="p-2">
+                              <Input
+                                aria-label={`Line ${index + 1} tax percent`}
+                                disabled={sourceLocked || !!line.tax_definition_id}
+                                inputMode="decimal"
+                                value={line.tax_percent}
+                                onChange={(event) => updateLine(index, { tax_percent: event.target.value })}
+                              />
+                              {line.tax_snapshot?.print_label && (
+                                <p className="mt-1 text-xs text-muted-foreground">{line.tax_snapshot.print_label}</p>
+                              )}
+                              {index === 0 && session?.user.permissions.includes("finance.tax.read") && (
+                                <Input
+                                  aria-label="Search purchase tax definitions"
+                                  placeholder="Search taxes"
+                                  value={taxSearch}
+                                  onChange={(e) => setTaxSearch(e.target.value)}
+                                />
+                              )}
+                              {session?.user.permissions.includes("finance.tax.read") && (
+                                <NativeSelect
+                                  aria-label={`Line ${index + 1} tax definition`}
+                                  className={purchaseSelectClass}
+                                  disabled={sourceLocked}
+                                  value={line.tax_definition_id ?? ""}
+                                  onChange={(e) => {
+                                    const tax = taxChoices.find((t) => t.id === e.target.value);
+                                    updateLine(index, {
+                                      tax_definition_id: tax?.id,
+                                      tax_snapshot: undefined,
+                                      ...(tax ? { tax_percent: tax.rate } : {}),
+                                    });
+                                  }}
+                                >
+                                  <option value="">Manual tax (legacy)</option>
+                                  {line.tax_definition_id &&
+                                    !taxChoices.some((t) => t.id === line.tax_definition_id) && (
+                                      <option value={line.tax_definition_id}>
+                                        {line.tax_snapshot?.print_label || line.tax_snapshot?.code || "Retained tax"}
+                                      </option>
+                                    )}
+                                  {taxChoices
+                                    .filter((tax) => tax.module === "purchases" || !!line.asset_category_id)
+                                    .map((t) => (
+                                      <option key={t.id} value={t.id}>
+                                        {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
+                                      </option>
+                                    ))}
+                                </NativeSelect>
+                              )}
+                            </td>
+                          </>
                         )}
-                      </td>
-                      <td className="p-2 print:hidden">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Remove line ${index + 1}`}
-                          disabled={input.lines.length === 1}
-                          onClick={() => change({ lines: input.lines.filter((_, i) => i !== index) })}
-                        >
-                          Remove
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="p-2 print:hidden">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`${kind === "request" ? "Delete" : "Remove"} line ${index + 1}`}
+                            disabled={input.lines.length === 1}
+                            onClick={() => change({ lines: input.lines.filter((_, i) => i !== index) })}
+                          >
+                            {kind === "request" ? <Trash2 aria-hidden="true" className="size-4" /> : "Remove"}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </NativeTable>
             </fieldset>
@@ -1979,7 +2001,7 @@ export function PurchaseDocumentForm({
           ) : null}
         </section>
       )}
-      {!payment && (
+      {!payment && kind !== "request" && (
         <details
           className="min-w-0 rounded-lg border border-border bg-card p-3"
           open={!!input.additional_charges?.length || undefined}
@@ -2135,7 +2157,7 @@ export function PurchaseDocumentForm({
           </fieldset>
         </details>
       )}
-      {!payment && (
+      {!payment && kind !== "request" && (
         <section
           aria-label="Total Purchase Amount"
           className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]"

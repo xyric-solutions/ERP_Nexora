@@ -8,6 +8,7 @@ import {
   configureCustomerCreditFixture,
 } from "./subledger-fixture.js";
 import { SourceSalesRepository } from "../../server/api/src/modules/sales/source-repository.js";
+import { loadSalesDocument } from "../../server/api/src/modules/sales/records.js";
 import { answerAssistantQuestion } from "../../server/api/src/modules/assistant/service.js";
 import { SourceInventoryRepository } from "../../server/api/src/modules/inventory/source-repository.js";
 import { SourceReferenceMasterRepository } from "../../server/api/src/modules/master-data/source-repository.js";
@@ -550,9 +551,52 @@ describe("Canonical persistent commercial Sales", () => {
     expect((await repo.get(actor(), fixture.company, invoice.record.id)).record.total_amount).toBe("12.00000000");
     expect((await action(template, "resume")).record.recurrence?.enabled).toBe(true);
   });
-  it("fails closed on missing tax treatment, stale products and excess native-currency precision", async () => {
+  it("approves untaxed sales without a reason while retaining zero tax and an audit entry", async () => {
     const missing = await repo.save(actor(), null, input({ no_tax_reason: "" }), key(), key());
-    await expect(action(missing, "approve")).rejects.toMatchObject({ code: "SALES_CONFIGURATION_REQUIRED" });
+    expect(missing.record.readiness).toEqual([]);
+    const approved = await action(missing, "approve");
+    expect(approved.record).toMatchObject({ state: "approved", no_tax_reason: "", tax_amount: "0.00000000" });
+    expect(approved.record.lines[0]).toMatchObject({ tax_definition_id: null, tax_snapshot: null });
+    expect(approved.events[0]).toMatchObject({ action: "approve", actor_id: "r06.maker" });
+    const reviewed = await action(
+      await repo.save(actor(), null, input({ approver_id: "r06.checker", no_tax_reason: "" }), key(), key()),
+      "submit",
+    );
+    expect((await action(reviewed, "approve", "r06.checker")).record.state).toBe("approved");
+  });
+  it("ignores only retired untaxed warnings on existing drafts", async () => {
+    const warning = "Line 1: select a governed tax or record the approved untaxed treatment reason.";
+    const remaining = "Choose a manual due date or review the customer's financial payment terms.";
+    const result = await db.pool.query<{ readiness: string[] }>(
+      "select sales_configuration_readiness($1::jsonb) readiness",
+      [JSON.stringify({ readiness: [warning, remaining, warning.replace("1:", "2:")] })],
+    );
+    expect(result.rows[0]!.readiness).toEqual([remaining]);
+    const saved = await repo.save(actor(), null, input({ no_tax_reason: "" }), key(), key());
+    const client = await db.pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(
+        "select set_config('nexora.tenant_id',$1,true),set_config('nexora.user_id','r06.maker',true)",
+        [fixture.tenant],
+      );
+      // Emulate a pre-migration draft only inside this rolled-back transaction.
+      await client.query(
+        "update sales_document set details=jsonb_set(details,'{readiness}',$4::jsonb),row_version=row_version+1 where(tenant_id,company_id,id)=($1,$2,$3)",
+        [fixture.tenant, fixture.company, saved.record.id, JSON.stringify([warning])],
+      );
+      expect((await loadSalesDocument(client, fixture.tenant, fixture.company, saved.record.id)).readiness).toEqual([]);
+      await client.query("select sales_validate_document($1,$2,$3,true)", [
+        fixture.tenant,
+        fixture.company,
+        saved.record.id,
+      ]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+  it("fails closed on stale products and excess native-currency precision", async () => {
     await expect(
       repo.save(actor(), null, input({ lines: [{ ...input().lines[0]!, unit_price: "0.001" }] }), key(), key()),
     ).rejects.toThrow(/precision/);
