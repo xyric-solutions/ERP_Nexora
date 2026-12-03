@@ -41,6 +41,13 @@ describe("runtime foundation", () => {
     expect(config.authLoginDirectorySecret).toBe("d".repeat(32));
     expect(config.authSessionSecret).toBe("s".repeat(32));
     expect(config.bankingDataEncryptionKeyVersion).toBe("v1");
+    expect(config.geminiApiKey).toBeNull();
+    expect(config.geminiModel).toBe("gemini-3.5-flash-lite");
+    expect(loadConfig({ ...environment, GEMINI_API_KEY: "" }).geminiApiKey).toBeNull();
+    expect(loadConfig({ ...environment, GEMINI_API_KEY: " key-value ", GEMINI_MODEL: "gemini-3.5-pro" })).toMatchObject(
+      { geminiApiKey: "key-value", geminiModel: "gemini-3.5-pro" },
+    );
+    expect(() => loadConfig({ ...environment, GEMINI_MODEL: "Gemini Pro; drop" })).toThrow();
     expect(() => loadConfig({ ...environment, BANKING_DATA_ENCRYPTION_KEY: "" })).toThrow();
     expect(() => loadConfig({ ...environment, AUTH_THROTTLE_SECRET: "short" })).toThrow();
     expect(() => loadConfig({ ...environment, AUTH_SESSION_SECRET: "short" })).toThrow();

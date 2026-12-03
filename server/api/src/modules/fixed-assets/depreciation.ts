@@ -340,7 +340,9 @@ export class AssetDepreciationService {
       postingDate,
       exchangeRateId: null,
       exchangeRateValue: "1",
-      payloadHashMaterial: { run_id: run.id, details: JSON.parse(JSON.stringify(run.details)) },
+      // A digest keeps the hash material a fixed size: embedding every asset's detail
+      // exceeded the 4 KB finance metadata cap once a run covered about a dozen assets.
+      payloadHashMaterial: { run_id: run.id, details_digest: digest(run.details) },
       lines,
     });
     const effects = eligible.map((detail) => {

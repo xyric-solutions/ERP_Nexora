@@ -162,7 +162,7 @@ describe("Persistent company Budget management", () => {
     expect(loaded.record.plan_code).toMatch(/^BGT-\d{3,}$/);
     await expectAssistantEvidence(
       { budget: repo }, actor(), f.company, `What is the total of budget ${d.record.plan_code}?`,
-      "budget-version", d.record.id, "Total: USD 100.01000000", async (id) => (await repo.detail(actor(), f.company, id)).record,
+      "budget-version", d.record.id, "Total: USD 100.01", async (id) => (await repo.detail(actor(), f.company, id)).record,
     );
   });
   it("replays identical mutations and rejects different input under the same key", async () => {

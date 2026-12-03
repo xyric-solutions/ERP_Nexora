@@ -8,6 +8,7 @@ import {
 } from "@nexora/contracts";
 import type { BankingActorContext } from "../../banking/source-repository.js";
 import { resolveCompanyBaseCurrency, resolveCompanyCurrencyAuthority } from "../currencies/company-authority.js";
+import { companyClock } from "../../shared/company-clock.js";
 import { SourceSubledgerRepository, reject } from "./source-repository.js";
 import { itemBalancesSql, itemBalanceParameters } from "./queries.js";
 import { companyAuthoritySql } from "../../security/company-authority.js";
@@ -29,7 +30,7 @@ export class SubledgerReports {
       if (!context.actor.permissions.includes("finance.journal.read") || !authorized.rowCount)
         reject("Journal evidence access is required.", "PERMISSION_DENIED", 403);
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
-      const date = asOf ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const date = asOf ?? (await companyClock(client, context.tenantId, company)).today;
       const result = await client.query<{
         id: string;
         code: string;
@@ -67,6 +68,20 @@ export class SubledgerReports {
       return { asOf: date, currency: base.code, rows: result.rows };
     });
   }
+  /** First and last day of the company fiscal year that contains `date`, or null without a calendar. */
+  fiscalYearContaining(context: BankingActorContext, company: string, date: string) {
+    return this.repository.transaction(context, company, "finance.subledger.report", false, async (client) => {
+      const row = (
+        await client.query<{ start: string | null; end: string | null }>(
+          `select min(p.period_start)::text as start,max(p.period_end)::text as end from financial_period p
+           where p.tenant_id=$1 and p.company_id=$2 and p.fiscal_calendar_id=(select fiscal_calendar_id from financial_period
+             where tenant_id=$1 and company_id=$2 and $3::date between period_start and period_end limit 1)`,
+          [context.tenantId, company, date],
+        )
+      ).rows[0];
+      return row?.start && row.end ? { start: row.start, end: row.end } : null;
+    });
+  }
   async run(context: BankingActorContext, query: SubledgerReportQuery): Promise<SubledgerReport> {
     return this.repository.transaction(context, query.company_id, "finance.subledger.report", false, async (client) => {
       if (query.from && query.from > query.as_of) reject("The report start date must be on or before its end date.");
@@ -87,8 +102,11 @@ export class SubledgerReports {
       });
       const pScale = closing.sourceDecimalPlaces;
       const rateCache = new Map<string, typeof closing>([[query.as_of, closing]]);
+      // Presenting in the base currency translates at 1 on every date, so the closing
+      // authority serves all of them (it does not depend on the date).
+      const sameCurrency = presentation === base.code;
       const translate = async (amount: bigint, date: string) => {
-        let rate = rateCache.get(date);
+        let rate = sameCurrency ? closing : rateCache.get(date);
         if (!rate) {
           rate = await resolveCompanyCurrencyAuthority(client, {
             tenantId: context.tenantId,

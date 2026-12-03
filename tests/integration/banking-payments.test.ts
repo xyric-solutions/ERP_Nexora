@@ -482,6 +482,15 @@ run("Bank Payment governed repository", () => {
         }),
       ],
     });
+    // The assistant's expense requests list only accounts of one type.
+    await expect(
+      repository.listNominalAccounts(maker, { company_id: companyId, account_type: "expense", limit: 100 }),
+    ).resolves.toMatchObject({ items: [expect.objectContaining({ id: expenseId })] });
+    expect(
+      (
+        await repository.listNominalAccounts(maker, { company_id: companyId, account_type: "revenue", limit: 100 })
+      ).items.map((item) => item.id),
+    ).not.toContain(expenseId);
     await expect(
       repository.listNominalAccounts(scopeDenied, { company_id: companyId, limit: 100 }),
     ).rejects.toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
@@ -507,8 +516,14 @@ run("Bank Payment governed repository", () => {
     const created = await repository.create(maker, input, `payment-create-${suffix}`, `payment-corr-create-${suffix}`);
     expect(created).toMatchObject({ state: "draft", version: 1, replayed: false });
     await expectAssistantEvidence(
-      { payments: repository }, maker, companyId, `What is the status of bank payment ${created.reference}?`,
-      "bank-payment", created.id, "Status: Draft", (id) => repository.get(maker, id),
+      { payments: repository },
+      maker,
+      companyId,
+      `What is the status of bank payment ${created.reference}?`,
+      "bank-payment",
+      created.id,
+      "Status: Draft",
+      (id) => repository.get(maker, id),
     );
     await expect(
       repository.create(maker, input, `payment-create-${suffix}`, `payment-corr-replay-${suffix}`),

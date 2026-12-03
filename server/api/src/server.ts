@@ -23,6 +23,11 @@ import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { OrganisationRegistrationService } from "./modules/administration/organisation-registration.js";
 import { RedisLoginThrottleStore } from "./modules/auth/redis-throttle-store.js";
+import { createAssistantRateLimiter } from "./modules/assistant/rate-limit.js";
+import { SourceAssistantConversationRepository } from "./modules/assistant/conversations.js";
+import { SourceAssistantActionRepository } from "./modules/assistant/actions/store.js";
+import { createGeminiAssistant } from "./modules/assistant/gemini/index.js";
+import { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { RedisPasswordChangeTicketStore } from "./modules/auth/redis-password-change-store.js";
 import { RedisTenantSessionStore } from "./modules/auth/redis-session-store.js";
 import { RedisTenantSelectionStore } from "./modules/auth/redis-tenant-selection-store.js";
@@ -114,6 +119,19 @@ const app = createApp({
   logger,
   metrics,
   authService,
+  companyClock: new SourceCompanyClock(pool),
+  assistantConversations: new SourceAssistantConversationRepository(pool),
+  assistantActions: new SourceAssistantActionRepository(pool),
+  // Logged per call: outcome, HTTP status, latency and model only (no prompts, replies or key).
+  assistantAi: createGeminiAssistant({
+    apiKey: config.geminiApiKey,
+    model: config.geminiModel,
+    log: (event) => (event.outcome === "ok" ? logger.debug(event, "Gemini call") : logger.warn(event, "Gemini call failed")),
+  }),
+  assistantRateLimiter: createAssistantRateLimiter(
+    new RedisLoginThrottleStore(redis, "nexora:assistant:rate:v1"),
+    config.authThrottleSecret,
+  ),
   registrationService: new OrganisationRegistrationService(
     pool,
     new RedisLoginThrottleStore(redis, "nexora:auth:registration:v1"),

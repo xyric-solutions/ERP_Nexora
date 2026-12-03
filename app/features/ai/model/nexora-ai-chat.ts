@@ -1,4 +1,13 @@
-import { assistantQuestionLimit, type AssistantEvidence, type PurchaseKind } from "@nexora/contracts";
+import {
+  assistantQuestionLimit,
+  type AssistantAnswer,
+  type AssistantConversation,
+  type AssistantEvidence,
+  type AssistantHelpLink,
+  type AssistantMessage,
+  type PurchaseKind,
+} from "@nexora/contracts";
+import { ApiError } from "@/lib/api/generated";
 import { salesPages } from "@/features/sales/model/persistent-sales";
 import { purchaseSteps } from "@/features/purchasing/model/purchase-workflow";
 import { hashForRoute } from "@/shell/config/prototype-route";
@@ -15,6 +24,90 @@ export const exampleQuestions = [
     question: "Which purchase orders are waiting for approval?",
   },
 ] as const;
+
+/**
+ * A request that got no answer, from the API's problem details: what happened in
+ * plain words, whether trying again can help, and the reference support can trace.
+ */
+export interface Failure {
+  kind: "rate-limited" | "session" | "forbidden" | "conversation-full" | "timeout" | "unavailable" | "error";
+  message: string;
+  retry: boolean;
+  reference?: string;
+}
+
+/** The problem an API call ended with, as the chat shows it. */
+export function failureFrom(error: unknown): Failure {
+  const status = error instanceof ApiError ? error.status : 0;
+  const code = error instanceof ApiError ? error.code : "";
+  const reference = error instanceof ApiError && error.correlationId ? { reference: error.correlationId } : {};
+  if (status === 429)
+    return {
+      kind: "rate-limited",
+      message: "You’ve asked a lot of questions in the last minute. Please wait a moment, then retry.",
+      retry: true,
+    };
+  if (status === 401)
+    return { kind: "session", message: "Your session has ended. Sign in again to continue.", retry: false };
+  if (code === "ASSISTANT_CONVERSATION_FULL")
+    return {
+      kind: "conversation-full",
+      message: "This conversation is full. Start a new chat to keep asking.",
+      retry: false,
+    };
+  if (status === 403)
+    return {
+      kind: "forbidden",
+      message:
+        code === "IMPERSONATION_RESTRICTED"
+          ? "Changes can’t be made while you are impersonating another user."
+          : "You don’t have access to this in the selected company.",
+      retry: false,
+      ...reference,
+    };
+  if (status === 408) return { kind: "timeout", message: "Nexora took too long to answer. Please retry.", retry: true };
+  if (status === 503)
+    return {
+      kind: "unavailable",
+      message: "The assistant can’t reach Nexora’s records right now. Please retry in a moment.",
+      retry: true,
+      ...reference,
+    };
+  return {
+    kind: "error",
+    message: "The assistant couldn’t check Nexora records. Please retry.",
+    retry: true,
+    ...reference,
+  };
+}
+
+export const isFailure = (answer: AssistantAnswer | Failure | undefined): answer is Failure =>
+  Boolean(answer && "kind" in answer);
+
+/** One question and its answer; no answer yet means it is being checked. */
+export interface Turn {
+  question: string;
+  answer?: AssistantAnswer | Failure;
+}
+
+/** A stored conversation's messages as question-and-answer turns. */
+export function turnsFromMessages(messages: readonly AssistantMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  for (const message of messages) {
+    if (message.role === "user") turns.push({ question: message.question });
+    else if (turns.length && !turns.at(-1)!.answer) turns.at(-1)!.answer = message.answer;
+  }
+  return turns;
+}
+
+export function conversationTitle(conversation: Pick<AssistantConversation, "title"> | undefined) {
+  const title = conversation?.title?.replace(/\s+/g, " ");
+  if (!title) return "New conversation";
+  return title.length > 42 ? title.slice(0, 39).trimEnd() + "…" : title;
+}
+
+/** The tab-only history kept before conversations were stored on the server (read once to move it). */
+export const legacyHistoryKey = (scope: string) => `nexora-ai-chat-v1:${scope}`;
 
 export interface ChatThread {
   id: string;
@@ -106,6 +199,8 @@ const sourceRoutes: Record<AssistantEvidence["source"], CitationRoute> = {
   "bank-receipt": bankTransactionRoute,
   "bank-transfer": bankTransactionRoute,
   employee: { moduleId: "hr", pageId: "employee-record" },
+  // A draft has no page of its own until HR approves it; the drafts list shows it.
+  "employee-draft": { moduleId: "hr", pageId: "employee-drafts" },
   "manufacturing-order": { moduleId: "manufacturing", pageId: manufacturingSections.orders.formPage },
   "production-plan": { moduleId: "manufacturing", pageId: manufacturingSections.plans.formPage },
   "bill-of-materials": { moduleId: "manufacturing", pageId: manufacturingSections.boms.formPage },
@@ -122,6 +217,11 @@ const sourceRoutes: Record<AssistantEvidence["source"], CitationRoute> = {
   project: { moduleId: "finance", pageId: "reporting-projects", prefix: "view:" },
   location: { moduleId: "finance", pageId: "reporting-locations", prefix: "view:" },
 };
+
+/** An in-app page a help answer links to; the server only names working pages. */
+export function helpHref({ module_id, page_id }: AssistantHelpLink) {
+  return hashForRoute({ moduleId: module_id, pageId: page_id });
+}
 
 export function evidenceHref({ source, record_id }: AssistantEvidence) {
   const { moduleId, pageId, prefix = "" } = sourceRoutes[source];

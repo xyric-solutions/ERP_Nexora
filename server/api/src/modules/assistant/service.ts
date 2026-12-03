@@ -23,9 +23,23 @@ import { SubledgerError } from "../finance/subledger/source-repository.js";
 import { HrApiError } from "../hr/source-repository.js";
 import { ManufacturingError } from "../manufacturing/source-repository.js";
 import { ReferenceMasterError } from "../master-data/source-repository.js";
-import { parseAssistantQuestion } from "./question.js";
+import {
+  asksForGuidance,
+  greeting,
+  languageUnsupported,
+  notUnderstood,
+  outOfScope,
+  usesNonLatinScript,
+  usesRomanUrdu,
+} from "./guards.js";
+import { dataIntent, type DataIntent } from "./intents/catalogue.js";
+import { buildAdvicePack } from "./insights/packs.js";
+import { definitionForActionType, matchActionRequest } from "./actions/requests.js";
+import { normalizeIdentifier, parseAssistantQuestion } from "./question.js";
 import {
   assistantRecordSources,
+  companyToday,
+  money,
   quantity,
   readAssistantDirectory,
   readAssistantRecord,
@@ -33,7 +47,7 @@ import {
   status,
   type AssistantSources,
 } from "./records.js";
-import { readAssistantReport } from "./report-answers.js";
+import { readAssistantReport, salesOrdersInPeriod } from "./report-answers.js";
 export type { AssistantSources } from "./records.js";
 
 const unavailable: AssistantAnswer = { status: "unavailable", message: assistantUnavailableMessage };
@@ -56,8 +70,13 @@ const sourceErrors = [
 const inaccessible = (error: unknown) =>
   sourceErrors.some((SourceError) => error instanceof SourceError && (error.status === 403 || error.status === 404));
 
-function answer(evidence: AssistantEvidence[], hasMore = false, summary?: string): AssistantAnswer {
-  return evidence.length
+/**
+ * An answer cites the records it rests on; without any it is "unavailable". A
+ * computed total is the exception (`total`): when nothing was posted in the
+ * period, zero is the answer and the summary says why.
+ */
+function answer(evidence: AssistantEvidence[], hasMore = false, summary?: string, total = false): AssistantAnswer {
+  return evidence.length || (total && summary)
     ? {
         status: "answered",
         ...(summary ? { summary } : {}),
@@ -80,19 +99,76 @@ export async function answerAssistantQuestion(
   context: BankingActorContext,
   input: AssistantQuestion,
 ): Promise<AssistantAnswer> {
+  if (usesNonLatinScript(input.question) || usesRomanUrdu(input.question)) return languageUnsupported;
   const prior = input.prior_questions ?? (input.previous_question ? [input.previous_question] : []);
-  const intent = parseAssistantQuestion(input.question, prior);
-  if (!intent) return unavailable;
+  // A plain request to create or change a record starts collecting it (stored conversations only).
+  const requested = matchActionRequest(input.question);
+  if (requested && sources.actions)
+    return sources.actions.start(input.question, requested.definition.id, requested.request);
+  // Without stored conversations (while impersonating) nothing is created, and a
+  // request carrying personal data is answered here rather than read by Gemini.
+  if (requested?.definition.private)
+    return {
+      status: "help",
+      message: `${/^[aeiou]/i.test(requested.definition.noun) ? "An" : "A"} ${requested.definition.noun} can be added from a saved conversation, by a user who is not impersonating.`,
+      links: [],
+    };
+  // The rule-based grammar runs first: exact, free and fast. Questions about how to
+  // use Nexora or asking for advice go to Gemini first when it is available.
+  const intent = sources.ai && asksForGuidance(input.question) ? null : parseAssistantQuestion(input.question, prior);
+  if (intent) return executeIntent(sources, context, input, intent);
+  // "Not understood" is distinct from "not found": nothing could read the
+  // question, so nothing was looked up and the user gets examples to rephrase.
+  if (!sources.ai) return notUnderstood(input.question);
+  const today = await companyToday(sources, context, input.company_id);
+  const understanding = await sources.ai.understand({ question: input.question, prior, today });
+  if (!understanding) return notUnderstood(input.question);
+  if (understanding.language !== "en") return languageUnsupported;
+  if (understanding.scope === "off_topic" || understanding.intent === "off-topic") return outOfScope;
+  if (understanding.intent === "greeting") return greeting;
+  if (understanding.scope === "action") {
+    const definition = definitionForActionType(understanding.action_type);
+    if (definition && sources.actions) return sources.actions.start(input.question, definition.id);
+  }
+  if (understanding.scope === "help" || understanding.scope === "action") {
+    // A task the assistant cannot carry out (or outside a stored conversation) is
+    // answered with how to do it in Nexora.
+    const query = [understanding.action_type, understanding.help_query].filter(Boolean).join(" ") || undefined;
+    return (await sources.ai.help({ question: input.question, query })) ?? notUnderstood(input.question);
+  }
+  if (understanding.scope === "advice") {
+    if (!understanding.advice_topic) return notUnderstood(input.question);
+    try {
+      const pack = await buildAdvicePack(sources, context, input.company_id, understanding.advice_topic);
+      return pack ? await sources.ai.advise({ question: input.question, pack }) : unavailable;
+    } catch (error) {
+      if (inaccessible(error)) return unavailable;
+      throw error;
+    }
+  }
+  if (understanding.scope !== "data") return notUnderstood(input.question);
+  const understood = dataIntent(understanding);
+  return understood ? executeIntent(sources, context, input, understood) : notUnderstood(input.question);
+}
 
+async function executeIntent(
+  sources: AssistantSources,
+  context: BankingActorContext,
+  input: AssistantQuestion,
+  intent: DataIntent,
+): Promise<AssistantAnswer> {
   const company_id = input.company_id;
   const limit = assistantEvidenceLimit;
   try {
     switch (intent.kind) {
       case "search": {
         const matches = new Map<string, AssistantEvidence>();
-        for (let offset = 0; offset < assistantRecordSources.length; offset += 4) {
+        const searchSources = intent.sources
+          ? assistantRecordSources.filter((source) => intent.sources!.includes(source))
+          : assistantRecordSources;
+        for (let offset = 0; offset < searchSources.length; offset += 4) {
           const candidates = await Promise.all(
-            assistantRecordSources.slice(offset, offset + 4).map(async (source) => {
+            searchSources.slice(offset, offset + 4).map(async (source) => {
               try {
                 const records = await readAssistantRecordCandidates(sources, context, company_id, {
                   kind: "record",
@@ -114,11 +190,23 @@ export async function answerAssistantQuestion(
           }
           if (matches.size > 1) return unavailable;
         }
-        return answer([...matches.values()]);
+        const [match] = matches.values();
+        if (!match || !intent.field) return answer([...matches.values()]);
+        // Record searches never return drafts, which only actions cite.
+        if (match.source === "employee-draft") return unavailable;
+        // The question asked for one field of the single matching record: answer that field.
+        const record = await readAssistantRecord(sources, context, company_id, {
+          kind: "record",
+          source: match.source,
+          // Labels are display codes ("CUS-001"); record lookups compare normalized identifiers.
+          identifier: normalizeIdentifier(match.label),
+          field: intent.field,
+        });
+        return record?.detail ? answer(evidence(match.source, record, record.detail)) : unavailable;
       }
       case "report": {
         const report = await readAssistantReport(sources, context, company_id, intent, limit);
-        return report ? answer(report.evidence, report.hasMore, report.summary) : unavailable;
+        return report ? answer(report.evidence, report.hasMore, report.summary, report.total) : unavailable;
       }
       case "registered-employees": {
         const directory = await sources.people?.listEmployees(
@@ -178,13 +266,15 @@ export async function answerAssistantQuestion(
         );
       }
       case "orders-created-this-month": {
-        const rows = await sources.sales?.ordersCreatedThisMonth?.(context, company_id);
-        return answer(
-          rows?.flatMap((row) =>
-            evidence("sales-order", row, `Created ${row.created_on} · Status: ${status(row.state)}`),
-          ) ?? [],
-          (rows?.length ?? 0) > limit,
+        const report = await salesOrdersInPeriod(
+          sources,
+          context,
+          company_id,
+          "created",
+          { kind: "relative", unit: "month", offset: 0 },
+          limit,
         );
+        return report ? answer(report.evidence, report.hasMore, report.summary, report.total) : unavailable;
       }
       case "unpaid-invoices": {
         const rows = await sources.sales?.unpaidInvoices?.(context, company_id);
@@ -202,7 +292,7 @@ export async function answerAssistantQuestion(
         if (!leader) return unavailable;
         const entries: AssistantEvidence[] = [];
         const seenCustomers = new Set<string>();
-        const total = `${leader.base_currency} ${leader.total}`;
+        const total = money(leader.total, leader.base_currency);
         for (const row of rows) {
           if (!seenCustomers.has(row.customer_id)) {
             seenCustomers.add(row.customer_id);
@@ -213,7 +303,7 @@ export async function answerAssistantQuestion(
             ...evidence(
               row.kind === "invoice" ? "sales-invoice" : "sales-credit",
               row,
-              `${row.customer_name} · ${label}: ${row.base_currency} ${row.amount}`,
+              `${row.customer_name} · ${label}: ${money(row.amount, row.base_currency)}`,
             ),
           );
         }
@@ -274,7 +364,7 @@ export async function answerAssistantQuestion(
             evidence(
               "bank-account",
               { id: row.id, code: row.reference },
-              `${row.account_name} · Ledger balance: ${row.currency} ${row.ledger_balance}`,
+              `${row.account_name} · Ledger balance: ${money(row.ledger_balance, row.currency)}`,
             ),
           ) ?? [],
           Boolean(directory?.next_cursor),

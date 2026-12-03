@@ -26,6 +26,12 @@ const environmentSchema = z
     AUTH_SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).max(1_440).default(30),
     AUTH_SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(720).default(8),
     METRICS_BEARER_TOKEN: z.string().min(32).max(512).optional(),
+    GEMINI_API_KEY: z.string().trim().max(512).optional(),
+    GEMINI_MODEL: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9.-]{0,127}$/, "Use a Gemini model ID such as gemini-3.5-flash-lite.")
+      .default("gemini-3.5-flash-lite"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   })
   .superRefine((value, context) => {
@@ -71,6 +77,9 @@ export interface ApiConfig {
   authSessionIdleMs: number;
   authSessionAbsoluteMs: number;
   metricsBearerToken: string | null;
+  /** Optional. Without a key the assistant answers through the rule-based path only. */
+  geminiApiKey: string | null;
+  geminiModel: string;
 }
 
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -102,5 +111,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): ApiCon
     authSessionIdleMs: value.AUTH_SESSION_IDLE_MINUTES * 60 * 1000,
     authSessionAbsoluteMs: value.AUTH_SESSION_ABSOLUTE_HOURS * 60 * 60 * 1000,
     metricsBearerToken: value.METRICS_BEARER_TOKEN ?? null,
+    geminiApiKey: value.GEMINI_API_KEY || null,
+    geminiModel: value.GEMINI_MODEL,
   };
 }

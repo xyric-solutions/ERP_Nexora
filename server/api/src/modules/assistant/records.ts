@@ -3,19 +3,25 @@
   bankAccountDirectoryQuerySchema,
   bankPaymentDirectoryQuerySchema,
   bankReceiptDirectoryQuerySchema,
+  bankPaymentStateSchema,
+  bankReceiptStateSchema,
   bankTransferDirectoryQuerySchema,
   budgetQuerySchema,
   customerMasterQuerySchema,
   financeNominalDirectoryQuerySchema,
   hrEmployeeDirectoryQuerySchema,
+  hrEmployeeStatusSchema,
   inventoryDirectoryQuerySchema,
   journalDirectoryQuerySchema,
+  journalStateSchema,
   manufacturingDirectoryQuerySchema,
   fleetDirectoryQuerySchema,
   productQuerySchema,
   purchaseQuerySchema,
+  purchaseStateSchema,
   referenceMasterQuerySchema,
   salesQuerySchema,
+  salesStateSchema,
   stockQuerySchema,
   taxQuerySchema,
   type PurchaseKind,
@@ -26,6 +32,12 @@ import type { BankingActorContext } from "../banking/source-repository.js";
 import type { AssetReportService } from "../fixed-assets/reports.js";
 import type { BudgetReporting } from "../budget/reporting.js";
 import type { SubledgerReports } from "../finance/subledger/reports.js";
+import type { SourceCompanyClock } from "../shared/company-clock.js";
+import type { Understanding } from "./intents/catalogue.js";
+import type { AdvicePack } from "./insights/packs.js";
+import type { ActionDefinition } from "./actions/definitions.js";
+import type { ActionRequest } from "./actions/engine.js";
+import type { AssistantAnswer } from "@nexora/contracts";
 import {
   normalizeIdentifier,
   type DirectoryQuestion,
@@ -38,19 +50,23 @@ export interface AssistantSources {
   sales?:
     | Pick<
         NonNullable<AppDependencies["salesRepository"]>,
-        "list" | "overdueInvoices" | "ordersCreatedThisMonth" | "unpaidInvoices" | "topCustomerSales"
+        "list" | "overdueInvoices" | "ordersInPeriod" | "unpaidInvoices" | "topCustomerSales" | "salesTotal"
       >
     | undefined;
-  purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers"> | undefined;
+  purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers" | "count"> | undefined;
   inventory?:
-    Pick<NonNullable<AppDependencies["inventoryRepository"]>, "list" | "warehouses" | "belowLowStockLevel"> | undefined;
+    | Pick<NonNullable<AppDependencies["inventoryRepository"]>, "list" | "warehouses" | "belowLowStockLevel" | "count">
+    | undefined;
   stock?: Pick<NonNullable<AppDependencies["stockRepository"]>, "workspace" | "valuationSummary"> | undefined;
   banking?: Pick<NonNullable<AppDependencies["bankingRepository"]>, "listAccounts"> | undefined;
-  payments?: Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "list"> | undefined;
-  receipts?: Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list"> | undefined;
+  payments?: Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "list" | "count"> | undefined;
+  receipts?: Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list" | "count"> | undefined;
   bankTransfers?: Pick<NonNullable<AppDependencies["bankingTransferRepository"]>, "list"> | undefined;
   people?: Pick<NonNullable<AppDependencies["hrRepository"]>, "listEmployees"> | undefined;
-  subledger?: Pick<NonNullable<AppDependencies["subledgerRepository"]>, "customerMasters"> | undefined;
+  subledger?:
+    | (Pick<NonNullable<AppDependencies["subledgerRepository"]>, "customerMasters"> &
+        Partial<Pick<NonNullable<AppDependencies["subledgerRepository"]>, "ageingTotals">>)
+    | undefined;
   manufacturing?:
     Pick<NonNullable<AppDependencies["manufacturingRepository"]>, "orders" | "plans" | "boms"> | undefined;
   fleet?:
@@ -58,12 +74,40 @@ export interface AssistantSources {
   assets?: Pick<NonNullable<AppDependencies["fixedAssetsService"]>, "workspace"> | undefined;
   assetReports?: Pick<AssetReportService, "registerValue"> | undefined;
   budgetReports?: Pick<BudgetReporting, "spendAgainstAllocations"> | undefined;
-  financeReports?: Pick<SubledgerReports, "financialPosition"> | undefined;
+  financeReports?: Pick<SubledgerReports, "financialPosition" | "run" | "fiscalYearContaining"> | undefined;
   budget?: Pick<NonNullable<AppDependencies["budgetRepository"]>, "directory"> | undefined;
   tax?: Pick<NonNullable<AppDependencies["taxRepository"]>, "list"> | undefined;
-  journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list"> | undefined;
+  journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list" | "count"> | undefined;
   nominals?: Pick<NonNullable<AppDependencies["financeNominalRepository"]>, "list"> | undefined;
   masters?: Pick<NonNullable<AppDependencies["referenceMasterRepository"]>, "list"> | undefined;
+  /** The company's calendar (its own time zone); without it dates are UTC. */
+  clock?: Pick<SourceCompanyClock, "read"> | undefined;
+  /** Gemini reading of questions the rule-based grammar does not cover; without it they are not understood. */
+  ai?: AssistantAi | undefined;
+  /**
+   * Creating and changing records, available only inside a stored conversation (the
+   * action is collected over several messages). Without it such requests get guidance.
+   */
+  actions?: AssistantActions | undefined;
+}
+
+export interface AssistantActions {
+  start(question: string, definitionId: string, request?: ActionRequest): Promise<AssistantAnswer>;
+}
+
+export interface AssistantAi {
+  understand(input: { question: string; prior: readonly string[]; today: string }): Promise<Understanding | undefined>;
+  /** Guidance about Nexora from the knowledge base; undefined when no usable reply was produced. */
+  help(input: { question: string; query?: string | undefined }): Promise<AssistantAnswer | undefined>;
+  /** Recommendations written only from the pack's figures. */
+  advise(input: { question: string; pack: AdvicePack }): Promise<AssistantAnswer>;
+  /** Values the user stated in a request to create or change a record. */
+  extract?(definition: ActionDefinition, question: string): Promise<ActionRequest | undefined>;
+}
+
+/** Today in the company's time zone, or the UTC date when no clock is available. */
+export async function companyToday(sources: AssistantSources, actor: BankingActorContext, company: string) {
+  return (await sources.clock?.read(actor, company))?.today ?? new Date().toISOString().slice(0, 10);
 }
 
 type Lookup = {
@@ -73,6 +117,10 @@ type Lookup = {
   customer_id?: string;
   supplier_id?: string;
   createdByActor?: true;
+  /** List-query parameters that apply a directory filter in SQL. */
+  query?: Record<string, string>;
+  /** Look up one record: the lower-case code or name, matched exactly in SQL (readers with `exact`). */
+  exact?: string;
 };
 type Page = { cursor?: string; offset?: number };
 type Directory<T> = { items: T[]; total?: number; next_cursor?: string | null };
@@ -80,12 +128,67 @@ type Identity = { id: string; company_id?: string };
 type Facts = Partial<Record<RecordField, string | null>>;
 type FoundRecord = { id: string; code: string; identifiers: readonly (string | null | undefined)[]; facts: Facts };
 type RecordPage = { records: FoundRecord[]; complete: boolean; next?: Page; total?: number };
-type RecordReader = (
-  sources: AssistantSources,
-  actor: BankingActorContext,
-  lookup: Lookup,
-  page: Page,
-) => Promise<RecordPage | undefined>;
+type DirectoryFilter = NonNullable<DirectoryQuestion["filter"]>;
+/** Turns a directory filter into list-query parameters, when the list can apply it in SQL. */
+type ListFilter = (filter: DirectoryFilter) => Record<string, string> | undefined;
+type RecordReader = {
+  page: (
+    sources: AssistantSources,
+    actor: BankingActorContext,
+    lookup: Lookup,
+    page: Page,
+  ) => Promise<RecordPage | undefined>;
+  filter?: ListFilter | undefined;
+  /** The list matches `Lookup.exact` in SQL, so a record lookup needs one small query. */
+  exact?: boolean | undefined;
+  /** The exact number of records the lookup matches, ignoring paging; undefined when it cannot be counted. */
+  count?:
+    | ((sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number | undefined>)
+    | undefined;
+};
+
+/** A status filter the list applies in SQL through `key`, for the states it knows. */
+function stateParameter(key: string, states: readonly string[]): ListFilter {
+  return (filter) => {
+    if (filter.field !== "status" || !("value" in filter)) return undefined;
+    const value = filter.value.replaceAll(" ", "_");
+    // "Pending approval" is shown for both stored names.
+    const pending = ["submitted", "pending_approval"];
+    const state = (pending.includes(value) ? pending : [value]).find((candidate) => states.includes(candidate));
+    return state ? { [key]: state } : undefined;
+  };
+}
+
+/** Date filters the list applies in SQL, as [from, to] parameter names for each date field. */
+function dateParameters(fields: Partial<Record<"date" | "created_date", readonly [string, string]>>): ListFilter {
+  return (filter) => {
+    if (!("from" in filter)) return undefined;
+    const keys = fields[filter.field];
+    return keys && { [keys[0]]: filter.from, [keys[1]]: filter.through };
+  };
+}
+
+/** An exact-value filter (such as a department name) the list applies in SQL through `key`. */
+function valueParameter(field: RecordField, key: string): ListFilter {
+  return (filter) => (filter.field === field && "value" in filter ? { [key]: filter.value } : undefined);
+}
+
+function listFilters(...filters: ListFilter[]): ListFilter {
+  return (filter) =>
+    filters.reduce<Record<string, string> | undefined>((found, next) => found ?? next(filter), undefined);
+}
+
+/** A copy of an object without the given keys (for strict query schemas). */
+function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
+/** The lookup as list-query fields, with any SQL filter parameters merged in. */
+function listQuery<T extends object>(lookup: Lookup, extra: T) {
+  return { ...omit(lookup, "query", "exact"), ...lookup.query, ...extra } as Lookup & T;
+}
 
 const statusLabels: Record<string, string> = { submitted: "Pending approval", pending_approval: "Pending approval" };
 export function status(value: string) {
@@ -96,8 +199,9 @@ export function fact(label: string, value: string | null | undefined) {
   return value?.trim() ? label + ": " + value : null;
 }
 
+/** Ledger amounts carry 8 decimal places; zeros past the cents are dropped. */
 export function money(value: string, currency: string) {
-  return currency + " " + value;
+  return currency + " " + value.replace(/^(-?\d+\.\d{2})0+$/, "$1");
 }
 
 export function quantity(value: string, unit: string | null) {
@@ -109,13 +213,20 @@ function read<T extends Identity>(
     sources: AssistantSources,
     actor: BankingActorContext,
     lookup: Lookup & Page,
+    exact: string | undefined,
   ) => Promise<Directory<T> | undefined> | undefined,
   identifiers: (row: T) => [string, ...Array<string | null | undefined>],
   facts: (row: T) => Facts,
-  options: { offset?: true; include?: (row: T) => boolean } = {},
+  options: {
+    offset?: true;
+    exact?: true;
+    include?: (row: T) => boolean;
+    filter?: ListFilter;
+    count?: (sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number> | undefined;
+  } = {},
 ): RecordReader {
-  return async (sources, actor, lookup, page) => {
-    const directory = await load(sources, actor, { ...lookup, ...page });
+  const page: RecordReader["page"] = async (sources, actor, lookup, page) => {
+    const directory = await load(sources, actor, listQuery(lookup, page), lookup.exact);
     if (!directory) return undefined;
     const { items, total, next_cursor } = directory;
     const end = (page.offset ?? 0) + items.length;
@@ -144,11 +255,24 @@ function read<T extends Identity>(
       ...(total !== undefined && !options.include && companyRecords.length === items.length ? { total } : {}),
     };
   };
+  const { count } = options;
+  return {
+    page,
+    filter: options.filter,
+    exact: options.exact,
+    count: count && (async (sources, actor, lookup) => count(sources, actor, listQuery(lookup, {}))),
+  };
 }
+
+const documentDates = dateParameters({
+  date: ["document_date_from", "document_date_to"],
+  created_date: ["created_from", "created_to"],
+});
+const postingDates = dateParameters({ date: ["posting_date_from", "posting_date_to"] });
 
 function sale(kind: SalesKind, title: string) {
   return read(
-    (s, a, q) => s.sales?.list(a, salesQuerySchema.parse({ ...q, kind })),
+    (s, a, q, exact) => s.sales?.list(a, salesQuerySchema.parse({ ...q, kind }), exact),
     (r) => [r.code],
     (r) => ({
       record: title,
@@ -168,13 +292,17 @@ function sale(kind: SalesKind, title: string) {
       project: fact("Project", r.project_name),
       location: fact("Location", r.location_name),
     }),
-    { offset: true },
+    {
+      offset: true,
+      exact: true,
+      filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates),
+    },
   );
 }
 
 function purchase(kind: PurchaseKind, title: string) {
   return read(
-    (s, a, q) => s.purchases?.list(a, purchaseQuerySchema.parse({ ...q, kind })),
+    (s, a, q, exact) => s.purchases?.list(a, purchaseQuerySchema.parse({ ...q, kind }), exact),
     (r) => [r.code],
     (r) => ({
       record: title,
@@ -189,6 +317,11 @@ function purchase(kind: PurchaseKind, title: string) {
       reference: fact("Reference", r.reference),
       source_document: fact("Source document reference", r.source_code),
     }),
+    {
+      exact: true,
+      filter: listFilters(stateParameter("state", purchaseStateSchema.options), documentDates),
+      count: (s, a, q) => s.purchases?.count?.(a, purchaseQuerySchema.parse({ ...q, kind })),
+    },
   );
 }
 
@@ -247,7 +380,7 @@ const readers = {
   "supplier-payment": purchase("payment", "Supplier payment"),
   "multi-supplier-payment": purchase("multi_payment", "Multi-supplier payment"),
   customer: read(
-    (s, a, q) => s.subledger?.customerMasters(a, customerMasterQuerySchema.parse(q)),
+    (s, a, q, exact) => s.subledger?.customerMasters(a, customerMasterQuerySchema.parse(q), exact),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -257,10 +390,10 @@ const readers = {
       phone: fact("Phone", r.phone),
       currency: fact("Default currency", r.default_currency),
     }),
-    { offset: true },
+    { offset: true, exact: true, filter: stateParameter("status", ["active", "inactive"]) },
   ),
   supplier: read(
-    (s, a, q) => s.purchases?.suppliers(a, purchaseQuerySchema.parse(q)),
+    (s, a, q, exact) => s.purchases?.suppliers(a, purchaseQuerySchema.parse(q), exact),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -270,9 +403,10 @@ const readers = {
       phone: fact("Phone", r.phone),
       risk: fact("Risk status", status(r.risk_status)),
     }),
+    { exact: true },
   ),
   product: read(
-    (s, a, q) => s.inventory?.list(a, productQuerySchema.parse(q)),
+    (s, a, q, exact) => s.inventory?.list(a, productQuerySchema.parse(q), exact),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -284,6 +418,11 @@ const readers = {
       ),
       low_stock: fact("Low stock level", r.track_inventory ? quantity(r.low_stock_level, r.unit) : null),
     }),
+    {
+      exact: true,
+      filter: stateParameter("status", ["active", "inactive"]),
+      count: (s, a, q) => s.inventory?.count?.(a, productQuerySchema.parse(q)),
+    },
   ),
   warehouse: read(
     (s, a, q) => s.inventory?.warehouses(a, inventoryDirectoryQuerySchema.parse(q)),
@@ -299,7 +438,7 @@ const readers = {
     async (s, a, q) => {
       const result = await s.stock?.workspace(
         a,
-        stockQuerySchema.parse({ ...q, as_of: new Date().toISOString().slice(0, 10) }),
+        stockQuerySchema.parse({ ...q, as_of: await companyToday(s, a, q.company_id) }),
       );
       return result && { items: result.operations, total: result.total_operations };
     },
@@ -324,15 +463,35 @@ const readers = {
     }),
   ),
   "bank-payment": read(
-    (s, a, q) => s.payments?.list(a, bankPaymentDirectoryQuerySchema.parse(q)),
+    (s, a, q, exact) => s.payments?.list(a, bankPaymentDirectoryQuerySchema.parse(q), exact),
     (r) => [r.reference],
     (r) => ({ record: "Bank payment", ...bankTransaction(r) }),
+    {
+      exact: true,
+      filter: listFilters(stateParameter("state", bankPaymentStateSchema.options), postingDates),
+      count: (s, a, q) => s.payments?.count?.(a, bankPaymentDirectoryQuerySchema.parse(q)),
+    },
   ),
   "bank-receipt": read(
-    (s, a, { createdByActor, ...q }) =>
-      s.receipts?.list(a, bankReceiptDirectoryQuerySchema.parse(q), createdByActor ? "created-by-actor" : undefined),
+    (s, a, { createdByActor, ...q }, exact) =>
+      s.receipts?.list(
+        a,
+        bankReceiptDirectoryQuerySchema.parse(q),
+        createdByActor ? "created-by-actor" : undefined,
+        exact,
+      ),
     (r) => [r.reference],
     (r) => ({ record: "Bank receipt", ...bankTransaction(r), payer: fact("Payer", r.payer_summary) }),
+    {
+      exact: true,
+      filter: listFilters(stateParameter("state", bankReceiptStateSchema.options), postingDates),
+      count: (s, a, { createdByActor, ...q }) =>
+        s.receipts?.count?.(
+          a,
+          bankReceiptDirectoryQuerySchema.parse(q),
+          createdByActor ? "created-by-actor" : undefined,
+        ),
+    },
   ),
   "bank-transfer": read(
     (s, a, q) => s.bankTransfers?.list(a, bankTransferDirectoryQuerySchema.parse(q)),
@@ -346,7 +505,11 @@ const readers = {
     }),
   ),
   employee: read(
-    (s, a, q) => s.people?.listEmployees(a, hrEmployeeDirectoryQuerySchema.parse(q)),
+    // Registered employees (with a current company assignment) come with an exact total.
+    async (s, a, q) => {
+      const directory = await s.people?.listEmployees(a, hrEmployeeDirectoryQuerySchema.parse(q), "registered");
+      return directory && { ...directory, next_cursor: null };
+    },
     (r) => [r.employee_number, r.display_name],
     (r) => ({
       record: r.display_name,
@@ -357,7 +520,13 @@ const readers = {
       date: fact("Joined on", r.joined_on),
       branch: fact("Branch", r.branch),
     }),
-    { include: (row) => row.source !== "offer" },
+    {
+      filter: listFilters(
+        stateParameter("status", hrEmployeeStatusSchema.options),
+        valueParameter("department", "department"),
+        valueParameter("branch", "branch"),
+      ),
+    },
   ),
   "manufacturing-order": read(
     (s, a, q) => s.manufacturing?.orders(a, manufacturingDirectoryQuerySchema.parse(q)),
@@ -482,12 +651,7 @@ const readers = {
     { offset: true },
   ),
   journal: read(
-    (s, a, q) =>
-      s.journals?.list(
-        a,
-        journalDirectoryQuerySchema.parse({ company_id: q.company_id, limit: q.limit, cursor: q.cursor }),
-        q.search,
-      ),
+    (s, a, { search, ...q }) => s.journals?.list(a, journalDirectoryQuerySchema.parse(q), search),
     (r) => [r.display_number, r.reference_number],
     (r) => ({
       record: r.source_label,
@@ -497,6 +661,13 @@ const readers = {
       date: fact("Journal date", r.journal_date),
       type: fact("Source", r.source_label),
     }),
+    {
+      filter: listFilters(
+        stateParameter("state", journalStateSchema.options),
+        dateParameters({ date: ["date_from", "date_to"] }),
+      ),
+      count: (s, a, q) => s.journals?.count?.(a, journalDirectoryQuerySchema.parse(omit(q, "search"))),
+    },
   ),
   "expense-account": nominal(true),
   "nominal-account": nominal(false),
@@ -506,6 +677,11 @@ const readers = {
 export const assistantRecordSources = Object.keys(readers) as RecordSource[];
 
 const maxPages = 4;
+/**
+ * Directory questions on lists that cannot count or filter in SQL read on to the
+ * end; this only bounds a runaway (5,000 records).
+ */
+const directoryPages = 50;
 const pageSize = 100;
 const catalogFacts: readonly RecordField[] = [
   "status",
@@ -538,14 +714,15 @@ async function scan(
   source: RecordSource,
   lookup: Lookup,
   stopAfter: (records: ReadonlyMap<string, FoundRecord>, page: RecordPage) => boolean,
+  pages = maxPages,
 ) {
   const records = new Map<string, FoundRecord>();
   let page: Page = {};
-  for (let index = 0; index < maxPages; index++) {
-    const result = await readers[source](sources, actor, lookup, page);
+  for (let index = 0; index < pages; index++) {
+    const result = await readers[source].page(sources, actor, lookup, page);
     if (!result) return undefined;
     for (const record of result.records) records.set(record.id, record);
-    if (result.complete || !result.next || stopAfter(records, result) || index === maxPages - 1)
+    if (result.complete || !result.next || stopAfter(records, result) || index === pages - 1)
       return {
         records: Array.from(records.values()),
         complete: result.complete,
@@ -561,8 +738,28 @@ export async function readAssistantRecordCandidates(
   company_id: string,
   intent: RecordQuestion,
 ) {
-  const search = /^[a-z0-9./_-]+$/.test(intent.identifier) ? intent.identifier.toUpperCase() : intent.identifier;
-  const result = await scan(sources, actor, intent.source, { company_id, search, limit: pageSize }, () => false);
+  // Lists that match exactly in SQL need one query for at most two rows: one is the
+  // answer, two means the identifier is ambiguous. Others scan substring matches.
+  const result = readers[intent.source].exact
+    ? await scan(
+        sources,
+        actor,
+        intent.source,
+        { company_id, search: "", exact: intent.identifier, limit: 2 },
+        () => false,
+        1,
+      )
+    : await scan(
+        sources,
+        actor,
+        intent.source,
+        {
+          company_id,
+          search: /^[a-z0-9./_-]+$/.test(intent.identifier) ? intent.identifier.toUpperCase() : intent.identifier,
+          limit: pageSize,
+        },
+        () => false,
+      );
   if (!result) return [];
   if (!result.complete) return null;
   const requested = [intent.field, ...(intent.additionalFields ?? [])];
@@ -609,8 +806,14 @@ export async function readAssistantDirectory(
     lookup[key] = party.id;
     related = true;
   }
+  const reader = readers[source];
+  // Filters the list can apply in SQL are pushed down, so totals stay exact at any volume.
+  const pushed = filter && !related ? reader.filter?.(filter) : undefined;
+  if (pushed) lookup.query = pushed;
+  const filteredInSql = !filter || related || pushed !== undefined;
+  const counted = action === "count" && filteredInSql ? await reader.count?.(sources, actor, lookup) : undefined;
   const matches = (row: FoundRecord) => {
-    if (!filter || related) return true;
+    if (filteredInSql) return true;
     const fact = row.facts[filter.field];
     if (!fact) return false;
     const value = normalizeIdentifier(fact.slice(fact.indexOf(": ") + 2));
@@ -618,14 +821,22 @@ export async function readAssistantDirectory(
     const expected = filter.field === "status" && filter.value === "submitted" ? "pending approval" : filter.value;
     return value === expected;
   };
-  const result = await scan(sources, actor, source, lookup, (records, page) =>
-    action === "count"
-      ? (!filter || related) && page.total !== undefined
-      : [...records.values()].filter(matches).length > limit,
+  // A count that is known exactly needs only the first page for evidence; otherwise
+  // the scan reads on until it is complete (bounded by directoryPages).
+  const result = await scan(
+    sources,
+    actor,
+    source,
+    lookup,
+    (records, page) =>
+      action === "count"
+        ? filteredInSql && (counted !== undefined || page.total !== undefined)
+        : [...records.values()].filter(matches).length > limit,
+    directoryPages,
   );
   if (!result) return undefined;
   const records = result.records.filter(matches);
-  const count = (!filter || related ? result.total : undefined) ?? (result.complete ? records.length : undefined);
+  const count = counted ?? (filteredInSql ? result.total : undefined) ?? (result.complete ? records.length : undefined);
   if (action === "count" && count === undefined) return undefined;
   return {
     count,

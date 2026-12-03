@@ -217,7 +217,8 @@ export class SourceInventoryRepository {
   private continuation(id: string, scope: unknown) {
     return Buffer.from(JSON.stringify({ id, scope: hash(scope) })).toString("base64url");
   }
-  list(context: InventoryContext, query: ProductQuery) {
+  /** With `exactIdentifier` (lower case), only products whose code or name equals it, ignoring case. */
+  list(context: InventoryContext, query: ProductQuery, exactIdentifier?: string) {
     return this.transaction(context, query.company_id, false, async (client) => {
       const scope = { tenant: context.tenantId, ...query, cursor: undefined },
         after = this.cursor(query.cursor, scope);
@@ -226,6 +227,7 @@ export class SourceInventoryRepository {
        and ($3::text is null or p.type=$3) and ($4::text is null or p.status=$4) and ($5::text is null or p.category=$5)
        and (p.name ilike $6 escape '\\' or p.code ilike $6 escape '\\' or p.barcode ilike $6 escape '\\' or p.reference ilike $6 escape '\\')
        and ($9::text is null or p.category_id=$9) and(not $10::boolean or p.category_id is null)
+       and ($11::text is null or lower(p.code)=$11 or lower(p.name)=$11)
        and ($7::text is null or p.code>(select anchor.code from inventory_product anchor where anchor.tenant_id=$1 and anchor.company_id=$2 and anchor.id=$7)) order by p.code limit $8`,
         [
           context.tenantId,
@@ -238,6 +240,7 @@ export class SourceInventoryRepository {
           query.limit + 1,
           query.category_id ?? null,
           query.legacy_unmapped ?? false,
+          exactIdentifier ?? null,
         ],
       );
       const items = result.rows.slice(0, query.limit).map((r) => productSchema.parse(r.record));
@@ -247,13 +250,37 @@ export class SourceInventoryRepository {
       };
     });
   }
+  /** How many products match the directory filter; the cursor and limit are ignored. */
+  count(context: InventoryContext, query: ProductQuery) {
+    return this.transaction(context, query.company_id, false, async (client) => {
+      const result = await client.query<{ n: number }>(
+        `select count(*)::int n from inventory_product p where p.tenant_id=$1 and p.company_id=$2
+       and ($3::text is null or p.type=$3) and ($4::text is null or p.status=$4) and ($5::text is null or p.category=$5)
+       and (p.name ilike $6 escape '\\' or p.code ilike $6 escape '\\' or p.barcode ilike $6 escape '\\' or p.reference ilike $6 escape '\\')
+       and ($7::text is null or p.category_id=$7) and(not $8::boolean or p.category_id is null)`,
+        [
+          context.tenantId,
+          query.company_id,
+          query.type ?? null,
+          query.status ?? null,
+          query.category ?? null,
+          `%${query.search.replace(/[\\%_]/g, "\\$&")}%`,
+          query.category_id ?? null,
+          query.legacy_unmapped ?? false,
+        ],
+      );
+      return result.rows[0]!.n;
+    });
+  }
   belowLowStockLevel(context: InventoryContext, company: string) {
     return this.transaction(context, company, false, async (client) => {
       return (
         await client.query<{ id: string; code: string; name: string; on_hand: string; level: string; unit: string | null }>(
           `select p.id,p.code,p.name,on_hand.quantity::text on_hand,p.details->>'low_stock_level' as level,
             p.details->>'unit' as unit
-          from inventory_product p cross join lateral(select ${onHandQuantity} quantity) on_hand
+          from inventory_product p
+          -- A tracked product that has never had a stock entry has zero on hand, not unknown.
+          cross join lateral(select coalesce(${onHandQuantity},0) quantity) on_hand
           where p.tenant_id=$1 and p.company_id=$2 and p.status='active' and p.type='goods'
             and p.details->>'track_inventory'='true'
             and on_hand.quantity<(p.details->>'low_stock_level')::numeric

@@ -293,14 +293,17 @@ export class SourceSubledgerRepository {
     });
   }
 
-  async customerMasters(context: BankingActorContext, query: CustomerMasterQuery) {
+  /** With `exactIdentifier` (lower case), only customers whose code or name equals it, ignoring case. */
+  async customerMasters(context: BankingActorContext, query: CustomerMasterQuery, exactIdentifier?: string) {
     return this.transaction(context, query.company_id, "finance.subledger.read", false, async (client) => {
       const filter = `d.tenant_id=$1 AND d.company_id=$2 AND d.kind='customer'
-        AND ($3='' OR strpos(lower(d.code || ' ' || p.name || ' ' || p.tax_id || ' ' || coalesce(c.email,'')),lower($3))>0)`;
-      const args = [context.tenantId, query.company_id, query.search];
+        AND ($3='' OR strpos(lower(d.code || ' ' || p.name || ' ' || p.tax_id || ' ' || coalesce(c.email,'')),lower($3))>0)
+        AND ($4::text IS NULL OR p.status=$4)
+        AND ($5::text IS NULL OR lower(d.code)=$5 OR lower(p.name)=$5)`;
+      const args = [context.tenantId, query.company_id, query.search, query.status ?? null, exactIdentifier ?? null];
       const rows = await client.query(
         `select ${customerSummary} from ${customerSource} where ${filter}
-        order by d.code desc,d.id limit $4 offset $5`,
+        order by d.code desc,d.id limit $6 offset $7`,
         [...args, query.limit, query.offset],
       );
       const count = await client.query<{ total: number }>(
@@ -807,6 +810,53 @@ export class SourceSubledgerRepository {
         unrealized: decimalText(dbMinor(row.unrealized, row.base_decimal_places), row.base_decimal_places),
       }),
     );
+  }
+
+  /**
+   * Open receivables or payables as of a date, totalled per currency with the same
+   * ageing buckets as the workspace, plus the base-currency carrying value.
+   */
+  async ageingTotals(context: BankingActorContext, company: string, side: "receivable" | "payable", asOf: string) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
+      const rows = await client.query<{
+        currency: string;
+        decimal_places: number;
+        items: number;
+        outstanding: string;
+        carrying: string;
+        current: string;
+        days_1_30: string;
+        days_31_60: string;
+        days_61_90: string;
+        days_over_90: string;
+      }>(
+        `${itemBalancesSql} select currency,decimal_places,count(*)::int as items,
+           sum(outstanding)::text as outstanding,sum(carrying)::text as carrying,sum(age_current)::text as current,
+           sum(age_1_30)::text as days_1_30,sum(age_31_60)::text as days_31_60,
+           sum(age_61_90)::text as days_61_90,sum(age_over_90)::text as days_over_90
+         from item_balances where outstanding<>0 group by currency,decimal_places order by currency`,
+        itemBalanceParameters(context.tenantId, { company_id: company, as_of: asOf, side }),
+      );
+      return {
+        asOf,
+        baseCurrency: base.code,
+        currencies: rows.rows.map((row) => {
+          const amount = (value: string) => decimalText(dbMinor(value, row.decimal_places), row.decimal_places);
+          return {
+            currency: row.currency,
+            items: row.items,
+            outstanding: amount(row.outstanding),
+            carrying: decimalText(dbMinor(row.carrying, base.decimalPlaces), base.decimalPlaces),
+            current: amount(row.current),
+            days_1_30: amount(row.days_1_30),
+            days_31_60: amount(row.days_31_60),
+            days_61_90: amount(row.days_61_90),
+            days_over_90: amount(row.days_over_90),
+          };
+        }),
+      };
+    });
   }
 
   async workspace(context: BankingActorContext, query: SubledgerQuery): Promise<SubledgerWorkspace> {

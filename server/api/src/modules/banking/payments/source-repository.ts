@@ -275,27 +275,56 @@ export class SourceBankPaymentRepository {
     private readonly finance: FinancePostingService = new FinancePostingService(),
   ) {}
 
-  list(context: BankingActorContext, query: BankPaymentDirectoryQuery): Promise<BankPaymentDirectory> {
+  /** The directory filter, shared by the list and its count. Uses `payment` and its `bank` account. */
+  private directoryFilter(context: BankingActorContext, query: BankPaymentDirectoryQuery, exactIdentifier?: string) {
+    const values: unknown[] = [context.tenantId, query.company_id];
+    const filters = ["payment.tenant_id=$1", "payment.company_id=$2"];
+    const add = (value: unknown): string => {
+      values.push(value);
+      return `$${values.length}`;
+    };
+    if (query.bank_account_id) filters.push(`payment.bank_account_id=${add(query.bank_account_id)}`);
+    if (query.state) filters.push(`payment.state=${add(query.state)}`);
+    if (exactIdentifier) filters.push(`lower(payment.reference)=${add(exactIdentifier)}`);
+    if (query.posting_date_from) filters.push(`payment.posting_date>=${add(query.posting_date_from)}::date`);
+    if (query.posting_date_to) filters.push(`payment.posting_date<=${add(query.posting_date_to)}::date`);
+    if (query.search) {
+      const term = add(`%${escapeSearch(query.search)}%`);
+      filters.push(
+        `(payment.reference ilike ${term} escape '\\' or bank.account_name ilike ${term} escape '\\' or bank.bank_name ilike ${term} escape '\\' or exists (select 1 from bank_payment_line search_line where search_line.tenant_id=payment.tenant_id and search_line.payment_id=payment.id and (search_line.external_reference ilike ${term} escape '\\' or search_line.document_reference ilike ${term} escape '\\' or search_line.narration ilike ${term} escape '\\')))`,
+      );
+    }
+    return { values, filters, add };
+  }
+
+  /** How many payments match the directory filter; the cursor, sort and limit are ignored. */
+  count(context: BankingActorContext, query: BankPaymentDirectoryQuery): Promise<number> {
+    return this.read(context, async (client) => {
+      await this.requireScopedPermission(client, context, "banking.payment.read", query.company_id);
+      await this.requireCompanyAccess(client, context, query.company_id);
+      const { values, filters } = this.directoryFilter(context, query);
+      const result = await client.query<{ n: number }>(
+        `select count(*)::int n from bank_payment payment
+           join bank_account bank on bank.tenant_id=payment.tenant_id and bank.company_id=payment.company_id and bank.id=payment.bank_account_id
+          where ${filters.join(" and ")}
+            and exists (select 1 from bank_payment_line line where line.tenant_id=payment.tenant_id and line.company_id=payment.company_id and line.payment_id=payment.id)`,
+        values,
+      );
+      return result.rows[0]!.n;
+    });
+  }
+
+  /** With `exactIdentifier` (lower case), only payments whose reference equals it, ignoring case. */
+  list(
+    context: BankingActorContext,
+    query: BankPaymentDirectoryQuery,
+    exactIdentifier?: string,
+  ): Promise<BankPaymentDirectory> {
     return this.read(context, async (client) => {
       await this.requireScopedPermission(client, context, "banking.payment.read", query.company_id);
       await this.requireCompanyAccess(client, context, query.company_id);
       const cursor = decodeCursor(query.cursor, query);
-      const values: unknown[] = [context.tenantId, query.company_id];
-      const filters = ["payment.tenant_id=$1", "payment.company_id=$2"];
-      const add = (value: unknown): string => {
-        values.push(value);
-        return `$${values.length}`;
-      };
-      if (query.bank_account_id) filters.push(`payment.bank_account_id=${add(query.bank_account_id)}`);
-      if (query.state) filters.push(`payment.state=${add(query.state)}`);
-      if (query.posting_date_from) filters.push(`payment.posting_date>=${add(query.posting_date_from)}::date`);
-      if (query.posting_date_to) filters.push(`payment.posting_date<=${add(query.posting_date_to)}::date`);
-      if (query.search) {
-        const term = add(`%${escapeSearch(query.search)}%`);
-        filters.push(
-          `(payment.reference ilike ${term} escape '\\' or bank.account_name ilike ${term} escape '\\' or bank.bank_name ilike ${term} escape '\\' or exists (select 1 from bank_payment_line search_line where search_line.tenant_id=payment.tenant_id and search_line.payment_id=payment.id and (search_line.external_reference ilike ${term} escape '\\' or search_line.document_reference ilike ${term} escape '\\' or search_line.narration ilike ${term} escape '\\')))`,
-        );
-      }
+      const { values, filters, add } = this.directoryFilter(context, query, exactIdentifier);
       const sortExpressions = {
         posting_date: "payment.posting_date",
         reference: "payment.reference",

@@ -22,6 +22,7 @@ import { resolveCompanyBaseCurrency } from "../finance/currencies/company-author
 import { budgetReject, budgetHash, type BudgetClient } from "./transaction.js";
 import type { SourceBudgetRepository } from "./source-repository.js";
 import { companyAuthoritySql } from "../security/company-authority.js";
+import { companyClock } from "../shared/company-clock.js";
 
 /** Canonical aliases retain existing journal dimensions without changing historical journals. */
 export const budgetDimensionsSql = (alias: string) => `jsonb_strip_nulls(jsonb_build_object(
@@ -215,10 +216,11 @@ export async function loadBudgetReport(
       const key = budgetHash([row.account_id, row.period_id, budgetDimensionKey(row.dimensions)]);
       bucket = buckets.get(key);
       if (!bucket) {
-        const { amount: _amount, ...source } = row;
-        void _amount;
+        // Copy only the report-row fields: commitment movements also carry their
+        // purchase source, quantities and rate, which the strict row schema rejects.
+        const { account_id, account_code, account_name, account_type, period_id, period_start, period_end, dimensions } = row;
         bucket = {
-          source: { ...source, id: key },
+          source: { account_id, account_code, account_name, account_type, period_id, period_start, period_end, dimensions, id: key },
           budget: 0n,
           transfers: 0n,
           actual: 0n,
@@ -316,7 +318,7 @@ export class BudgetReporting {
         !(await c.query(companyAuthoritySql, [ctx.tenantId, ctx.actor.userId, company, "budget.plan.read"])).rowCount
       )
         return undefined;
-      const date = asOf ?? (await c.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const date = asOf ?? (await companyClock(c, ctx.tenantId, company)).today;
       const versions = (
         await c.query<{ id: string; code: string; name: string; state: string }>(
           `select chosen.id,chosen.code,chosen.name,chosen.state from (

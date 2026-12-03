@@ -40,6 +40,7 @@ import { productUnitChoices } from "../inventory/units-repository.js";
 import { SourceSubledgerRepository } from "../finance/subledger/source-repository.js";
 import { itemBalancesSql } from "../finance/subledger/queries.js";
 import { companyAuthoritySql } from "../security/company-authority.js";
+import { companyClock } from "../shared/company-clock.js";
 
 /** Sales owns commercial sources; Inventory/Finance retain all posting effects. */
 export class SourceSalesRepository {
@@ -124,7 +125,8 @@ export class SourceSalesRepository {
       this.detail(client, context.tenantId, company, id),
     );
   }
-  list(context: ReferenceMasterContext, raw: SalesQuery) {
+  /** With `exactIdentifier` (lower case), only documents whose code equals it, ignoring case. */
+  list(context: ReferenceMasterContext, raw: SalesQuery, exactIdentifier?: string) {
     const query = salesQuerySchema.parse(raw),
       pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
     return this.transaction(context, query.company_id, "sales.document.read", false, async (client) => {
@@ -135,12 +137,20 @@ export class SourceSalesRepository {
         pattern,
         query.state ?? null,
         query.customer_id ?? null,
+        query.document_date_from ?? null,
+        query.document_date_to ?? null,
+        query.created_from ?? null,
+        query.created_to ?? null,
+        exactIdentifier ?? null,
       ];
       const filter =
-        "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\') and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6)";
+        "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\') and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6)" +
+        " and($7::date is null or d.document_date>=$7) and($8::date is null or d.document_date<=$8)" +
+        " and($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC') and($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')" +
+        " and($11::text is null or lower(d.code)=$11)";
       const rows = (
         await client.query<{ record: unknown }>(
-          `${salesDocumentSelect} where ${filter} order by d.document_date desc,d.created_at desc,d.id limit $7 offset $8`,
+          `${salesDocumentSelect} where ${filter} order by d.document_date desc,d.created_at desc,d.id limit $12 offset $13`,
           [...params, query.limit, query.offset],
         )
       ).rows;
@@ -153,24 +163,42 @@ export class SourceSalesRepository {
       return salesDirectorySchema.parse({ items: rows.map((row) => salesDocumentSchema.parse(row.record)), total });
     });
   }
-  ordersCreatedThisMonth(context: ReferenceMasterContext, company: string) {
-    return this.transaction(
-      context,
-      company,
-      "sales.document.read",
-      false,
-      async (client) =>
-        (
-          await client.query<{ id: string; code: string; created_on: string; state: string }>(
-            `select d.id,d.code,d.created_at::date::text as created_on,d.state from sales_document d
-        where d.tenant_id=$1 and d.company_id=$2 and d.kind='order'
-          and d.created_at>=date_trunc('month',current_timestamp)
-          and d.created_at<date_trunc('month',current_timestamp)+interval '1 month'
-        order by d.created_at desc,d.id limit $3`,
-            [context.tenantId, company, assistantEvidenceLimit + 1],
-          )
-        ).rows,
-    );
+  /**
+   * Sales orders of any status in a period, counted two ways: by when they were created
+   * (entered in Nexora, on the company's calendar, not the server's) and by their order
+   * date. The orders listed are those that match `basis`, newest first.
+   */
+  ordersInPeriod(
+    context: ReferenceMasterContext,
+    company: string,
+    from: string,
+    to: string,
+    basis: "created" | "dated" = "created",
+  ) {
+    return this.transaction(context, company, "sales.document.read", false, async (client) => {
+      const { timeZone } = await companyClock(client, context.tenantId, company);
+      const created =
+        "d.created_at>=$3::date::timestamp at time zone $5 and d.created_at<($4::date+1)::timestamp at time zone $5";
+      const dated = "d.document_date between $3::date and $4::date";
+      const scope = "d.tenant_id=$1 and d.company_id=$2 and d.kind='order'";
+      const params = [context.tenantId, company, from, to, timeZone];
+      const counts = (
+        await client.query<{ created: number; dated: number }>(
+          `select count(*) filter(where ${created})::int created,count(*) filter(where ${dated})::int dated
+             from sales_document d where ${scope} and((${created})or(${dated}))`,
+          params,
+        )
+      ).rows[0]!;
+      const orders = (
+        await client.query<{ id: string; code: string; created_on: string; document_date: string; state: string }>(
+          `select d.id,d.code,(d.created_at at time zone $5)::date::text created_on,d.document_date::text document_date,d.state
+             from sales_document d where ${scope} and ${basis === "created" ? created : dated}
+             order by ${basis === "created" ? "d.created_at desc" : "d.document_date desc,d.created_at desc"},d.id limit $6`,
+          [...params, assistantEvidenceLimit + 1],
+        )
+      ).rows;
+      return { ...counts, orders };
+    });
   }
 
   private withReceivablesRead<T>(
@@ -192,7 +220,7 @@ export class SourceSalesRepository {
 
   private receivableInvoices(context: ReferenceMasterContext, company: string, overdueOnly: boolean, date?: string) {
     return this.withReceivablesRead(context, company, async (client) => {
-      const asOf = date ?? (await client.query<{ date: string }>("select current_date::text as date")).rows[0]!.date;
+      const asOf = date ?? (await companyClock(client, context.tenantId, company)).today;
       const overdue = "b.age_1_30+b.age_31_60+b.age_61_90+b.age_over_90";
       return (
         await client.query<{ id: string; code: string; currency: string; amount: string; as_of: string }>(
@@ -246,11 +274,11 @@ export class SourceSalesRepository {
           join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
           where i.tenant_id=$1 and i.company_id=$2 and i.side='receivable'
             and ((d.kind='invoice' and i.kind='invoice') or (d.kind='credit' and i.kind='credit_note'))
-            and o.state='posted' and o.operation_date<=coalesce($3::date,current_date)
+            and o.state='posted' and o.operation_date<=$3::date
             and not exists(select 1 from finance_subledger_operation reversal
               where reversal.tenant_id=i.tenant_id and reversal.company_id=i.company_id
                 and reversal.type='reversal' and reversal.state='posted'
-                and reversal.operation_date<=coalesce($3::date,current_date)
+                and reversal.operation_date<=$3::date
                 and reversal.payload->>'operation_id'=o.id)
         ), totals as (
           select customer_id,base_currency,sum(original_base) as total
@@ -264,7 +292,58 @@ export class SourceSalesRepository {
         from leaders l join posted p using(customer_id,base_currency)
         join finance_party_directory c on(c.tenant_id,c.company_id,c.id)=($1,$2,p.customer_id) and c.kind='customer'
         order by row_number() over(partition by p.customer_id order by p.operation_date desc,p.id),c.code,p.id limit $4`,
-            [context.tenantId, company, date ?? null, assistantEvidenceLimit + 1],
+            [
+              context.tenantId,
+              company,
+              date ?? (await companyClock(client, context.tenantId, company)).today,
+              assistantEvidenceLimit + 1,
+            ],
+          )
+        ).rows,
+    );
+  }
+  /**
+   * Posted sales for a period: customer invoices less credit notes (gross, base
+   * currency), excluding reversed postings. Returns the largest documents first
+   * with the period totals on every row.
+   */
+  salesTotal(context: ReferenceMasterContext, company: string, from: string, to: string) {
+    return this.withReceivablesRead(
+      context,
+      company,
+      async (client) =>
+        (
+          await client.query<{
+            id: string;
+            code: string;
+            kind: "invoice" | "credit";
+            base_currency: string;
+            amount: string;
+            total: string;
+            invoices: number;
+            credits: number;
+            currencies: number;
+          }>(
+            `with posted as (
+          select d.id,d.code,d.kind,i.base_currency,i.original_base
+          from finance_subledger_item i
+          join sales_document d on(d.tenant_id,d.company_id,d.id)=(i.tenant_id,i.company_id,i.sales_document_id)
+          join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
+          where i.tenant_id=$1 and i.company_id=$2 and i.side='receivable'
+            and ((d.kind='invoice' and i.kind='invoice') or (d.kind='credit' and i.kind='credit_note'))
+            and o.state='posted' and o.operation_date between $3::date and $4::date
+            and not exists(select 1 from finance_subledger_operation reversal
+              where reversal.tenant_id=i.tenant_id and reversal.company_id=i.company_id
+                and reversal.type='reversal' and reversal.state='posted'
+                and reversal.operation_date<=$4::date
+                and reversal.payload->>'operation_id'=o.id)
+        )
+        select id,code,kind,base_currency,original_base::text as amount,sum(original_base) over()::text as total,
+          (count(*) filter(where kind='invoice') over())::int as invoices,
+          (count(*) filter(where kind='credit') over())::int as credits,
+          (select count(distinct base_currency) from posted)::int as currencies
+        from posted order by abs(original_base) desc,code,id limit $5`,
+            [context.tenantId, company, from, to, assistantEvidenceLimit + 1],
           )
         ).rows,
     );

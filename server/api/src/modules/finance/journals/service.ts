@@ -17,7 +17,8 @@ export type FinanceJournalRepository = Pick<
   | "updateRecurring"
   | "changeRecurringStatus"
   | "listOccurrences"
->;
+> &
+  Partial<Pick<SourceFinanceJournalRepository, "count">>;
 
 export class FinanceJournalService {
   constructor(private readonly repository: FinanceJournalRepository) {}

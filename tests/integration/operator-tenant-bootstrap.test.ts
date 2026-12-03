@@ -199,6 +199,8 @@ run("operator onboarding and credential delivery on PostgreSQL and Redis", () =>
       .expect(403);
     await register({ ...payload, admin_password_confirmation: "does-not-match" }).expect(400);
     await register({ ...payload, organisation_field: "unknown" }).expect(400);
+    // A time zone must be one of the country's.
+    await register({ ...payload, time_zone: "America/Chicago" }).expect(400);
     const responses = await Promise.all([
       register(payload).expect(202),
       register({ ...payload, admin_email: address.toUpperCase() }).expect(202),
@@ -247,8 +249,9 @@ run("operator onboarding and credential delivery on PostgreSQL and Redis", () =>
       );
       expect(result.rows).toEqual([{ action: "security.tenant.register" }]);
       expect(
-        (await audit.query("select organisation_field from tenant where id=$1", [login.body.tenant_id])).rows,
-      ).toEqual([{ organisation_field: payload.organisation_field }]);
+        (await audit.query("select organisation_field,time_zone from tenant where id=$1", [login.body.tenant_id])).rows,
+        // No zone was sent (an older client), so the country's default is stored.
+      ).toEqual([{ organisation_field: payload.organisation_field, time_zone: "Asia/Karachi" }]);
       expect((await audit.query("select code from currency where is_base")).rows).toEqual([{ code: "PKR" }]);
       expect((await audit.query("select count(*)::int as count from accounting_period")).rows).toEqual([{ count: 0 }]);
       expect(
@@ -306,6 +309,9 @@ run("operator onboarding and credential delivery on PostgreSQL and Redis", () =>
     const linked = {
       ...profile,
       organisation_name: "Second Linked Organisation",
+      // A multi-zone country with the zone chosen explicitly.
+      country_code: "US",
+      time_zone: "America/Chicago",
       current_password: password,
       request_id: randomUUID(),
     };
@@ -329,6 +335,17 @@ run("operator onboarding and credential delivery on PostgreSQL and Redis", () =>
     const secondCookie = cookie(second);
     const companies = await request(app).get("/api/v1/auth/companies").set("cookie", secondCookie).expect(200);
     expect(companies.body.items).toEqual([expect.objectContaining({ name: linked.organisation_name })]);
+    const zone = await runtime.connect();
+    try {
+      await zone.query("begin");
+      await zone.query("select set_config('nexora.tenant_id',$1,true)", [second.body.tenant_id]);
+      expect((await zone.query("select country_code,time_zone from tenant")).rows).toEqual([
+        { country_code: "US", time_zone: "America/Chicago" },
+      ]);
+    } finally {
+      await zone.query("rollback");
+      zone.release();
+    }
     const firstCompanies = await request(app).get("/api/v1/auth/companies").set("cookie", firstCookie).expect(200);
     expect(firstCompanies.body.items).toEqual([expect.objectContaining({ name: profile.organisation_name })]);
     await request(app)

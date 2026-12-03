@@ -8,6 +8,8 @@ import { PostgresBankStatementCleanupRepository } from "./jobs/bank-statement-or
 import { PostgresBankRevaluationReversalRepository } from "./jobs/bank-revaluation-reversal.js";
 import { readBankRevaluationReversalConfig } from "./revaluation-config.js";
 import { readRecurringJournalConfig } from "./recurring-journal-config.js";
+import { readAssistantRetentionConfig } from "./assistant-retention-config.js";
+import { PostgresAssistantRetentionRepository } from "./jobs/assistant-retention.js";
 import { PostgresRecurringJournalGenerationRepository } from "./jobs/recurring-journal-generation.js";
 import { startCredentialEmailDelivery } from "./email/credential-delivery.js";
 import { createJobRuntime } from "./runtime.js";
@@ -46,6 +48,10 @@ const runtime = createJobRuntime({
     ...readBankStatementCleanupConfig(),
   },
   revaluations,
+  assistantRetention: {
+    repository: new PostgresAssistantRetentionRepository(pool),
+    ...readAssistantRetentionConfig(),
+  },
   ...(recurringJournalConfig
     ? {
         recurringJournals: {

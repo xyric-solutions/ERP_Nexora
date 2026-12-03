@@ -480,7 +480,8 @@ suite("Immutable posted stock and central accounting", () => {
   );
   it("posts reviewed opening stock once and reconciles its real asset journal", async () => {
     const id = await product("fifo", false, "12");
-    expect(await inventory.belowLowStockLevel(maker, company)).not.toContainEqual(expect.objectContaining({ id }));
+    // A tracked product with no stock entries yet has zero on hand, so it is below its level.
+    expect(await inventory.belowLowStockLevel(maker, company)).toContainEqual(expect.objectContaining({ id, on_hand: "0" }));
     const op = await opening(id, warehouseA, "10", "100");
     expect(op).toMatchObject({
       state: "posted",

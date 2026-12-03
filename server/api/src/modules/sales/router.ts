@@ -30,7 +30,7 @@ export type SalesRepository = Pick<
   | "overdueInvoices"
   | "productUnits"
 > &
-  Partial<Pick<SourceSalesRepository, "ordersCreatedThisMonth" | "unpaidInvoices" | "topCustomerSales">>;
+  Partial<Pick<SourceSalesRepository, "ordersInPeriod" | "unpaidInvoices" | "topCustomerSales" | "salesTotal">>;
 export function createSalesRouter(
   dependencies: BankingSessionContextDependencies & {
     repository: SalesRepository;

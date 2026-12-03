@@ -88,7 +88,8 @@ export type BankingPaymentRepository = Pick<
   | "post"
   | "reverse"
   | "reassign"
->;
+> &
+  Partial<Pick<SourceBankPaymentRepository, "count">>;
 
 export type BankingReceiptRepository = Pick<
   SourceBankReceiptRepository,
@@ -104,7 +105,8 @@ export type BankingReceiptRepository = Pick<
   | "post"
   | "reverse"
   | "reassign"
->;
+> &
+  Partial<Pick<SourceBankReceiptRepository, "count">>;
 export type { BankingTransferRepository } from "./transfers/service.js";
 
 export interface BankingRouterDependencies {
@@ -325,6 +327,7 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
     const query = bankPaymentNominalAccountDirectoryQuerySchema.parse({
       company_id: req.query.company_id,
       search: req.query.search,
+      account_type: req.query.account_type,
       limit: req.query.limit === undefined ? undefined : Number(req.query.limit),
     });
     res.json(
@@ -496,6 +499,7 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
     const query = bankReceiptNominalAccountDirectoryQuerySchema.parse({
       company_id: req.query.company_id,
       search: req.query.search,
+      account_type: req.query.account_type,
       limit: req.query.limit === undefined ? undefined : Number(req.query.limit),
     });
     res.json(

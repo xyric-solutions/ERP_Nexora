@@ -37,7 +37,7 @@ describe("production PostgreSQL source migrations", () => {
   it("is deterministic and idempotent", async () => {
     await expect(migrateSourceSchema(pool)).resolves.toEqual([]);
     await expect(inspectSourceMigrationState(pool)).resolves.toEqual({
-      platform: 13,
+      platform: 14,
       security: 33,
       workflow: 1,
       master_data: 2,
@@ -50,8 +50,19 @@ describe("production PostgreSQL source migrations", () => {
       fixed_assets: 7,
       budget: 3,
       fleet: 2,
-      runtime: 2,
+      runtime: 6,
     });
+  });
+
+  it("keeps small reference tables analysed with a low auto-analyze threshold", async () => {
+    const tables = await pool.query<{ relname: string; reloptions: string[] | null }>(
+      "select relname,reloptions from pg_class where relname in ('erp_project','erp_location','security_user_company_access') order by relname",
+    );
+    expect(tables.rows).toEqual([
+      { relname: "erp_location", reloptions: ["autovacuum_analyze_threshold=5"] },
+      { relname: "erp_project", reloptions: ["autovacuum_analyze_threshold=5"] },
+      { relname: "security_user_company_access", reloptions: ["autovacuum_analyze_threshold=5"] },
+    ]);
   });
 
   it("extends the existing Budget security chain with Fleet and Manufacturing permissions", async () => {
@@ -98,7 +109,7 @@ describe("production PostgreSQL source migrations", () => {
     try {
       await migrateSourceSchema(fresh);
       await expect(inspectSourceMigrationState(fresh)).resolves.toMatchObject({
-        platform: 13,
+        platform: 14,
         security: 33,
         finance: 45,
         budget: 3,
@@ -359,9 +370,9 @@ describe("production PostgreSQL source migrations", () => {
       { module_name: "inventory", migration_count: "7", latest: 7 },
       { module_name: "manufacturing", migration_count: "5", latest: 5 },
       { module_name: "master_data", migration_count: "2", latest: 2 },
-      { module_name: "platform", migration_count: "13", latest: 13 },
+      { module_name: "platform", migration_count: "14", latest: 14 },
       { module_name: "procurement", migration_count: "8", latest: 8 },
-      { module_name: "runtime", migration_count: "2", latest: 2 },
+      { module_name: "runtime", migration_count: "6", latest: 6 },
       { module_name: "sales", migration_count: "5", latest: 5 },
       { module_name: "security", migration_count: "33", latest: 33 },
       { module_name: "workflow", migration_count: "1", latest: 1 },

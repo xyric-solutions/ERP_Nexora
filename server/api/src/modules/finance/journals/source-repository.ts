@@ -202,6 +202,65 @@ function journalSource(sourceType: string): JournalDirectory["items"][number]["s
   return "other";
 }
 
+/** The journal directory filters for manual journals and posted ledger entries, shared by the list and its count. */
+function journalFilters(tenant: string, query: JournalDirectoryQuery, exactIdentifier?: string) {
+  const values: unknown[] = [tenant, query.company_id];
+  const manual = ["journal.tenant_id=$1", "journal.company_id=$2"];
+  const ledger = ["entry.tenant_id=$1", "entry.company_id=$2", "event.source_type<>'finance_manual_journal'"];
+  if (exactIdentifier) {
+    const parameter = values.push(exactIdentifier);
+    manual.push(`(lower(journal.draft_number)=lower($${parameter}) or lower(journal.reference_number)=lower($${parameter}))`);
+    ledger.push(`(lower(coalesce(entry.entry_number,entry.id))=lower($${parameter}) or lower(event.source_id)=lower($${parameter}))`);
+  }
+  if (query.state) {
+    values.push(query.state);
+    manual.push(`journal.state=$${values.length}`);
+    ledger.push(`entry.status=$${values.length}`);
+  }
+  if (query.reference) {
+    values.push(`%${query.reference}%`);
+    manual.push(`coalesce(journal.reference_number,'') ilike $${values.length}`);
+    ledger.push(`coalesce(event.source_id,'') ilike $${values.length}`);
+  }
+  if (query.date_from) {
+    values.push(query.date_from);
+    manual.push(`journal.journal_date>=$${values.length}::date`);
+    ledger.push(`entry.posting_date>=$${values.length}::date`);
+  }
+  if (query.date_to) {
+    values.push(query.date_to);
+    manual.push(`journal.journal_date<=$${values.length}::date`);
+    ledger.push(`entry.posting_date<=$${values.length}::date`);
+  }
+  if (query.approval_queue) manual.push("journal.state='submitted'");
+  if (query.source) {
+    if (query.source === "manual") ledger.push("false");
+    else {
+      manual.push("false");
+      if (query.source === "bank")
+        ledger.push("(event.source_type like 'banking.%' or event.source_type like 'bank_%')");
+      else if (query.source === "payroll")
+        ledger.push("(event.source_type like 'hr.%' or event.source_type like 'hr_%')");
+      else if (query.source === "finance")
+        ledger.push("(event.source_type like 'finance.%' or event.source_type like 'finance_%')");
+      else
+        ledger.push(
+          "not (event.source_type like 'banking.%' or event.source_type like 'bank_%' or event.source_type like 'hr.%' or event.source_type like 'hr_%' or event.source_type like 'finance.%' or event.source_type like 'finance_%')",
+        );
+    }
+  }
+  if (query.nominal_id) {
+    values.push(query.nominal_id);
+    manual.push(
+      `exists(select 1 from manual_journal_line ml where ml.tenant_id=journal.tenant_id and ml.journal_id=journal.id and ml.account_id=$${values.length})`,
+    );
+    ledger.push(
+      `exists(select 1 from journal_line jl where jl.tenant_id=entry.tenant_id and jl.journal_id=entry.id and jl.account_id=$${values.length})`,
+    );
+  }
+  return { values, manual, ledger };
+}
+
 export class SourceFinanceJournalRepository {
   constructor(
     private readonly pool: Pool,
@@ -585,60 +644,7 @@ export class SourceFinanceJournalRepository {
     return this.transaction(context, async (client) => {
       await this.scoped(client, context, query.company_id, "finance.journal.read");
       const offset = cursorOffset(query.cursor);
-      const values: unknown[] = [context.tenantId, query.company_id];
-      const manual = ["journal.tenant_id=$1", "journal.company_id=$2"];
-      const ledger = ["entry.tenant_id=$1", "entry.company_id=$2", "event.source_type<>'finance_manual_journal'"];
-      if (exactIdentifier) {
-        const parameter = values.push(exactIdentifier);
-        manual.push(`(lower(journal.draft_number)=lower($${parameter}) or lower(journal.reference_number)=lower($${parameter}))`);
-        ledger.push(`(lower(coalesce(entry.entry_number,entry.id))=lower($${parameter}) or lower(event.source_id)=lower($${parameter}))`);
-      }
-      if (query.state) {
-        values.push(query.state);
-        manual.push(`journal.state=$${values.length}`);
-        ledger.push(`entry.status=$${values.length}`);
-      }
-      if (query.reference) {
-        values.push(`%${query.reference}%`);
-        manual.push(`coalesce(journal.reference_number,'') ilike $${values.length}`);
-        ledger.push(`coalesce(event.source_id,'') ilike $${values.length}`);
-      }
-      if (query.date_from) {
-        values.push(query.date_from);
-        manual.push(`journal.journal_date>=$${values.length}::date`);
-        ledger.push(`entry.posting_date>=$${values.length}::date`);
-      }
-      if (query.date_to) {
-        values.push(query.date_to);
-        manual.push(`journal.journal_date<=$${values.length}::date`);
-        ledger.push(`entry.posting_date<=$${values.length}::date`);
-      }
-      if (query.approval_queue) manual.push("journal.state='submitted'");
-      if (query.source) {
-        if (query.source === "manual") ledger.push("false");
-        else {
-          manual.push("false");
-          if (query.source === "bank")
-            ledger.push("(event.source_type like 'banking.%' or event.source_type like 'bank_%')");
-          else if (query.source === "payroll")
-            ledger.push("(event.source_type like 'hr.%' or event.source_type like 'hr_%')");
-          else if (query.source === "finance")
-            ledger.push("(event.source_type like 'finance.%' or event.source_type like 'finance_%')");
-          else
-            ledger.push(
-              "not (event.source_type like 'banking.%' or event.source_type like 'bank_%' or event.source_type like 'hr.%' or event.source_type like 'hr_%' or event.source_type like 'finance.%' or event.source_type like 'finance_%')",
-            );
-        }
-      }
-      if (query.nominal_id) {
-        values.push(query.nominal_id);
-        manual.push(
-          `exists(select 1 from manual_journal_line ml where ml.tenant_id=journal.tenant_id and ml.journal_id=journal.id and ml.account_id=$${values.length})`,
-        );
-        ledger.push(
-          `exists(select 1 from journal_line jl where jl.tenant_id=entry.tenant_id and jl.journal_id=entry.id and jl.account_id=$${values.length})`,
-        );
-      }
+      const { values, manual, ledger } = journalFilters(context.tenantId, query, exactIdentifier);
       values.push(query.limit + 1, offset);
       const result = await client.query<JournalDirectory["items"][number]>(
         `select * from (
@@ -673,6 +679,25 @@ export class SourceFinanceJournalRepository {
         items: result.rows.slice(0, query.limit),
         next_cursor: nextCursor(offset, result.rows.length, query.limit),
       };
+    });
+  }
+
+  /** How many journals the directory filter matches; the cursor and limit are ignored. */
+  async count(context: FinanceJournalActorContext, query: JournalDirectoryQuery): Promise<number> {
+    requirePermission(context, "finance.journal.read");
+    return this.transaction(context, async (client) => {
+      await this.scoped(client, context, query.company_id, "finance.journal.read");
+      const { values, manual, ledger } = journalFilters(context.tenantId, query);
+      const result = await client.query<{ n: number }>(
+        `select (select count(*) from manual_journal journal where ${manual.join(" and ")})::int
+              + (select count(*) from journal_entry entry join accounting_event event on event.tenant_id=entry.tenant_id
+                  and entry.source_type='accounting_event' and event.id=entry.source_id
+                 join company_currency_profile profile on profile.tenant_id=entry.tenant_id
+                  and profile.company_id=entry.company_id and profile.status='active'
+                 where ${ledger.join(" and ")})::int as n`,
+        values,
+      );
+      return result.rows[0]!.n;
     });
   }
 

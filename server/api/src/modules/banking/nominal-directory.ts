@@ -35,6 +35,7 @@ export async function readBankNominalDirectory(
      ), matching as (
        select id,code,name,account_type,required_dimensions from classified
        where availability='eligible' and ($3::text is null or code ilike $3 escape '\\' or name ilike $3 escape '\\')
+         and ($5::text is null or account_type=$5)
      ), limited as (
        select * from matching order by code,name,id limit $4
      )
@@ -46,7 +47,7 @@ export async function readBankNominalDirectory(
          'inactive_count',count(*) filter(where availability='inactive'),
          'protected_count',count(*) filter(where availability='protected')
        ) as availability from classified`,
-    [tenantId, query.company_id, search, query.limit + 1],
+    [tenantId, query.company_id, search, query.limit + 1, query.account_type ?? null],
   );
   const row = result.rows[0]!;
   return {

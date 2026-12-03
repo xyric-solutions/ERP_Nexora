@@ -2,6 +2,11 @@ import { createInventoryRouter, type InventoryRepository } from "./modules/inven
 import { createStockRouter, type StockRepository } from "./modules/inventory/stock-router.js";
 import { createSalesRouter, type SalesRepository } from "./modules/sales/router.js";
 import { createAssistantRouter } from "./modules/assistant/router.js";
+import type { AssistantRateLimiter } from "./modules/assistant/rate-limit.js";
+import type { SourceAssistantConversationRepository } from "./modules/assistant/conversations.js";
+import type { AssistantAi } from "./modules/assistant/records.js";
+import type { SourceAssistantActionRepository } from "./modules/assistant/actions/store.js";
+import type { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
 import { createManufacturingRouter, type ManufacturingRepository } from "./modules/manufacturing/router.js";
@@ -90,6 +95,14 @@ export interface AppDependencies {
   logger: Logger;
   metrics: Metrics;
   authService?: TenantAuthApiService;
+  assistantRateLimiter?: AssistantRateLimiter;
+  assistantConversations?: SourceAssistantConversationRepository;
+  /** Gemini understanding for questions outside the rule-based grammar (only with GEMINI_API_KEY). */
+  assistantAi?: AssistantAi | undefined;
+  /** Pending create/change requests; with it the assistant can create and change records it supports. */
+  assistantActions?: SourceAssistantActionRepository;
+  /** Each company's calendar in its own time zone, for the assistant's dates. */
+  companyClock?: Pick<SourceCompanyClock, "read">;
   registrationService?: TenantAuthRouterDependencies["registration"];
   tenantSelectionService?: TenantSelectionApiService;
   passwordChangeService?: PasswordChangeApiService;
@@ -572,11 +585,34 @@ export function createApp(dependencies: AppDependencies): Express {
           journals: dependencies.financeJournalRepository,
           nominals: dependencies.financeNominalRepository,
           masters: dependencies.referenceMasterRepository,
+          clock: dependencies.companyClock,
+          ai: dependencies.assistantAi,
         },
         authentication: dependencies.authService,
         sessions: dependencies.sessionService,
         secureCookies: dependencies.config.nodeEnv === "production",
         allowedOrigins: dependencies.config.allowedOrigins,
+        rateLimiter: dependencies.assistantRateLimiter,
+        conversations: dependencies.assistantConversations,
+        actions: dependencies.assistantActions && {
+          store: dependencies.assistantActions,
+          sources: {
+            customers: dependencies.subledgerRepository,
+            suppliers: dependencies.procurementRepository,
+            products: dependencies.inventoryRepository,
+            payments: dependencies.bankingPaymentRepository,
+            receipts: dependencies.bankingReceiptRepository,
+            purchases: dependencies.procurementRepository,
+            sales: dependencies.salesRepository,
+            journals: dependencies.financeJournalRepository,
+            assets: dependencies.fixedAssetsService,
+            people: dependencies.hrRepository,
+            tax: dependencies.taxRepository,
+            masters: dependencies.referenceMasterRepository,
+            fleet: dependencies.fleetRepository,
+            warehouses: dependencies.inventoryRepository,
+          },
+        },
       }),
     );
   }
