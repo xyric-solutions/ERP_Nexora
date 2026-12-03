@@ -41,6 +41,23 @@ export interface ActionSources {
     Pick<Dependency<"hrRepository">, "createEmployeeDraft" | "getEmployeeDraft" | "listOrganizationUnits"> | undefined;
   sales?: Pick<Dependency<"salesRepository">, "save" | "get" | "lookups"> | undefined;
   journals?: Pick<Dependency<"financeJournalRepository">, "create" | "get" | "options"> | undefined;
+  tax?: Pick<Dependency<"taxRepository">, "save" | "get" | "options"> | undefined;
+  masters?: Pick<Dependency<"referenceMasterRepository">, "create" | "get"> | undefined;
+  fleet?:
+    | Pick<
+        Dependency<"fleetRepository">,
+        | "lookups"
+        | "saveVehicle"
+        | "getVehicle"
+        | "saveDriver"
+        | "getDriver"
+        | "createFuel"
+        | "getFuel"
+        | "createMaintenance"
+        | "getMaintenance"
+      >
+    | undefined;
+  warehouses?: Pick<Dependency<"inventoryRepository">, "saveWarehouse" | "getWarehouse" | "lookups"> | undefined;
 }
 
 export interface ActionContext {
@@ -83,6 +100,8 @@ export interface ActionField {
   choices?(action: ActionContext, scope: FieldScope): Promise<FieldChoice[]>;
   /** Asked only when this holds (for example, a customer only for a customer receipt). */
   applies?(scope: FieldScope): boolean;
+  /** How a skipped answer reads in the summary, such as "Automatic" for a code the server allocates. */
+  skipped?: string;
   /** Line items: these fields are asked for each line, then "add another or done". */
   lines?: {
     noun: string;
@@ -139,6 +158,8 @@ export interface ActionDefinition {
   readBack(action: ActionContext, id: string): Promise<ReadBack | undefined>;
   /** What the read-back must show (compared with ReadBack.facts); by default its name. */
   expect?(values: FieldValues, target?: ActionTarget): Record<string, string>;
+  /** Said with the summary, before confirming: anything that cannot be undone, such as no approval step. */
+  notice?: string;
   /** Said after saving, such as the approval step that follows a draft. */
   nextStep?: string;
   /** Answers are never sent to Gemini to read values out of the request (personal data). */
@@ -153,7 +174,7 @@ export function textField(
   label: string,
   prompt: string,
   schema: z.ZodType,
-  options: { required?: boolean; hint?: string; applies?: ActionField["applies"] } = {},
+  options: { required?: boolean; hint?: string; applies?: ActionField["applies"]; skipped?: string } = {},
 ): ActionField {
   return {
     key,
@@ -161,6 +182,7 @@ export function textField(
     prompt,
     required: options.required ?? false,
     ...(options.applies ? { applies: options.applies } : {}),
+    ...(options.skipped ? { skipped: options.skipped } : {}),
     async parse(text) {
       const parsed = schema.safeParse(text.trim());
       if (!parsed.success) return { error: options.hint ?? firstIssue(parsed.error) };
@@ -297,7 +319,7 @@ export function dateField(
   key: string,
   label: string,
   prompt: string,
-  options: { required?: boolean; applies?: ActionField["applies"] } = {},
+  options: { required?: boolean; applies?: ActionField["applies"]; notFuture?: boolean } = {},
 ): ActionField {
   return {
     key,
@@ -312,7 +334,9 @@ export function dateField(
       ];
     },
     async parse(text, action) {
-      const day = parseDate(text, await companyToday(action));
+      const today = await companyToday(action);
+      const day = parseDate(text, today);
+      if (day && options.notFuture && day > today) return { error: "The date can't be in the future." };
       return day
         ? { value: day, display: readableDate(day) }
         : { error: "Enter a date such as today, 2 Dec 2026 or 02/12/2026 (day first)." };

@@ -105,7 +105,7 @@ export async function answerAssistantQuestion(
   if (requested?.definition.private)
     return {
       status: "help",
-      message: "Employee drafts can be added from a saved conversation, by a user who is not impersonating.",
+      message: `${/^[aeiou]/i.test(requested.definition.noun) ? "An" : "A"} ${requested.definition.noun} can be added from a saved conversation, by a user who is not impersonating.`,
       links: [],
     };
   // The rule-based grammar runs first: exact, free and fast. Questions about how to

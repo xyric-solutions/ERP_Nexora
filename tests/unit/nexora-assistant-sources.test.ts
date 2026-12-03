@@ -86,7 +86,7 @@ describe("wave C requests", () => {
       }),
     ).toMatchObject({
       status: "help",
-      message: expect.stringMatching(/^Employee drafts can be added from a saved conversation/),
+      message: expect.stringMatching(/^An employee draft can be added from a saved conversation/),
     });
     const start = vi.fn(async () => ({ status: "help", message: "started", links: [] }) as AssistantAnswer);
     await answerAssistantQuestion({ ai: { understand, extract }, actions: { start } } as never, actor(), {

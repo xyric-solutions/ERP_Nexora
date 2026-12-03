@@ -117,7 +117,11 @@ function createSummary(definition: ActionDefinition, values: FieldValues) {
               .join(" · "),
         }),
       );
-    } else rows.push({ field: field.label, value: values[field.key]?.display ?? "—" });
+    } else
+      rows.push({
+        field: field.label,
+        value: values[field.key]?.display ?? (values[field.key] === null && field.skipped ? field.skipped : "—"),
+      });
   }
   return [...rows, ...(definition.totals?.(values) ?? [])];
 }
@@ -188,7 +192,7 @@ export async function describe(
           problem
             ? `${problem} Tell me which detail to change${lines ? `, add ${article(lines.noun)} or remove one` : ""}, or cancel.`
             : definition.mode === "create"
-              ? `Check the details, then confirm to create the ${definition.noun}. You can also tell me which detail to change${
+              ? `${definition.notice ? `${definition.notice} ` : ""}Check the details, then confirm to create the ${definition.noun}. You can also tell me which detail to change${
                   lines ? `, add ${article(lines.noun)} or remove one (for example "remove ${lines.noun} 2")` : ""
                 }, or cancel.`
               : `Check the changes, then confirm to save them. You can also tell me another detail to change, or cancel.`,

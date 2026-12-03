@@ -26,6 +26,19 @@ const nouns: readonly (readonly [string, string])[] = [
   ["fixed asset", "asset"],
   ["asset", "asset"],
   ["employee", "employee"],
+  ["tax definition", "tax-definition"],
+  ["tax rate", "tax-definition"],
+  ["tax", "tax-definition"],
+  ["reporting project", "project"],
+  ["project", "project"],
+  ["reporting location", "location"],
+  ["location", "location"],
+  ["vehicle", "fleet-vehicle"],
+  ["fuel entry", "fleet-fuel"],
+  ["fuel", "fleet-fuel"],
+  ["maintenance entry", "fleet-maintenance"],
+  ["maintenance", "fleet-maintenance"],
+  ["warehouse", "warehouse"],
   ["manual journal", "journal"],
   ["journal entry", "journal"],
   ["journal", "journal"],
@@ -80,6 +93,11 @@ const employeeRequest = new RegExp(
   `${lead}(?:(?:add|create|register|enter|set up|make) (?:a |an |the )?(?:new )?(?:employee|staff member|hire|joiner)s?\\b|(?:hire|onboard)\\b)`,
   "i",
 );
+/** Any request to add a driver ("Add Ali Raza as a driver"): licence details are personal data too. */
+const driverRequest = new RegExp(
+  `${lead}(?:(?:add|create|register|set up|make) (?:a |an |the )?(?:new )?drivers?\\b|(?:add|make|register|set up)\\b.* as (?:a |the )?(?:new )?driver\\b)`,
+  "i",
+);
 
 /**
  * Plain requests the rule-based path recognises without Gemini: "Create a new
@@ -91,6 +109,7 @@ export function matchActionRequest(
 ): { definition: ActionDefinition; request: ActionRequest } | undefined {
   const text = question.trim().replace(/\s+/g, " ");
   if (employeeRequest.test(text)) return { definition: actionDefinition("employee.create")!, request: {} };
+  if (driverRequest.test(text)) return { definition: actionDefinition("fleet-driver.create")!, request: {} };
   if (toFixedAssets.test(text)) return { definition: actionDefinition("asset.create")!, request: {} };
   const created = createRequest.exec(text);
   if (created) {
@@ -98,12 +117,15 @@ export function matchActionRequest(
     const [named, forWhom, from] = [created[2], created[3], created[4]];
     const definition = base ? actionDefinition(`${base}.create`) : undefined;
     if (!definition) return undefined;
-    // "called X" names a new customer, supplier or product; "for X" names a sales document's customer.
-    if (named && !masters.has(base!)) return undefined;
-    if (forWhom && !definition.fields.some((field) => field.key === "customer_id")) return undefined;
+    const has = (key: string) => definition.fields.some((field) => field.key === key);
+    // "called X" names a new record that has a name (a customer, project, tax…); "for X" names a sales
+    // document's customer or the vehicle of a fuel or maintenance entry.
+    const forKey = has("customer_id") ? "customer_id" : has("vehicle") ? "vehicle" : undefined;
+    if (named && !has("name")) return undefined;
+    if (forWhom && !forKey) return undefined;
     // "from X" names the approved request or RFQ a purchase order is made from.
-    if (from && !definition.fields.some((field) => field.key === "source")) return undefined;
-    const fields = named ? { name: named } : forWhom ? { customer_id: forWhom } : from ? { source: from } : undefined;
+    if (from && !has("source")) return undefined;
+    const fields = named ? { name: named } : forWhom ? { [forKey!]: forWhom } : from ? { source: from } : undefined;
     return { definition, request: fields ? { fields } : {} };
   }
   const updated = updateRequest.exec(text);
