@@ -16,6 +16,7 @@ export function BankEntryActions({
   submitDisabled,
   approveDisabled,
   showApproval,
+  approvalLabel = "Approve & Close",
   onSave,
   onSubmit,
   onApprove,
@@ -25,6 +26,7 @@ export function BankEntryActions({
   submitDisabled: boolean;
   approveDisabled: boolean;
   showApproval: boolean;
+  approvalLabel?: string;
   onSave: () => void;
   onSubmit: () => void;
   onApprove: () => void;
@@ -41,7 +43,7 @@ export function BankEntryActions({
           disabled={busy || (showApproval ? approveDisabled : submitDisabled)}
           onClick={showApproval ? onApprove : onSubmit}
         >
-          {busy ? "Working…" : showApproval ? "Approve & Close" : "Submit for Approval"}
+          {busy ? "Working…" : showApproval ? approvalLabel : "Submit for Approval"}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger

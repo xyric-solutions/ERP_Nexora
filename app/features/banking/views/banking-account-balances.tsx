@@ -175,6 +175,10 @@ export function BankingAccountBalances({ onOpenAccount }: { onOpenAccount: (acco
 
   return (
     <div className="space-y-3" aria-busy={loading}>
+      <p className="text-sm text-muted-foreground">
+        Balances include posted transactions only. Approved transfers must be posted from Bank Transfers before they
+        affect these balances.
+      </p>
       {!loading && !error && companies.length === 0 ? (
         <div className="rounded-lg border border-border bg-card p-3 shadow-sm">
           <p role="alert" className="m-0 text-sm font-medium text-destructive">

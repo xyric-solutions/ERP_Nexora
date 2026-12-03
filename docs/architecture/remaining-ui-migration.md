@@ -1,5 +1,122 @@
 # Remaining UI migration checklist
 
+## 2026-12-03 - Atomic transfer approval and posting
+
+- Added **Approve & Post** to transfer entry/detail when the session has both
+  permissions and posting authority. The optional versioned decision field
+  `post_on_approval` combines approval and the existing posting operation inside
+  one database transaction. It creates a real journal before showing success;
+  insufficient funds, closed periods or permission failures roll back the decision.
+  Approval-only clients and delegated makers retain separate authorized posting.
+- Reused the same posting implementation for the combined and standalone actions.
+  Company scoping, assigned approval, maker separation, governed administrator
+  override evidence, CSRF, row versions, idempotency, charges, FX and reversal
+  remain enforced. An independent approver with both permissions can also post
+  the explicit combined action, as requested by the user. Ledger/bank locks precede
+  the tenant audit-chain lock in both paths; approval and posting retain separate
+  ordered audit events. Retries return the existing response without moving funds twice.
+- The entry form retains posting errors and offers **Open submitted transfer**
+  for authoritative review, preventing another draft save after submission.
+  Existing approved records retain the register/detail **Post Transfer** actions.
+  Shared controls and semantic tokens are reused; no stylesheet was added/retired.
+- Activated the verified release at API 4000/web 3000 from
+  `tmp/bank-approve-post/release/source`, build `gSPzTPu1mYLzxdGOZ4K6Q`.
+  Preserved the concurrently deployed purchase request and sales fixes, including
+  the existing sales migration file; no migration or historical posting ran during
+  this rollout. The verified sales release remains available for rollback and the
+  local restart wrapper selects this release. Live login, all 20 readiness checks,
+  unauthorized transfer rejection and the served Approve & Post asset hash passed.
+  A read-only check confirmed both reported older transfers still need explicit Post.
+- Passed 73 focused unit tests, 11 isolated PostgreSQL transfer tests against the
+  final candidate, and 12 mocked browser cases on that exact build. Coverage includes
+  atomic approve/post, both native balances, charges, insufficient-funds and missing
+  permission rollback, audit order, replay, mixed combined/standalone concurrent
+  withdrawals, reversal, delegated approval, entry failures and legacy Post actions.
+  Browser cases cover light/dark at 1440/768/390, zero page errors/overflow and zero
+  Axe violations on Account Balances. Desktop approval and mobile balance evidence
+  was visually reviewed under `tmp/bank-approve-post/evidence/`. Exact main checks:
+
+  ```powershell
+  npm.cmd run build
+  npm.cmd run build --prefix tmp/bank-approve-post/release/source
+  npm.cmd run test:unit -- tests/unit/banking-contracts.test.ts tests/unit/banking-transfers-list.test.tsx tests/unit/banking-transfer-detail.test.tsx tests/unit/bank-transfer-routing.test.ts tests/unit/banking-transfer-entry.test.tsx tests/unit/finance-posting.test.ts
+  npm.cmd run test:integration --prefix tmp/bank-approve-post/release/source -- tests/integration/banking-transfers.test.ts
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3233'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-transfer-approval.spec.ts tests/e2e/bank-transfer-balances.spec.ts --workers=1 --max-failures=1
+  npm.cmd run api:check
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- Scoped ESLint and Prettier checks passed. Existing unrelated formatting in the
+  entry/OpenAPI files was retained. A candidate rebuild emitted the same seven
+  generated CSS optimizer warnings documented below; rendered checks passed.
+  The root integration command was also rerun and still fails during setup on
+  duplicate Runtime migration version 3. The final candidate retains compatible
+  deployed migration history and all 11 banking tests pass there. Earlier parallel
+  cold-build runs exceeded the 60-second fixture setup; completed final runs passed.
+
+
+## 2026-12-03 - Bank transfer posting and balance visibility
+
+- Added an explicit authorized Post Transfer action to the transfer register,
+  an awaiting-posting status, a prominent posting explanation/action in transfer
+  details, and posted-only guidance on Account Balances. Posting uses the existing
+  versioned API, CSRF protection, row version, idempotency, independent-poster
+  checks, transactional journals and audit. Failed requests retain the approved
+  state and reuse their posting key. Existing creation, approval, FX conversion,
+  reversal, pagination, account navigation and balance refresh remain intact.
+  Shared Button/Alert/Badge controls and semantic theme/font tokens are reused;
+  no stylesheet was introduced or retired.
+- Verified the reported live records read-only: BT-2026-000001 is approved for
+  USD 1,000 plus a USD 10 charge, receiving PKR 275,000 at Meezan Bank;
+  BT-2026-000002 is approved for USD 1,000, receiving PKR 276,000 at Cash on hand.
+  Both have no journal and require the authorized user's explicit posting action.
+  No historical transfer was automatically posted or balance manually rewritten.
+- The active local ERP had been serving the password-recovery release, so source
+  builds alone were not activating the funds checks. Prepared a targeted release
+  from that baseline with only banking UI/posting changes, preserving its schema,
+  contracts and protected configuration. Activated API 4000/web 3000 from
+  `tmp/bank-balance-posting/release/source`, build `gBv41POgtPBEa-mKVlruR`;
+  updated the local restart wrapper and retained the verified previous release.
+  No migration was run. Live login, all 20 API readiness checks, unauthenticated
+  transfer rejection and the exact served posting-JavaScript hash passed.
+- Passed 45 focused unit tests, eight PostgreSQL transfer tests against the
+  targeted release, and six browser tests against that exact build. Database
+  coverage includes approval without balance impact, both account balances after
+  posting, native-currency FX credits, charges, replay, reversal, rollback and
+  concurrent withdrawals. Browser APIs are mocked: both themes at 1440/768/390,
+  no page overflow and zero Axe violations on Account Balances. Desktop and
+  mobile evidence was visually reviewed under `tmp/bank-balance-posting/evidence/`.
+  Source and candidate production builds, scoped ESLint/Prettier, theme audit and
+  diff check passed. Candidate CSS optimization emitted seven malformed
+  utility warnings during one rebuild; the final rendered banking views passed
+  the browser checks. Exact primary commands:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/banking-transfers-list.test.tsx tests/unit/banking-transfer-detail.test.tsx tests/unit/bank-transfer-routing.test.ts tests/unit/banking-transfer-entry.test.tsx tests/unit/finance-posting.test.ts
+  npm.cmd run test:integration --prefix tmp/bank-balance-posting/release/source -- tests/integration/banking-transfers.test.ts
+  npm.cmd run build
+  npm.cmd run build --prefix tmp/bank-balance-posting/release/source
+  npm.cmd run build:web --prefix tmp/bank-balance-posting/release/source
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3230'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-transfer-balances.spec.ts --workers=1 --max-failures=1
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- Remaining repository issue: the main checkout contains two Runtime 0003
+  migrations (`password_recovery_email` and `small_table_statistics`), introduced
+  by separate histories. The root integration suite stops before tests on this
+  duplicate; it is not a bank posting failure. The targeted runtime retains the
+  already-applied password-recovery migration set. Reconcile migration identities
+  with deployed ledgers before applying the newer assistant migrations; do not
+  renumber applied history or change the live ledger to bypass the guard.
+
 ## 2026-12-02 - SMTP password recovery implementation
 
 - Added the login's Forgot password link and `/forgot-password` and

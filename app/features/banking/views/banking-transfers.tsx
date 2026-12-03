@@ -3,7 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { BankTransferState, BankTransferSummary } from "@nexora/contracts";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ApiError } from "@/lib/api/generated";
 import { useSession } from "@/lib/session/session-provider";
+import { useActionFeedback } from "@/shared/ui/action-feedback";
 import { BankingApiClient } from "../api/banking-client";
 import { bankTransferStateLabel } from "../model/bank-transfer-status";
 import type { BankTransferEntryKind } from "../model/bank-transfer-routing";
@@ -31,10 +32,15 @@ export function BankingTransfers({
   onCreate: (kind: BankTransferEntryKind) => void;
   onOpen: (id: string) => void;
 }) {
-  const { api, session, loading: sessionLoading } = useSession();
+  const { api, session, loading: sessionLoading, csrfToken } = useSession();
+  const notify = useActionFeedback();
   const client = useMemo(() => new BankingApiClient(api), [api]);
   const canRead = session?.user.permissions.includes("banking.transfer.read") ?? false;
   const canCreate = session?.user.permissions.includes("banking.transfer.create") ?? false;
+  const canPost = session?.user.permissions.includes("banking.transfer.post") ?? false;
+  const [postingId, setPostingId] = useState<string | null>(null);
+  const posting = useRef(false);
+  const postingKeys = useRef(new Map<string, string>());
   const [noCompany, setNoCompany] = useState(false);
   const [companyId, setCompanyId] = useState("");
   const [state, setState] = useState<BankTransferState | "">("");
@@ -119,19 +125,54 @@ export function BankingTransfers({
     }
   }
 
+  async function post(row: BankTransferSummary) {
+    if (!canPost || row.state !== "approved" || posting.current) return;
+    posting.current = true;
+    setPostingId(row.id);
+    setError("");
+    const fingerprint = `${row.id}:${row.version}`;
+    let key = postingKeys.current.get(fingerprint);
+    if (!key) {
+      key = `web-bank-transfer-post-${crypto.randomUUID()}`;
+      postingKeys.current.set(fingerprint, key);
+    }
+    try {
+      const result = await client.postTransfer(row.id, { expected_version: row.version }, csrfToken(), key);
+      setRows((current) =>
+        current.flatMap((item) =>
+          item.id !== row.id
+            ? [item]
+            : state && state !== result.state
+              ? []
+              : [{ ...item, state: result.state, version: result.version }],
+        ),
+      );
+      notify(`Bank Transfer ${row.reference} posted. Both bank balances have been updated.`);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "The Bank Transfer could not be posted. Open its details and retry.",
+      );
+    } finally {
+      posting.current = false;
+      setPostingId(null);
+    }
+  }
+
   if (sessionLoading) return <Notice title="Checking access" detail="Confirming your live Banking permissions." />;
   if (!session)
     return <Notice title="Sign in required" detail="Use an authenticated Nexora session to access Bank Transfers." />;
   if (!canRead) return <Notice title="Permission required" detail="banking.transfer.read is required." />;
 
   return (
-    <div className="space-y-3" aria-busy={loading}>
+    <div className="space-y-3" aria-busy={loading || postingId !== null}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="sr-only">Banking &amp; Treasury</p>
           <h1 className="mt-1 tracking-tight text-page leading-tight font-semibold">Bank Transfers</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Same-company Bank Account movements with governed FX evidence and separate approval and posting.
+            Only posted transfers update bank balances. Approved transfers are awaiting posting.
           </p>
         </div>
         {canCreate ? (
@@ -186,26 +227,44 @@ export function BankingTransfers({
         ) : null}
         {error ? (
           <div className="p-3">
-            <Notice title="Bank Transfers could not be loaded" detail={error} destructive />
+            <Notice title="Bank Transfer action could not be completed" detail={error} destructive />
           </div>
         ) : null}
         <div className="overflow-x-auto">
-          <WorkTable keyboardScroll continuation={{cursor:nextCursor,hasMore:!!(nextCursor),busy:!!(loadingMore),loadMore:() => void loadMore()}} tableId="app/features/banking/views/banking-transfers:1" className="min-w-[980px] w-full text-sm">
+          <WorkTable
+            keyboardScroll
+            continuation={{
+              cursor: nextCursor,
+              hasMore: !!nextCursor,
+              busy: !!loadingMore,
+              loadMore: () => void loadMore(),
+            }}
+            tableId="app/features/banking/views/banking-transfers:1"
+            className="min-w-[980px] w-full text-sm"
+          >
             <thead className="bg-muted/50 text-left">
               <tr>
-                {["Reference", "Date", "From Bank", "To Bank", "Source amount", "Base total", "Lines", "State"].map(
-                  (item) => (
-                    <th className="px-4 py-1.5 font-semibold" key={item}>
-                      {item}
-                    </th>
-                  ),
-                )}
+                {[
+                  "Reference",
+                  "Date",
+                  "From Bank",
+                  "To Bank",
+                  "Source amount",
+                  "Base total",
+                  "Lines",
+                  "State",
+                  "Actions",
+                ].map((item) => (
+                  <th className="px-4 py-1.5 font-semibold" key={item}>
+                    {item}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {!loading && rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-10 text-center text-muted-foreground">
                     No persisted Bank Transfers match these filters.
                   </td>
                 </tr>
@@ -240,12 +299,24 @@ export function BankingTransfers({
                       {bankTransferStateLabel(row.state)}
                     </Badge>
                   </td>
+                  <td className="px-4 py-1.5">
+                    {row.state === "approved" && canPost ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={postingId !== null}
+                        aria-label={`Post transfer ${row.reference}`}
+                        onClick={() => void post(row)}
+                      >
+                        {postingId === row.id ? "Posting…" : "Post Transfer"}
+                      </Button>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </WorkTable>
         </div>
-
       </section>
     </div>
   );

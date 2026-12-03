@@ -505,7 +505,11 @@ describe("BankingTransferEntry", () => {
     expect(onOpen).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
   });
 
-  it("keeps Super Admin approval explicit, then approves and closes after authoritative revalidation", async () => {
+  it.each([
+    [false, false],
+    [true, false],
+    [true, true],
+  ])("keeps approval explicit, respects posting authority (%s), and retains failures (%s)", async (canPost, fails) => {
     harness.session.user.roles = ["super_administrator"];
     harness.session.user.permissions = [
       "banking.transfer.read",
@@ -514,6 +518,7 @@ describe("BankingTransferEntry", () => {
       "banking.transfer.submit",
       "banking.transfer.approve",
       "platform.approval.override",
+      ...(canPost ? ["banking.transfer.post"] : []),
     ];
     harness.api.listBankWorkflowOptions.mockImplementation(async (_transaction: string, query: string) => {
       const kind = new URLSearchParams(query).get("kind");
@@ -538,11 +543,12 @@ describe("BankingTransferEntry", () => {
     harness.api.decideBankTransfer.mockResolvedValue({
       id: "bank-transfer-123e4567-e89b-42d3-a456-426614174000",
       reference: "TRF-1",
-      state: "approved",
+      state: canPost ? "posted" : "approved",
       version: 3,
       audit_event_id: "audit-3",
       replayed: false,
     });
+    if (fails) harness.api.decideBankTransfer.mockRejectedValue(new Error("Insufficient bank funds"));
     const onBack = vi.fn();
     const onOpen = vi.fn();
     await act(async () => root.render(<BankingTransferEntry onBack={onBack} onOpen={onOpen} />));
@@ -558,7 +564,7 @@ describe("BankingTransferEntry", () => {
     expect((container.querySelector('[aria-label="Approver"]') as HTMLSelectElement).value).toBe("maker-1");
 
     const approve = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Approve & Close",
+      (button) => button.textContent?.trim() === (canPost ? "Approve & Post" : "Approve & Close"),
     );
     expect(approve).toBeDefined();
     await act(async () => approve?.click());
@@ -567,11 +573,21 @@ describe("BankingTransferEntry", () => {
     expect(harness.api.getBankTransfer).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
     expect(harness.api.decideBankTransfer).toHaveBeenCalledWith(
       "bank-transfer-123e4567-e89b-42d3-a456-426614174000",
-      { action: "approve", expected_version: 2 },
+      { action: "approve", expected_version: 2, ...(canPost ? { post_on_approval: true } : {}) },
       "csrf-token",
       expect.stringMatching(/^web-bank-transfer-approve-/),
     );
-    expect(onBack).toHaveBeenCalledOnce();
     expect(onOpen).not.toHaveBeenCalled();
+    if (fails) {
+      expect(onBack).not.toHaveBeenCalled();
+      expect(container.textContent).toContain("Review required");
+      const open = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Open submitted transfer",
+      );
+      expect(open).toBeDefined();
+      expect(container.textContent).not.toContain("Approve & Post");
+      await act(async () => open?.click());
+      expect(onOpen).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
+    } else expect(onBack).toHaveBeenCalledOnce();
   });
 });

@@ -20,6 +20,7 @@ import {
   decideBankPaymentRequestSchema,
   decideBankReceiptRequestSchema,
   decideBankAccountRequestSchema,
+  decideBankTransferRequestSchema,
   reverseBankPaymentRequestSchema,
   reverseBankReceiptRequestSchema,
   updateBankAccountRequestSchema,
@@ -594,5 +595,21 @@ describe("Banking contracts", () => {
     });
     expect(parsed.source_rate).toBe("278.000000000000000000");
     expect(parsed.destination_amount).toBe("1136.36");
+  });
+  it("accepts optional atomic posting only for an approval decision", () => {
+    expect(
+      decideBankTransferRequestSchema.parse({ action: "approve", expected_version: 2, post_on_approval: true }),
+    ).toMatchObject({ post_on_approval: true });
+    expect(
+      decideBankTransferRequestSchema.safeParse({
+        action: "reject",
+        expected_version: 2,
+        reason: "Invalid source",
+        post_on_approval: true,
+      }).success,
+    ).toBe(false);
+    expect(decideBankTransferRequestSchema.parse({ action: "approve", expected_version: 2 })).not.toHaveProperty(
+      "post_on_approval",
+    );
   });
 });

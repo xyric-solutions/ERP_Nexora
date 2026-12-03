@@ -1014,8 +1014,9 @@ export class SourceBankTransferRepository {
               delegatedId,
             ],
           );
-          const row = await this.header(client, context, id, true),
-            audit = await this.audit(
+          const row = await this.header(client, context, id, true);
+          const recordDecision = async () => {
+            const audit = await this.audit(
               client,
               context,
               correlation,
@@ -1025,19 +1026,28 @@ export class SourceBankTransferRepository {
               row,
               overrideId,
             );
-          if (grant && delegatedId)
-            await recordBankDelegatedDecision(
-              client,
-              context,
-              "transfer",
-              row,
-              input.action,
-              grant,
-              delegatedId,
-              audit.id,
-            );
-          if (intervention) await recordBankAssignmentIntervention(client, context, "transfer", row, audit.id);
-          await this.event(client, context, row, next, evidence.reason, correlation, audit);
+            if (grant && delegatedId)
+              await recordBankDelegatedDecision(
+                client,
+                context,
+                "transfer",
+                row,
+                input.action,
+                grant,
+                delegatedId,
+                audit.id,
+              );
+            if (intervention) await recordBankAssignmentIntervention(client, context, "transfer", row, audit.id);
+            await this.event(client, context, row, next, evidence.reason, correlation, audit);
+            return audit;
+          };
+          if (input.action === "approve" && input.post_on_approval) {
+            const posted = await this.postApproved(client, context, row, `${key}:post`, correlation, true, async () => {
+              await recordDecision();
+            });
+            return this.mutation(await this.header(client, context, id, true), posted.audit_event_id);
+          }
+          const audit = await recordDecision();
           return this.mutation(row, audit.id);
         },
       ),
@@ -1259,6 +1269,104 @@ export class SourceBankTransferRepository {
     return result;
   }
 
+  private async postApproved(
+    client: PoolClient,
+    context: BankingActorContext,
+    previous: TransferHeaderRow,
+    key: string,
+    correlation: string,
+    combinedApproval = false,
+    recordApproval?: () => Promise<void>,
+  ): Promise<BankTransferPostingResult> {
+    this.claim(context, "banking.transfer.post");
+    const id = previous.id;
+    // An explicit combined decision may use the same approver and poster. Maker
+    // separation and both company-scoped permissions still apply.
+    const makerActorIds = [previous.created_by, previous.submitted_by ?? ""];
+    if (!combinedApproval) makerActorIds.push(previous.approved_by ?? "");
+    await this.scoped(client, context, "banking.transfer.post", previous.company_id);
+    if (previous.state !== "approved")
+      throw new BankingApiError(409, "TRANSFER_NOT_POSTABLE", "Only an approved Bank Transfer can be posted.");
+    const poster = evaluateApprovalActor({
+      account: context.actor,
+      makerActorIds,
+      normalDecisionPermission: "banking.transfer.post",
+      impersonated: false,
+    });
+    if (poster.kind === "forbidden")
+      throw new BankingApiError(
+        403,
+        "TRANSFER_POSTER_SEPARATION_REQUIRED",
+        "An independent authorized poster must post this Transfer.",
+      );
+    let overrideId: string | null = null;
+    if (poster.kind === "override")
+      overrideId = (
+        await writeApprovalOverrideEvent(client, {
+          tenantId: context.tenantId,
+          account: context.actor,
+          makerActorIds,
+          normalDecisionPermission: "banking.transfer.post",
+          resourceType: "banking.transfer",
+          resourceId: id,
+          decisionAction: "post",
+          reason: "Governed global administrator posting segregation override",
+          correlationId: correlation,
+          idempotencyKey: `${key}:posting-override`,
+          metadata: {
+            company_id: previous.company_id,
+            transfer_reference: previous.reference,
+            expected_version: previous.row_version,
+          },
+          impersonated: false,
+        })
+      ).eventId;
+    const lines = await this.storedLines(client, context.tenantId, previous.company_id, id),
+      financeClient = await createFinanceTransactionClient(client),
+      posted = await this.finance.postMultiCurrency(financeClient, {
+        tenantId: context.tenantId,
+        companyId: previous.company_id,
+        actorId: context.actor.userId,
+        sourceType: "banking.transfer",
+        sourceId: id,
+        eventType: "bank_transfer.posted",
+        externalIdempotencyKey: key,
+        transactionCurrency: previous.base_currency,
+        postingDate: dateOnly(previous.posting_date)!,
+        payloadHashMaterial: {
+          transfer_reference: previous.reference,
+          transfer_version: Number(previous.row_version),
+          base_total: previous.total_base_amount,
+        },
+        auditRef: correlation,
+        lines: this.financeLines(previous, lines),
+      });
+    // Keep the ledger/bank locks before the tenant audit-chain lock, matching
+    // standalone posting, while recording approval before the posted event.
+    await recordApproval?.();
+    await client.query(
+      "update bank_transfer set state='posted',posted_by=$4,posted_at=clock_timestamp(),original_period_id=$5,original_accounting_event_id=$6,original_journal_entry_id=$7,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
+      [
+        context.tenantId,
+        previous.company_id,
+        id,
+        context.actor.userId,
+        posted.periodId,
+        posted.accountingEventId,
+        posted.journalId,
+      ],
+    );
+    const row = await this.header(client, context, id, true),
+      audit = await this.audit(client, context, correlation, "banking.transfer.post", id, previous, row, overrideId);
+    await this.event(client, context, row, "posted", null, correlation, audit);
+    return bankTransferPostingResultSchema.parse({
+      ...this.mutation(row, audit.id),
+      accounting_event_id: posted.accountingEventId,
+      journal_id: posted.journalId,
+      journal_entry_number: posted.entryNumber,
+    });
+  }
+
   async post(
     context: BankingActorContext,
     id: string,
@@ -1277,94 +1385,8 @@ export class SourceBankTransferRepository {
         (v) => bankTransferPostingResultSchema.parse(v),
         async () => {
           const previous = await this.header(client, context, id, true);
-          await this.scoped(client, context, "banking.transfer.post", previous.company_id);
           this.version(previous, input.expected_version);
-          if (previous.state !== "approved")
-            throw new BankingApiError(409, "TRANSFER_NOT_POSTABLE", "Only an approved Bank Transfer can be posted.");
-          const poster = evaluateApprovalActor({
-            account: context.actor,
-            makerActorIds: [previous.created_by, previous.submitted_by ?? "", previous.approved_by ?? ""],
-            normalDecisionPermission: "banking.transfer.post",
-            impersonated: false,
-          });
-          if (poster.kind === "forbidden")
-            throw new BankingApiError(
-              403,
-              "TRANSFER_POSTER_SEPARATION_REQUIRED",
-              "An independent authorized poster must post this Transfer.",
-            );
-          let overrideId: string | null = null;
-          if (poster.kind === "override")
-            overrideId = (
-              await writeApprovalOverrideEvent(client, {
-                tenantId: context.tenantId,
-                account: context.actor,
-                makerActorIds: [previous.created_by, previous.submitted_by ?? "", previous.approved_by ?? ""],
-                normalDecisionPermission: "banking.transfer.post",
-                resourceType: "banking.transfer",
-                resourceId: id,
-                decisionAction: "post",
-                reason: "Governed global administrator posting segregation override",
-                correlationId: correlation,
-                idempotencyKey: `${key}:posting-override`,
-                metadata: {
-                  company_id: previous.company_id,
-                  transfer_reference: previous.reference,
-                  expected_version: input.expected_version,
-                },
-                impersonated: false,
-              })
-            ).eventId;
-          const lines = await this.storedLines(client, context.tenantId, previous.company_id, id),
-            financeClient = await createFinanceTransactionClient(client),
-            posted = await this.finance.postMultiCurrency(financeClient, {
-              tenantId: context.tenantId,
-              companyId: previous.company_id,
-              actorId: context.actor.userId,
-              sourceType: "banking.transfer",
-              sourceId: id,
-              eventType: "bank_transfer.posted",
-              externalIdempotencyKey: key,
-              transactionCurrency: previous.base_currency,
-              postingDate: dateOnly(previous.posting_date)!,
-              payloadHashMaterial: {
-                transfer_reference: previous.reference,
-                transfer_version: Number(previous.row_version),
-                base_total: previous.total_base_amount,
-              },
-              auditRef: correlation,
-              lines: this.financeLines(previous, lines),
-            });
-          await client.query(
-            "update bank_transfer set state='posted',posted_by=$4,posted_at=clock_timestamp(),original_period_id=$5,original_accounting_event_id=$6,original_journal_entry_id=$7,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
-            [
-              context.tenantId,
-              previous.company_id,
-              id,
-              context.actor.userId,
-              posted.periodId,
-              posted.accountingEventId,
-              posted.journalId,
-            ],
-          );
-          const row = await this.header(client, context, id, true),
-            audit = await this.audit(
-              client,
-              context,
-              correlation,
-              "banking.transfer.post",
-              id,
-              previous,
-              row,
-              overrideId,
-            );
-          await this.event(client, context, row, "posted", null, correlation, audit);
-          return bankTransferPostingResultSchema.parse({
-            ...this.mutation(row, audit.id),
-            accounting_event_id: posted.accountingEventId,
-            journal_id: posted.journalId,
-            journal_entry_number: posted.entryNumber,
-          });
+          return this.postApproved(client, context, previous, key, correlation);
         },
       ),
     );

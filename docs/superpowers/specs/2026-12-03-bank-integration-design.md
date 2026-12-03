@@ -6,7 +6,8 @@ Connect posted banking movements from transfers, payments, receipts, sales and p
 
 ## Design
 
-- Preserve the existing approval and posting stages and their authorization, audit and idempotency controls. Approval alone does not post a transaction.
+- Per the user's updated requirement, provide an explicit Approve & Post action for transfers when the approver has both approval and posting permissions. The versioned decision request accepts optional `post_on_approval: true`; approval, immutable journal, audit, funds checks and final posted state commit atomically. Failure rolls everything back to submitted.
+- Preserve company-scoped permissions, assigned approval, maker separation and governed global-administrator overrides. For the combined action, an independent approver with posting authority may also be the poster; standalone posting retains its independent-poster rule. Approval-only users retain the separate authorized posting workflow. Older clients omitting the optional flag preserve their existing behavior.
 - Trace each sales and purchase workflow to identify actual cash movements; invoices alone do not move bank funds.
 - Use posted journal movements as the source of account balances. Correct integration gaps without duplicating existing accounting entries.
 - Check outgoing movements against the source account's posted balance in its currency within the posting transaction. Coordinate concurrent postings so they cannot both spend the same funds. Include applicable charges and reversals where they withdraw funds.
@@ -15,4 +16,4 @@ Connect posted banking movements from transfers, payments, receipts, sales and p
 
 ## Existing behavior observed
 
-The transfer posting operation requires an approved transfer and invokes the finance posting service inside a transaction. The bank account directory calculates its ledger balance from posted or reversed journal entries in the bank account currency. The transfer shown as approved may therefore need a separate authorized posting operation before it affects balances.
+The transfer posting operation requires an approved transfer and invokes the finance posting service inside a transaction. The bank account directory calculates its ledger balance from posted or reversed journal entries in the bank account currency. Historical approved transfers still require an explicit authorized Post action. New Approve & Post decisions create their journals in the approval transaction and immediately affect balances.

@@ -122,7 +122,7 @@ export function bankTransferPaths() {
       post: action("submitBankTransfer", submitBankTransferRequestSchema, bankTransferMutationResultSchema, "Transfer submitted"),
     },
     "/banking/transfers/{transferId}/decision": {
-      post: action("decideBankTransfer", decideBankTransferRequestSchema, bankTransferMutationResultSchema, "Transfer decided"),
+      post: action("decideBankTransfer", decideBankTransferRequestSchema, bankTransferMutationResultSchema, "Transfer decided; post_on_approval atomically posts an approval with both permissions"),
     },
     "/banking/transfers/{transferId}/approver": {
       post: action("reassignBankTransferApprover", reassignBankApproverRequestSchema, bankTransferMutationResultSchema, "Approver reassigned"),

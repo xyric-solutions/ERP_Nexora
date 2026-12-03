@@ -39326,6 +39326,9 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "post_on_approval": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -39339,7 +39342,7 @@
         },
         "responses": {
           "200": {
-            "description": "Transfer decided",
+            "description": "Transfer decided; post_on_approval atomically posts an approval with both permissions",
             "content": {
               "application/json": {
                 "schema": {

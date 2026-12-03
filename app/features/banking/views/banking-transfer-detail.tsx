@@ -36,6 +36,12 @@ export function BankingTransferDetail({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const retries = useRef<Partial<Record<Action, { fingerprint: string; key: string }>>>({});
+  const canPostApproval = Boolean(
+    transfer &&
+    permissions.has("banking.transfer.post") &&
+    (transfer.super_admin_override_allowed ||
+      (transfer.created_by !== session?.user.id && transfer.submitted_by !== session?.user.id)),
+  );
 
   const load = useCallback(async () => {
     if (!session || !permissions.has("banking.transfer.read")) {
@@ -77,6 +83,7 @@ export function BankingTransferDetail({
     setBusy(action);
     setError("");
     try {
+      let approvalPosted = false;
       if (action === "submit")
         await client.submitTransfer(
           transfer.id,
@@ -84,13 +91,20 @@ export function BankingTransferDetail({
           csrfToken(),
           key(action, fingerprint),
         );
-      if (action === "approve" || action === "reject")
-        await client.decideTransfer(
+      if (action === "approve" || action === "reject") {
+        const decided = await client.decideTransfer(
           transfer.id,
-          { action, expected_version: transfer.version, ...(action === "reject" ? { reason: reason.trim() } : {}) },
+          {
+            action,
+            expected_version: transfer.version,
+            ...(action === "reject" ? { reason: reason.trim() } : {}),
+            ...(action === "approve" && canPostApproval ? { post_on_approval: true } : {}),
+          },
           csrfToken(),
           key(action, fingerprint),
         );
+        approvalPosted = decided.state === "posted";
+      }
       if (action === "post")
         await client.postTransfer(
           transfer.id,
@@ -105,7 +119,15 @@ export function BankingTransferDetail({
           csrfToken(),
           key(action, fingerprint),
         );
-      notify(`Bank Transfer ${transfer.reference} ${action === "submit" ? "submitted" : `${action}d`}.`);
+      notify(
+        action === "post"
+          ? `Bank Transfer ${transfer.reference} posted. Both bank balances have been updated.`
+          : action === "approve"
+            ? approvalPosted
+              ? `Bank Transfer ${transfer.reference} approved and posted. Both bank balances have been updated.`
+              : `Bank Transfer ${transfer.reference} approved. An authorized poster must post it to update balances.`
+            : `Bank Transfer ${transfer.reference} ${action === "submit" ? "submitted" : `${action}d`}.`,
+      );
       setReason("");
       if (action === "approve" && closeAfter) {
         onBack();
@@ -168,6 +190,24 @@ export function BankingTransferDetail({
         </Badge>
       </header>
       {error ? <Notice title="Action could not be completed" detail={error} destructive /> : null}
+      {transfer.state === "approved" ? (
+        <section className="rounded-lg border border-border bg-card p-3" aria-label="Transfer posting required">
+          <h2 className="font-semibold">Bank balances have not been updated</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            This transfer is approved and awaiting posting. Posting deducts the source amount and charges from the
+            sending bank and credits the destination amount in the receiving bank’s currency.
+          </p>
+          {permissions.has("banking.transfer.post") ? (
+            <Button className="mt-3" type="button" disabled={Boolean(busy)} onClick={() => void act("post")}>
+              {busy === "post" ? "Posting…" : "Post Transfer and Update Balances"}
+            </Button>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">
+              An authorized bank transfer poster must complete this step.
+            </p>
+          )}
+        </section>
+      ) : null}
       <section className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4">
         <Fact
           label="Source total"
@@ -196,7 +236,11 @@ export function BankingTransferDetail({
           <p className="text-sm text-muted-foreground">Resolved Bank controls and governed currency-rate evidence.</p>
         </div>
         <div className="overflow-x-auto">
-          <WorkTable keyboardScroll tableId="app/features/banking/views/banking-transfer-detail:1" className="min-w-[1180px] w-full text-sm">
+          <WorkTable
+            keyboardScroll
+            tableId="app/features/banking/views/banking-transfer-detail:1"
+            className="min-w-[1180px] w-full text-sm"
+          >
             <thead className="bg-[var(--nx-info-soft)] text-left text-[var(--nx-emphasis-text)]">
               <tr>
                 {[
@@ -337,7 +381,7 @@ export function BankingTransferDetail({
                 Reject
               </Button>
               <Button type="button" disabled={Boolean(busy)} onClick={() => void act("approve", canApproveAndClose)}>
-                {canApproveAndClose ? "Approve & Close" : "Approve"}
+                {canPostApproval ? "Approve & Post" : canApproveAndClose ? "Approve & Close" : "Approve"}
               </Button>
             </>
           ) : null}

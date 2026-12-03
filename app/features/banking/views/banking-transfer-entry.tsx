@@ -124,6 +124,7 @@ export function BankingTransferEntry({
   const canUpdate = permissions.has("banking.transfer.update");
   const canSubmit = permissions.has("banking.transfer.submit");
   const canApprove = permissions.has("banking.transfer.approve");
+  const canPost = permissions.has("banking.transfer.post");
   const readOnly = Boolean(session?.impersonation);
   const [companyId, setCompanyId] = useState("");
   const [accounts, setAccounts] = useState<BankOption[]>([]);
@@ -139,6 +140,7 @@ export function BankingTransferEntry({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [submittedAfterFailure, setSubmittedAfterFailure] = useState("");
   const [dirty, setDirty] = useState(false);
   const retries = useRef<Partial<Record<MutationAction, { fingerprint: string; key: string }>>>({});
   // Existing drafts retain their original currency combinations when opened for editing.
@@ -153,6 +155,11 @@ export function BankingTransferEntry({
   }
   const globalApproval =
     Boolean(session?.user.roles.includes("super_administrator")) && permissions.has("platform.approval.override");
+  const canPostApproval = Boolean(
+    canPost &&
+      (globalApproval ||
+        (detail && detail.created_by !== session?.user.id && detail.submitted_by !== session?.user.id)),
+  );
   const canApproveAndClose =
     canApprove &&
     canSubmit &&
@@ -359,11 +366,19 @@ export function BankingTransferEntry({
         }
         const approved = await client.decideTransfer(
           result.id,
-          { action: "approve", expected_version: authoritative.version },
+          {
+            action: "approve",
+            expected_version: authoritative.version,
+            ...(canPostApproval ? { post_on_approval: true } : {}),
+          },
           csrfToken(),
           idempotency("approve", { id: result.id, version: authoritative.version }),
         );
-        notify(`Bank Transfer ${approved.reference} approved. Posting remains a separate controlled action.`);
+        notify(
+          approved.state === "posted"
+            ? `Bank Transfer ${approved.reference} approved and posted. Both bank balances have been updated.`
+            : `Bank Transfer ${approved.reference} approved. An authorized poster must post it to update balances.`,
+        );
         onBack();
         return;
       }
@@ -375,13 +390,14 @@ export function BankingTransferEntry({
       onOpen(result.id);
     } catch (caught) {
       setError(message(caught));
-      if (approveAndClose && submittedId) onOpen(submittedId);
+      if (approveAndClose && submittedId) setSubmittedAfterFailure(submittedId);
     } finally {
       setBusy(false);
     }
   }
 
-  const editable = !readOnly && (!detail || detail.state === "draft" || detail.state === "rejected");
+  const editable =
+    !readOnly && !submittedAfterFailure && (!detail || detail.state === "draft" || detail.state === "rejected");
   const useFxLayout =
     creationKind === "fx" ||
     Boolean(
@@ -439,13 +455,26 @@ export function BankingTransferEntry({
               ? "Move funds between same-currency Bank Accounts owned by the same company."
               : "Move funds between Bank Accounts owned by the same company."
         }
-        status={<Badge variant="outline">{detail ? bankTransferStateLabel(detail.state) : "Draft"}</Badge>}
+        status={
+          <Badge variant="outline">
+            {submittedAfterFailure ? "Review required" : detail ? bankTransferStateLabel(detail.state) : "Draft"}
+          </Badge>
+        }
       />
 
       {error ? (
         <Alert variant="destructive">
           <AlertTitle>Bank Transfer could not be completed</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error}
+            {submittedAfterFailure ? (
+              <div className="mt-2">
+                <Button type="button" variant="outline" onClick={() => onOpen(submittedAfterFailure)}>
+                  Open submitted transfer
+                </Button>
+              </div>
+            ) : null}
+          </AlertDescription>
         </Alert>
       ) : null}
       {!error && !companyId ? (
@@ -881,6 +910,7 @@ export function BankingTransferEntry({
               (detail ? !canUpdate : !canCreate)
             }
             showApproval={canApproveAndClose && !readOnly}
+            approvalLabel={canPostApproval ? "Approve & Post" : "Approve & Close"}
             approveDisabled={
               readOnly ||
               optionsLoading ||
