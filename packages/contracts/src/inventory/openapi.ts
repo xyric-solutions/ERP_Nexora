@@ -40,6 +40,77 @@ export function inventoryPaths() {
     responses: { [create ? "201" : "200"]: response(output), ...errors },
   });
   return {
+    "/inventory/transfers/{id}/attachments": {
+      get: read("listTransferAttachments", "TransferAttachmentDirectory", [id, company]),
+      post: {
+        operationId: "uploadTransferAttachment",
+        security: [{ cookieAuth: [] }],
+        description:
+          "Attach an immutable PDF, PNG or JPEG (10 MB maximum, 20 per draft). Requires inventory.item.create, inventory.stock.read and company access. Does not post stock.",
+        parameters: [
+          id,
+          company,
+          { in: "header", name: "x-csrf-token", required: true, schema: { type: "string" } },
+          { in: "header", name: "idempotency-key", required: true, schema: { type: "string", maxLength: 255 } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["file"],
+                properties: { file: { type: "string", format: "binary" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": response("TransferAttachment"),
+          ...errors,
+          "413": { description: "File exceeds 10 MB" },
+          "415": { description: "Unsupported file content" },
+        },
+      },
+    },
+    "/inventory/transfers/{id}/attachments/{attachmentId}/content": {
+      get: {
+        operationId: "downloadTransferAttachment",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          id,
+          company,
+          { in: "path", name: "attachmentId", required: true, schema: { type: "string", maxLength: 128 } },
+        ],
+        responses: {
+          "200": {
+            description: "Company-authorized supporting document",
+            content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } },
+          },
+          ...errors,
+        },
+      },
+    },
+    "/inventory/transfers/availability": {
+      get: read("getTransferAvailability", "TransferAvailability", [
+        company,
+        { in: "query", name: "warehouse_id", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } },
+        { in: "query", name: "as_of", required: true, schema: { type: "string", format: "date" } },
+        {
+          in: "query",
+          name: "product_ids",
+          required: true,
+          style: "form",
+          explode: true,
+          schema: {
+            type: "array",
+            minItems: 1,
+            maxItems: 100,
+            items: { type: "string", minLength: 1, maxLength: 128 },
+          },
+        },
+      ]),
+    },
     "/inventory/categories": {
       get: read("listProductCategories", "ProductCategoryDirectory", [
         company,
@@ -119,6 +190,8 @@ export function inventoryPaths() {
               "location",
               "warehouse",
               "product",
+              "organization_location",
+              "organization_project",
             ],
           },
         },
@@ -129,6 +202,7 @@ export function inventoryPaths() {
         },
         filter("search"),
         filter("cursor", 1024),
+        filter("parent_id", 128),
         limit,
       ]),
     },

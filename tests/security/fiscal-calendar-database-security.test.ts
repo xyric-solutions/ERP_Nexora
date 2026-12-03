@@ -20,6 +20,7 @@ const url = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL;
     const permissions = [
       "platform.fiscal_calendar.read",
       "platform.fiscal_calendar.create",
+      "finance.period.reopen",
       "platform.accounting_period.read",
       "platform.approval.override",
     ];

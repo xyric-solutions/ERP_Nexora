@@ -507,6 +507,13 @@ suite("Immutable posted stock and central accounting", () => {
         },
       ]),
     });
+    const available = await inventory.transferAvailability(maker, {
+      company_id: company, warehouse_id: warehouseA, as_of: "2026-11-20", product_ids: [id],
+    });
+    expect(available.items).toContainEqual(expect.objectContaining({ product_id: id, quantity: "10.0000" }));
+    expect((await inventory.transferAvailability(maker, {
+      company_id: company, warehouse_id: warehouseB, as_of: "2026-11-20", product_ids: [id],
+    })).items).toContainEqual(expect.objectContaining({ product_id: id, quantity: "0" }));
     const journal = (
       await pool.query(
         "select sum(base_debit)::text debit,sum(base_credit)::text credit from journal_line where tenant_id=$1 and journal_id=$2",

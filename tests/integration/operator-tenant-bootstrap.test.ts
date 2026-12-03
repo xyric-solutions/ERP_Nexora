@@ -254,6 +254,14 @@ run("operator onboarding and credential delivery on PostgreSQL and Redis", () =>
       ).toEqual([{ organisation_field: payload.organisation_field, time_zone: "Asia/Karachi" }]);
       expect((await audit.query("select code from currency where is_base")).rows).toEqual([{ code: "PKR" }]);
       expect((await audit.query("select count(*)::int as count from accounting_period")).rows).toEqual([{ count: 0 }]);
+      expect(
+        (
+          await audit.query(
+            "select count(*)::int as count from financial_period where company_id=$1 and status='open'",
+            [companies.body.items[0].id],
+          )
+        ).rows,
+      ).toEqual([{ count: 12 }]);
     } finally {
       await audit.query("rollback");
       audit.release();

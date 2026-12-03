@@ -92,9 +92,9 @@ export class HrRecruitmentRecords {
       await client.query(
         `update hr_manpower_requisition set job_title=$4,designation_id=$5,job_grade_id=$6,cost_center_id=$7,project_id=$8,hiring_basis=$9,
                 work_arrangement=$10,department_id=$11,work_location_id=$12,positions_requested=$13,position_type=$14,replacement_employee_id=$15,
-                salary_minimum=$16,salary_maximum=$17,currency_code=$18,target_start_date=$19,reason=$20,required_skills=$21::jsonb,updated_at=now()
+                salary_minimum=$16,salary_maximum=$17,currency_code=$18,target_start_date=$19,reason=$20,required_skills=$21::jsonb,branch_id=$22,updated_at=now()
           where tenant_id=$1 and company_id=$2 and id=$3`,
-        [context.tenantId, input.company_id, id, input.job_title, input.designation_id, input.job_grade_id, input.cost_center_id, input.project_id, input.hiring_basis, input.work_arrangement, input.department_id, input.work_location_id ?? null, input.positions_requested, input.position_type, input.replacement_employee_id ?? null, input.salary_minimum, input.salary_maximum, input.currency_code, input.target_start_date, input.reason, JSON.stringify(input.required_skills)],
+        [context.tenantId, input.company_id, id, input.job_title, input.designation_id, input.job_grade_id, input.cost_center_id, input.project_id ?? null, input.hiring_basis, input.work_arrangement, input.department_id, input.work_location_id ?? null, input.positions_requested, input.position_type, input.replacement_employee_id ?? null, input.salary_minimum, input.salary_maximum, input.currency_code, input.target_start_date, input.reason, JSON.stringify(input.required_skills), input.branch_id ?? null],
       );
       const audit = await this.dependencies.audit(client, context, correlationId, "hr.manpower_requisition.update", "hr_manpower_requisition", id, before, { ...input });
       return { id, company_id: input.company_id, audit_event_id: audit };

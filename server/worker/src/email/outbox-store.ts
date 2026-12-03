@@ -69,7 +69,15 @@ export class PostgresCredentialEmailOutbox implements EmailOutboxStore {
       await client.query("begin read only");
       await client.query("select set_config('nexora.tenant_id',$1,true)", [row.tenant_id]);
       const result = await client.query(
-        `select 1 from security_user_account account
+        row.template === "password_recovery" || row.template === "password_changed"
+          ? `select 1 from security_user_account account
+          join tenant on tenant.id=account.tenant_id and tenant.status='active'
+          join security_password_credential credential on (credential.tenant_id,credential.user_id)=(account.tenant_id,account.id)
+          left join lateral read_shared_organisation_password(account.tenant_id,account.id) shared on true
+          where account.tenant_id=$1 and account.id=$2 and account.email=$3 and account.status='active'
+            and (${row.template === "password_changed" ? "$4::bigint>0" : "credential.password_version+coalesce(shared.version-1,0)=$4"})
+            and credential.credential_status in('active','reset_required')`
+          : `select 1 from security_user_account account
           join tenant on tenant.id = account.tenant_id and tenant.status = 'active'
           join security_password_credential credential on credential.tenant_id = account.tenant_id
                and credential.user_id = account.id

@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 
-export type CredentialEmailTemplate = "account_created" | "password_reset";
+export type CredentialEmailTemplate = "account_created" | "password_reset" | "password_recovery" | "password_changed";
 
 export interface CredentialEmailPayload {
   recipient: string;
@@ -9,6 +9,8 @@ export interface CredentialEmailPayload {
   organisationName: string;
   temporaryPassword: string;
   loginUrl: string;
+  resetUrl?: string;
+  expiresAt?: string;
 }
 
 export function readCredentialEmailEncryptionKey(environment: NodeJS.ProcessEnv = process.env): Buffer | null {
@@ -31,6 +33,37 @@ function encryptPayload(key: Buffer, tenantId: string, id: string, payload: Cred
   cipher.setAAD(associatedData(tenantId, id));
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);
   return Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]);
+}
+
+export async function enqueuePasswordRecoveryEmail(
+  client: PoolClient,
+  config: CredentialEmailConfig,
+  input: {
+    tenantId: string;
+    userId: string;
+    credentialVersion: number;
+    deliveryId: string;
+    template: "password_recovery" | "password_changed";
+    payload: CredentialEmailPayload;
+    expiresAt: Date;
+  },
+): Promise<void> {
+  const id = randomUUID();
+  await client.query(
+    `insert into credential_email_outbox
+      (id,tenant_id,user_id,credential_version,template,payload,delivery_id,expires_at)
+     values($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [
+      id,
+      input.tenantId,
+      input.userId,
+      input.credentialVersion,
+      input.template,
+      encryptPayload(config.key, input.tenantId, id, input.payload),
+      input.deliveryId,
+      input.expiresAt,
+    ],
+  );
 }
 
 export function decryptCredentialEmail(

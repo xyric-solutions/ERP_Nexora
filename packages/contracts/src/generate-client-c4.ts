@@ -13,7 +13,8 @@ const prettierConfig = await resolveConfig(clientPath);
 
 const openApi = `${JSON.stringify(buildOpenApiDocument(), null, 2)}\n`;
 const client = await format(
-  `import type {BusinessNatureDirectory,BusinessSetupInput,BusinessSetupResult,BusinessSetupStatus,SystemChartMappingResult,SystemChartMappingRequest} from "@nexora/contracts";
+  `import type {ForgotPasswordRequest,ForgotPasswordResponse,ResetPasswordRequest,ResetPasswordResponse} from "@nexora/contracts";
+import type {BusinessNatureDirectory,BusinessSetupInput,BusinessSetupResult,BusinessSetupStatus,SystemChartMappingResult,SystemChartMappingRequest} from "@nexora/contracts";
 import type {AssetOptions,AssetWorkspace,AssetDashboard,AssetSources,AssetDetail,AssetCategoryInput,AssetCategory,AssetCreate,FixedAsset,AssetUpdate,AssetAction,AssetEventInput,AssetEvent,AssetEventAction,AssetDepreciationInput,AssetDepreciationRun,AssetDepreciationAction,AssetAttachment,AssetAttachmentInput,AssetCompanyPolicyInput,AssetCompanyPolicy,AssetValuation} from "@nexora/contracts";
 import type {AssetJournalDirectory,TaxInput,TaxUpdate,TaxStatus,TaxDirectory,TaxDetail,TaxOptions,TaxConfiguration,TaxConfigurationInput} from "@nexora/contracts";
 import type {BudgetOptions,BudgetDirectory,BudgetDetail,BudgetReport,BudgetDrill,BudgetPlanInput,BudgetVersionInput,BudgetVersionUpdate,BudgetAction,BudgetGenerate,BudgetModelInput,BudgetModel,BudgetApplyModel,BudgetPolicyInput,BudgetPolicy,BudgetRequestInput,BudgetRequestAction,BudgetRequest,BudgetImport,BudgetCommentInput,BudgetSourceControl} from "@nexora/contracts";
@@ -38,7 +39,7 @@ import type {
   ProductCategoryInput,ProductCategoryDirectory,ProductCategoryMutation,
   RequirementsPreview,
   MaterialBalance,
-  WarehouseInput,Warehouse,WarehouseDirectory,WarehouseMutation,StockTransferInput,StockTransfer,StockTransferDirectory,StockTransferMutation,InventorySurface,
+  WarehouseInput,Warehouse,WarehouseDirectory,WarehouseMutation,StockTransferInput,StockTransfer,StockTransferDirectory,StockTransferMutation,TransferAvailability,TransferAttachment,TransferAttachmentDirectory,InventorySurface,
   Product,ProductInput,ProductDirectory,ProductMutation,InventoryCompanies,InventoryOptions,ProductLookupDirectory,
   FleetCompanies,FleetLookupDirectory,FleetVehicleInput,FleetVehicle,FleetVehicleDirectory,FleetVehicleMutation,FleetToolInput,FleetToolList,FleetToolMutation,FleetDriverInput,FleetDriver,FleetDriverDirectory,FleetDriverMutation,FleetFuelEntryInput,FleetFuelDirectory,FleetFuelMutation,FleetMaintenanceInput,FleetMaintenanceDirectory,FleetMaintenanceMutation,FleetFuelEfficiencyReport,
   ManufacturingSurface,ManufacturingCompanies,ManufacturingLookupDirectory,BomInput,Bom,BomDirectory,BomMutation,ProductionPlanInput,ProductionPlan,ProductionPlanDirectory,ProductionPlanMutation,ConvertProductionPlanInput,ConvertProductionPlanResult,ManufacturingOrderInput,ManufacturingOrder,ManufacturingOrderDirectory,ManufacturingOrderMutation,ManufacturingOrderAction,
@@ -449,6 +450,12 @@ export class NexoraApiClient {
   loginWithPassword(payload: PasswordLoginRequest): Promise<PasswordLoginResponse> {
     return this.request("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) });
   }
+  forgotPassword(payload:ForgotPasswordRequest):Promise<ForgotPasswordResponse>{
+    return this.request('/api/v1/auth/forgot-password',{method:'POST',body:JSON.stringify(payload)});
+  }
+  resetPassword(payload:ResetPasswordRequest):Promise<ResetPasswordResponse>{
+    return this.request('/api/v1/auth/reset-password',{method:'POST',body:JSON.stringify(payload)});
+  }
   selectTenant(payload: SelectTenantRequest): Promise<AuthenticationCompletionResponse> {
     return this.request("/api/v1/auth/select-tenant", { method: "POST", body: JSON.stringify(payload) });
   }
@@ -505,6 +512,10 @@ export class NexoraApiClient {
   getWarehouse(id:string,company:string):Promise<Warehouse>{return this.request(\`/api/v1/inventory/warehouses/\${encodeURIComponent(id)}?company_id=\${encodeURIComponent(company)}\`);}
   saveWarehouse(id:string|null,payload:WarehouseInput,csrf:string,key:string):Promise<WarehouseMutation>{return this.request(\`/api/v1/inventory/warehouses\${id?"/"+encodeURIComponent(id):""}\`,{method:id?"PATCH":"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key,...(id?{"if-match":\`"\${payload.expected_version}"\`}:{})},body:JSON.stringify(payload)});}
   listStockTransfers(query:string):Promise<StockTransferDirectory>{return this.request(\`/api/v1/inventory/transfers\${query}\`);}
+  getTransferAvailability(query:string):Promise<TransferAvailability>{return this.request(\`/api/v1/inventory/transfers/availability\${query}\`);}
+  listTransferAttachments(id:string,company:string):Promise<TransferAttachmentDirectory>{return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}/attachments?company_id=\${encodeURIComponent(company)}\`);}
+  uploadTransferAttachment(id:string,company:string,file:File,csrf:string,key:string):Promise<TransferAttachment>{const body=new FormData();body.set("file",file);return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}/attachments?company_id=\${encodeURIComponent(company)}\`,{method:"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key},body});}
+  downloadTransferAttachment(id:string,attachment:string,company:string):Promise<Blob>{return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}/attachments/\${encodeURIComponent(attachment)}/content?company_id=\${encodeURIComponent(company)}\`,undefined,'blob');}
   getFixedAssetOptions(company:string):Promise<AssetOptions>{return this.request(\`/api/v1/assets/options?company_id=\${encodeURIComponent(company)}\`);}
   saveFixedAssetCompanyPolicy(payload:AssetCompanyPolicyInput,csrf:string,key:string):Promise<AssetCompanyPolicy>{return this.request('/api/v1/assets/policies',{method:'POST',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':'"'+payload.expected_version+'"'},body:JSON.stringify(payload)});}
   classifyFixedAssetNominal(id:string,payload:{company_id:string;expected_version:number;active:boolean;reason:string},csrf:string,key:string):Promise<{account_id:string;active:boolean;version:number}>{return this.request('/api/v1/assets/nominals/'+encodeURIComponent(id)+'/classification',{method:'POST',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':'"'+payload.expected_version+'"'},body:JSON.stringify(payload)});}
@@ -669,6 +680,7 @@ export class NexoraApiClient {
   }
   listFinanceHierarchy(query:string):Promise<import("@nexora/contracts").FinanceHierarchyDirectory>{ return this.request(\`/api/v1/finance/hierarchy\${query}\`); }
   listFiscalCalendarCompanies():Promise<BankingCompanyDirectory>{return this.request("/api/v1/master_data/fiscal_calendars/options");}
+  initializeFiscalYear(companyId:string,postingDate:string,csrf:string,key:string):Promise<import("@nexora/contracts").FiscalCalendarDetail>{return this.request("/api/v1/master_data/fiscal_calendars/initial_setup",{method:"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key},body:JSON.stringify({company_id:companyId,posting_date:postingDate})});}
   listFiscalCalendars(query:string):Promise<import("@nexora/contracts").FiscalCalendarDirectory>{return this.request(\`/api/v1/master_data/fiscal_calendars\${query}\`);}
   getFiscalCalendar(id:string,company:string):Promise<import("@nexora/contracts").FiscalCalendarDetail>{return this.request(\`/api/v1/master_data/fiscal_calendars/\${encodeURIComponent(id)}?company_id=\${encodeURIComponent(company)}\`);}
   createFiscalCalendar(payload:import("@nexora/contracts").CreateFiscalCalendar,csrf:string,key:string):Promise<import("@nexora/contracts").FiscalCalendarDetail>{return this.request("/api/v1/master_data/fiscal_calendars",{method:"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key},body:JSON.stringify(payload)});}

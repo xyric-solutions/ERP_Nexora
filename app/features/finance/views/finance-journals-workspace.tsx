@@ -952,7 +952,14 @@ function ManualJournalForm({
             setDirty(true);
           }}
         />
-        <JournalPostingStatus state={state} {...posting} />
+        <JournalPostingStatus
+          state={state}
+          {...posting}
+          onPeriodsInitialized={async () => {
+            await posting.refresh();
+            setActionError("");
+          }}
+        />
         {actionError ? (
           <Notice title="Journal action could not be completed" detail={actionError} destructive />
         ) : null}
@@ -1314,7 +1321,14 @@ function JournalDetailView({
           Total · {money(detail.total, detail.currency, displayDecimalPlaces)}
         </div>
       </section>
-      <JournalPostingStatus state={detail.state} eligibility={detail.posting_eligibility} />
+      <JournalPostingStatus
+        state={detail.state}
+        eligibility={detail.posting_eligibility}
+        onPeriodsInitialized={async () => {
+          const refreshed = await client.detail(detail.id);
+          setDetail((current) => current?.id === refreshed.id ? refreshed : current);
+        }}
+      />
       <section className="rounded-lg border border-border bg-card p-3">
         <h3 className="font-semibold">Lifecycle evidence</h3>
         <ol className="mt-3 space-y-2">
@@ -1564,7 +1578,14 @@ function JournalApproval({
               <Badge variant="outline">Balanced · {money(detail.total, detail.currency, displayDecimalPlaces)}</Badge>
             </div>
             <div className="mt-3">
-              <JournalPostingStatus state={detail.state} eligibility={detail.posting_eligibility} />
+              <JournalPostingStatus
+                state={detail.state}
+                eligibility={detail.posting_eligibility}
+                onPeriodsInitialized={async () => {
+                  const refreshed = await client.detail(detail.id);
+                  setDetail((current) => current?.id === refreshed.id ? refreshed : current);
+                }}
+              />
             </div>
             <div className="mt-2">
               <ReadOnlyLines detail={detail} displayDecimalPlaces={displayDecimalPlaces} />

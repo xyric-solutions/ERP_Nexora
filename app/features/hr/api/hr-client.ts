@@ -670,7 +670,7 @@ export class HrApiClient {
     return this.api.listHrJobGradeCurrencies(query({ company_id: companyId }));
   }
 
-  /** Active Finance projects a manpower requisition can name. */
+  /** Active shared company projects a manpower requisition can name. */
   requisitionProjects(companyId: string): Promise<HrRequisitionProjectDirectory> {
     return this.api.listHrRequisitionProjects(query({ company_id: companyId }));
   }

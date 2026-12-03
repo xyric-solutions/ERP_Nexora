@@ -23,6 +23,8 @@ import {
 import { ChartTemplateError, chartTemplateHash } from "./template-shared.js";
 import { operationalAudit } from "../../shared/operational-transaction.js";
 import { mapSystemChart, systemBusinessTemplate } from "./system-chart.js";
+import { initializeCompanyFiscalYear } from "../../master-data/fiscal-calendars/initial-setup.js";
+import { requireCalendarPermission } from "../../master-data/fiscal-calendars/transaction.js";
 
 type Context = FinanceNominalActorContext;
 interface TemplateOperations {
@@ -184,6 +186,18 @@ export async function initializeBusinessCompany(
     return { setup: configured, audit_event_id: evidence.audit_event_id, replayed: true };
   }
   await configureCurrency(client, ctx, company, input);
+  if (
+    !(
+      await client.query("select 1 from fiscal_calendar where tenant_id=$1 and company_id=$2 limit 1", [
+        tenant,
+        company,
+      ])
+    ).rowCount
+  ) {
+    await requireCalendarPermission(client, ctx, company, "platform.fiscal_calendar.create", true);
+    await requireCalendarPermission(client, ctx, company, "finance.period.reopen");
+    await initializeCompanyFiscalYear(client, ctx, company, input.financial_year_start_month, correlation);
+  }
   await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
     `business-template:${tenant}:${input.business_nature_key}`,
   ]);

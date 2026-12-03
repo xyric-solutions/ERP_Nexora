@@ -43,7 +43,7 @@ test.describe("Accounting navigation and company fiscal setup", () => {
       await dialog.getByRole("button", { name: "Confirm calendar action", exact: true }).click();
       const table = admin.page.getByRole("table", { name: "Persisted monthly Finance periods" });
       await expect(table.locator("tbody tr")).toHaveCount(12);
-      await expect(table.getByText("Soft Closed", { exact: true })).toHaveCount(12);
+      await expect(table.getByText("Open", { exact: true })).toHaveCount(12);
       const calendar = await admin.page.getByLabel("Fiscal year", { exact: true }).inputValue();
       await admin.page.reload();
       await expect(admin.page.getByLabel("Fiscal year", { exact: true })).toHaveValue(calendar);

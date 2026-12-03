@@ -1,5 +1,96 @@
 # Local startup (Windows)
 
+## Current matched release — 2 December 2026
+
+The approved Forgot password / Reset password implementation is deployed at
+`http://localhost:3000/forgot-password` with the matching API on port 4000.
+The pinned candidate is `tmp/password-recovery-release/release/source`, build
+`fJOc0D_A2hdUgAiSdCBMF`; it includes the matching email-only worker. The latest
+local restart wrapper now selects this candidate:
+
+```powershell
+powershell -NoProfile -File tmp/latest-local-runtime/start.ps1 -Service api
+powershell -NoProfile -File tmp/latest-local-runtime/start.ps1 -Service web
+```
+
+**Real email recovery is not enabled yet.** The protected runtime has no
+owner-provided SMTP settings or public HTTPS reset-link origin. Forgot-password
+requests currently return the explicit `PASSWORD_RECOVERY_UNAVAILABLE` 503; no
+reset email or password change is claimed. No email worker or financial worker
+was started. See [SMTP setup and verification](password-recovery.md).
+
+Security 34 and Runtime 3 were backed up, restored and rehearsed before live
+application. All original columns/rows across 390 existing business tables
+retained identical fingerprints. Other module versions, credentials, permissions,
+stock, balances and the twelve Open fiscal periods were preserved. The database
+backup and evidence are under ignored `tmp/backups/` and
+`tmp/password-recovery-release/`. All twenty existing API readiness checks passed;
+the original runtime role has scoped recovery grants and sees zero unscoped
+recovery rows. Live desktop/mobile login and Forgot password checks passed,
+with served assets matching the pinned build. Original-password sign-in was not
+retested. The old port 3200 preview remains separate.
+
+After the owner supplies settings, the protected SMTP configuration helper in
+the SMTP runbook can be used, followed by an API restart and this guarded,
+checksum-verified email-only starter:
+
+```powershell
+powershell -NoProfile -File tmp/password-recovery-release/start-email.ps1
+```
+
+The starter refuses unconfigured recovery. It loads the existing protected
+configuration and starts only the pinned email delivery process. Verify delivery
+to an intended test mailbox before reporting real provider delivery as working.
+Do not start the general worker solely for email delivery. Automatic database
+migrations remain disabled; use the backed-up source migration workflow for
+future changes. The earlier dated release entries below are historical.
+
+## Current matched release — 1 December 2026
+
+The pending fiscal setup, product alignment, Organisation Structure project to
+manpower integration, and stock transfer changes are active at
+`http://localhost:3000` with the API at `http://localhost:4000`. Both services use
+the checksum-pinned working-tree candidate `tmp/pending-activation/release/source`,
+frontend build `2wDdwuoQALmRv6d-DQ2Lh`. The current restart wrapper selects this
+candidate. With PostgreSQL, Redis and private MinIO already running:
+
+```powershell
+powershell -NoProfile -File tmp/latest-local-runtime/start.ps1 -Service api
+powershell -NoProfile -File tmp/latest-local-runtime/start.ps1 -Service web
+```
+
+Helpers reject occupied ports and verify every pinned source/compiled file.
+Protected configuration remains in the existing Windows-encrypted runtime store;
+no root `.env` was created. Automatic migrations remain disabled and no worker
+was started. Port 3200 remains the pre-existing separate preview; use port 3000
+for this activated release.
+
+The additive migration chain was backed up, restored and rehearsed before live
+application: Platform 11 → 13, Security 30 → 33, Finance 43 → 45,
+Inventory 7 → 9, HR 155 → 156 and Runtime 1 → 2. Other module versions were
+preserved. Original columns/rows in all 380 pre-existing business tables matched
+their backup fingerprints before and after activation, including credentials,
+permissions, fiscal periods, journals, stock and balances. The original July
+2026–June 2027 year already had all twelve periods Open and remains unchanged.
+New registration/catalogue prerequisites create definitions and guards; they do
+not initialize or replace existing company accounting records.
+
+Readiness passed all twenty checks, including object storage. Scoped reads with
+the existing runtime role resolve two Organisation Structure projects for stock
+transfers and manpower requisitions. Attachment grants and row isolation passed;
+anonymous business routes still reject access. Desktop/mobile login assets match
+the pinned build with no JavaScript errors. Original-password sign-in was not
+exercised; no password or session was manufactured. All 31 UI scenarios also
+passed against this production build with isolated API fixtures, covering fiscal
+setup, manpower integration, product alignment and stock transfers across themes
+and screen widths. Backup, migration, checksum
+and runtime evidence are under ignored `tmp/pending-activation/`, with the dump
+under `tmp/backups/`. Retain additive migrations when reverting application code;
+never restore rehearsal data over the business database.
+
+Older dated entries below are historical and their current-release pointers are
+superseded by this section. Existing independent approval restrictions continue.
+
 ## Current matched stabilization release — 19 November 2026
 
 The verified local business database is now at Finance **42** and Procurement

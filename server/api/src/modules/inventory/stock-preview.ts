@@ -77,6 +77,22 @@ const operationProjection =
   "id,company_id,code,kind,movement_date::text as date,state,version,maker_id,approver_id,poster_id,journal_id,accounting_event_id,payload as input,preview";
 const jsonEvidence = (value: unknown) => z.json().parse(JSON.parse(JSON.stringify(value)));
 
+/** Empty additive fields must not invalidate transfer approvals made before INV008. */
+export function transferSourceEvidence(value: unknown) {
+  const record = jsonEvidence(value);
+  if (!record || typeof record !== "object" || Array.isArray(record))
+    fail("The transfer source evidence is invalid.", "STOCK_SOURCE_INVALID");
+  for (const field of ["from_location_id", "from_project_id", "to_location_id", "to_project_id"]) {
+    if (record[field] === null) delete record[field];
+  }
+  if (Array.isArray(record.lines)) {
+    for (const line of record.lines) {
+      if (line && typeof line === "object" && !Array.isArray(line) && line.details === "") delete line.details;
+    }
+  }
+  return record;
+}
+
 export async function buildStockPreview(
   client: PoolClient,
   context: InventoryContext,
@@ -449,7 +465,7 @@ export async function buildStockPreview(
         fail("The transfer's approved UOM evidence changed.", "STOCK_SOURCE_UNIT_CHANGED");
       amounts.set(line.product_id, (amounts.get(line.product_id) ?? 0n) + parseQuantity(units.base_quantity));
     }
-    result.evidence.source = jsonEvidence(transfer.record);
+    result.evidence.source = transferSourceEvidence(transfer.record);
     for (const [id, quantity] of amounts) {
       const outgoing = await entry(id, source.from_warehouse_id, -quantity);
       const incoming = await entry(

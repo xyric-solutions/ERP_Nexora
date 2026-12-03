@@ -65,7 +65,7 @@ export function ProductUnitSelect({
     <div className="min-w-0 space-y-1">
       <NativeSelect
         aria-label={label}
-        className={productSelectClass}
+        className={surface === "transfers" ? undefined : productSelectClass}
         disabled={disabled || !choices}
         value={selected?.unit.id ?? ""}
         onChange={(e) => {

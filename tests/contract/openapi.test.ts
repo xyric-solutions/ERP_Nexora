@@ -24,6 +24,7 @@ describe("OpenAPI contract", () => {
     const generated = `${JSON.stringify(buildOpenApiDocument(), null, 2)}\n`;
     expect(await readFile(new URL("../../openapi-v1.json", import.meta.url), "utf8")).toBe(generated);
     expect(Object.keys(buildOpenApiDocument().paths)).toEqual([
+      "/master_data/fiscal_calendars/initial_setup",
       "/master_data/fiscal_calendars/options",
       "/master_data/fiscal_calendars",
       "/master_data/fiscal_calendars/{calendarId}",
@@ -168,6 +169,9 @@ describe("OpenAPI contract", () => {
       "/procurement/documents/{id}",
       "/procurement/documents/{id}/actions",
       "/procurement/documents/{id}/flow",
+      "/inventory/transfers/{id}/attachments",
+      "/inventory/transfers/{id}/attachments/{attachmentId}/content",
+      "/inventory/transfers/availability",
       "/inventory/categories",
       "/inventory/categories/{id}",
       "/inventory/units",
@@ -263,6 +267,8 @@ describe("OpenAPI contract", () => {
       "/auth/register",
       "/auth/register-linked",
       "/auth/login",
+      "/auth/forgot-password",
+      "/auth/reset-password",
       "/auth/session",
       "/auth/change-initial-password",
       "/auth/change-password",

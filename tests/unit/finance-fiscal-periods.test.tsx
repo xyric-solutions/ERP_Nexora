@@ -19,6 +19,7 @@ vi.mock("@/lib/session/session-provider", () => ({
         permissions: [
           "platform.fiscal_calendar.read",
           "platform.fiscal_calendar.create",
+          "finance.period.reopen",
           "platform.accounting_period.read",
           "platform.approval.override",
         ],
@@ -78,6 +79,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("Finance fiscal setup defaults", () => {
+  it("previews all twelve new months as Open and ready for entry", async () => {
+    await act(async () => root.render(<FinanceFiscalPeriods />));
+    await settle();
+    await settle();
+    const preview = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Preview new fiscal year",
+    );
+    expect(preview).toBeDefined();
+    act(() => preview!.click());
+    expect(document.body.textContent).toContain("All 12 monthly periods will start Open and ready for entry.");
+    expect(document.body.querySelectorAll('[role="dialog"] ol li')).toHaveLength(12);
+  });
   it("retains the stored July–June year and proposes its next year without writing periods", async () => {
     await act(async () => root.render(<FinanceFiscalPeriods />));
     await settle();

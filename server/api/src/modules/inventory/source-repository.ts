@@ -7,6 +7,8 @@ import {
   stockTransferInputSchema,
   stockTransferSchema,
   stockTransferMutationSchema,
+  transferAvailabilitySchema,
+  type TransferAvailabilityQuery,
   type WarehouseInput,
   type Warehouse,
   type StockTransferInput,
@@ -30,6 +32,8 @@ import { InventoryError } from "./errors.js";
 export { InventoryError } from "./errors.js";
 import { SourceUnitRepository, companyUnits, productUnitChoices, productUnitSnapshot } from "./units-repository.js";
 import { SourceCategoryRepository } from "./categories-repository.js";
+import type { ObjectStorage } from "@nexora/domain";
+import { TransferAttachmentService } from "./transfer-attachments.js";
 
 export type InventoryContext = ReferenceMasterContext;
 function fail(message: string, code = "PRODUCT_VALIDATION_FAILED", status = 409): never {
@@ -79,7 +83,15 @@ const accountTypes: Record<"stock_account" | "income_account" | "expense_account
 export class SourceInventoryRepository {
   readonly categories: SourceCategoryRepository;
   readonly units: SourceUnitRepository;
-  constructor(private readonly pool: Pool) {
+  readonly attachments: TransferAttachmentService;
+  constructor(
+    private readonly pool: Pool,
+    storage?: ObjectStorage,
+  ) {
+    this.attachments = new TransferAttachmentService(
+      (context, company, write, work, permission) => this.transaction(context, company, write, work, permission),
+      storage,
+    );
     this.categories = new SourceCategoryRepository(
       (context, company, write, work, permission) => this.transaction(context, company, write, work, permission),
       (client, context, id, company, before, after, correlation) =>
@@ -296,7 +308,7 @@ export class SourceInventoryRepository {
       surface === "warehouses"
         ? ["location"]
         : surface === "transfers"
-          ? ["warehouse", "product"]
+          ? ["warehouse", "product", "organization_location", "organization_project"]
           : ["category", "supplier", "stock_account", "income_account", "expense_account", "location", "warehouse"];
     if (!allowed.includes(query.kind))
       fail("This lookup is not available for this Inventory page.", "LOOKUP_PERMISSION_DENIED", 403);
@@ -308,7 +320,7 @@ export class SourceInventoryRepository {
         const scope = { tenant: context.tenantId, ...query, cursor: undefined },
           after = this.cursor(query.cursor, scope),
           pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
-        let rows: { id: string; code: string; name: string; unit?: string }[];
+        let rows: { id: string; code: string; name: string; unit?: string; parent_id?: string }[];
         const args = [context.tenantId, query.company_id, pattern, after, query.limit + 1];
         if (query.kind === "category")
           rows = (
@@ -322,6 +334,16 @@ export class SourceInventoryRepository {
             await client.query(
               `select s.id,s.code,s.name from procurement_supplier s join party v on v.tenant_id=s.tenant_id and v.id=s.id and v.type='vendor' and v.status='active' and v.risk_status<>'blocked' where s.tenant_id=$1 and s.company_id=$2 and s.status='active' and s.risk_status<>'blocked' and (s.name ilike $3 escape '\\' or s.code ilike $3 escape '\\') and ($4::text is null or s.id>$4) order by s.id limit $5`,
               args,
+            )
+          ).rows;
+        else if (query.kind === "organization_location" || query.kind === "organization_project")
+          rows = (
+            await client.query(
+              `select id,code,name,parent_id from inventory_company_organization($1,$2)
+                where type=$6 and status='active' and (name ilike $3 escape '\\' or code ilike $3 escape '\\')
+                  and ($4::text is null or id>$4) and ($7::text is null or $7=any(ancestry))
+                order by id limit $5`,
+              [...args, query.kind === "organization_location" ? "division" : "branch", query.parent_id ?? null],
             )
           ).rows;
         else if (query.kind === "location")
@@ -356,6 +378,32 @@ export class SourceInventoryRepository {
         return { items, next_cursor: rows.length > query.limit ? this.continuation(items.at(-1)!.id, scope) : null };
       },
       permission,
+    );
+  }
+  transferAvailability(context: InventoryContext, query: TransferAvailabilityQuery) {
+    return this.transaction(
+      context,
+      query.company_id,
+      false,
+      async (client) => {
+        const warehouse = await client.query(
+          "select 1 from inventory_warehouse where tenant_id=$1 and company_id=$2 and id=$3",
+          [context.tenantId, query.company_id, query.warehouse_id],
+        );
+        if (!warehouse.rowCount)
+          fail("The source warehouse is unavailable in this company.", "WAREHOUSE_NOT_FOUND", 404);
+        const result = await client.query(
+          `select p.id as product_id,coalesce(sum(e.quantity),0)::text as quantity,p.details->>'unit' as unit
+           from inventory_product p left join inventory_stock_entry e
+             on (e.tenant_id,e.company_id,e.product_id)=(p.tenant_id,p.company_id,p.id)
+              and e.warehouse_id=$3 and e.movement_date<=$4
+          where p.tenant_id=$1 and p.company_id=$2 and p.id=any($5::text[])
+          group by p.id,p.details->>'unit' order by p.id`,
+          [context.tenantId, query.company_id, query.warehouse_id, query.as_of, query.product_ids],
+        );
+        return transferAvailabilitySchema.parse({ items: result.rows });
+      },
+      "inventory.stock.read",
     );
   }
   private async validateReferences(client: PoolClient, tenant: string, input: ProductInput) {
@@ -908,6 +956,24 @@ export class SourceInventoryRepository {
         [context.tenantId, parsed.company_id, [parsed.from_warehouse_id, parsed.to_warehouse_id]],
       );
       if (warehouses.rowCount !== 2) fail("Choose two different active warehouses from this company.");
+      for (const [location, project] of [
+        [parsed.from_location_id, parsed.from_project_id],
+        [parsed.to_location_id, parsed.to_project_id],
+      ]) {
+        const scope = await client.query<{ id: string; type: string; ancestry: string[] }>(
+          "select id,type,ancestry from inventory_company_organization($1,$2) where status='active' and id=any($3::text[])",
+          [context.tenantId, parsed.company_id, [location, project].filter(Boolean)],
+        );
+        if (location && !scope.rows.some((unit) => unit.id === location && unit.type === "division"))
+          fail("Choose an active Organisation Structure location from this company.");
+        if (
+          project &&
+          !scope.rows.some(
+            (unit) => unit.id === project && unit.type === "branch" && (!location || unit.ancestry.includes(location)),
+          )
+        )
+          fail("Choose an active project within this company and the selected location.");
+      }
       const products = await client.query<{ id: string; unit: string }>(
         "select id,details->>'unit' as unit from inventory_product where tenant_id=$1 and company_id=$2 and id=any($3::text[]) and status='active' and type='goods' and details->>'track_inventory'='true' order by id for share",
         [context.tenantId, parsed.company_id, parsed.lines.map((l) => l.product_id)],
@@ -917,7 +983,7 @@ export class SourceInventoryRepository {
       const recordId = id ?? `transfer-${randomUUID()}`;
       if (before) {
         await client.query(
-          "update inventory_transfer set from_warehouse_id=$4,to_warehouse_id=$5,transfer_date=$6,reference=$7,notes=$8,row_version=row_version+1,updated_by=$9,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
+          "update inventory_transfer set from_warehouse_id=$4,to_warehouse_id=$5,transfer_date=$6,reference=$7,notes=$8,row_version=row_version+1,updated_by=$9,from_location_id=$10,from_project_id=$11,to_location_id=$12,to_project_id=$13,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
           [
             context.tenantId,
             parsed.company_id,
@@ -928,6 +994,10 @@ export class SourceInventoryRepository {
             parsed.reference,
             parsed.notes,
             context.actor.userId,
+            parsed.from_location_id ?? null,
+            parsed.from_project_id ?? null,
+            parsed.to_location_id ?? null,
+            parsed.to_project_id ?? null,
           ],
         );
         await client.query(
@@ -941,7 +1011,7 @@ export class SourceInventoryRepository {
         );
         const code = `ST-${next.rows[0]!.value.padStart(3, "0")}`;
         await client.query(
-          "insert into inventory_transfer(tenant_id,company_id,id,code,from_warehouse_id,to_warehouse_id,transfer_date,reference,notes,created_by,updated_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)",
+          "insert into inventory_transfer(tenant_id,company_id,id,code,from_warehouse_id,to_warehouse_id,transfer_date,reference,notes,created_by,updated_by,from_location_id,from_project_id,to_location_id,to_project_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13,$14)",
           [
             context.tenantId,
             parsed.company_id,
@@ -953,6 +1023,10 @@ export class SourceInventoryRepository {
             parsed.reference,
             parsed.notes,
             context.actor.userId,
+            parsed.from_location_id ?? null,
+            parsed.from_project_id ?? null,
+            parsed.to_location_id ?? null,
+            parsed.to_project_id ?? null,
           ],
         );
       }
@@ -969,7 +1043,7 @@ export class SourceInventoryRepository {
       });
       // One bounded insert avoids a round trip per line; the server supplies each product's saved unit.
       await client.query(
-        "insert into inventory_transfer_line(tenant_id,company_id,transfer_id,line_no,product_id,quantity,unit,unit_snapshot) select $1,$2,$3,x.ordinality::int,x.value->>'product_id',(x.value->>'quantity')::numeric,x.value->>'unit',x.value->'unit_snapshot' from jsonb_array_elements($4::jsonb) with ordinality as x(value,ordinality)",
+        "insert into inventory_transfer_line(tenant_id,company_id,transfer_id,line_no,product_id,quantity,unit,unit_snapshot,details) select $1,$2,$3,x.ordinality::int,x.value->>'product_id',(x.value->>'quantity')::numeric,x.value->>'unit',x.value->'unit_snapshot',coalesce(x.value->>'details','') from jsonb_array_elements($4::jsonb) with ordinality as x(value,ordinality)",
         [context.tenantId, parsed.company_id, recordId, JSON.stringify(converted)],
       );
       const record = await this.loadTransfer(client, context.tenantId, parsed.company_id, recordId),
@@ -991,4 +1065,9 @@ export class SourceInventoryRepository {
 const warehouseProjection =
   "w.id,w.company_id,w.code,w.name,w.location_id,l.name as location_name,w.address,w.contact_name,w.phone,w.email,w.notes,w.status,w.row_version as version,w.created_at::text,w.updated_at::text";
 const transferProjection = `t.id,t.company_id,t.code,t.from_warehouse_id,t.to_warehouse_id,to_char(t.transfer_date,'YYYY-MM-DD') as transfer_date,t.reference,t.notes,coalesce((select state from inventory_stock_operation o where(o.tenant_id,o.company_id,o.payload->>'source_id')=(t.tenant_id,t.company_id,t.id) and o.kind='transfer' and o.state<>'cancelled' order by o.created_at desc limit 1),'draft') as state,exists(select 1 from inventory_stock_operation o where(o.tenant_id,o.company_id,o.payload->>'source_id')=(t.tenant_id,t.company_id,t.id) and o.kind='transfer' and o.state='posted') as posted,t.row_version as version,f.name as from_warehouse_name,d.name as to_warehouse_name,t.created_at::text,t.updated_at::text,
- coalesce((select jsonb_agg(jsonb_build_object('product_id',l.product_id,'quantity',l.quantity::text,'product_code',p.code,'product_name',p.name,'unit',l.unit,'unit_snapshot',l.unit_snapshot) order by l.line_no) from inventory_transfer_line l join inventory_product p on p.tenant_id=l.tenant_id and p.company_id=l.company_id and p.id=l.product_id where l.tenant_id=t.tenant_id and l.company_id=t.company_id and l.transfer_id=t.id),'[]'::jsonb) as lines`;
+ t.from_location_id,t.from_project_id,t.to_location_id,t.to_project_id,
+ (select name from organization_unit where tenant_id=t.tenant_id and id=t.from_location_id) as from_location_name,
+ (select name from organization_unit where tenant_id=t.tenant_id and id=t.from_project_id) as from_project_name,
+ (select name from organization_unit where tenant_id=t.tenant_id and id=t.to_location_id) as to_location_name,
+ (select name from organization_unit where tenant_id=t.tenant_id and id=t.to_project_id) as to_project_name,
+ coalesce((select jsonb_agg(jsonb_build_object('product_id',l.product_id,'quantity',l.quantity::text,'details',l.details,'product_code',p.code,'product_name',p.name,'unit',l.unit,'unit_snapshot',l.unit_snapshot) order by l.line_no) from inventory_transfer_line l join inventory_product p on p.tenant_id=l.tenant_id and p.company_id=l.company_id and p.id=l.product_id where l.tenant_id=t.tenant_id and l.company_id=t.company_id and l.transfer_id=t.id),'[]'::jsonb) as lines`;

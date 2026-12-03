@@ -154,7 +154,7 @@ function CompanyPeriods({ company }: { company: string }) {
     !!session?.user.roles.includes("super_administrator") &&
     permissions.includes("platform.approval.override") &&
     !readonly;
-  const canCreate = admin && permissions.includes("platform.fiscal_calendar.create"),
+  const canCreate = admin && permissions.includes("platform.fiscal_calendar.create") && permissions.includes("finance.period.reopen"),
     canReadPeriods = permissions.includes("platform.accounting_period.read"),
     canOpen = permissions.includes("finance.period.reopen") && !readonly,
     canClose = permissions.includes("finance.period.close") && !readonly;
@@ -280,7 +280,7 @@ function CompanyPeriods({ company }: { company: string }) {
       setRefresh((v) => v + 1);
       const text =
         kind === "create" || kind === "generate"
-          ? "Fiscal year periods saved as Soft Closed. Opening requires a separate action."
+          ? "All 12 monthly periods are Open and ready for entry. No transaction was approved or posted."
           : `Selected periods changed to ${labels[kind]}. No transaction was approved or posted.`;
       setSuccess(text);
       notify(text);
@@ -541,7 +541,7 @@ function CompanyPeriods({ company }: { company: string }) {
             </DialogTitle>
             <DialogDescription>
               {action === "create" || action === "generate"
-                ? "All generated periods start Soft Closed. No transactions are approved or posted."
+                ? "All 12 monthly periods will start Open and ready for entry. No transactions are approved or posted."
                 : "This changes date-based financial controls for the selected company only. The decision is permanently audited."}
             </DialogDescription>
           </DialogHeader>
