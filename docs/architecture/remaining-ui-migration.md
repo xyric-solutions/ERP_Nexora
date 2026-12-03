@@ -10322,3 +10322,31 @@ Remaining / resume point:
 - Preview API 4054 was stopped. Evidence is under `tmp/sales-approval-live/`.
   Port 3200 is no longer an old test build; both 3000 and 3200 are now supported
   local web listeners. Refresh any browser tab that has older JavaScript loaded.
+
+## 2026-12-03 - Purchase request field alignment and unit labels
+
+- Purchase request Approver now uses `LabeledField`, matching the date fields'
+  label spacing, control height and single-column width. Payment forms retain
+  their existing horizontal Approver layout, eligibility and selection behavior.
+- `ProductUnitSelect` shows a unit name once when its symbol only differs in
+  capitalization (for example `Kg`). The redundant base-unit quantity below the
+  selector is hidden; genuine conversions from another unit retain their quantity
+  and precision feedback. Unit IDs, API contracts and selection callbacks remain
+  unchanged. No stylesheets were added or retired.
+- Verification passed: `npm.cmd run build`, final `npm.cmd run build:web`,
+  `npm.cmd run test:unit -- tests/unit/product-unit-select.test.tsx tests/unit/purchase-document-form.test.tsx`
+  (34 tests), changed-file ESLint, Prettier, theme audit write/check, the Impeccable
+  detector (no findings) and `git diff --check`.
+- Browser geometry and interaction checks passed at 1440/768/390px in light/dark
+  themes on the fresh preview and both activated local web addresses (3000/3200).
+  They verify equal field dimensions, desktop/tablet alignment, a single `Kg`
+  label, aligned Unit/Quantity controls, selection, deletion, no page overflow and
+  no JavaScript errors. API transport fixtures prevent business writes.
+- Both local web listeners now use the verified standalone build
+  `x11HJLoTlR9HpwiBy6M_i` under `tmp/purchase-field-alignment/runtime`.
+  The latest local launcher selects that web runtime; the API launcher and API
+  process were preserved. All 20 real API readiness checks remain `ok`.
+- Evidence, startup helper and previous listener metadata are under
+  `tmp/purchase-field-alignment/`, with browser results in `3000/` and `3200/`.
+  Safe resume: refresh either local web address. The unrelated duplicate runtime
+  migration version 3 remains outstanding; this UI change needs no migration.

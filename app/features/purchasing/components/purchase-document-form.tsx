@@ -714,63 +714,64 @@ export function PurchaseDocumentForm({
   const paymentBills = sources.filter(
     (bill) => bill.kind === "bill" && (kind === "multi_payment" || bill.supplier_id === input.supplier_id),
   );
-  const approverField =
+  const approverControl =
     (kind === "request" && canSave) || payment ? (
-      <div
-        className={
-          payment
-            ? "grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3"
-            : "grid min-w-0 gap-2 sm:col-span-2"
-        }
-      >
-        <span className="text-sm font-medium">Approver</span>
-        <SearchableSelect
-          label="Purchase approver"
-          value={input.approver_id ?? ""}
-          placeholder="Select approver"
-          disabled={!canSave || busy}
-          options={[
-            ...approvers.items.map((item) => ({
-              value: item.id,
-              label: item.id === session?.user.id ? `${item.name} (you)` : item.name,
-              disabled: item.id === session?.user.id && !options.can_self_approve && !canOverride,
-            })),
-            ...(input.approver_id && !approvers.items.some((item) => item.id === input.approver_id)
-              ? [
-                  {
-                    value: input.approver_id,
-                    label: approverName || record?.approver_name || "Selected approver",
-                  },
-                ]
-              : []),
-          ]}
-          search={approvers.search}
-          onSearchChange={approvers.setSearch}
-          loading={approvers.busy}
-          onValueChange={(value) => {
-            setApproverName(approvers.items.find((item) => item.id === value)?.name ?? "");
-            change({ approver_id: value || null });
-          }}
-          footer={
-            <div className="grid gap-1 text-sm">
-              {approvers.error ? (
-                <p role="alert" className="text-destructive">
-                  {approvers.error}{" "}
-                  <Button type="button" variant="link" onClick={approvers.retry}>
-                    Retry
-                  </Button>
-                </p>
-              ) : null}
-              {approvers.cursor ? (
-                <Button type="button" variant="outline" disabled={approvers.busy} onClick={() => void approvers.more()}>
-                  Load more approvers
+      <SearchableSelect
+        label="Purchase approver"
+        value={input.approver_id ?? ""}
+        placeholder="Select approver"
+        disabled={!canSave || busy}
+        options={[
+          ...approvers.items.map((item) => ({
+            value: item.id,
+            label: item.id === session?.user.id ? `${item.name} (you)` : item.name,
+            disabled: item.id === session?.user.id && !options.can_self_approve && !canOverride,
+          })),
+          ...(input.approver_id && !approvers.items.some((item) => item.id === input.approver_id)
+            ? [
+                {
+                  value: input.approver_id,
+                  label: approverName || record?.approver_name || "Selected approver",
+                },
+              ]
+            : []),
+        ]}
+        search={approvers.search}
+        onSearchChange={approvers.setSearch}
+        loading={approvers.busy}
+        onValueChange={(value) => {
+          setApproverName(approvers.items.find((item) => item.id === value)?.name ?? "");
+          change({ approver_id: value || null });
+        }}
+        footer={
+          <div className="grid gap-1 text-sm">
+            {approvers.error ? (
+              <p role="alert" className="text-destructive">
+                {approvers.error}{" "}
+                <Button type="button" variant="link" onClick={approvers.retry}>
+                  Retry
                 </Button>
-              ) : null}
-            </div>
-          }
-        />
-      </div>
+              </p>
+            ) : null}
+            {approvers.cursor ? (
+              <Button type="button" variant="outline" disabled={approvers.busy} onClick={() => void approvers.more()}>
+                Load more approvers
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
     ) : null;
+  const approverField = approverControl ? (
+    payment ? (
+      <div className="grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
+        <span className="text-sm font-medium">Approver</span>
+        {approverControl}
+      </div>
+    ) : (
+      <LabeledField label="Approver">{approverControl}</LabeledField>
+    )
+  ) : null;
   const paymentSupplierField =
     kind === "payment" ? (
       <div className="grid min-w-0 gap-1.5 sm:col-span-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
