@@ -363,7 +363,11 @@ export function normalizeBankStatementRows(
   }
   const rows = mappedRows.map((row): NormalizedBankStatementLine => {
     const issues: NormalizedBankStatementLine["issues"] = [];
-    const transactionDate = parseDate(row.mapped.date, mapping.date_format);
+    const transactionDate = parseDate(
+      row.mapped.date,
+      mapping.date_format,
+      parsed.format === "xlsx" ? (parsed.dateSystem ?? "1900") : undefined,
+    );
     if (!transactionDate) issues.push(issue("DATE_INVALID", "date", "The transaction date is invalid."));
     const amount = resolveAmount(row.mapped, mapping, issues);
     const reference = boundedValue(row.mapped.reference, 500, "REFERENCE_TOO_LONG", "reference", issues);
@@ -481,8 +485,32 @@ function formatAmount(value: bigint): string {
   return `${digits.slice(0, -8)}.${digits.slice(-8)}`;
 }
 
-function parseDate(value: string | null, format: BankStatementMappingSnapshot["date_format"]): string | null {
+function parseDate(
+  value: string | null,
+  format: BankStatementMappingSnapshot["date_format"],
+  excelDateSystem?: "1900" | "1904",
+): string | null {
   if (!value) return null;
+  // XLSX permits ISO dates as well as serials. Their calendar order is unambiguous.
+  const isoDate = excelDateSystem
+    ? /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)?)?$/u.exec(
+        value.trim(),
+      )
+    : null;
+  if (isoDate?.[1]) return parseDate(isoDate[1], "yyyy-MM-dd");
+  if (excelDateSystem && /^\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?$/u.test(value.trim())) {
+    const serial = Number(value);
+    const day = Math.floor(serial);
+    // Excel's serial 60 is the fictitious 29 February 1900. Do not normalize it to a real date.
+    if (!Number.isFinite(serial) || day < 0 || day > 2_958_465 || (excelDateSystem === "1900" && day === 60)) {
+      return null;
+    }
+    const epoch = excelDateSystem === "1904" ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31);
+    const offset = excelDateSystem === "1900" && day > 60 ? day - 1 : day;
+    const date = new Date(epoch + offset * 86_400_000);
+    if (date.getUTCFullYear() < 1900 || date.getUTCFullYear() > 9999) return null;
+    return date.toISOString().slice(0, 10);
+  }
   const parts = value.trim().split(format.includes("/") ? "/" : "-");
   if (parts.length !== 3 || parts.some((part) => !/^\d+$/u.test(part))) return null;
   const numbers = parts.map(Number);
@@ -588,8 +616,6 @@ function mapStatementError(error: unknown): Error {
   }
   return error instanceof Error ? error : new Error("The Bank Statement operation failed.");
 }
-
-
 
 function createTemplateXlsx(): Buffer {
   const cells = TEMPLATE_HEADERS.map(

@@ -37,6 +37,8 @@ type ResolvedBankStatementParserLimits = Required<BankStatementParserLimits>;
 
 export type ParsedBankStatement = {
   format: "csv" | "xlsx";
+  /** Excel stores native dates as serials in one of two workbook date systems. */
+  dateSystem?: "1900" | "1904";
   worksheet: string | null;
   headers: string[];
   rows: Array<{ sourceRowNumber: number; values: Record<string, string | null> }>;
@@ -205,17 +207,32 @@ async function parseXlsx(
   const sharedStrings = entries.has("xl/sharedStrings.xml")
     ? parseSharedStrings(requiredXml(entries, "xl/sharedStrings.xml"), limits)
     : [];
-  const parsedRows = parseWorksheet(worksheet, sharedStrings, limits, startedAt, options.headerRow,options.rejectFormulas??false);
+  const parsedRows = parseWorksheet(
+    worksheet,
+    sharedStrings,
+    limits,
+    startedAt,
+    options.headerRow,
+    options.rejectFormulas ?? false,
+  );
   const header = parsedRows.find((row) => row.sourceRowNumber === options.headerRow);
   if (!header) throw invalidXlsx("The configured header row is missing.");
   const headers = sanitizeHeaders(header.cells, limits);
   const rows: ParsedBankStatement["rows"] = [];
   for (const row of parsedRows) {
     if (row.sourceRowNumber <= options.headerRow) continue;
+    // Styled, unused Excel rows are not statement transactions.
+    if (row.cells.every((cell) => !cell.trim())) continue;
     if (rows.length >= limits.maxRows) throw rowLimit();
     rows.push({ sourceRowNumber: row.sourceRowNumber, values: toRecord(headers, row.cells, limits, "xlsx") });
   }
-  return { format: "xlsx", worksheet: options.worksheet, headers, rows };
+  let dateSystem: "1900" | "1904" = "1900";
+  parseXml(workbook, (tag) => {
+    if (localName(tag.name) === "workbookPr" && ["1", "true"].includes(attribute(tag, "date1904") ?? "")) {
+      dateSystem = "1904";
+    }
+  });
+  return { format: "xlsx", dateSystem, worksheet: options.worksheet, headers, rows };
 }
 
 async function collectBounded(source: Readable, maxBytes: number): Promise<Buffer> {
@@ -383,7 +400,10 @@ function parseWorkbookSheets(xml: string): Array<{ name: string; relationshipId:
 }
 
 function resolveWorkbookTarget(target: string): string {
-  const normalized = path.posix.normalize(path.posix.join("xl", target.replaceAll("\\", "/")));
+  const portableTarget = target.replaceAll("\\", "/");
+  const normalized = path.posix.normalize(
+    portableTarget.startsWith("/") ? portableTarget.slice(1) : path.posix.join("xl", portableTarget),
+  );
   if (!normalized.startsWith("xl/") || normalized.includes("../")) throw unsafeXlsx("The worksheet path is unsafe.");
   return normalized;
 }
@@ -426,7 +446,7 @@ function parseWorksheet(
   limits: ResolvedBankStatementParserLimits,
   startedAt: number,
   headerRow: number,
-  rejectFormulas=false,
+  rejectFormulas = false,
 ): Array<{ sourceRowNumber: number; cells: string[] }> {
   const rows: Array<{ sourceRowNumber: number; cells: string[] }> = [];
   let currentRow: { sourceRowNumber: number; cells: string[] } | null = null;
@@ -436,7 +456,8 @@ function parseWorksheet(
   parser.on("opentag", (tag) => {
     assertDeadline(startedAt, limits.maxParseMs);
     const name = localName(tag.name);
-    if(name==="f"&&rejectFormulas)throw unsafeXlsx("Formula cells are not supported in this import. Replace formulas with values.");
+    if (name === "f" && rejectFormulas)
+      throw unsafeXlsx("Formula cells are not supported in this import. Replace formulas with values.");
     if (name === "row") {
       const sourceRowNumber = Number(attribute(tag, "r") ?? rows.length + 1);
       if (!Number.isSafeInteger(sourceRowNumber) || sourceRowNumber < 1)

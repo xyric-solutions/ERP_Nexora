@@ -71,6 +71,10 @@ export function createMinimalXlsx(options: {
   extraEntries?: ZipEntryInput[];
   externalRelationship?: boolean;
   workbookPreamble?: string;
+  date1904?: boolean;
+  numericCells?: Record<string, string>;
+  nativeDateCells?: Record<string, string>;
+  worksheetTarget?: string;
 }): Buffer {
   const cells = options.rows
     .map((row, rowIndex) => {
@@ -78,6 +82,10 @@ export function createMinimalXlsx(options: {
       const values = row
         .map((value, columnIndex) => {
           const reference = `${String.fromCharCode(65 + columnIndex)}${rowNumber}`;
+          const nativeDate = options.nativeDateCells?.[reference];
+          if (nativeDate !== undefined) return `<c r="${reference}" t="d"><v>${escapeXml(nativeDate)}</v></c>`;
+          const numeric = options.numericCells?.[reference];
+          if (numeric !== undefined) return `<c r="${reference}"><v>${escapeXml(numeric)}</v></c>`;
           if (options.formulaCell?.reference === reference) {
             return `<c r="${reference}"><f>${options.formulaCell.formula}</f><v>${options.formulaCell.result}</v></c>`;
           }
@@ -103,11 +111,11 @@ export function createMinimalXlsx(options: {
     },
     {
       name: "xl/workbook.xml",
-      content: `${options.workbookPreamble ?? '<?xml version="1.0"?>'}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Statement" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      content: `${options.workbookPreamble ?? '<?xml version="1.0"?>'}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr date1904="${options.date1904 ? "1" : "0"}"/><sheets><sheet name="Statement" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     },
     {
       name: "xl/_rels/workbook.xml.rels",
-      content: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>${external}</Relationships>`,
+      content: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="${escapeXml(options.worksheetTarget ?? "worksheets/sheet1.xml")}"/>${external}</Relationships>`,
     },
     {
       name: "xl/worksheets/sheet1.xml",

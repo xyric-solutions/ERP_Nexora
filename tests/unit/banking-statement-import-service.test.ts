@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthenticatedAccount } from "@nexora/auth";
 import type { BankStatementMappingSnapshot } from "@nexora/contracts";
 import type { BankingActorContext } from "../../server/api/src/modules/banking/source-repository.js";
+import { parseBankStatementFile } from "../../server/api/src/modules/banking/statements/file-parser.js";
+import { createMinimalXlsx } from "./bank-statement-xlsx-fixture.js";
 import {
   BankingStatementImportService,
   normalizeBankStatementRows,
@@ -102,6 +104,63 @@ function storage() {
 }
 
 describe("BankingStatementImportService", () => {
+  it.each([
+    { date1904: false, serial: "46360.5", expected: "2026-12-04" },
+    { date1904: false, serial: "2026-12-04T00:00:00.000Z", expected: "2026-12-04" },
+    { date1904: false, serial: "2026-12-04", expected: "2026-12-04" },
+    { date1904: false, serial: "2026-02-30T00:00:00Z", expected: null },
+    { date1904: false, serial: "2026-12-04T25:00:00Z", expected: null },
+    { date1904: true, serial: "44898", expected: "2026-12-04" },
+    { date1904: false, serial: "1", expected: "1900-01-01" },
+    { date1904: false, serial: "59", expected: "1900-02-28" },
+    { date1904: false, serial: "61", expected: "1900-03-01" },
+    { date1904: true, serial: "0", expected: "1904-01-01" },
+    { date1904: false, serial: "60", expected: null },
+    { date1904: false, serial: "0", expected: null },
+    { date1904: false, serial: "1E100", expected: null },
+    { date1904: true, serial: "2958465", expected: null },
+  ])("reads Excel native date $serial with date1904=$date1904", async ({ date1904, serial, expected }) => {
+    const workbook = createMinimalXlsx({
+      rows: [
+        ["Date", "Payment", "Receipt", "Ref No.", "Detail"],
+        ["", "10", "", "PAY-001", "Payment"],
+      ],
+      date1904,
+      ...(serial.includes("-") ? { nativeDateCells: { A2: serial } } : { numericCells: { A2: serial } }),
+    });
+    const parsed = await parseBankStatementFile(Readable.from([workbook]), {
+      format: "xlsx",
+      worksheet: "Statement",
+      headerRow: 1,
+    });
+    expect(parsed.dateSystem).toBe(date1904 ? "1904" : "1900");
+    const [row] = normalizeBankStatementRows(
+      parsed,
+      { ...mapping, file_format: "xlsx", worksheet: "Statement" },
+      "PKR",
+    );
+    expect(row?.transactionDate).toBe(expected);
+    expect(row?.issues.some((issue) => issue.code === "DATE_INVALID")).toBe(expected === null);
+    expect(row?.direction).toBe("money_out");
+  });
+
+  it("keeps CSV serial dates invalid and text dates subject to the selected format", () => {
+    const rows = normalizeBankStatementRows(
+      {
+        format: "csv",
+        worksheet: null,
+        headers: ["Date", "Payment", "Receipt", "Ref No.", "Detail"],
+        rows: ["46360", "04/12/2026", "12/04/2026"].map((Date, index) => ({
+          sourceRowNumber: index + 2,
+          values: { Date, Payment: "10", Receipt: "", "Ref No.": `R-${index}`, Detail: "Payment" },
+        })),
+      },
+      mapping,
+      "PKR",
+    );
+    expect(rows.map((row) => row.transactionDate)).toEqual([null, "2026-12-04", "2026-04-12"]);
+  });
+
   it("uploads, parses and passes normalized draft evidence to one repository transaction", async () => {
     const source = repository({
       prepareUpload: vi.fn().mockResolvedValue({ currency: "GBP", mappingProfile: { id: "profile-a", mapping } }),

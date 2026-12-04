@@ -10446,3 +10446,39 @@ Remaining / resume point:
   readiness checks remain `ok`. Evidence, source baseline and rollback metadata
   are under `tmp/bill-line-layout/`; the temporary preview on 3265 was stopped.
   Safe resume: refresh either local web address to load the new bundle.
+
+## 2026-12-04 - Bank statement upload validation and templates
+
+- Moved Statement Ref. No. before the attachment and Upload controls. Missing
+  bank/reference/file validation now names and focuses the field. A chosen Excel
+  attachment remains selected for retry. Explicit Excel/CSV download actions and
+  standard-column, single-bank and transfer direction guidance replace the
+  file-extension-dependent sample action. Shared semantic controls/theme remain.
+- Fixed bounded XLSX parsing for package-absolute worksheet paths, empty formatted
+  rows, native ISO dates and Excel's 1900/1904 serial date systems. Invalid dates,
+  the fictitious 1900 leap day, unsafe paths, ZIP limits and existing authorization,
+  duplicate review, exact monetary calculations and no-posting behavior remain.
+- Evaluated Payment/Receipt nominal account, date, method, reference, description,
+  dimensions and approval requirements, and Transfer bank/currency/direction fields.
+  The upload remains statement evidence rather than a payment/receipt/transfer
+  posting import. Updated the existing statement/reconciliation operations runbook.
+- Prepared outputs/bank-import-20261204/bank-statement-template.xlsx and CSV with
+  standard headers. Excel has a blank Statement worksheet and a separate guide
+  with four synthetic examples. Rendered both sheets and verified a filled
+  disposable copy through the real parser/normalizer: dates, amounts, references
+  and money-in/out directions all passed, with no demo rows in the delivered
+  Statement worksheet. The original bank_feed.xlsx was not supplied.
+- Passed full npm.cmd run build, final isolated npm.cmd run build:web using
+  NEXT_DIST_DIR=tmp/bank-import-template/build, API build, 53 focused import unit
+  tests, 6 budget consumer tests, changed-file ESLint and Prettier, theme audit
+  write/check and git diff --check. Six fixture browser checks passed in light/dark
+  at 1440/768/390px, covering downloads, focus/errors, attachment preservation,
+  multipart request/CSRF, page overflow and Axe. Live-address checks on 3000 and
+  3200 also passed with intercepted financial requests.
+- Activated web build XLR-Zp_hB8dK968J7sCvw on local ports 3000/3200 and the
+  two-module import API overlay on 4000 from the latest active API baseline.
+  API readiness is ok. This batch applied no migrations and imported/posted no
+  bank records. Preview ports 3276/4068 were stopped. Runtime pins, rollback
+  metadata and browser evidence are under tmp/bank-import-template/.
+  Safe resume: refresh the local app, enter the statement reference, fill the
+  template's Statement sheet, select Standard columns, upload and review rows.

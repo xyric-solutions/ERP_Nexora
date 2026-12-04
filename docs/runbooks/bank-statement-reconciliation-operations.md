@@ -48,6 +48,45 @@ explicitly authorized.
 
 ## Parser and upload limits
 
+### Preparing an upload
+
+Select the bank, enter **Statement Ref. No.**, choose a file, then select
+**Upload**. An empty reference prevents any upload request; the selected file is
+retained so the reference can be entered without choosing the attachment again.
+Use **Download Excel template** or **Download CSV template** for the standard
+headers. Select **Standard columns** when using these templates.
+
+Use one bank account and its currency per file. In Excel, keep the worksheet name
+`Statement` and headers on row 1. Native Excel dates support both the 1900 and
+1904 date systems and ISO date values. For CSV and other text dates, select the
+matching Date Format. Blank formatted Excel rows are ignored; file, row and
+decompression safety limits still apply.
+
+| Statement column | Meaning |
+| --- | --- |
+| Date | Transaction date shown on the bank statement |
+| Payment | Positive amount leaving the selected bank |
+| Receipt | Positive amount entering the selected bank |
+| Transaction Type | Descriptive payment, receipt, transfer in or transfer out text |
+| Account | Descriptive counterparty or other bank name |
+| Payment Mode | Descriptive method such as bank transfer, cheque or wire |
+| Ref No. | Transaction reference, separate from the whole statement reference |
+| Detail | Transaction narration or description |
+| Running Balance | Optional evidence; map explicitly through Edit mapping if needed |
+
+Each row must have exactly one positive Payment or Receipt. Leave the opposite
+column blank or zero. A transfer is a Payment in the sending bank's file and a
+Receipt in the receiving bank's file. For foreign currency transfers, use the
+amount actually shown in each bank's own currency, including charges as the bank
+reports them.
+
+Bank Payments and Receipts require their nominal accounts, dimensions and
+approval workflow in their own forms. Statement Account/Payment Mode values are
+descriptive evidence and do not create ledger entries or select nominal accounts.
+Finalization makes rows available for reconciliation without posting journals.
+
+### Enforced limits
+
 - Accepted file types are `.csv` and `.xlsx`; the maximum original file size is
   25 MiB and the maximum statement size is 1,000 data rows.
 - The parser accepts at most 64 columns, 4,000 characters per cell, 256 KiB per

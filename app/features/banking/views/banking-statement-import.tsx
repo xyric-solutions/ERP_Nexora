@@ -46,9 +46,9 @@ const emptyMapping: BankStatementMappingSnapshot = {
   columns: {
     date: "Date",
     payment: "Payment",
-    receipt: "Receipts",
+    receipt: "Receipt",
     signed_amount: null,
-    reference: "RefNo.",
+    reference: "Ref No.",
     details: "Detail",
     transaction_type: "Transaction Type",
     account_text: "Account",
@@ -68,16 +68,12 @@ function stateLabel(state: BankStatementImportDetail["state"]) {
   return state.charAt(0).toUpperCase() + state.slice(1);
 }
 
-function fileFormat(file: File | null): "csv" | "xlsx" {
-  return file?.name.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
-}
-
 function amountColumns(mapping: BankStatementMappingSnapshot) {
   return mapping.amount_convention === "signed_amount"
     ? { payment: null, receipt: null, signed_amount: mapping.columns.signed_amount || "Amount" }
     : {
         payment: mapping.columns.payment || "Payment",
-        receipt: mapping.columns.receipt || "Receipts",
+        receipt: mapping.columns.receipt || "Receipt",
         signed_amount: null,
       };
 }
@@ -113,6 +109,10 @@ export function BankingStatementImport({
   const [busy, setBusy] = useState<BusyAction | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [uploadAttempted, setUploadAttempted] = useState(false);
+  const bankInput = useRef<HTMLSelectElement>(null);
+  const referenceInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const idempotencyKeys = useRef(new Map<string, string>());
 
   function operationKey(action: string, fingerprint: string) {
@@ -193,8 +193,28 @@ export function BankingStatementImport({
   }
 
   async function upload() {
-    if (!companyId || !bankAccountId || !statementReference.trim() || !file) {
-      setError("Select a bank, enter the Statement Reference, and choose a CSV or Excel file.");
+    setUploadAttempted(true);
+    if (!companyId) {
+      setError("No authorized company is available for this upload.");
+      return;
+    }
+    if (!bankAccountId) {
+      setError("Select a bank before uploading the statement.");
+      bankInput.current?.focus();
+      return;
+    }
+    if (!statementReference.trim()) {
+      setError(
+        file
+          ? "Enter Statement Ref. No. before uploading. Your selected file has been kept."
+          : "Enter Statement Ref. No. before uploading.",
+      );
+      referenceInput.current?.focus();
+      return;
+    }
+    if (!file) {
+      setError("Choose a CSV or Excel (.xlsx) statement file before uploading.");
+      fileInput.current?.focus();
       return;
     }
     if (options && file.size > options.max_file_bytes) {
@@ -428,7 +448,10 @@ export function BankingStatementImport({
               </span>
             </span>
             <NativeSelect
+              ref={bankInput}
               aria-label="Bank"
+              aria-required="true"
+              aria-invalid={uploadAttempted && !bankAccountId}
               className="h-(--nx-control-height-sm) w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
               disabled={loading || Boolean(detail)}
               value={bankAccountId}
@@ -466,24 +489,26 @@ export function BankingStatementImport({
               ))}
             </NativeSelect>
           </label>
-          <div className="order-3 space-y-1 border-t border-border pt-4 text-sm md:col-span-2 lg:col-span-12">
-            <div className="max-w-md">
-              <span>
-                Statement Ref. No.{" "}
-                <span aria-hidden="true" className="text-destructive">
-                  *
-                </span>
+          <label className="order-1 space-y-1 text-sm lg:col-span-4">
+            <span>
+              Statement Ref. No.{" "}
+              <span aria-hidden="true" className="text-destructive">
+                *
               </span>
-              <Input
-                aria-label="Statement reference"
-                disabled={Boolean(detail)}
-                maxLength={128}
-                value={statementReference}
-                onChange={(event) => setStatementReference(event.target.value)}
-              />
-            </div>
-          </div>
-          <div className="order-2 space-y-1 text-sm lg:col-span-4">
+            </span>
+            <Input
+              ref={referenceInput}
+              aria-label="Statement reference"
+              aria-required="true"
+              aria-invalid={uploadAttempted && !statementReference.trim()}
+              placeholder="Enter the bank statement reference"
+              disabled={Boolean(detail)}
+              maxLength={128}
+              value={statementReference}
+              onChange={(event) => setStatementReference(event.target.value)}
+            />
+          </label>
+          <label className="order-2 space-y-1 text-sm lg:col-span-6">
             <span>
               File{" "}
               <span aria-hidden="true" className="text-destructive">
@@ -491,8 +516,11 @@ export function BankingStatementImport({
               </span>
             </span>
             <Input
+              ref={fileInput}
               id="bank-statement-file"
               aria-label="Statement file"
+              aria-required="true"
+              aria-invalid={uploadAttempted && !file}
               accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               disabled={Boolean(detail) || !canCreate}
               type="file"
@@ -502,8 +530,8 @@ export function BankingStatementImport({
               CSV or Excel (.xlsx), up to {options ? Math.floor(options.max_file_bytes / 1_048_576) : 25} MiB and 1,000
               rows.
             </span>
-          </div>
-          <label className="order-2 space-y-1 text-sm lg:col-span-3">
+          </label>
+          <label className="order-2 space-y-1 text-sm lg:col-span-6">
             <span>Saved bank mapping</span>
             <NativeSelect
               aria-label="Saved bank mapping"
@@ -520,14 +548,12 @@ export function BankingStatementImport({
               ))}
             </NativeSelect>
           </label>
-          <div className="order-2 flex flex-wrap items-end gap-2 lg:col-span-5">
-            <Button
-              type="button"
-              variant="link"
-              disabled={busy !== null}
-              onClick={() => void downloadTemplate(fileFormat(file))}
-            >
-              Export Sample File
+          <div className="order-3 flex flex-wrap items-center gap-2 md:col-span-2 lg:col-span-12">
+            <Button type="button" variant="link" disabled={busy !== null} onClick={() => void downloadTemplate("xlsx")}>
+              Download Excel template
+            </Button>
+            <Button type="button" variant="link" disabled={busy !== null} onClick={() => void downloadTemplate("csv")}>
+              Download CSV template
             </Button>
             <Button
               type="button"
@@ -538,12 +564,22 @@ export function BankingStatementImport({
               {busy === "upload" ? "Uploading…" : "Upload"}
             </Button>
           </div>
+          <p className="order-4 text-xs text-muted-foreground md:col-span-2 lg:col-span-12">
+            Use Standard columns for the template, one bank account per file, and keep its headers. For Excel, use the
+            Statement worksheet. Enter money out in Payment and money in in Receipt, with only one positive amount per
+            row. For a transfer, use Payment for the sending bank or Receipt for the receiving bank, in that bank’s
+            currency.
+          </p>
         </div>
       </div>
 
       {!detail ? (
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <WorkTable keyboardScroll tableId="app/features/banking/views/banking-statement-import:1" className="w-full min-w-[1080px] border-collapse text-sm">
+          <WorkTable
+            keyboardScroll
+            tableId="app/features/banking/views/banking-statement-import:1"
+            className="w-full min-w-[1080px] border-collapse text-sm"
+          >
             <thead className="bg-primary text-primary-foreground">
               <tr>
                 <th className="px-3 py-3 text-left font-medium">Date</th>
@@ -796,7 +832,11 @@ export function BankingStatementImport({
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
-            <WorkTable keyboardScroll tableId="app/features/banking/views/banking-statement-import:2" className="w-full min-w-[1180px] border-collapse text-sm">
+            <WorkTable
+              keyboardScroll
+              tableId="app/features/banking/views/banking-statement-import:2"
+              className="w-full min-w-[1180px] border-collapse text-sm"
+            >
               <thead className="bg-primary text-primary-foreground">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Include</th>

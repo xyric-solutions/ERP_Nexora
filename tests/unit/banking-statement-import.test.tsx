@@ -217,7 +217,8 @@ describe("BankingStatementImport", () => {
     await settle();
 
     expect(container.textContent).toContain("Search");
-    expect(container.textContent).toContain("Export Sample File");
+    expect(container.textContent).toContain("Download Excel template");
+    expect(container.textContent).toContain("Download CSV template");
     expect(container.textContent).toContain("No parsed statement rows are available");
     expect(container.querySelector('[aria-label="Company"]')).toBeNull();
     for (const heading of [
@@ -260,6 +261,54 @@ describe("BankingStatementImport", () => {
     expect(container.textContent).toContain("Supplier payment");
     expect(container.textContent).toContain("125.50");
     expect(container.querySelector('[aria-label="valid: 1"]')).not.toBeNull();
+  });
+
+  it("identifies the missing reference, focuses it, and keeps the selected Excel attachment for retry", async () => {
+    await act(async () =>
+      root.render(<BankingStatementImport onCancel={vi.fn()} onOpenImport={vi.fn()} onStartReconciliation={vi.fn()} />),
+    );
+    await settle();
+    const input = container.querySelector('[aria-label="Statement file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error("Missing file input");
+    const file = new File(["Excel bytes"], "bank_feed.xlsx");
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    act(() => input.dispatchEvent(new Event("change", { bubbles: true })));
+    const upload = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Upload");
+    await act(async () => upload?.click());
+    expect(harness.client.uploadStatementImport).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Enter Statement Ref. No. before uploading");
+    const reference = container.querySelector('[aria-label="Statement reference"]');
+    expect(document.activeElement).toBe(reference);
+    expect(reference?.getAttribute("aria-invalid")).toBe("true");
+    expect(input.files?.[0]).toBe(file);
+    expect(reference?.compareDocumentPosition(upload!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    change("Statement reference", "  DEC-2026  ");
+    await act(async () => upload?.click());
+    await settle();
+    expect(harness.client.uploadStatementImport).toHaveBeenCalledWith(
+      expect.objectContaining({ statement_reference: "DEC-2026" }),
+      file,
+      "csrf-token",
+      expect.any(String),
+    );
+  });
+
+  it("identifies a missing bank and then a missing file without calling the upload API", async () => {
+    await act(async () =>
+      root.render(<BankingStatementImport onCancel={vi.fn()} onOpenImport={vi.fn()} onStartReconciliation={vi.fn()} />),
+    );
+    await settle();
+    const upload = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Upload");
+    change("Bank", "");
+    await act(async () => upload?.click());
+    expect(container.textContent).toContain("Select a bank before uploading");
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="Bank"]'));
+    change("Bank", "bank-1");
+    change("Statement reference", "DEC-2026");
+    await act(async () => upload?.click());
+    expect(container.textContent).toContain("Choose a CSV or Excel (.xlsx) statement file");
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="Statement file"]'));
+    expect(harness.client.uploadStatementImport).not.toHaveBeenCalled();
   });
 
   it("finalizes a validated import and hands it to reconciliation without posting the ledger", async () => {
