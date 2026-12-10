@@ -11297,3 +11297,7 @@ Remaining / resume point:
   register-first assertions but was not run: it needs the isolated
   `NEXORA_ASSETS_E2E` stack (web 3299, MinIO 59000), which was not running.
   Safe resume: run that spec with the documented Chromium command.
+- Follow-up (2026-12-10): Vendor Refunds uses the same register-first entry.
+  It has an **Add Vendor Refund** button and **Cancel vendor refund**; an
+  asset-specific refund link still opens the form directly. The spec asserts
+  both pages; the e2e run is still pending on the isolated stack.

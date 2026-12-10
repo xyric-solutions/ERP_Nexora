@@ -296,6 +296,11 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
     await page.getByRole("button", { name: "Close review", exact: true }).click();
     await page.getByRole("tab", { name: "Vendor Refunds", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Vendor Refunds", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Asset", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Add Vendor Refund", exact: true }).click();
+    await expect(page.getByLabel("Asset", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel vendor refund", exact: true }).click();
+    await expect(page.getByLabel("Asset", { exact: true })).toHaveCount(0);
     await page.getByRole("tab", { name: "Purchase Returns", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Purchase Return", exact: true })).toBeVisible();
     await expect(page.getByLabel("Asset", { exact: true })).toHaveCount(0);

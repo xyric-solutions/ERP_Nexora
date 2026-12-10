@@ -168,7 +168,7 @@ function CompanyAssets({
     [categoryOpen, setCategoryOpen] = useState(false),
     [entryOpen, setEntryOpen] = useState(
       (page === "asset-transfer" && !!recordRef) ||
-        (!!purchaseContext && page === "asset-return" && (!!recordRef || !!purchaseBillId)),
+        (!!purchaseContext && ["asset-return", "asset-refund"].includes(page) && (!!recordRef || !!purchaseBillId)),
     ),
     [period, setPeriod] = useState(""),
     [depreciationSelection, setDepreciationSelection] = useState<string[]>([]),
@@ -195,8 +195,8 @@ function CompanyAssets({
       page,
     ),
     registration = ["add-asset", "asset-acquisition"].includes(page),
-    // Transfers and Purchase Returns open on their register; the entry form is opened on demand.
-    entryGated = type === "transfer" || (!!purchaseContext && type === "return");
+    // Transfers, Purchase Returns and Vendor Refunds open on their register; the entry form is opened on demand.
+    entryGated = type === "transfer" || (!!purchaseContext && (type === "return" || type === "refund"));
   const eventType = type ?? (isReport ? reportEvents[report] : undefined),
     query = useCallback(
       (at = offset) =>
@@ -685,7 +685,7 @@ function CompanyAssets({
               Asset Transfer
             </Button>
           )}
-          {purchaseContext && type === "return" && can(lifecyclePermissions.return) && (
+          {purchaseContext && (type === "return" || type === "refund") && can(lifecyclePermissions[type]) && (
             <Button
               disabled={busy || loading || entryOpen}
               onClick={() => {
@@ -693,7 +693,7 @@ function CompanyAssets({
                 setEntryOpen(true);
               }}
             >
-              Add Purchase Return
+              {type === "refund" ? "Add Vendor Refund" : "Add Purchase Return"}
             </Button>
           )}
         </div>
@@ -1049,10 +1049,15 @@ function CompanyAssets({
                     setEntryOpen(false);
                     setSelected("");
                     if (type === "transfer") goto("asset-transfer");
-                    else if (purchaseBillId || recordRef) onNavigate("purchases", "purchase-returns");
+                    else if (purchaseBillId || recordRef)
+                      onNavigate("purchases", type === "refund" ? "purchase-refunds" : "purchase-returns");
                   }}
                 >
-                  {type === "transfer" ? "Cancel transfer" : "Cancel purchase return"}
+                  {type === "transfer"
+                    ? "Cancel transfer"
+                    : type === "refund"
+                      ? "Cancel vendor refund"
+                      : "Cancel purchase return"}
                 </Button>
               )}
             </>
