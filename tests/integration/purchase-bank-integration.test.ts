@@ -347,6 +347,88 @@ run("Purchase-owned AP / Bank integration", () => {
       ).rows[0].total,
     ).toBe(0);
   });
+  it("posts different governed withholding per vendor in one multi-vendor journal", async () => {
+    const admin = actor("r06.override-admin");
+    admin.actor.roles = ["super_administrator"];
+    const five = (
+      await new SourceTaxRepository(f.pool).save(
+        admin,
+        taxInputSchema.parse({
+          company_id: f.company,
+          name: "Synthetic five percent",
+          tax_type: "WHT",
+          rate: "5",
+          module: "purchases",
+          treatment: "withholding",
+          trigger: "settlement",
+          account_id: `${f.company}-tax`,
+          effective_date: "2026-09-01",
+          reason: "Disposable per-vendor withholding fixture",
+        }),
+        randomUUID(),
+      )
+    ).id;
+    const offered = (await procurement.options(maker, f.company)).withholding_taxes ?? [];
+    expect(offered.map((item) => item.id)).toEqual(expect.arrayContaining([tax, five]));
+    const [a, b] = [await supplierBill("20"), await supplierBill("40")];
+    const terms = (rates: [string, string]) =>
+      savePurchaseRequestSchema.parse({
+        company_id: f.company,
+        kind: "multi_payment",
+        supplier_id: null,
+        document_date: "2026-11-18",
+        currency: "USD",
+        allocations: [a, b].map(({ bill }) => ({ bill_id: bill.id, amount: bill.total_amount })),
+        payment_details: {
+          bank_account_id: f.banks.USD!,
+          entries: [
+            { vendor: a.vendor, amount: "20.00", rate: rates[0], definition: tax },
+            { vendor: b.vendor, amount: "40.00", rate: rates[1], definition: five },
+          ].map((entry) => ({
+            supplier_id: entry.vendor.id,
+            amount: entry.amount,
+            mode: "bank_transfer",
+            reference: "SYNTHETIC",
+            wht_rate: entry.rate,
+            additional_wht: "0",
+            wht_tax_definition_id: entry.definition,
+          })),
+        },
+      });
+    // The entered rate must equal the governed definition's effective rate.
+    await expect(procurement.save(maker, null, terms(["10", "10"]), randomUUID(), randomUUID())).rejects.toMatchObject({
+      code: "PAYMENT_WHT_INVALID",
+    });
+    const source = await approve(
+      (await procurement.save(maker, null, terms(["10", "5"]), randomUUID(), randomUUID())).record,
+    );
+    expect(source.payment_details?.entries.map((entry) => entry.wht_tax_definition_id)).toEqual([tax, five]);
+    // No group-level definition: each supplier's own definition posts its withholding.
+    const posted = await post(await prepare(source));
+    const lines = (
+      await f.pool.query<{ account_id: string; debit: string; credit: string }>(
+        "select account_id,debit::text,credit::text from journal_line where tenant_id=$1 and journal_id=$2",
+        [f.tenant, posted.journal_id],
+      )
+    ).rows;
+    const bank = lines.filter((line) => line.account_id === `${f.company}-bank-USD`);
+    expect(bank).toHaveLength(1);
+    // A: 20 − 2.00; B: 40 − 2.00. Bank = 56.00; withholding liabilities 2.00 + 2.00.
+    expect(bank[0]!.credit).toBe("56.00000000");
+    const withheld = lines
+      .filter((line) => line.account_id === `${f.company}-tax`)
+      .reduce((sum, line) => sum + decimal(line.credit, 8) - decimal(line.debit, 8), 0n);
+    expect(withheld).toBe(decimal("4", 8));
+    expect(posted.preview?.purchase_suppliers?.map((item) => [item.withholding, item.net])).toEqual([
+      ["2.00", "18.00"],
+      ["2.00", "38.00"],
+    ]);
+    for (const { bill } of [a, b]) {
+      const read = await procurement.get(maker, f.company, bill.id);
+      expect(decimal(read.outstanding_amount!, 8)).toBe(0n);
+      expect(read.reserved_amount).toBe("0.00");
+    }
+  });
   it("posts discounts, explicit advances, fees and multiple suppliers in one atomic journal, then reverses", async () => {
     const bills = await Promise.all([supplierBill("12"), supplierBill("12")]);
     const source = await payment(bills, { allocated: "10", gross: "11", discount: "2" });

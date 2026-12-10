@@ -313,11 +313,24 @@ test.describe("Persisted unified Purchase workflow", () => {
     await page.goto("/#/purchases/add-multi-vendor-payment");
     await page.getByLabel("Bank *", { exact: true }).click();
     await page.getByRole("option", { name: "Purchase USD account · •••• 1234 · USD", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Include BILL-001", exact: true }).check();
-    await page.getByRole("checkbox", { name: "Include BILL-002", exact: true }).check();
+    // One section per vendor: each loads only that vendor's outstanding bills.
+    for (const [position, vendor, bill] of [
+      [1, "A", "BILL-001"],
+      [2, "B", "BILL-002"],
+    ] as const) {
+      await page
+        .getByRole("button", { name: position === 1 ? "Add vendor" : "Add another vendor", exact: true })
+        .click();
+      await page.getByLabel(`Vendor ${position} *`, { exact: true }).click();
+      await page.getByRole("option", { name: new RegExp(`Synthetic vendor ${vendor}$`) }).click();
+      await page.getByRole("checkbox", { name: `Select ${bill}`, exact: true }).check();
+    }
+    await expect(page.getByRole("option", { name: /Synthetic vendor A · already in this voucher$/ })).toHaveCount(0);
     await expect(page.getByLabel("Allocate BILL-001", { exact: true })).toHaveValue("30.00");
-    await page.getByLabel("WHT rate 2", { exact: true }).fill("1");
-    await expect(page.getByText("Net bank amount: 99.00 USD", { exact: true })).toBeVisible();
+    await page.getByRole("checkbox", { name: /^Apply withholding tax for .*Synthetic vendor B$/ }).check();
+    await page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/).fill("1");
+    await expect(page.getByText("Net payment: 99.00 USD", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Voucher summary" })).toContainText("Total net bank payment129.00");
     await submit(page);
     await approve(page, baseURL!);
     await expect(page.getByRole("row").filter({ hasText: "MVP-001" })).toContainText("130.00");
@@ -651,8 +664,8 @@ test.describe("Persisted unified Purchase workflow", () => {
         await expect(page.getByLabel("Bank *", { exact: true })).toContainText("Purchase USD account");
         await expect(page.getByLabel("Payment currency", { exact: true })).toHaveValue("USD");
         await expect(page.getByLabel("Payment currency", { exact: true })).toHaveAttribute("readonly", "");
-        await expect(page.getByLabel("WHT rate 2", { exact: true })).toHaveValue("1");
-        await expect(page.getByLabel("WHT rate 2", { exact: true })).toBeDisabled();
+        await expect(page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/)).toHaveValue("1");
+        await expect(page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/)).toBeDisabled();
         expect(
           (await new AxeBuilder({ page }).include('form[aria-label="Multi-vendor Payment form"]').analyze()).violations,
         ).toEqual([]);

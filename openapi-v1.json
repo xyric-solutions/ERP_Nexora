@@ -157541,6 +157541,44 @@
               "additionalProperties": false
             }
           },
+          "withholding_taxes": {
+            "description": "Active purchases settlement withholding definitions with their latest effective rate.",
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rate": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "code",
+                "name",
+                "rate",
+                "currency"
+              ],
+              "additionalProperties": false
+            }
+          },
           "execution_mode": {
             "type": "string",
             "enum": [
@@ -158933,6 +158971,18 @@
                         "additional_wht": {
                           "type": "string",
                           "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                        },
+                        "wht_tax_definition_id": {
+                          "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "additional_wht_tax_definition_id": {
+                          "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
                         },
                         "mailing_address": {
                           "type": "string",
@@ -160520,6 +160570,18 @@
                           "type": "string",
                           "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
                         },
+                        "wht_tax_definition_id": {
+                          "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "additional_wht_tax_definition_id": {
+                          "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
                         "mailing_address": {
                           "type": "string",
                           "maxLength": 1500
@@ -162059,6 +162121,18 @@
                               "additional_wht": {
                                 "type": "string",
                                 "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                              },
+                              "wht_tax_definition_id": {
+                                "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "additional_wht_tax_definition_id": {
+                                "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
                               },
                               "mailing_address": {
                                 "type": "string",
@@ -163609,6 +163683,18 @@
                           "type": "string",
                           "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
                         },
+                        "wht_tax_definition_id": {
+                          "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "additional_wht_tax_definition_id": {
+                          "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
                         "mailing_address": {
                           "type": "string",
                           "maxLength": 1500
@@ -164886,6 +164972,18 @@
                             "additional_wht": {
                               "type": "string",
                               "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                            },
+                            "wht_tax_definition_id": {
+                              "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "additional_wht_tax_definition_id": {
+                              "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
                             },
                             "mailing_address": {
                               "type": "string",

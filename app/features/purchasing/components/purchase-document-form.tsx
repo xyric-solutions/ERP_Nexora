@@ -50,6 +50,8 @@ import { PurchaseAssetDetailsDialog } from "@/features/fixed-assets/components/p
 import { PurchaseAccounting } from "./purchase-accounting";
 import { PurchaseBudgetFields } from "./purchase-budget-fields";
 import { PurchaseLineTaxSelect } from "./purchase-line-tax-select";
+import { MultiVendorPaymentSections } from "./multi-vendor-payment-sections";
+import { governedEntry, mergeVendorCards, vendorCardsError, type VendorCard } from "../model/multi-vendor-payment";
 
 const CUSTOM_PRODUCT_VALUE = "__custom_product__";
 const newLine = (): PurchaseLine => ({
@@ -120,6 +122,7 @@ export function PurchaseDocumentForm({
     null,
   );
   const [manualAmounts, setManualAmounts] = useState<Set<string>>(new Set());
+  const [vendorCards, setVendorCards] = useState<VendorCard[]>([]);
   const [customLines, setCustomLines] = useState<Set<string | number>>(new Set());
   const [selectedPaymentSupplier, setSelectedPaymentSupplier] = useState<Supplier | null>(null);
   const [input, setInput] = useState<SavePurchaseRequest>({
@@ -336,6 +339,7 @@ export function PurchaseDocumentForm({
           if (result.kind !== kind) throw new Error("Wrong Purchase form");
           setRecord(result);
           setManualAmounts(new Set(result.payment_details?.entries.map((entry) => entry.supplier_id) ?? []));
+          setVendorCards([]);
           setApproverName(result.approver_name ?? "");
           setInput({
             company_id: company,
@@ -413,7 +417,11 @@ export function PurchaseDocumentForm({
             ]);
             const incoming = results.flatMap((item) => item.result.items);
             return [
-              ...current.filter((item) => selected.has(item.id) && !incoming.some((other) => other.id === item.id)),
+              ...current.filter(
+                (item) =>
+                  (selected.has(item.id) || kind === "multi_payment") &&
+                  !incoming.some((other) => other.id === item.id),
+              ),
               ...incoming,
             ];
           });
@@ -458,6 +466,9 @@ export function PurchaseDocumentForm({
     });
     setDirty(true);
   }
+  const mergeLoadedBills = useCallback((items: PurchaseDocument[]) => {
+    setSources((current) => [...current.filter((item) => !items.some((other) => other.id === item.id)), ...items]);
+  }, []);
   function updateLine(index: number, patch: Partial<PurchaseLine>) {
     change({ lines: input.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   }
@@ -479,6 +490,11 @@ export function PurchaseDocumentForm({
     }
     if (kind === "rfq" && !input.invited_supplier_ids.length) {
       setError("Select a supplier for the Request for Quotation.");
+      return null;
+    }
+    const vendorError = kind === "multi_payment" ? vendorCardsError(multiVendorCards, input.allocations, sources) : "";
+    if (vendorError) {
+      setError(vendorError);
       return null;
     }
     const parsed = savePurchaseRequestSchema.safeParse({ ...input, payment_details: details });
@@ -651,16 +667,46 @@ export function PurchaseDocumentForm({
     payment && input.payment_details
       ? {
           ...input.payment_details,
-          entries: paymentEntries(input, sources, paymentSuppliers).map((entry) => ({
-            ...entry,
-            amount: manualAmounts.has(entry.supplier_id)
-              ? entry.amount
-              : (paymentEntries({ ...input, payment_details: null }, sources, paymentSuppliers).find(
-                  (item) => item.supplier_id === entry.supplier_id,
-                )?.amount ?? "0.00"),
-          })),
+          entries: paymentEntries(input, sources, paymentSuppliers).map((entry) =>
+            governedEntry(
+              {
+                ...entry,
+                amount: manualAmounts.has(entry.supplier_id)
+                  ? entry.amount
+                  : (paymentEntries({ ...input, payment_details: null }, sources, paymentSuppliers).find(
+                      (item) => item.supplier_id === entry.supplier_id,
+                    )?.amount ?? "0.00"),
+              },
+              options.withholding_taxes ?? [],
+            ),
+          ),
         }
       : null;
+  const multiVendorCards =
+    kind === "multi_payment"
+      ? mergeVendorCards(vendorCards, input.allocations, sources, input.payment_details?.entries ?? [])
+      : [];
+  function changeVendorCards(next: VendorCard[], removed?: string) {
+    setVendorCards(next);
+    if (removed && !next.some((card) => card.supplier_id === removed)) {
+      setManualAmounts((current) => {
+        const remaining = new Set(current);
+        remaining.delete(removed);
+        return remaining;
+      });
+      change({
+        allocations: input.allocations.filter(
+          (allocation) => sources.find((bill) => bill.id === allocation.bill_id)?.supplier_id !== removed,
+        ),
+        payment_details: input.payment_details
+          ? {
+              ...input.payment_details,
+              entries: input.payment_details.entries.filter((entry) => entry.supplier_id !== removed),
+            }
+          : null,
+      });
+    } else setDirty(true);
+  }
   try {
     const preview =
       editable && (kind === "receipt" || kind === "bill") && source?.source_consumption
@@ -1275,7 +1321,35 @@ export function PurchaseDocumentForm({
           </div>
         </fieldset>
       )}
-      {payment ? (
+      {kind === "multi_payment" ? (
+        <MultiVendorPaymentSections
+          company={company}
+          input={input}
+          details={details}
+          cards={multiVendorCards}
+          bills={sources}
+          suppliers={paymentSuppliers}
+          options={options}
+          manualAmounts={manualAmounts}
+          disabled={!canSave || busy}
+          onCardsChange={changeVendorCards}
+          onAllocationsChange={(allocations) => change({ allocations })}
+          onEntryChange={(supplier, patch) => {
+            if (!details) return;
+            change({
+              payment_details: {
+                ...details,
+                entries: details.entries.map((entry) =>
+                  entry.supplier_id === supplier ? { ...entry, ...patch } : entry,
+                ),
+              },
+            });
+          }}
+          onGrossChange={(supplier) => setManualAmounts((current) => new Set([...current, supplier]))}
+          onBillsLoaded={mergeLoadedBills}
+          onError={setError}
+        />
+      ) : payment ? (
         <section
           className="min-w-0 overflow-hidden rounded-lg border border-border bg-card"
           aria-label="Bill allocations"
@@ -1497,7 +1571,6 @@ export function PurchaseDocumentForm({
           <p className="m-0 border-t border-border px-3 py-2 text-xs text-muted-foreground">
             Select checkboxes to allocate open balances; edit Payment for a partial allocation. Fully allocated bills
             remain visible. Only {input.currency} bills can be included.
-            {kind === "multi_payment" ? " A multi-vendor payment requires at least two suppliers." : ""}
           </p>
         </section>
       ) : (

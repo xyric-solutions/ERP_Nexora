@@ -275,10 +275,16 @@ export async function previewPurchasePayment(
         ),
       );
     }
+    // A supplier-level governed choice wins; the group mapping remains the legacy fallback.
     const taxes = [
-      { amount: totals.wht, definition: input.tax_definition_id },
-      { amount: totals.additional_wht, definition: input.additional_tax_definition_id },
+      { amount: totals.wht, definition: entry.wht_tax_definition_id ?? input.tax_definition_id },
+      {
+        amount: totals.additional_wht,
+        definition: entry.additional_wht_tax_definition_id ?? input.additional_tax_definition_id,
+      },
     ];
+    if (taxes[0]!.definition && taxes[0]!.definition === taxes[1]!.definition && decimal(totals.additional_wht, 2))
+      fail("Main and additional withholding require separate governed definitions.");
     for (const expected of taxes) {
       if (decimal(expected.amount, 2) === 0n) continue;
       if (!expected.definition)

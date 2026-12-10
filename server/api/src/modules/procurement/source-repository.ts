@@ -64,9 +64,11 @@ import {
   money,
   paymentTotals,
   convertMinor,
+  decimal,
   decimalText,
   type ProcurementOptions,
   type PurchasePaymentDetails,
+  type PurchasePaymentEntry,
 } from "@nexora/contracts";
 
 export type ProcurementContext = ReferenceMasterContext;
@@ -338,6 +340,22 @@ export class SourceProcurementRepository {
           )
         ).rows,
         bank_accounts: banks.rows,
+        // Per-supplier payment withholding choices; save and posting re-resolve the effective revision.
+        withholding_taxes: (
+          await client.query<{ id: string; code: string; name: string; rate: string; currency: string | null }>(
+            `select d.id,d.code,r.name,r.rate::text as rate,g.currency
+             from finance_tax_definition d
+             join lateral (select * from finance_tax_revision v where v.tenant_id=d.tenant_id and v.company_id=d.company_id
+               and v.definition_id=d.id and v.effective_date<=current_date order by v.effective_date desc,v.revision desc limit 1) r on true
+             join finance_tax_mapping_rule m on m.tenant_id=r.tenant_id and m.company_id=r.company_id and m.definition_id=r.definition_id and m.revision=r.revision
+             join account a on a.tenant_id=m.tenant_id and a.company_id=m.company_id and a.id=m.account_id
+             left join finance_general_nominal g on g.tenant_id=a.tenant_id and g.company_id=a.company_id and g.nominal_id=a.id
+             where d.tenant_id=$1 and d.company_id=$2 and d.status='active' and m.module='purchases' and m.treatment='withholding'
+               and m.trigger='settlement' and a.status='active' and a.type='liability' and not a.is_header
+             order by d.code,d.id limit 200`,
+            [context.tenantId, company],
+          )
+        ).rows,
         can_self_approve: canSelfApprove,
         execution_mode: "finance_linked" as const,
       };
@@ -1636,7 +1654,13 @@ export class SourceProcurementRepository {
             (bills.get(allocation.bill_id)?.supplier_id === entry.supplier_id ? scaled(allocation.amount, 2) : 0n),
           0n,
         );
-        paymentTotals(entry, money(allocated));
+        let totals: ReturnType<typeof paymentTotals>;
+        try {
+          totals = paymentTotals(entry, money(allocated));
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : "Enter valid payment amounts.");
+        }
+        await this.validateEntryWithholding(client, tenant, terms, entry, totals);
         gross += scaled(entry.amount, 2);
       }
       if (gross > 99999999999999n) fail("The payment amount exceeds the supported limit.");
@@ -1658,6 +1682,57 @@ export class SourceProcurementRepository {
       return money(gross);
     }
     return money(total);
+  }
+  /** A per-supplier governed withholding choice must match the entered rate and amount exactly. */
+  private async validateEntryWithholding(
+    client: PoolClient,
+    tenant: string,
+    terms: SavePurchaseRequest,
+    entry: PurchasePaymentEntry,
+    totals: ReturnType<typeof paymentTotals>,
+  ) {
+    const checks = [
+      { definition: entry.wht_tax_definition_id, amount: totals.wht, rate: entry.wht_rate, label: "withholding" },
+      {
+        definition: entry.additional_wht_tax_definition_id,
+        amount: totals.additional_wht,
+        rate: null,
+        label: "additional withholding",
+      },
+    ];
+    if (entry.wht_tax_definition_id && entry.wht_tax_definition_id === entry.additional_wht_tax_definition_id)
+      fail("Main and additional withholding require separate governed definitions.", "PAYMENT_WHT_INVALID");
+    for (const check of checks) {
+      if (!check.definition) continue;
+      if (scaled(check.amount, 2) === 0n)
+        fail(`Enter the ${check.label} amount or clear its governed definition.`, "PAYMENT_WHT_INVALID");
+      let resolved: Awaited<ReturnType<typeof resolveTax>>;
+      try {
+        resolved = await resolveTax(client, {
+          tenant,
+          company: terms.company_id,
+          definition: check.definition,
+          date: terms.document_date,
+          module: "purchases",
+          trigger: "settlement",
+          currency: terms.currency,
+          precision: 2,
+          basis: entry.amount,
+        });
+      } catch (error) {
+        if (error instanceof TaxError) fail(error.message, error.code, error.status);
+        throw error;
+      }
+      if (resolved.treatment !== "withholding")
+        fail(`Select a settlement withholding definition for ${check.label}.`, "PAYMENT_WHT_INVALID");
+      if (check.rate !== null && decimal(resolved.rate, 8) !== decimal(check.rate, 8))
+        fail(
+          "The supplier withholding rate must equal the selected governed definition's effective rate.",
+          "PAYMENT_WHT_INVALID",
+        );
+      if (decimal(resolved.amount, 8) !== decimal(check.amount, 8))
+        fail("The supplier withholding amount does not match its governed definition.", "PAYMENT_WHT_INVALID");
+    }
   }
   private async paymentBank(
     client: PoolClient,

@@ -119,6 +119,14 @@ export const purchasePaymentEntrySchema = z.strictObject({
     .regex(/^\d{1,3}(\.\d{1,2})?$/)
     .refine((value) => Number(value) <= 100),
   additional_wht: amount,
+  wht_tax_definition_id: identity
+    .optional()
+    .describe(
+      "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+    ),
+  additional_wht_tax_definition_id: identity
+    .optional()
+    .describe("Governed settlement withholding definition that posts this supplier's additional_wht amount."),
   mailing_address: z.string().max(1500).optional(),
 });
 export const purchasePaymentFxSnapshotSchema = z.strictObject({
@@ -354,6 +362,19 @@ export const procurementOptionsSchema = z.strictObject({
     )
     .max(200)
     .optional(),
+  withholding_taxes: z
+    .array(
+      z.strictObject({
+        id: identity,
+        code: z.string(),
+        name: z.string(),
+        rate: z.string(),
+        currency: z.string().nullable(),
+      }),
+    )
+    .max(200)
+    .optional()
+    .describe("Active purchases settlement withholding definitions with their latest effective rate."),
   execution_mode: z.enum(["instruction_only", "finance_linked"]),
 });
 export const procurementLookupQuerySchema = z.strictObject({

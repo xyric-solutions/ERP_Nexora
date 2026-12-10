@@ -104,6 +104,8 @@ export function PurchasePaymentDetailsForm({
   onBankChange: (bankAccountId: string) => void;
 }) {
   const value: PurchasePaymentDetails = savedValue ?? { bank_account_id: "", entries: [] };
+  // Multi-vendor vouchers enter each vendor's address, amounts and withholding in its own section.
+  const vendorSections = input.kind === "multi_payment";
   const addresses = savedValue?.entries ?? paymentEntries(input, bills, suppliers);
   const eligibleBanks = (options.bank_accounts ?? []).filter((bank) =>
     options.currencies.some((currency) => currency.code === bank.currency),
@@ -122,7 +124,7 @@ export function PurchasePaymentDetailsForm({
         >
           {approver}
           {supplier}
-          <div className="grid min-w-0 gap-4 sm:col-span-2">
+          <div hidden={vendorSections} className="grid min-w-0 gap-4 sm:col-span-2">
             {addresses.map((entry) => {
               const vendor = suppliers.find((item) => item.id === entry.supplier_id);
               const name =
@@ -174,6 +176,15 @@ export function PurchasePaymentDetailsForm({
             <LabeledField label="Payment currency">
               <Input readOnly value={input.currency} placeholder="Selected automatically from the bank" />
             </LabeledField>
+            {vendorSections ? (
+              <LabeledField label="Payment reference">
+                <Input
+                  maxLength={128}
+                  value={input.reference}
+                  onChange={(event) => onTermsChange({ reference: event.target.value })}
+                />
+              </LabeledField>
+            ) : null}
             {savedValue ? (
               <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
                 <span className="text-sm font-medium">Bank *</span>
@@ -206,7 +217,7 @@ export function PurchasePaymentDetailsForm({
               </div>
             ) : null}
           </div>
-          {value.entries.length ? (
+          {vendorSections && (savedValue || disabled) ? null : value.entries.length ? (
             value.entries.map((entry, index) => {
               const supplier = suppliers.find((item) => item.id === entry.supplier_id);
               const name =

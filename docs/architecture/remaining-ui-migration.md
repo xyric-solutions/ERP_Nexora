@@ -11330,6 +11330,50 @@ Remaining / resume point:
   and runtime pointers are saved in `tmp/purchase-returns-release/previous-*`.
   The KPI summary query was run read-only on the local PostgreSQL database
   (no return/refund events exist yet). Browser review of both pages is pending.
+
+## Multi-vendor payment voucher with bill-wise allocation (2026-12-10)
+
+- Phase 2 (implementation) of the multi-vendor payment specification. The
+  existing `multi_payment` (`MVP-`) instruction, its server validation, advisory
+  locks and grouped Finance posting were reused; no tables were added.
+- API/contracts (additive, compatible):
+  - `purchasePaymentEntrySchema` gains optional `wht_tax_definition_id` and
+    `additional_wht_tax_definition_id`. Save/approval resolves each through
+    `resolveTax` (purchases · withholding · settlement) and requires the main
+    rate and both amounts to equal the governed definition.
+  - `procurementOptionsSchema.withholding_taxes` lists active purchases
+    settlement withholding definitions, so buyers without `finance.tax.read`
+    can choose them.
+  - `purchase-bridge.ts` posts each supplier's own definition and falls back to
+    the group-level Finance mapping, so existing vouchers still post and
+    different vendors can use different rates in one journal.
+  - OpenAPI regenerated (`api:check` passes); the generated client is unchanged.
+    On Windows, `api:generate` failed with EPERM because a running process held
+    the outputs; it was run with a preload that copies instead of renames.
+- UI: `multi-vendor-payment-sections.tsx` (vendor cards) and
+  `model/multi-vendor-payment.ts` (pure helpers) replace the flat bill table for
+  `multi_payment` only. Each card has a vendor picker (vendors already in the
+  voucher are disabled), its own outstanding bills (fully paid hidden,
+  previously paid/outstanding shown), Select All with an indeterminate state,
+  partial allocations with inline over-balance errors, gross amount, mode,
+  reference and a per-vendor withholding toggle with governed definitions.
+  Cards collapse without losing data. A voucher summary shows allocations,
+  gross, withholding, net bank payment, vendors and bills. The payment header
+  adds Payment reference. Shared changes: `Checkbox` gains an indeterminate
+  style; `PurchaseRfqSupplier` gains optional `label` and `unavailable`.
+- Preserved: the single-supplier Payment form and its table, the
+  approve-then-post-in-Finance split, server recalculation, reservations and
+  locking, discounts, advances for unallocated gross, and legacy vouchers
+  without per-vendor definitions.
+- Verification: contracts/API `tsc -b`, web `tsc --noEmit`, scoped ESLint,
+  `git diff --check`, `audit-ui-theme --check` (0 exceptions) and
+  `build:web` passed. The purchasing unit suite passed (38/38 for the form when
+  run alone; two unrelated search tests timed out only under the parallel run).
+- Safe resume (Phase 3): unit tests for the helpers and cards; integration
+  tests for per-vendor definitions, different rates, GL/AP postings and
+  concurrency (integration fixtures may still stop on the runtime `0003`
+  duplicate noted above); deploy the API before the web build; then browser
+  checks at 1440/768/390px, light/dark.
 - Purchase Return / Vendor Refund entry form (2026-12-10): the Bill-style
   `AssetVendorReturnForm` (`app/features/fixed-assets/components/asset-vendor-return-form.tsx`).
   - Header shows "Purchase Return · New draft · code assigned when saved" with
@@ -11346,3 +11390,29 @@ Remaining / resume point:
   - Unit test `tests/unit/asset-vendor-return-form.test.tsx` passes. A
     full-suite unit run showed timeouts in unrelated files that pass when
     re-run alone or with a longer timeout.
+- Phase 3 (verification, 2026-12-10):
+  - New unit tests: `tests/unit/multi-vendor-payment.test.ts` (13: vendor-only
+    bills, fully/partly paid, Select All/none/some, individual selection,
+    manual-gross capping, over-balance errors, WHT on/off, different rates per
+    vendor, advance, governed rates, draft restore, duplicate/empty/no-bill/
+    single-vendor blocking) and `tests/unit/multi-vendor-payment-form.test.tsx`
+    (5: reopen draft with allocations and WHT, collapse/reopen without data
+    loss, Select All/deselect/partial, per-vendor WHT saved with definitions,
+    vendor removal and incomplete-save blocking). All 18 pass.
+  - Full unit suite: 2293 passed, 4 failed. Two purchase-form search tests time
+    out only under the parallel run (38/38 alone); `banking-readiness` and
+    `hr-readiness` expect old migration versions (pre-existing, unrelated).
+  - Integration (written, not run): `purchase-bank-integration.test.ts` gains a
+    per-vendor case (options list definitions, rate mismatch rejected, two
+    vendors at 10% and 5% post one journal: bank credit 56.00, withholding 4.00,
+    both bills settled). The suite cannot start: committed runtime migrations
+    `0003_password_recovery_email` and `0003_small_table_statistics` share
+    version 3. By decision it was left untouched.
+  - e2e `purchase-workflow.spec.ts` now drives vendor sections (Add vendor,
+    vendor picker, Select BILL-xxx, per-vendor WHT) and was not run (same
+    migration blocker).
+  - Browser check not done (browser access declined). A preview of this tree
+    runs on API 4024 / web 3224 via `tmp/mvp-preview/start-preview.ps1`
+    (live 3000/3200/4000 untouched); stop with the PIDs in `pids.json`.
+  - Safe resume: fix the runtime 0003 numbering, run the integration and e2e
+    specs, deploy API before web, then check 1440/768/390px light/dark.
