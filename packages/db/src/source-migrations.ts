@@ -53,6 +53,35 @@ async function loadSourceMigrations(moduleName: string): Promise<SourceMigration
   return migrations;
 }
 
+/**
+ * Migrations renumbered after two branches shipped the same version. A ledger that
+ * recorded the old number is moved to the new one once, before identities are
+ * compared; the displaced migration then applies at its own number. Only
+ * idempotent migrations may be listed here.
+ */
+const renumberedSourceMigrations: Readonly<Record<string, ReadonlyArray<{ name: string; from: number; to: number }>>> =
+  {
+    // Storage parameters only; password_recovery_email keeps runtime 3.
+    runtime: [{ name: "small_table_statistics", from: 3, to: 7 }],
+  };
+
+async function reconcileRenumberedMigrations(client: pg.PoolClient, moduleName: string): Promise<void> {
+  const moves = renumberedSourceMigrations[moduleName] ?? [];
+  if (!moves.length) return;
+  const registry = await client.query<{ exists: boolean }>(
+    "select to_regclass('public.nexora_schema_migration') is not null as exists",
+  );
+  if (!registry.rows[0]?.exists) return;
+  for (const move of moves) {
+    await client.query(
+      `update nexora_schema_migration set version = $3
+       where module_name = $1 and version = $2 and name = $4
+         and not exists (select 1 from nexora_schema_migration where module_name = $1 and version = $3)`,
+      [moduleName, move.from, move.to, move.name],
+    );
+  }
+}
+
 async function sourceMigrationLedger(pool: pg.Pool | pg.PoolClient, moduleName: string): Promise<Map<number, string>> {
   const registry = await pool.query<{ exists: boolean }>(
     "select to_regclass('public.nexora_schema_migration') is not null as exists",
@@ -82,6 +111,7 @@ export async function migrateSourceModule(
   let changed = false;
   try {
     await client.query("select pg_advisory_lock(hashtextextended($1, 0))", [`nexora:source-migration:${moduleName}`]);
+    await reconcileRenumberedMigrations(client, moduleName);
     const applied = await sourceMigrationLedger(client, moduleName);
     for (const migration of migrations) {
       if (migration.version > throughVersion) break;

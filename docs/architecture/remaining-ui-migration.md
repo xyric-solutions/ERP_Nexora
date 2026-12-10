@@ -11416,3 +11416,29 @@ Remaining / resume point:
     (live 3000/3200/4000 untouched); stop with the PIDs in `pids.json`.
   - Safe resume: fix the runtime 0003 numbering, run the integration and e2e
     specs, deploy API before web, then check 1440/768/390px light/dark.
+
+### Runtime migration 0003 duplicate fixed (2026-12-10)
+
+- `runtime/0003_small_table_statistics` renumbered to
+  `runtime/0007_small_table_statistics` (records `('runtime', 7, ...)`).
+  `packages/db/src/source-migrations.ts` now reconciles a ledger that recorded
+  it as version 3: under the module advisory lock, before reading the ledger,
+  it moves that row to version 7 when version 7 is not already present. The
+  local `nexora_local_recovery` ledger holds runtime 1-3 with 3 =
+  `password_recovery_email`, so it is unaffected.
+- `server/worker/src/email-worker.ts` readiness check now names
+  `password_recovery_email` together with runtime version 3.
+- `purchase-bank-integration.test.ts` fixture funds its banks with posted
+  opening journals (bank funds checks from 0e16e34 had made 11 cases fail) and
+  the July-June calendar case grants `finance.period.reopen`.
+- Integration results: `password-recovery` 19/19 (including the new
+  renumbering reconciliation case), `purchase-bank-integration` 16/16
+  (including per-vendor WHT posting: bank 56.00, WHT 4.00, both bills
+  settled), `procurement-workflow` 31/31 (including concurrent payment
+  approval against one bill).
+- `postgres-migrations`: runtime now matches (7). Four cases still fail on
+  stale counts for other modules (budget, finance, fixed_assets, hr,
+  inventory, manufacturing, procurement, sales, security); pre-existing and
+  not changed here.
+- Still pending: e2e `purchase-workflow.spec.ts` and a browser check of the
+  vendor sections at 1440/768/390px light/dark.

@@ -93,6 +93,38 @@ run("Purchase-owned AP / Bank integration", () => {
       "insert into account(id,tenant_id,company_id,code,name,type,is_header,status,created_at) values($1,$2,$3,'WHT','Synthetic withholding','liability',false,'active',now())",
       [`${f.company}-tax`, f.tenant, f.company],
     );
+    // Finance enforces bank funds on every posting; give the payment banks an opening position.
+    for (const [currency, amount, rate, base] of [
+      ["USD", "1000000.00", null, "1000000.00"],
+      ["PKR", "100000000.00", "0.003571428571428571", "357142.86"],
+    ] as const) {
+      const id = `${f.company}-opening-${currency}`;
+      await db.pool.query(
+        `insert into journal_entry(id,tenant_id,company_id,created_by,posting_date,source_type,source_id,status,created_at)
+         values($1,$2,$3,'r06.target','2026-10-01','integration.bank_opening',$1,'draft',clock_timestamp())`,
+        [id, f.tenant, f.company],
+      );
+      await db.pool.query(
+        `insert into journal_line(id,journal_id,tenant_id,line_number,account_id,debit,credit,currency,fx_rate,base_debit,base_credit,dimensions)
+         values($1,$2,$3,1,$4,$6,0,$5,$7,$8,0,'{}'),($9,$2,$3,2,$10,0,$6,$5,$7,0,$8,'{}')`,
+        [
+          `${id}-1`,
+          id,
+          f.tenant,
+          `${f.company}-bank-${currency}`,
+          currency,
+          amount,
+          rate,
+          base,
+          `${id}-2`,
+          f.policy.revenue_account_id,
+        ],
+      );
+      await db.pool.query(
+        "update journal_entry set status='posted',period_id=$3,entry_number=$2,posted_at=clock_timestamp() where tenant_id=$4 and id=$1",
+        [id, `OPEN-${currency}`, `period-${f.company}-10`, f.tenant],
+      );
+    }
     const admin = actor("r06.override-admin");
     admin.actor.roles = ["super_administrator"];
     tax = (
@@ -735,6 +767,7 @@ run("Purchase-owned AP / Bank integration", () => {
       "platform.fiscal_calendar.read",
       "platform.fiscal_calendar.create",
       "platform.accounting_period.read",
+      "finance.period.reopen",
       "banking.bank_account.read",
     ];
     await f.pool.query(

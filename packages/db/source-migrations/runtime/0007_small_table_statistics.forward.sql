@@ -1,3 +1,5 @@
+-- Renumbered from runtime 0003, which password_recovery_email already used. Ledgers that
+-- recorded it as version 3 are moved to 7 by the source migration runner.
 -- Small reference tables (a few to a few hundred rows per tenant) never reach the
 -- default auto-analyze threshold of 50 changed rows plus 10%, so they can stay
 -- without statistics. The planner then assumes about one row and builds cross
@@ -37,4 +39,4 @@ BEGIN
   END LOOP;
 END $$;
 INSERT INTO nexora_schema_migration (module_name, version, name)
-VALUES ('runtime', 3, 'small_table_statistics');
+VALUES ('runtime', 7, 'small_table_statistics');

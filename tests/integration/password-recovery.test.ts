@@ -115,6 +115,31 @@ run("SMTP password recovery", () => {
     expect(await migrateSourceModule(db, "security", { throughVersion: 34 })).toBe(false);
     expect(await migrateSourceModule(db, "runtime", { throughVersion: 3 })).toBe(false);
   });
+  it("moves a ledger that recorded small_table_statistics as runtime 3 to its renumbered version 7", async () => {
+    const ledger = async () =>
+      (
+        await db.query<{ version: number; name: string }>(
+          "select version,name from nexora_schema_migration where module_name='runtime' and version in (3,7) order by version",
+        )
+      ).rows;
+    expect(await ledger()).toEqual([
+      { version: 3, name: "password_recovery_email" },
+      { version: 7, name: "small_table_statistics" },
+    ]);
+    // Reproduce the assistant-branch ledger: small_table_statistics took version 3.
+    await db.query("delete from nexora_schema_migration where module_name='runtime' and version=3");
+    await db.query("update nexora_schema_migration set version=3 where module_name='runtime' and version=7");
+    try {
+      // The ceiling stops before re-running version 3; reconciliation still happens first.
+      expect(await migrateSourceModule(db, "runtime", { throughVersion: 2 })).toBe(false);
+      expect(await ledger()).toEqual([{ version: 7, name: "small_table_statistics" }]);
+    } finally {
+      await db.query(
+        "insert into nexora_schema_migration(module_name,version,name) values('runtime',3,'password_recovery_email') on conflict do nothing",
+      );
+    }
+    expect(await migrateSourceModule(db, "runtime")).toBe(false);
+  });
   it("returns one public response and queues no email for unknown or inactive accounts", async () => {
     const inactive = await user("inactive");
     expect(await service.request("absent@example.test", randomUUID())).toEqual(recoveryAccepted);
