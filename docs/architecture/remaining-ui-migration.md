@@ -11278,3 +11278,22 @@ Remaining / resume point:
   rollback metadata/helpers remain in `tmp/bom-warehouse-scope/`. Safe resume:
   refresh Manufacturing, create the general BOM, then select Material warehouse
   in Production Planning.
+
+## Purchase Return register-first entry (2026-12-10)
+
+- Purchases → Purchase Returns now opens its register (returns, filters and
+  paging) with an **Add Purchase Return** button, matching Bills. The return
+  form opens only from that button, or directly when arriving from a Purchase
+  Bill's Purchase Return action or an asset-specific return link. **Cancel
+  purchase return** closes the form, leaving bill or asset context. Saving a
+  draft closes the form and opens its review.
+- Changed `app/features/fixed-assets/views/fixed-assets-workspace.tsx`: the
+  transfer-only open state is generalized to `entryOpen`/`entryGated`
+  (transfer plus purchase-context returns). Asset Transfer behavior is unchanged;
+  Vendor Refunds and non-purchase lifecycle pages still show their forms inline.
+- Verification: `npm.cmd run typecheck`, `npm.cmd run build:web`, related unit
+  tests (25 passed), scoped ESLint/Prettier, theme audit check and
+  `git diff --check` passed. `tests/e2e/fixed-assets.spec.ts` gained
+  register-first assertions but was not run: it needs the isolated
+  `NEXORA_ASSETS_E2E` stack (web 3299, MinIO 59000), which was not running.
+  Safe resume: run that spec with the documented Chromium command.

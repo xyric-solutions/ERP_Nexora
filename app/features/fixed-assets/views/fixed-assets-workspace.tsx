@@ -166,7 +166,10 @@ function CompanyAssets({
     [limit, setLimit] = useState(25),
     [categoryEdit, setCategoryEdit] = useState<AssetCategory | undefined>(),
     [categoryOpen, setCategoryOpen] = useState(false),
-    [transferOpen, setTransferOpen] = useState(page === "asset-transfer" && !!recordRef),
+    [entryOpen, setEntryOpen] = useState(
+      (page === "asset-transfer" && !!recordRef) ||
+        (!!purchaseContext && page === "asset-return" && (!!recordRef || !!purchaseBillId)),
+    ),
     [period, setPeriod] = useState(""),
     [depreciationSelection, setDepreciationSelection] = useState<string[]>([]),
     [eventFrom, setEventFrom] = useState(""),
@@ -191,7 +194,9 @@ function CompanyAssets({
     isReport = ["asset-reports", "asset-lease-reports", "asset-register-report", "asset-depreciation-report"].includes(
       page,
     ),
-    registration = ["add-asset", "asset-acquisition"].includes(page);
+    registration = ["add-asset", "asset-acquisition"].includes(page),
+    // Transfers and Purchase Returns open on their register; the entry form is opened on demand.
+    entryGated = type === "transfer" || (!!purchaseContext && type === "return");
   const eventType = type ?? (isReport ? reportEvents[report] : undefined),
     query = useCallback(
       (at = offset) =>
@@ -671,13 +676,24 @@ function CompanyAssets({
           {page === "assets" && can("create") && <Button onClick={() => goto("add-asset")}>Add New Asset</Button>}
           {page === "asset-transfer" && can("transfer") && (
             <Button
-              disabled={busy || loading || transferOpen}
+              disabled={busy || loading || entryOpen}
               onClick={() => {
                 setSelected("");
-                setTransferOpen(true);
+                setEntryOpen(true);
               }}
             >
               Asset Transfer
+            </Button>
+          )}
+          {purchaseContext && type === "return" && can(lifecyclePermissions.return) && (
+            <Button
+              disabled={busy || loading || entryOpen}
+              onClick={() => {
+                setSelected("");
+                setEntryOpen(true);
+              }}
+            >
+              Add Purchase Return
             </Button>
           )}
         </div>
@@ -999,7 +1015,7 @@ function CompanyAssets({
         )}
       {options && type && (
         <>
-          {can(lifecyclePermissions[type]) && (type !== "transfer" || transferOpen) ? (
+          {can(lifecyclePermissions[type]) && (!entryGated || entryOpen) ? (
             <>
               <AssetLifecycleForm
                 key={`${type}:${detail?.asset.id ?? ""}`}
@@ -1020,22 +1036,23 @@ function CompanyAssets({
                     "Lifecycle draft prepared. Review it before submission.",
                   );
                   setReviewEvent(result);
-                  if (type === "transfer") setTransferOpen(false);
+                  if (entryGated) setEntryOpen(false);
                   onDirtyChange?.(false);
                 }}
               />
-              {type === "transfer" && (
+              {entryGated && (
                 <Button
                   variant="outline"
                   disabled={busy}
                   onClick={() => {
                     onDirtyChange?.(false);
-                    setTransferOpen(false);
+                    setEntryOpen(false);
                     setSelected("");
-                    goto("asset-transfer");
+                    if (type === "transfer") goto("asset-transfer");
+                    else if (purchaseBillId || recordRef) onNavigate("purchases", "purchase-returns");
                   }}
                 >
-                  Cancel transfer
+                  {type === "transfer" ? "Cancel transfer" : "Cancel purchase return"}
                 </Button>
               )}
             </>
