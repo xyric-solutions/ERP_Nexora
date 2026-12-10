@@ -11330,3 +11330,19 @@ Remaining / resume point:
   and runtime pointers are saved in `tmp/purchase-returns-release/previous-*`.
   The KPI summary query was run read-only on the local PostgreSQL database
   (no return/refund events exist yet). Browser review of both pages is pending.
+- Purchase Return / Vendor Refund entry form (2026-12-10): the Bill-style
+  `AssetVendorReturnForm` (`app/features/fixed-assets/components/asset-vendor-return-form.tsx`).
+  - Header shows "Purchase Return · New draft · code assigned when saved" with
+    a Draft badge, plus Save Draft and Cancel actions and status steps (Draft,
+    Awaiting approval, Approved, Posted).
+  - Sections: Supplier and source (asset, supplier, Purchase Bill, original
+    acquisition), Dates and credit terms, Returned items table (condition,
+    quantity, cost, depreciation, carrying amount, net vendor credit), and
+    remarks/evidence with totals.
+  - Refunds use Supplier and return, Dates and receipt, and Refund allocation.
+  - The draft state and payload moved into `useAssetLifecycleDraft`, shared
+    with `AssetLifecycleForm`. Other lifecycle pages are unchanged; API payloads
+    and validation are identical. E2E labels updated (Return date, Save Draft).
+  - Unit test `tests/unit/asset-vendor-return-form.test.tsx` passes. A
+    full-suite unit run showed timeouts in unrelated files that pass when
+    re-run alone or with a longer timeout.

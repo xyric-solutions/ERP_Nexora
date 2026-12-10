@@ -272,17 +272,17 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save and preview draft", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save Draft", exact: true })).toBeDisabled();
     await page.getByLabel("Asset", { exact: true }).selectOption(acquired.id);
     await expect(page.getByLabel("Original acquisition", { exact: true })).toHaveValue(
       new RegExp(purchase.source.code),
     );
-    await page.getByLabel("Effective date", { exact: true }).fill("2026-10-31");
+    await page.getByLabel("Return date", { exact: true }).fill("2026-10-31");
     await page.getByLabel("Reason / remarks", { exact: true }).fill("Return original supplier acquisition");
     await page.getByLabel("Net vendor credit (PKR)", { exact: true }).fill("20000");
     await page.getByLabel("Vendor credit note reference", { exact: true }).fill("BROWSER-CREDIT-001");
     await page.getByLabel("Posted supplier credit note", { exact: true }).selectOption(credit.id);
-    await page.getByRole("button", { name: "Save and preview draft", exact: true }).click();
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     await expect(page.getByRole("button", { name: "Submit event", exact: true })).toBeVisible();
     expect((await f.service.detail(f.maker, f.company, acquired.id)).asset.status).toBe("draft");
     expect(

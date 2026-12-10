@@ -24,18 +24,7 @@ export const lifecycleLabels: Record<AssetEventInput["type"], string> = {
   return: "Vendor return",
   refund: "Vendor refund",
 };
-export function AssetLifecycleForm({
-  company,
-  type,
-  options,
-  assets,
-  detail,
-  sources,
-  busy,
-  onSelect,
-  onSave,
-  onDirtyChange,
-}: {
+export type AssetLifecycleFormProps = {
   company: string;
   type: AssetEventInput["type"];
   options: AssetOptions;
@@ -46,9 +35,29 @@ export function AssetLifecycleForm({
   onSelect: (id: string) => void;
   onSave: (input: AssetEventInput, key: string) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
-}) {
-  const asset = detail?.asset,
-    dp = options.decimal_places;
+};
+
+/** Assets eligible for each lifecycle workflow. */
+export const lifecycleAssetChoices = (type: AssetEventInput["type"], assets: FixedAsset[]) =>
+  assets
+    .filter((row) =>
+      type === "refund"
+        ? row.status === "returned"
+        : type === "return"
+          ? !["returned", "disposed"].includes(row.status)
+          : ["active", "fully_depreciated"].includes(row.status),
+    )
+    .map((row) => ({ id: row.id, code: row.code, name: row.details.name }));
+
+/** Shared draft state and validated payload for every lifecycle form layout. */
+export function useAssetLifecycleDraft({
+  company,
+  type,
+  detail,
+  onSave,
+  onDirtyChange,
+}: Pick<AssetLifecycleFormProps, "company" | "type" | "detail" | "onSave" | "onDirtyChange">) {
+  const asset = detail?.asset;
   const [date, setDate] = useState(today()),
     [reason, setReason] = useState(""),
     [assignment, setAssignment] = useState(() => asset?.assignment ?? assetAssignmentSchema.parse({})),
@@ -69,32 +78,6 @@ export function AssetLifecycleForm({
       ...(name === "credit_note_item_id" && value ? { refund_receivable_account_id: "" } : {}),
       ...(name === "refund_receivable_account_id" && value ? { credit_note_item_id: "" } : {}),
     }));
-  const text = (name: string, label: string, attributes: { type?: string; required?: boolean; min?: string } = {}) => (
-    <Field label={label}>
-      <Input
-        required={attributes.required ?? true}
-        type={attributes.type ?? "text"}
-        min={attributes.min}
-        value={values[name] ?? ""}
-        onChange={(event) => set(name, event.target.value)}
-      />
-    </Field>
-  );
-  const select = (
-    name: string,
-    label: string,
-    items: readonly { id: string; code?: string; name: string }[],
-    required = true,
-  ) => (
-    <Field label={label}>
-      <Select
-        required={required}
-        value={values[name] ?? ""}
-        items={items}
-        onChange={(e) => set(name, e.target.value)}
-      />
-    </Field>
-  );
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
@@ -166,30 +149,92 @@ export function AssetLifecycleForm({
       );
     }
   }
+  const onChangeCapture = () => {
+    setKey(crypto.randomUUID());
+    onDirtyChange?.(true);
+  };
+  return {
+    asset,
+    date,
+    setDate,
+    reason,
+    setReason,
+    assignment,
+    setAssignment,
+    values,
+    set,
+    evidence,
+    setEvidence,
+    error,
+    submit,
+    onChangeCapture,
+  };
+}
+
+export function AssetLifecycleForm({
+  company,
+  type,
+  options,
+  assets,
+  detail,
+  sources,
+  busy,
+  onSelect,
+  onSave,
+  onDirtyChange,
+}: AssetLifecycleFormProps) {
+  const dp = options.decimal_places;
+  const {
+    asset,
+    date,
+    setDate,
+    reason,
+    setReason,
+    assignment,
+    setAssignment,
+    values,
+    set,
+    evidence,
+    setEvidence,
+    error,
+    submit,
+    onChangeCapture,
+  } = useAssetLifecycleDraft({ company, type, detail, onSave, onDirtyChange });
+  const text = (name: string, label: string, attributes: { type?: string; required?: boolean; min?: string } = {}) => (
+    <Field label={label}>
+      <Input
+        required={attributes.required ?? true}
+        type={attributes.type ?? "text"}
+        min={attributes.min}
+        value={values[name] ?? ""}
+        onChange={(event) => set(name, event.target.value)}
+      />
+    </Field>
+  );
+  const select = (
+    name: string,
+    label: string,
+    items: readonly { id: string; code?: string; name: string }[],
+    required = true,
+  ) => (
+    <Field label={label}>
+      <Select
+        required={required}
+        value={values[name] ?? ""}
+        items={items}
+        onChange={(e) => set(name, e.target.value)}
+      />
+    </Field>
+  );
   return (
-    <form
-      onSubmit={submit}
-      onChangeCapture={() => {
-        setKey(crypto.randomUUID());
-        onDirtyChange?.(true);
-      }}
-      className="space-y-4"
-    >
+    <form onSubmit={submit} onChangeCapture={onChangeCapture} className="space-y-4">
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <Section title={`Prepare ${lifecycleLabels[type].toLowerCase()}`}>
           <Field label="Asset">
             <Select
               required
               value={asset?.id ?? ""}
-              items={assets
-                .filter((row) =>
-                  type === "refund"
-                    ? row.status === "returned"
-                    : type === "return"
-                      ? !["returned", "disposed"].includes(row.status)
-                      : ["active", "fully_depreciated"].includes(row.status),
-                )
-                .map((row) => ({ id: row.id, code: row.code, name: row.details.name }))}
+              items={lifecycleAssetChoices(type, assets)}
               onChange={(e) => onSelect(e.target.value)}
             />
           </Field>
@@ -203,7 +248,11 @@ export function AssetLifecycleForm({
               onChange={(e) => setDate(e.target.value)}
             />
           </Field>
-          <TransactionCurrencyField id="asset-event-currency" value={asset?.base_currency ?? options.base_currency} hint="Asset lifecycle amounts use the company base currency." />
+          <TransactionCurrencyField
+            id="asset-event-currency"
+            value={asset?.base_currency ?? options.base_currency}
+            hint="Asset lifecycle amounts use the company base currency."
+          />
           {asset && (
             <>
               <Field label="Acquisition cost">

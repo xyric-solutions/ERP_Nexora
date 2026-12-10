@@ -27,6 +27,7 @@ import { AssetAttachments } from "../components/asset-attachments";
 import { AssetDetailEditor } from "../components/asset-detail-editor";
 import { AssetGroupReport, assetGroupReports } from "../components/asset-group-report";
 import { AssetLifecycleForm, lifecycleLabels } from "../components/asset-lifecycle-form";
+import { AssetVendorReturnForm } from "../components/asset-vendor-return-form";
 import { Field, Select, Section, moneyLabel, today } from "../components/asset-fields";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -654,6 +655,25 @@ function CompanyAssets({
       </>
     );
   }
+  function cancelEntry() {
+    onDirtyChange?.(false);
+    setEntryOpen(false);
+    setSelected("");
+    if (type === "transfer") goto("asset-transfer");
+    else if (purchaseBillId || recordRef)
+      onNavigate("purchases", type === "refund" ? "purchase-refunds" : "purchase-returns");
+  }
+  async function saveLifecycleDraft(input: AssetEventInput, key: string) {
+    if (purchaseBillId && detail?.source.purchase_document_id !== purchaseBillId)
+      throw new Error("Select an asset acquired from the original Purchase Bill.");
+    const result = await perform(
+      () => api.createFixedAssetEvent(input, csrfToken(), key),
+      "Lifecycle draft prepared. Review it before submission.",
+    );
+    setReviewEvent(result);
+    if (entryGated) setEntryOpen(false);
+    onDirtyChange?.(false);
+  }
   /** Purchase Returns / Vendor Refunds work page: KPI cards, filter bar and the register, like Bills. */
   function purchaseRegisterView() {
     const summary = workspace?.event_summary,
@@ -1185,47 +1205,39 @@ function CompanyAssets({
         <>
           {can(lifecyclePermissions[type]) && (!entryGated || entryOpen) ? (
             <>
-              <AssetLifecycleForm
-                key={`${type}:${detail?.asset.id ?? ""}`}
-                company={company}
-                type={type}
-                options={options}
-                assets={assetChoices}
-                detail={detail}
-                sources={sources.items}
-                busy={busy}
-                onSelect={setSelected}
-                onDirtyChange={onDirtyChange}
-                onSave={async (input, key) => {
-                  if (purchaseBillId && detail?.source.purchase_document_id !== purchaseBillId)
-                    throw new Error("Select an asset acquired from the original Purchase Bill.");
-                  const result = await perform(
-                    () => api.createFixedAssetEvent(input, csrfToken(), key),
-                    "Lifecycle draft prepared. Review it before submission.",
-                  );
-                  setReviewEvent(result);
-                  if (entryGated) setEntryOpen(false);
-                  onDirtyChange?.(false);
-                }}
-              />
-              {entryGated && (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    onDirtyChange?.(false);
-                    setEntryOpen(false);
-                    setSelected("");
-                    if (type === "transfer") goto("asset-transfer");
-                    else if (purchaseBillId || recordRef)
-                      onNavigate("purchases", type === "refund" ? "purchase-refunds" : "purchase-returns");
-                  }}
-                >
-                  {type === "transfer"
-                    ? "Cancel transfer"
-                    : type === "refund"
-                      ? "Cancel vendor refund"
-                      : "Cancel purchase return"}
+              {purchaseRegister && (type === "return" || type === "refund") ? (
+                <AssetVendorReturnForm
+                  key={`${type}:${detail?.asset.id ?? ""}`}
+                  company={company}
+                  type={type}
+                  options={options}
+                  assets={assetChoices}
+                  detail={detail}
+                  sources={sources.items}
+                  busy={busy}
+                  onSelect={setSelected}
+                  onDirtyChange={onDirtyChange}
+                  onSave={saveLifecycleDraft}
+                  onCancel={cancelEntry}
+                />
+              ) : (
+                <AssetLifecycleForm
+                  key={`${type}:${detail?.asset.id ?? ""}`}
+                  company={company}
+                  type={type}
+                  options={options}
+                  assets={assetChoices}
+                  detail={detail}
+                  sources={sources.items}
+                  busy={busy}
+                  onSelect={setSelected}
+                  onDirtyChange={onDirtyChange}
+                  onSave={saveLifecycleDraft}
+                />
+              )}
+              {entryGated && !purchaseRegister && (
+                <Button variant="outline" disabled={busy} onClick={cancelEntry}>
+                  Cancel transfer
                 </Button>
               )}
             </>
