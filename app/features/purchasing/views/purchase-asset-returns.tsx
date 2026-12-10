@@ -29,7 +29,7 @@ export function PurchaseAssetReturnsWorkspace({
             onNavigate("purchases", value === "refund" ? "purchase-refunds" : "purchase-returns")
           }
         >
-          <TabsList aria-label="Purchase asset returns and refunds">
+          <TabsList className="h-auto overflow-visible" aria-label="Purchase asset returns and refunds">
             <TabsTrigger value="return">Purchase Returns</TabsTrigger>
             <TabsTrigger value="refund">Vendor Refunds</TabsTrigger>
           </TabsList>

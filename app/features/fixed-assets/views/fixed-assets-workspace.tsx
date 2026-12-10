@@ -548,7 +548,7 @@ function CompanyAssets({
                 ? "Asset transfers"
                 : "Asset lifecycle transactions"
           }
-          tools={false}
+          tools={purchaseRegister}
           paging={false}
         >
           <thead>
@@ -592,8 +592,13 @@ function CompanyAssets({
                   </td>
                 )}
                 <td>
-                  <Button size="sm" variant="outline" onClick={() => setReviewEvent(event)}>
-                    Review {event.code}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Review ${event.code}`}
+                    onClick={() => setReviewEvent(event)}
+                  >
+                    {purchaseRegister ? "Open" : `Review ${event.code}`}
                   </Button>
                   {event.state === "draft" && can(lifecyclePermissions[event.type]) && (
                     <DraftDeleteButton
@@ -683,7 +688,7 @@ function CompanyAssets({
         </section>
         <section
           aria-label={refund ? "Vendor refund filters" : "Purchase return filters"}
-          className="grid items-end gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+          className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
         >
           <Field label="Search">
             <Input
@@ -785,9 +790,13 @@ function CompanyAssets({
     );
   return (
     <div className="min-w-0 space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header
+        className={`flex flex-wrap items-start justify-between gap-3${purchaseRegister ? " border-b border-border pb-3" : ""}`}
+      >
         <div>
-          <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
+          {!purchaseRegister && (
+            <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
+          )}
           <h1 className="text-page leading-tight font-semibold">{title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             {purchaseRegister
@@ -796,19 +805,10 @@ function CompanyAssets({
                 : "Assets returned to suppliers against their original Purchase Bills."
               : "Posted acquisition evidence, asset responsibility, and governed lifecycle accounting."}
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
           {purchaseRegister && !entryOpen && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {type && can(lifecyclePermissions[type]) && (
-                <Button
-                  disabled={busy || loading}
-                  onClick={() => {
-                    setSelected("");
-                    setEntryOpen(true);
-                  }}
-                >
-                  {type === "refund" ? "Add Vendor Refund" : "Add Purchase Return"}
-                </Button>
-              )}
+            <>
               <Button
                 variant="outline"
                 disabled={!workspace?.events.length}
@@ -827,10 +827,19 @@ function CompanyAssets({
               >
                 Export loaded rows
               </Button>
-            </div>
+              {type && can(lifecyclePermissions[type]) && (
+                <Button
+                  disabled={busy || loading}
+                  onClick={() => {
+                    setSelected("");
+                    setEntryOpen(true);
+                  }}
+                >
+                  {type === "refund" ? "Add Vendor Refund" : "Add Purchase Return"}
+                </Button>
+              )}
+            </>
           )}
-        </div>
-        <div className="flex flex-wrap gap-2">
           {page === "asset-classes" && can("categories") && (
             <Button
               disabled={busy || loading || categoryOpen}
@@ -859,7 +868,7 @@ function CompanyAssets({
       {purchaseBillId && (
         <p className="text-sm text-muted-foreground">
           Choose an asset acquired from this Purchase Bill. Its original acquisition is checked before saving a return
-          draft. Use Find asset to locate its code or serial number.
+          draft.
         </p>
       )}
       {purchaseSourceMismatch && (
