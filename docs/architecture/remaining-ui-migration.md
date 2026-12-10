@@ -11322,3 +11322,11 @@ Remaining / resume point:
   - Safe resume: resolve the runtime 0003 duplicate, run the integration and
     `NEXORA_ASSETS_E2E` specs, deploy the API before the web build (older API
     rejects `event_state`), then check both pages at 1440/768/390px light/dark.
+- Local release (2026-12-10): web build `855TOwGWnRgT0CNXAHGl8` is active on
+  3000/3200 from `tmp/purchase-returns-release/runtime`. The API on 4000 is the
+  previous `bom-warehouse-scope` API release plus only the fixed-assets
+  lifecycle/service and contract overlays (no new migrations). Previews
+  4014/3294 passed readiness before activation. Rollback: the previous launcher
+  and runtime pointers are saved in `tmp/purchase-returns-release/previous-*`.
+  The KPI summary query was run read-only on the local PostgreSQL database
+  (no return/refund events exist yet). Browser review of both pages is pending.
