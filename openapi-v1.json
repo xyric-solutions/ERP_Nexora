@@ -78441,6 +78441,21 @@
           },
           {
             "in": "query",
+            "name": "event_state",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected",
+                "posted"
+              ]
+            }
+          },
+          {
+            "in": "query",
             "name": "source_id",
             "required": false,
             "schema": {
@@ -80214,6 +80229,60 @@
                         "additionalProperties": false
                       }
                     },
+                    "event_summary": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "draft": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "submitted": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "approved": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "rejected": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "posted": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,8})?$"
+                        },
+                        "posted_amount": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,8})?$"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "draft",
+                        "submitted",
+                        "approved",
+                        "rejected",
+                        "posted",
+                        "amount",
+                        "posted_amount"
+                      ],
+                      "additionalProperties": false
+                    },
                     "runs": {
                       "type": "array",
                       "items": {
@@ -80690,6 +80759,21 @@
                 "disposal",
                 "return",
                 "refund"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_state",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected",
+                "posted"
               ]
             }
           },
@@ -81294,6 +81378,21 @@
           },
           {
             "in": "query",
+            "name": "event_state",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected",
+                "posted"
+              ]
+            }
+          },
+          {
+            "in": "query",
             "name": "source_id",
             "required": false,
             "schema": {
@@ -81893,6 +81992,21 @@
           },
           {
             "in": "query",
+            "name": "event_state",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected",
+                "posted"
+              ]
+            }
+          },
+          {
+            "in": "query",
             "name": "source_id",
             "required": false,
             "schema": {
@@ -82371,6 +82485,21 @@
                 "disposal",
                 "return",
                 "refund"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_state",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected",
+                "posted"
               ]
             }
           },

@@ -11301,3 +11301,24 @@ Remaining / resume point:
   It has an **Add Vendor Refund** button and **Cancel vendor refund**; an
   asset-specific refund link still opens the form directly. The spec asserts
   both pages; the e2e run is still pending on the isolated stack.
+- Follow-up (2026-12-10): Purchase Returns and Vendor Refunds are now full
+  work pages like Bills. The title has Add Purchase Return / Add Vendor Refund
+  and Export loaded rows top-left. KPI cards show total, drafts, awaiting
+  approval, posted and posted value, plus refund outstanding for refunds. A
+  filter bar has search, status, supplier, date range and Refresh. The register
+  has reference, asset, date, amount, status and actions. Asset-register
+  filters no longer appear on these pages.
+  - API (additive): `assetQuerySchema.event_state` filters lifecycle events;
+    `GET /api/v1/assets/workspace` returns optional `event_summary` (all-page
+    counts by state, total and posted amounts) when `event_type` is given.
+    OpenAPI regenerated; `api:check` passed. The generated client is unchanged
+    because its types come from contracts.
+  - Verification: typecheck, `build`, `api:check`, scoped ESLint/Prettier and
+    theme audit passed. New assertions in `tests/integration/fixed-assets.test.ts`
+    did not run: fixture setup stops on the committed duplicate runtime migration
+    `0003` (`password_recovery_email` / `small_table_statistics`). That is
+    pre-existing and was left untouched. No browser verification yet; the
+    deployed web (3000) and API (4000) builds predate this change.
+  - Safe resume: resolve the runtime 0003 duplicate, run the integration and
+    `NEXORA_ASSETS_E2E` specs, deploy the API before the web build (older API
+    rejects `event_state`), then check both pages at 1440/768/390px light/dark.

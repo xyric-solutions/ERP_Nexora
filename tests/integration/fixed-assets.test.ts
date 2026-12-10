@@ -572,6 +572,19 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
     expect(detail.asset.status).toBe("returned");
     expect(detail.asset.approved_by).toBeNull();
     expect(detail.schedule.rows).toHaveLength(0);
+    const returns = (state?: "draft" | "posted") =>
+      f.service.workspace(
+        f.maker,
+        assetQuerySchema.parse({ company_id: f.company, search: asset.code, event_type: "return", event_state: state }),
+      );
+    const register = await returns();
+    expect(register.events.map((e) => e.id)).toEqual([returned.id]);
+    expect(register.event_summary).toMatchObject({ total: 1, draft: 0, posted: 1 });
+    expect(Number(register.event_summary?.posted_amount)).toBe(Number(returned.preview.amount));
+    const drafts = await returns("draft");
+    expect(drafts.events).toEqual([]);
+    expect(drafts.event_summary?.total).toBe(1);
+    expect((await f.service.workspace(f.maker, query())).event_summary).toBeUndefined();
   });
   it("rejects a return credit above unit cost and an expected refund before the return", async () => {
     const asset = await f.register((await f.bankAcquisition()).line),

@@ -40,10 +40,6 @@ export function PurchaseAssetReturnsWorkspace({
           </Button>
         )}
       </div>
-      <p className="text-sm text-muted-foreground">
-        Return acquired assets to suppliers or link their posted refunds. Returns for stock and other purchases are a
-        separate workflow.
-      </p>
       <FixedAssetsWorkspace
         page={refund ? "asset-refund" : "asset-return"}
         recordRef={billId ? undefined : recordRef}

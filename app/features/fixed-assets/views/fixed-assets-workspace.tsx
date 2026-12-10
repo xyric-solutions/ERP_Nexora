@@ -160,6 +160,7 @@ function CompanyAssets({
     [message, setMessage] = useState(""),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
+    [eventState, setEventState] = useState(""),
     [categoryFilter, setCategoryFilter] = useState(""),
     [supplierFilter, setSupplierFilter] = useState(""),
     [offset, setOffset] = useState(0),
@@ -196,7 +197,8 @@ function CompanyAssets({
     ),
     registration = ["add-asset", "asset-acquisition"].includes(page),
     // Transfers, Purchase Returns and Vendor Refunds open on their register; the entry form is opened on demand.
-    entryGated = type === "transfer" || (!!purchaseContext && (type === "return" || type === "refund"));
+    purchaseRegister = !!purchaseContext && (type === "return" || type === "refund"),
+    entryGated = type === "transfer" || purchaseRegister;
   const eventType = type ?? (isReport ? reportEvents[report] : undefined),
     query = useCallback(
       (at = offset) =>
@@ -210,6 +212,7 @@ function CompanyAssets({
           ...(status ? { status } : {}),
           ...(categoryFilter ? { category_id: categoryFilter } : {}),
           ...(eventType ? { event_type: eventType } : {}),
+          ...(eventType && eventState ? { event_state: eventState } : {}),
           ...(report === "Verification Exceptions" ? { verification_exceptions: "true" } : {}),
           ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
           ...(eventFrom ? { event_from: eventFrom } : {}),
@@ -237,6 +240,7 @@ function CompanyAssets({
         sort,
         categoryFilter,
         eventType,
+        eventState,
         eventFrom,
         eventTo,
         from,
@@ -535,13 +539,24 @@ function CompanyAssets({
       <>
         <WorkTable
           tableId={`asset-events-${eventType ?? "all"}`}
-          label={eventType === "transfer" ? "Asset transfers" : "Asset lifecycle transactions"}
+          label={
+            purchaseRegister
+              ? eventType === "refund"
+                ? "Vendor refunds"
+                : "Purchase returns"
+              : eventType === "transfer"
+                ? "Asset transfers"
+                : "Asset lifecycle transactions"
+          }
           tools={false}
           paging={false}
         >
           <thead>
             <tr>
-              {["Reference", "Asset", "Type", "Date", "Amount", "Status", "Result", "Actions"].map((label) => (
+              {(purchaseRegister
+                ? ["Reference", "Asset", "Date", "Amount", "Status", "Actions"]
+                : ["Reference", "Asset", "Type", "Date", "Amount", "Status", "Result", "Actions"]
+              ).map((label) => (
                 <th key={label}>{label}</th>
               ))}
             </tr>
@@ -555,17 +570,27 @@ function CompanyAssets({
                     {event.asset_code}
                   </Button>
                 </td>
-                <td>{lifecycleLabels[event.type]}</td>
+                {!purchaseRegister && <td>{lifecycleLabels[event.type]}</td>}
                 <td>{event.date}</td>
                 <td>{moneyLabel(event.preview.amount, dp)}</td>
-                <td>{event.state}</td>
                 <td>
-                  {event.input.type === "verification"
-                    ? event.input.result.replaceAll("_", " ")
-                    : event.input.type === "maintenance"
-                      ? event.input.maintenance_status.replaceAll("_", " ")
-                      : "—"}
+                  {purchaseRegister ? (
+                    <Badge variant="outline" className="capitalize">
+                      {event.state}
+                    </Badge>
+                  ) : (
+                    event.state
+                  )}
                 </td>
+                {!purchaseRegister && (
+                  <td>
+                    {event.input.type === "verification"
+                      ? event.input.result.replaceAll("_", " ")
+                      : event.input.type === "maintenance"
+                        ? event.input.maintenance_status.replaceAll("_", " ")
+                        : "—"}
+                  </td>
+                )}
                 <td>
                   <Button size="sm" variant="outline" onClick={() => setReviewEvent(event)}>
                     Review {event.code}
@@ -591,7 +616,15 @@ function CompanyAssets({
             ))}
             {!workspace?.events.length && (
               <tr>
-                <td colSpan={8}>No lifecycle transactions on this page.</td>
+                <td colSpan={purchaseRegister ? 6 : 8}>
+                  {!purchaseRegister
+                    ? "No lifecycle transactions on this page."
+                    : loading
+                      ? "Loading records…"
+                      : eventType === "refund"
+                        ? "No vendor refunds match these filters. Use Add Vendor Refund to record one."
+                        : "No purchase returns match these filters. Use Add Purchase Return to start one."}
+                </td>
               </tr>
             )}
           </tbody>
@@ -613,6 +646,105 @@ function CompanyAssets({
             Next events
           </Button>
         </div>
+      </>
+    );
+  }
+  /** Purchase Returns / Vendor Refunds work page: KPI cards, filter bar and the register, like Bills. */
+  function purchaseRegisterView() {
+    const summary = workspace?.event_summary,
+      refund = eventType === "refund",
+      count = (value: number | undefined) => (summary ? String(value ?? 0) : "—"),
+      kpis: [string, string][] = [
+        [refund ? "Vendor refunds" : "Purchase returns", count(summary?.total)],
+        ["Drafts", count(summary?.draft)],
+        ["Awaiting approval", summary ? String(summary.submitted + summary.approved) : "—"],
+        ["Posted", count(summary?.posted)],
+        [
+          refund ? "Refunded (posted)" : "Returned value (posted)",
+          summary ? moneyLabel(summary.posted_amount, dp) : "—",
+        ],
+        ...(refund && dashboard
+          ? ([["Refund outstanding", moneyLabel(dashboard.refund_outstanding, dp)]] as [string, string][])
+          : []),
+      ];
+    const resetPage = () => setOffset(0);
+    return (
+      <>
+        <section
+          aria-label={refund ? "Vendor refund summary" : "Purchase return summary"}
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+        >
+          {kpis.map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-border bg-card p-4">
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <p className="mt-2 text-xl font-semibold tabular-nums">{value}</p>
+            </div>
+          ))}
+        </section>
+        <section
+          aria-label={refund ? "Vendor refund filters" : "Purchase return filters"}
+          className="grid items-end gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+        >
+          <Field label="Search">
+            <Input
+              value={search}
+              placeholder="Asset code, name or serial"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Status">
+            <Select
+              value={eventState}
+              placeholder="All statuses"
+              items={["draft", "submitted", "approved", "rejected", "posted"].map((id) => ({
+                id,
+                name: id[0]!.toUpperCase() + id.slice(1),
+              }))}
+              onChange={(e) => {
+                setEventState(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Supplier">
+            <Select
+              value={supplierFilter}
+              placeholder="All suppliers"
+              items={options?.suppliers ?? []}
+              onChange={(e) => {
+                setSupplierFilter(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Date from">
+            <Input
+              type="date"
+              value={eventFrom}
+              onChange={(e) => {
+                setEventFrom(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Date to">
+            <Input
+              type="date"
+              value={eventTo}
+              onChange={(e) => {
+                setEventTo(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Button variant="outline" disabled={busy || loading} onClick={() => setReloadVersion((value) => value + 1)}>
+            Refresh
+          </Button>
+        </section>
+        {eventsTable()}
       </>
     );
   }
@@ -658,8 +790,45 @@ function CompanyAssets({
           <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
           <h1 className="text-page leading-tight font-semibold">{title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Posted acquisition evidence, asset responsibility, and governed lifecycle accounting.
+            {purchaseRegister
+              ? type === "refund"
+                ? "Vendor refunds and credits received against posted purchase returns."
+                : "Assets returned to suppliers against their original Purchase Bills."
+              : "Posted acquisition evidence, asset responsibility, and governed lifecycle accounting."}
           </p>
+          {purchaseRegister && !entryOpen && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {type && can(lifecyclePermissions[type]) && (
+                <Button
+                  disabled={busy || loading}
+                  onClick={() => {
+                    setSelected("");
+                    setEntryOpen(true);
+                  }}
+                >
+                  {type === "refund" ? "Add Vendor Refund" : "Add Purchase Return"}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                disabled={!workspace?.events.length}
+                onClick={() =>
+                  exportCsv(type === "refund" ? "vendor-refunds-page.csv" : "purchase-returns-page.csv", [
+                    ["Reference", "Asset", "Date", "Amount", "Status"],
+                    ...(workspace?.events ?? []).map((event) => [
+                      event.code,
+                      event.asset_code,
+                      event.date,
+                      event.preview.amount,
+                      event.state,
+                    ]),
+                  ])
+                }
+              >
+                Export loaded rows
+              </Button>
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {page === "asset-classes" && can("categories") && (
@@ -683,17 +852,6 @@ function CompanyAssets({
               }}
             >
               Asset Transfer
-            </Button>
-          )}
-          {purchaseContext && (type === "return" || type === "refund") && can(lifecyclePermissions[type]) && (
-            <Button
-              disabled={busy || loading || entryOpen}
-              onClick={() => {
-                setSelected("");
-                setEntryOpen(true);
-              }}
-            >
-              {type === "refund" ? "Add Vendor Refund" : "Add Purchase Return"}
             </Button>
           )}
         </div>
@@ -924,6 +1082,7 @@ function CompanyAssets({
         ))}
       {options &&
         !registration &&
+        !purchaseRegister &&
         page !== "asset-classes" &&
         page !== "asset-policies" &&
         page !== "assets-dashboard" && (
@@ -1064,7 +1223,7 @@ function CompanyAssets({
           ) : !can(lifecyclePermissions[type]) ? (
             <p>Your account can review this workflow but cannot prepare transactions.</p>
           ) : null}
-          {eventsTable()}
+          {purchaseRegister ? !entryOpen && purchaseRegisterView() : eventsTable()}
         </>
       )}
       {page === "depreciation-run" && options && (
