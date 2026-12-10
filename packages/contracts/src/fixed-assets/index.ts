@@ -702,3 +702,17 @@ export type AssetDashboard = z.infer<typeof assetDashboardSchema>;
 export type AssetSources = z.infer<typeof assetSourcesSchema>;
 export type AssetAttachment = z.infer<typeof assetAttachmentSchema>;
 export type AssetAttachmentInput = z.infer<typeof assetAttachmentInputSchema>;
+
+/** Draft removal retains the document and its immutable audit evidence. */
+export const assetDraftDeleteInputSchema = z.strictObject({
+  company_id: z.string().trim().min(1).max(128),
+  expected_version: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  reason: z.string().trim().min(3).max(500),
+});
+export const assetDraftDeleteResultSchema = z.strictObject({
+  id: z.string().min(1),
+  deleted: z.literal(true),
+  version: z.number().int().positive(),
+});
+export type AssetDraftDeleteInput = z.infer<typeof assetDraftDeleteInputSchema>;
+export type AssetDraftDeleteResult = z.infer<typeof assetDraftDeleteResultSchema>;

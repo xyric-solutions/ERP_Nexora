@@ -219,6 +219,7 @@ describe("BankingStatementImport", () => {
     expect(container.textContent).toContain("Search");
     expect(container.textContent).toContain("Download Excel template");
     expect(container.textContent).toContain("Download CSV template");
+    expect(container.textContent).toContain("Account is optional: enter the supplier, customer or other bank name");
     expect(container.textContent).toContain("No parsed statement rows are available");
     expect(container.querySelector('[aria-label="Company"]')).toBeNull();
     for (const heading of [
@@ -389,6 +390,7 @@ describe("BankingStatementImport", () => {
       (button) => button.textContent?.trim() === "Edit mapping",
     );
     await act(async () => editMapping?.click());
+    change("Mapping date format", "dd-MM-yyyy");
     change("Header row", "2");
     change("Mapping profile name", "Bank A native export");
     const saveMapping = [...container.querySelectorAll("button")].find(
@@ -401,7 +403,7 @@ describe("BankingStatementImport", () => {
       detail.id,
       expect.objectContaining({
         expected_version: 2,
-        mapping: expect.objectContaining({ header_row: 2 }),
+        mapping: expect.objectContaining({ header_row: 2, date_format: "dd-MM-yyyy" }),
         save_profile: { name: "Bank A native export" },
       }),
       "csrf-token",
@@ -428,6 +430,47 @@ describe("BankingStatementImport", () => {
       "csrf-token",
       expect.stringMatching(/^web-bank-statement-line-/),
     );
+  });
+
+  it.each(["12-04-2026", ""])("shows the original invalid date %s so the mapping can be corrected", async (value) => {
+    harness.client.statementImport.mockResolvedValue({
+      ...detail,
+      state: "draft",
+      counts: { ...detail.counts, valid: 0, error: 1 },
+      mapping_snapshot: {
+        ...detail.mapping_snapshot,
+        columns: { ...detail.mapping_snapshot.columns, date: " DATE " },
+      },
+      lines: [
+        {
+          ...detail.lines[0],
+          transaction_date: null,
+          raw_row: { Date: value },
+          validation_state: "error",
+          issues: [{ code: "DATE_INVALID", severity: "error", field: "date", message: "Invalid transaction date." }],
+        },
+      ],
+    });
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    expect(container.textContent).toContain(`File value: ${value || "Blank"}`);
+    const fixMapping = [...container.querySelectorAll("button")].find((button) => button.textContent === "Fix mapping");
+    expect(fixMapping).toBeDefined();
+    await act(async () => fixMapping?.click());
+    expect(container.querySelector('[aria-label="Mapping date format"]')).not.toBeNull();
+    expect(harness.client.updateStatementLine).not.toHaveBeenCalled();
+    expect(
+      [...container.querySelectorAll("button")].find((button) => button.textContent === "Post and Close")?.disabled,
+    ).toBe(true);
   });
 
   it("keeps finalization unavailable when the authenticated user lacks that permission", async () => {

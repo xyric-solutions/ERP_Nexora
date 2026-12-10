@@ -82,7 +82,7 @@ export function computeMaintenanceTotal(labour: string, parts: string): string |
 /* ---------------------------------------------------------------- Shared queries */
 
 export const fleetCompaniesSchema = z.strictObject({
-  items: z.array(z.strictObject({ id: identity, code: z.string(), name: z.string() })),
+  items: z.array(z.strictObject({ id: identity, code: z.string(), name: z.string(), base_currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional() })),
 });
 export type FleetCompanies = z.infer<typeof fleetCompaniesSchema>;
 

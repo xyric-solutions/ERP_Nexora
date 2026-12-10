@@ -308,6 +308,19 @@ export const updateBankStatementLineRequestSchema = z
 export const validateBankStatementImportRequestSchema = z.strictObject({ expected_version: version });
 export const finalizeBankStatementImportRequestSchema = z.strictObject({ expected_version: version });
 
+export const deleteBankStatementImportRequestSchema = z.strictObject({
+  expected_version: version,
+  reason: z.string().trim().min(3).max(500),
+});
+
+export const bankStatementImportDeletionResultSchema = z.strictObject({
+  id: identifier,
+  deleted: z.literal(true),
+  version,
+  audit_event_id: identifier,
+  replayed: z.boolean(),
+});
+
 export const bankStatementImportMutationResultSchema = z.strictObject({
   id: identifier,
   state: bankStatementImportStateSchema,
@@ -339,4 +352,6 @@ export type UpdateBankStatementLineRequest = z.infer<typeof updateBankStatementL
 export type ValidateBankStatementImportRequest = z.infer<typeof validateBankStatementImportRequestSchema>;
 export type FinalizeBankStatementImportRequest = z.infer<typeof finalizeBankStatementImportRequestSchema>;
 export type BankStatementImportMutationResult = z.infer<typeof bankStatementImportMutationResultSchema>;
+export type DeleteBankStatementImportRequest = z.infer<typeof deleteBankStatementImportRequestSchema>;
+export type BankStatementImportDeletionResult = z.infer<typeof bankStatementImportDeletionResultSchema>;
 export type BankStatementTemplateFormat = z.infer<typeof bankStatementTemplateFormatSchema>;

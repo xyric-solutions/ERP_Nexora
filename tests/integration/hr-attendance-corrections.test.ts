@@ -402,16 +402,19 @@ run("Live Attendance Corrections", () => {
     await act(made.result.id, "hr_reject", admin, { override_self_approval: true });
     expect((await detail(made.result.id)).history[0]?.override_event_id).toBeTruthy();
   });
-  it("honors locked periods without rewriting evidence or creating audit side effects", async () => {
+  it("allows removal of an unsubmitted correction draft in a locked month while blocking submission", async () => {
     const made = await create();
     await pool.query(
       "insert into hr_attendance_period (tenant_id,id,company_id,month,state,opened_by,locked_by,locked_at,source_hash) values ($1,$2,$3,date_trunc('month',$4::date),'locked','r06.maker','r06.checker',now(),'correction-lock')",
       [sourceTestTenantId, "correction-period-" + randomUUID(), f.companyId, f.today],
     );
     const d = await detail(made.result.id);
-    expect(d.allowed_actions).toEqual([]);
+    expect(d.allowed_actions).toEqual(["cancel"]);
     expect(d.evidence?.period_locked).toBe(true);
     await expect(act(made.result.id, "submit")).rejects.toMatchObject({ status: 403 });
     expect((await detail(made.result.id)).version).toBe(1);
+    await act(made.result.id, "cancel");
+    expect((await detail(made.result.id)).status).toBe("cancelled");
+    expect((await detail(made.result.id)).history[0]?.action).toBe("cancel");
   });
 });

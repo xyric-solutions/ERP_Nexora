@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import {
+  assetDraftDeleteInputSchema,
+  assetDraftDeleteResultSchema,
+  type AssetDraftDeleteInput,
   assetCategoryInputSchema,
   assetAssignmentSchema,
   assetCategorySchema,
@@ -269,7 +272,7 @@ export class SourceAssetRepository {
   }
   async assetsByIds(client: PoolClient, tenant: string, company: string, ids: string[], lock = false) {
     const result = await client.query(
-      `select ${assetProjection} from fixed_asset_record where tenant_id=$1 and company_id=$2 and id=any($3::text[]) order by id ${lock ? "for update" : ""}`,
+      `select ${assetProjection} from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 and id=any($3::text[]) order by id ${lock ? "for update" : ""}`,
       [tenant, company, ids],
     );
     return result.rows.map((row) => fixedAssetSchema.parse(row));
@@ -303,7 +306,7 @@ export class SourceAssetRepository {
   async asset(client: PoolClient, tenant: string, company: string, id: string, lock = false): Promise<FixedAsset> {
     const row = (
       await client.query(
-        `select ${assetProjection} from fixed_asset_record where tenant_id=$1 and company_id=$2 and id=$3 ${lock ? "for update" : ""}`,
+        `select ${assetProjection} from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3 ${lock ? "for update" : ""}`,
         [tenant, company, id],
       )
     ).rows[0];
@@ -860,9 +863,127 @@ export class SourceAssetRepository {
         }),
     );
   }
+  deleteDraft(
+    context: AssetActorContext,
+    entity: "record" | "event" | "depreciation_run",
+    id: string,
+    raw: AssetDraftDeleteInput,
+    key: string,
+  ) {
+    const input = assetDraftDeleteInputSchema.parse(raw),
+      company = input.company_id;
+    // Event subtypes retain the authority used to create the draft; resolve it in a read-scoped transaction.
+    const resolve =
+      entity === "event"
+        ? this.transaction(context, company, "read", false, async (client) => {
+            const row = (
+              await client.query<{ type: string }>(
+                "select type from fixed_asset_event where tenant_id=$1 and company_id=$2 and id=$3",
+                [context.tenantId, company, id],
+              )
+            ).rows[0];
+            if (!row) reject("The asset event was not found.", "NOT_FOUND", 404);
+            const actions: Record<string, string> = {
+              transfer: "transfer",
+              maintenance: "maintain",
+              verification: "maintain",
+              impairment: "impair",
+              disposal: "dispose",
+              return: "return",
+              refund: "return",
+            };
+            return actions[row.type]!;
+          })
+        : Promise.resolve(entity === "record" ? "edit" : "depreciate");
+    return resolve.then((action) =>
+      this.transaction(context, company, action, true, (client) =>
+        this.idempotent(
+          client,
+          context,
+          company,
+          key,
+          { op: "draft.delete", entity, id, input },
+          assetDraftDeleteResultSchema,
+          async () => {
+            const table =
+              entity === "record"
+                ? "fixed_asset_record"
+                : entity === "event"
+                  ? "fixed_asset_event"
+                  : "fixed_asset_depreciation_run";
+            const before = (
+              await client.query<{
+                version: number;
+                status?: string;
+                state?: string;
+                source_line_id?: string;
+                details?: unknown;
+                [key: string]: unknown;
+              }>(
+                `select * from ${table} where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null for update`,
+                [context.tenantId, company, id],
+              )
+            ).rows[0];
+            if (!before) reject("The asset draft was not found.", "NOT_FOUND", 404);
+            if (before.version !== input.expected_version)
+              reject("The asset draft changed. Refresh before deleting.", "VERSION_CONFLICT", 412);
+            if ((before.status ?? before.state) !== "draft") reject("Only a draft can be deleted.", "DRAFT_REQUIRED");
+            if (entity === "record") {
+              // Serialize with acquisition allocation and posted-source reversal workflows.
+              const journal = (
+                await client.query<{ journal_id: string }>(
+                  "select journal_id from journal_line where tenant_id=$1 and id=$2",
+                  [context.tenantId, before.source_line_id],
+                )
+              ).rows[0];
+              await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+                `fixed-asset-source-journal:${context.tenantId}:${company}:${journal?.journal_id}`,
+              ]);
+              await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+                `fixed-asset-source:${context.tenantId}:${before.source_line_id}`,
+              ]);
+              if (
+                (
+                  await client.query(
+                    `select 1 from fixed_asset_event where tenant_id=$1 and company_id=$2 and asset_id=$3 and deleted_at is null
+          union all select 1 from fixed_asset_depreciation_run r where r.tenant_id=$1 and r.company_id=$2 and r.deleted_at is null and exists(select 1 from jsonb_array_elements(r.details) d where d->>'asset_id'=$3) limit 1`,
+                    [context.tenantId, company, id],
+                  )
+                ).rowCount
+              )
+                reject(
+                  "Delete the dependent asset drafts first. Asset lifecycle history must be retained.",
+                  "DRAFT_IN_USE",
+                );
+            }
+            if (
+              entity === "event" &&
+              (
+                await client.query(
+                  "select 1 from fixed_asset_event where tenant_id=$1 and company_id=$2 and input->>'return_event_id'=$3 and deleted_at is null limit 1",
+                  [context.tenantId, company, id],
+                )
+              ).rowCount
+            )
+              reject("A refund still uses this return event.", "DRAFT_IN_USE");
+            if (entity === "depreciation_run" && before.lifecycle_event_id)
+              reject("This run belongs to a lifecycle event.", "DRAFT_IN_USE");
+            const after = (
+              await client.query(
+                `update ${table} set deleted_at=clock_timestamp(),deleted_by=$4,delete_reason=$5,version=version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3 returning to_jsonb(${table}) as snapshot`,
+                [context.tenantId, company, id, context.actor.userId, input.reason],
+              )
+            ).rows[0].snapshot;
+            await this.audit(client, context, company, id, "deleted", input.reason, before, after);
+            return { id, deleted: true, version: before.version + 1 };
+          },
+        ),
+      ),
+    );
+  }
   assetScope(tenant: string, query: AssetQuery) {
     const parameters: unknown[] = [tenant, query.company_id],
-      clauses = ["tenant_id=$1", "company_id=$2"];
+      clauses = ["deleted_at is null", "tenant_id=$1", "company_id=$2"];
     const filter = (sql: string, value: unknown) => {
       parameters.push(value);
       clauses.push(sql.replace("?", `$${parameters.length}`));

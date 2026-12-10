@@ -74,7 +74,7 @@ export type ProcurementContext = ReferenceMasterContext;
 /** The purchase directory filter, shared by the list and its count. Uses `d` and `s` from `documentJoins`. */
 function purchaseFilter(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
   return {
-    filter: `d.tenant_id=$1 and d.company_id=$2 and ($3::text is null or d.kind=$3) and ($4::text is null or d.state=$4)
+    filter: `d.tenant_id=$1 and d.company_id=$2 and not exists(select 1 from procurement_change deleted where(deleted.tenant_id,deleted.company_id,deleted.entity_id)=(d.tenant_id,d.company_id,d.id) and deleted.entity_type='document' and deleted.action='delete') and ($3::text is null or d.kind=$3) and ($4::text is null or d.state=$4)
        and (d.code ilike $5 escape '\\' or d.reference ilike $5 escape '\\' or s.name ilike $5 escape '\\')
        and ($6::text is null or d.supplier_id=$6)
        and ($7::date is null or d.document_date>=$7) and ($8::date is null or d.document_date<=$8)
@@ -135,7 +135,7 @@ const documentProjection = `d.id,d.company_id,d.kind,d.code,d.supplier_id,d.appr
 const documentJoins = `from procurement_document d left join procurement_supplier s on s.tenant_id=d.tenant_id and s.company_id=d.company_id and s.id=d.supplier_id
  left join security_user_account approver on approver.tenant_id=d.tenant_id and approver.id=d.approver_id
  left join procurement_document source on source.tenant_id=d.tenant_id and source.company_id=d.company_id and source.id=d.source_id
- left join lateral (select op.id,case when exists(select 1 from finance_subledger_operation r where r.tenant_id=op.tenant_id and r.company_id=op.company_id and r.type='reversal' and r.state='posted' and r.payload->>'operation_id'=op.id) then 'reversed' else op.state end as state,op.journal_id from finance_subledger_operation op where op.tenant_id=d.tenant_id and op.company_id=d.company_id and op.payload->>'source_document_id'=d.id and op.type in ('recognition','purchase_payment') order by (op.state='posted') desc,op.created_at limit 1) financial on true`;
+ left join lateral (select op.id,case when exists(select 1 from finance_subledger_operation r where r.tenant_id=op.tenant_id and r.company_id=op.company_id and r.type='reversal' and r.state='posted' and r.payload->>'operation_id'=op.id) then 'reversed' else op.state end as state,op.journal_id from finance_subledger_operation op where op.deleted_at is null and op.tenant_id=d.tenant_id and op.company_id=d.company_id and op.payload->>'source_document_id'=d.id and op.type in ('recognition','purchase_payment') order by (op.state='posted') desc,op.created_at limit 1) financial on true`;
 
 export class SourceProcurementRepository {
   constructor(
@@ -455,6 +455,15 @@ export class SourceProcurementRepository {
   }
   get(context: ProcurementContext, company: string, id: string) {
     return this.transaction(context, company, "procurement.document.read", false, async (client) => {
+      if (
+        (
+          await client.query(
+            "select 1 from procurement_change where tenant_id=$1 and company_id=$2 and entity_type='document' and entity_id=$3 and action='delete'",
+            [context.tenantId, company, id],
+          )
+        ).rowCount
+      )
+        fail("The Purchase record was not found in this company.", "PURCHASE_NOT_FOUND", 404);
       const record = await this.load(client, context.tenantId, company, id, true);
       if (["payment", "multi_payment"].includes(record.kind)) return record;
       const approver = await this.requestApprover(client, context.tenantId, company, id);
@@ -517,7 +526,7 @@ export class SourceProcurementRepository {
         union all
         select child.id,child.kind,child.state,child.source_id,f.depth+1 from flow f
         join procurement_document child on child.tenant_id=$1 and child.company_id=$2 and child.source_id=f.id
-        where f.depth<5 and child.kind in ('rfq','order','receipt','bill')
+        where f.depth<5 and child.kind in ('rfq','order','receipt','bill') and not exists(select 1 from procurement_change deleted where(deleted.tenant_id,deleted.company_id,deleted.entity_id)=(child.tenant_id,child.company_id,child.id) and deleted.entity_type='document' and deleted.action='delete')
       )`;
       const counts = await client.query(
         `${tree} select kind,count(*)::integer as total,
@@ -1772,11 +1781,28 @@ export class SourceProcurementRepository {
       const expected =
         parsed.action === "submit"
           ? ["draft", "rejected"]
-          : parsed.action === "cancel"
-            ? ["draft", "rejected", "submitted"]
-            : ["submitted"];
+          : parsed.action === "delete"
+            ? ["draft"]
+            : parsed.action === "cancel"
+              ? ["draft", "rejected", "submitted"]
+              : ["submitted"];
       if (!expected.includes(before.state))
         fail("This action is not available in the current Purchase state.", "PURCHASE_STATE_CONFLICT");
+      if (
+        parsed.action === "delete" &&
+        (
+          await client.query(
+            `select 1 from procurement_document
+          where tenant_id=$1 and company_id=$2 and source_id=$3 and state<>'cancelled'
+          union all select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2
+          and payload->>'source_document_id'=$3 and deleted_at is null
+          union all select 1 from inventory_stock_operation where tenant_id=$1 and company_id=$2
+          and payload->>'source_id'=$3 and state not in('cancelled','reversed') limit 1`,
+            [context.tenantId, parsed.company_id, id],
+          )
+        ).rowCount
+      )
+        fail("Resolve linked documents before deleting this Purchase draft.", "PURCHASE_DOCUMENT_LINKED");
       let override: string | null = null;
       const makers = [
         ...new Set([
@@ -1841,9 +1867,13 @@ export class SourceProcurementRepository {
           ? await reserveBudgetPurchase(client, context.tenantId, parsed.company_id, id, context.actor.userId)
           : [];
       const instance = await this.workflow(client, context, before, parsed.action, reason);
-      const state = { submit: "submitted", approve: "approved", reject: "rejected", cancel: "cancelled" }[
-        parsed.action
-      ];
+      const state = {
+        submit: "submitted",
+        approve: "approved",
+        reject: "rejected",
+        cancel: "cancelled",
+        delete: "cancelled",
+      }[parsed.action];
       await client.query(
         "update procurement_document set state=$4,row_version=row_version+1,updated_by=$5,updated_at=clock_timestamp(),approval_instance_id=coalesce($6,approval_instance_id),approver_id=$7 where tenant_id=$1 and company_id=$2 and id=$3",
         [context.tenantId, parsed.company_id, id, state, context.actor.userId, instance, approverId],

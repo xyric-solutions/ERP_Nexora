@@ -1,3 +1,5 @@
+import { deleteFinancialDraft } from "../draft-deletion.js";
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -202,6 +204,16 @@ const sum = (values: string[]) =>
   );
 
 export class SourceBankTransferRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return deleteFinancialDraft(this.pool, context, "transfer", id, input, key, correlation);
+  }
+
   constructor(
     private readonly pool: Pool,
     private readonly finance = new FinancePostingService(),
@@ -278,7 +290,7 @@ export class SourceBankTransferRepository {
   }
   private async header(client: PoolClient, context: BankingActorContext, id: string, lock = false) {
     const result = await client.query<TransferHeaderRow>(
-      `select *,posting_date::text as posting_date,value_date::text as value_date from bank_transfer where tenant_id=$1 and id=$2${lock ? " for update" : ""}`,
+      `select *,posting_date::text as posting_date,value_date::text as value_date from bank_transfer where deleted_at is null and tenant_id=$1 and id=$2${lock ? " for update" : ""}`,
       [context.tenantId, id],
     );
     const row = result.rows[0];
@@ -1562,7 +1574,7 @@ export class SourceBankTransferRepository {
         }[query.sort_by];
       values.push(query.limit + 1, Number.isSafeInteger(start) && start >= 0 ? start : 0);
       const rows = await client.query<TransferHeaderRow>(
-          `select *,posting_date::text as posting_date,value_date::text as value_date from bank_transfer where ${filters.join(" and ")} order by bank_transfer.${sort} ${query.sort_direction},id ${query.sort_direction} limit $${values.length - 1} offset $${values.length}`,
+          `select *,posting_date::text as posting_date,value_date::text as value_date from bank_transfer where deleted_at is null and ${filters.join(" and ")} order by bank_transfer.${sort} ${query.sort_direction},id ${query.sort_direction} limit $${values.length - 1} offset $${values.length}`,
           values,
         ),
         page = rows.rows.slice(0, query.limit),

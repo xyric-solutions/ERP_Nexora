@@ -161,8 +161,14 @@ describe("Persistent company Budget management", () => {
     expect(loaded.history).toHaveLength(1);
     expect(loaded.record.plan_code).toMatch(/^BGT-\d{3,}$/);
     await expectAssistantEvidence(
-      { budget: repo }, actor(), f.company, `What is the total of budget ${d.record.plan_code}?`,
-      "budget-version", d.record.id, "Total: USD 100.01", async (id) => (await repo.detail(actor(), f.company, id)).record,
+      { budget: repo },
+      actor(),
+      f.company,
+      `What is the total of budget ${d.record.plan_code}?`,
+      "budget-version",
+      d.record.id,
+      "Total: USD 100.01",
+      async (id) => (await repo.detail(actor(), f.company, id)).record,
     );
   });
   it("replays identical mutations and rejects different input under the same key", async () => {
@@ -537,7 +543,8 @@ describe("Persistent company Budget management", () => {
   });
   it("applies balanced transfers only after an independent decision and preserves original allocations", async () => {
     const calendar = `future-${f.company}`;
-    const fromPeriod = `${calendar}-1`, toPeriod = `${calendar}-2`;
+    const fromPeriod = `${calendar}-1`,
+      toPeriod = `${calendar}-2`;
     await db.pool.query(
       `insert into fiscal_calendar(id,tenant_id,company_id,year,period_start,period_end,status)
        select $1,$2,$3,extract(year from current_date)::int+1,
@@ -672,5 +679,85 @@ describe("Persistent company Budget management", () => {
       await c.query("rollback");
       c.release();
     }
+  });
+  it("draft deletion retains allocations and excludes deleted versions from active reports", async () => {
+    const d = await draft(),
+      id = d.record.id,
+      input = { company_id: f.company, expected_version: d.record.version, reason: "Discard unused synthetic budget" },
+      key = randomUUID();
+    await expect(
+      repo.deleteDraft({ ...actor(), realActorId: "r06.checker" }, id, input, randomUUID(), randomUUID()),
+    ).rejects.toMatchObject({ code: "IMPERSONATION_RESTRICTED" });
+    await expect(
+      repo.deleteDraft(actor(), id, { ...input, expected_version: 99 }, randomUUID(), randomUUID()),
+    ).rejects.toMatchObject({ status: 412 });
+    await expect(
+      repo.deleteDraft(actor(), id, { ...input, company_id: "other-company" }, randomUUID(), randomUUID()),
+    ).rejects.toMatchObject({ code: "COMPANY_ACCESS_DENIED" });
+    const child = await repo.createVersion(
+      actor(),
+      budgetVersionInputSchema.parse({
+        company_id: f.company,
+        plan_id: d.record.plan_id,
+        parent_id: id,
+        name: "Dependent draft",
+        kind: "revision",
+        reason: "Synthetic parent dependency",
+        lines: [
+          {
+            account_id: f.policy.expense_account_id,
+            allocations: [{ period_id: `period-${f.company}-9`, amount: "100.01" }],
+          },
+        ],
+      }),
+      randomUUID(),
+      randomUUID(),
+    );
+    await expect(repo.deleteDraft(actor(), id, input, randomUUID(), randomUUID())).rejects.toMatchObject({
+      code: "DRAFT_IN_USE",
+    });
+    await repo.deleteDraft(
+      actor(),
+      child.record.id,
+      { ...input, expected_version: child.record.version },
+      randomUUID(),
+      randomUUID(),
+    );
+    const removed = await repo.deleteDraft(actor(), id, input, key, randomUUID());
+    expect(await repo.deleteDraft(actor(), id, input, key, randomUUID())).toEqual(removed);
+    await expect(
+      repo.deleteDraft(actor(), id, { ...input, reason: "Changed retry input" }, key, randomUUID()),
+    ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(repo.detail(actor(), f.company, id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      db.pool.query(
+        "update budget_version set deleted_at=null,deleted_by=null,delete_reason=null,version=version+1 where tenant_id=$1 and company_id=$2 and id=$3",
+        [f.tenant, f.company, id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(
+      (await repo.directory(actor(), budgetQuerySchema.parse({ company_id: f.company }))).versions.some(
+        (v) => v.id === id,
+      ),
+    ).toBe(false);
+    expect(
+      (
+        await db.pool.query("select count(*)::int as n from budget_line where tenant_id=$1 and version_id=$2", [
+          f.tenant,
+          id,
+        ])
+      ).rows[0].n,
+    ).toBeGreaterThan(0);
+    const submitted = await draft();
+    const approvedVersion = await approved(submitted);
+    await expect(
+      repo.deleteDraft(
+        actor(),
+        approvedVersion.record.id,
+        { ...input, expected_version: approvedVersion.record.version },
+        randomUUID(),
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: "DRAFT_REQUIRED" });
   });
 });

@@ -402,8 +402,10 @@ export class SourceFleetRepository {
   companies(context: FleetContext) {
     const permission = "fleet.vehicle.read";
     return this.transaction(context, null, permission, false, async (client) => {
-      const result = await client.query<{ id: string; code: string; name: string }>(
-        `${companyAuthority} order by company.code,company.id limit 201`,
+      const result = await client.query<{ id: string; code: string; name: string; base_currency: string | null }>(
+        `select scoped.*,profile.base_currency from (${companyAuthority}) scoped
+         left join company_currency_profile profile on profile.tenant_id=$1 and profile.company_id=scoped.id
+         order by scoped.code,scoped.id limit 201`,
         [context.tenantId, context.actor.userId, null, permission],
       );
       if (result.rows.length > 200) fail("Narrow your company access before loading Fleet.", "COMPANY_DIRECTORY_LIMIT");

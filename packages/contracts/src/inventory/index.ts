@@ -243,6 +243,7 @@ export const updateStockTransferInputSchema = stockTransferInputSchema.safeExten
   expected_version: z.number().int().positive(),
 });
 export const stockTransferSchema = transferFields.omit({ expected_version: true, lines: true }).extend({
+  created_by: identity.optional(),
   from_location_name: z.string().nullable().optional(),
   from_project_name: z.string().nullable().optional(),
   to_location_name: z.string().nullable().optional(),
@@ -270,6 +271,19 @@ export const stockTransferDirectorySchema = z.strictObject({
   next_cursor: z.string().nullable(),
 });
 export const stockTransferMutationSchema = z.strictObject({ record: stockTransferSchema, audit_event_id: identity });
+export const deleteStockTransferInputSchema = z.strictObject({
+  company_id: identity,
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(3).max(500),
+});
+export const stockTransferDeletionSchema = z.strictObject({
+  id: identity,
+  version: z.number().int().positive(),
+  deleted: z.literal(true),
+  audit_event_id: identity,
+});
+export type DeleteStockTransferInput = z.infer<typeof deleteStockTransferInputSchema>;
+export type StockTransferDeletion = z.infer<typeof stockTransferDeletionSchema>;
 export type WarehouseInput = z.infer<typeof warehouseInputSchema>;
 export type Warehouse = z.infer<typeof warehouseSchema>;
 export type WarehouseDirectory = z.infer<typeof warehouseDirectorySchema>;

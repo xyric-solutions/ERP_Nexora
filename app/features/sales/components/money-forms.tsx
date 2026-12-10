@@ -424,7 +424,11 @@ function MoneyDocBody({
 
         <Section title="Payment details">
           <div className="grid gap-3 p-4 sm:grid-cols-2">
-            {input.customerId ? (
+            <PaymentFields
+              payment={input}
+              errors={errors}
+              onChange={update}
+              currencyField={input.customerId ? (
               <CurrencyFields
                 value={{ currency: input.currency, fxRate: input.fxRate }}
                 errors={errors}
@@ -436,10 +440,6 @@ function MoneyDocBody({
                 }
               />
             ) : null}
-            <PaymentFields
-              payment={input}
-              errors={errors}
-              onChange={update}
               amountHint={
                 original
                   ? `Up to ${docMoney(returnableOf(state, original), original)} of ${original.code}.`

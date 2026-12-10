@@ -49,7 +49,7 @@ export function validateJournalLines(lines: readonly JournalLineInput[], decimal
     const debitValue = parseJournalAmount(line.debit || "0", decimalPlaces);
     const creditValue = parseJournalAmount(line.credit || "0", decimalPlaces);
     if (debitValue === null || creditValue === null) {
-      errors.push(`Line ${lineNumber}: use no more than ${decimalPlaces} base-currency decimal places.`);
+      errors.push(`Line ${lineNumber}: use no more than ${decimalPlaces} transaction-currency decimal places.`);
       return;
     }
     if (!((debitValue > 0n && creditValue === 0n) || (creditValue > 0n && debitValue === 0n)))

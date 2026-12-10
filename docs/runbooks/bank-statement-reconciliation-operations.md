@@ -12,7 +12,7 @@ data.
    `isolated`, `provision` or `reconciliation` database.
 2. Apply the repository source migrations with the normal database migration
    command only after confirming the target. The Banking readiness check requires
-   Security 18, Finance 29 and Platform 10.
+   Security 19, Finance 47 and Platform 11.
 3. Confirm that Shoaib already has active company access and tenant-scoped
    `super_administrator` approval-override authority. BR-12 does not create or
    broaden that global role.
@@ -48,6 +48,20 @@ explicitly authorized.
 
 ## Parser and upload limits
 
+### Deleting an unwanted draft
+
+Refresh the Import Statement register, choose the trash action beside a **Draft**
+row, then confirm **Delete draft statement**. The action requires the scoped
+`banking.statement_import.update` permission and Finance migration 47, together
+with the matching API release. It removes the draft from active lists while
+retaining its file, rows and audit history. Validated/finalized imports and
+imports linked to a reconciliation are protected. A version conflict requires
+reloading the register before trying again.
+
+An HTTP 404 for the DELETE request can indicate that the web build exposes a
+feature missing from the deployed API. Verify the active runtime and migration
+head; testing source code or a mocked browser alone does not verify deployment.
+
 ### Preparing an upload
 
 Select the bank, enter **Statement Ref. No.**, choose a file, then select
@@ -56,11 +70,29 @@ retained so the reference can be entered without choosing the attachment again.
 Use **Download Excel template** or **Download CSV template** for the standard
 headers. Select **Standard columns** when using these templates.
 
+Both in-app downloads include two editable examples dated on the download day:
+a debit with Payment 100.00 and a credit with Receipt 200.00. Replace these
+examples with the actual bank statement rows before uploading. Excel uses native
+date cells; CSV examples use the unambiguous `yyyy-MM-dd` format (for example
+`2026-12-04`), accepted with every Date Format selection.
+
 Use one bank account and its currency per file. In Excel, keep the worksheet name
 `Statement` and headers on row 1. Native Excel dates support both the 1900 and
 1904 date systems and ISO date values. For CSV and other text dates, select the
-matching Date Format. Blank formatted Excel rows are ignored; file, row and
+matching Date Format. For Excel-exported dates such as `04-12-26`, choose
+**dd-MM-yyyy / dd-MM-yy (2000–2099)**. This explicit day-first mapping accepts
+two-digit years in the fixed range 2000–2099; use four-digit years for older
+dates. No rolling century pivot or day/month guessing is used. Dates without
+separators, such as `4122026`, must be corrected in the source file.
+Blank formatted Excel rows are ignored; file, row and
 decompression safety limits still apply.
+
+`DATE_INVALID` means the mapped Date is blank, is not a valid calendar date, or
+does not match the selected text format. Correct the Date column/format and
+re-upload, or select **Edit mapping**, change **Date format**, then **Save mapping**
+to reparse an existing draft from its original file. The preview displays the
+original file value when a date cannot be parsed. Then select **Validate Statement**.
+Dates are never filled in for uploaded bank transactions.
 
 | Statement column | Meaning |
 | --- | --- |
@@ -68,7 +100,7 @@ decompression safety limits still apply.
 | Payment | Positive amount leaving the selected bank |
 | Receipt | Positive amount entering the selected bank |
 | Transaction Type | Descriptive payment, receipt, transfer in or transfer out text |
-| Account | Descriptive counterparty or other bank name |
+| Account | Optional descriptive name, for example `ABC Supplies`, `XYZ Customer` or `HBL Current Account`; leave blank if unknown |
 | Payment Mode | Descriptive method such as bank transfer, cheque or wire |
 | Ref No. | Transaction reference, separate from the whole statement reference |
 | Detail | Transaction narration or description |

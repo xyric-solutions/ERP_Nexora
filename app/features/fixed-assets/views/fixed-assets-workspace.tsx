@@ -1,4 +1,5 @@
 "use client";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AssetCategory,
@@ -184,6 +185,7 @@ function CompanyAssets({
   const purchaseSourceMismatch =
     !!purchaseBillId && !!selectedDetail && selectedDetail.source.purchase_document_id !== purchaseBillId;
   const detail = purchaseSourceMismatch ? null : selectedDetail;
+  const [reloadVersion, setReloadVersion] = useState(0);
   const token = useRef(0),
     type = lifecyclePages[page],
     isReport = ["asset-reports", "asset-lease-reports", "asset-register-report", "asset-depreciation-report"].includes(
@@ -281,7 +283,7 @@ function CompanyAssets({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [load]);
+  }, [load, reloadVersion]);
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
@@ -487,6 +489,26 @@ function CompanyAssets({
                 <Button size="sm" variant="outline" onClick={() => goto("asset-detail", row.id)}>
                   Open {row.code}
                 </Button>
+                {row.status === "draft" && can("edit") && (
+                  <DraftDeleteButton
+                    label={`Delete draft ${row.code}`}
+                    disabled={busy}
+                    description="Remove this registration from active assets and release its acquisition reservation. Source evidence and audit history will be retained."
+                    onDelete={async () => {
+                      await api.deleteFixedAsset(
+                        row.id,
+                        { company_id: company, expected_version: row.version, reason: "Draft deleted by user" },
+                        csrfToken(),
+                        `asset-delete:${row.id}:${row.version}`,
+                      );
+                      if (selected === row.id) {
+                        setSelected("");
+                        setDetail(null);
+                      }
+                      setReloadVersion((value) => value + 1);
+                    }}
+                  />
+                )}
               </td>
             </tr>
           ))}
@@ -543,6 +565,22 @@ function CompanyAssets({
                   <Button size="sm" variant="outline" onClick={() => setReviewEvent(event)}>
                     Review {event.code}
                   </Button>
+                  {event.state === "draft" && can(lifecyclePermissions[event.type]) && (
+                    <DraftDeleteButton
+                      label={`Delete draft ${event.code}`}
+                      disabled={busy}
+                      onDelete={async () => {
+                        await api.deleteFixedAssetEvent(
+                          event.id,
+                          { company_id: company, expected_version: event.version, reason: "Draft deleted by user" },
+                          csrfToken(),
+                          `asset-event-delete:${event.id}:${event.version}`,
+                        );
+                        setReviewEvent(null);
+                        setReloadVersion((value) => value + 1);
+                      }}
+                    />
+                  )}
                 </td>
               </tr>
             ))}
@@ -612,9 +650,7 @@ function CompanyAssets({
     <div className="min-w-0 space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-muted-foreground">
-            Base currency: {options?.base_currency}
-          </p>
+          <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
           <h1 className="text-page leading-tight font-semibold">{title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Posted acquisition evidence, asset responsibility, and governed lifecycle accounting.
@@ -1116,6 +1152,22 @@ function CompanyAssets({
                     <Button size="sm" variant="outline" onClick={() => setReviewRun(run)}>
                       Review {run.code}
                     </Button>
+                    {run.state === "draft" && !run.lifecycle_event_id && can("depreciate") && (
+                      <DraftDeleteButton
+                        label={`Delete draft ${run.code}`}
+                        disabled={busy}
+                        onDelete={async () => {
+                          await api.deleteFixedAssetDepreciation(
+                            run.id,
+                            { company_id: company, expected_version: run.version, reason: "Draft deleted by user" },
+                            csrfToken(),
+                            `asset-run-delete:${run.id}:${run.version}`,
+                          );
+                          setReviewRun(null);
+                          setReloadVersion((value) => value + 1);
+                        }}
+                      />
+                    )}
                   </td>
                 </tr>
               ))}

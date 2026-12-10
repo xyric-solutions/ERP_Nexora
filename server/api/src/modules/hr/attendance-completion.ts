@@ -446,13 +446,14 @@ export class AttendanceCompletion {
         q.company_id,
         q.month,
         q.search ? `%${q.search.replace(/[\\%_]/g, "\\$&")}%` : null,
+        q.status ?? null,
       ];
-      const where = `o.tenant_id=$1 and o.company_id=$2 and o.work_date>=$3::date and o.work_date<($3::date+interval '1 month') and ($4::text is null or e.employee_number ilike $4 escape '\\' or concat_ws(' ',e.first_name,e.middle_name,e.last_name) ilike $4 escape '\\' or o.reference ilike $4 escape '\\')`;
+      const where = `(($5::text is null and o.status<>'cancelled') or o.status=$5) and o.tenant_id=$1 and o.company_id=$2 and o.work_date>=$3::date and o.work_date<($3::date+interval '1 month') and ($4::text is null or e.employee_number ilike $4 escape '\\' or concat_ws(' ',e.first_name,e.middle_name,e.last_name) ilike $4 escape '\\' or o.reference ilike $4 escape '\\')`;
       const from = `from hr_overtime_request o join employee e on e.tenant_id=o.tenant_id and e.id=o.employee_id`;
       return {
         items: (
           await client.query<HrOvertimeSummary>(
-            `select ${otColumns} ${from} where ${where} order by o.work_date desc,o.id limit $5 offset $6`,
+            `select ${otColumns} ${from} where ${where} order by o.work_date desc,o.id limit $6 offset $7`,
             [...values, q.limit, q.offset],
           )
         ).rows,
@@ -481,10 +482,17 @@ export class AttendanceCompletion {
       ...(evidence?.attendance.subject_user_ids ?? []),
       ...(row.status === "pending_hr" ? [row.manager_decided_by ?? ""] : []),
     ];
+    if (
+      row.workflow_managed &&
+      row.status === "draft" &&
+      row.requested_by === context.actor.userId &&
+      context.actor.permissions.includes("hr.attendance.overtime.cancel")
+    )
+      actions.push("cancel");
     if (row.workflow_managed && !evidence?.attendance.period_locked) {
       if (
         row.requested_by === context.actor.userId &&
-        ["draft", "pending_manager", "pending_hr"].includes(row.status) &&
+        ["pending_manager", "pending_hr"].includes(row.status) &&
         context.actor.permissions.includes("hr.attendance.overtime.cancel")
       )
         actions.push("cancel");

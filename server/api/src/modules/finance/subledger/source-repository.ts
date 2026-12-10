@@ -1,3 +1,6 @@
+import { deleteFinancialDraft } from "../../banking/draft-deletion.js";
+import { BankingApiError } from "../../banking/source-repository.js";
+import type { DeleteSubledgerDraftRequest } from "@nexora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
@@ -125,6 +128,21 @@ const customerSummary = `d.id,d.company_id,d.code,p.name,p.tax_id,p.status,d.def
   coalesce(c.email,'') email,coalesce(c.phone,'') phone,coalesce(c.version,0) version`;
 
 export class SourceSubledgerRepository {
+  async deleteDraft(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteSubledgerDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    try {
+      return await deleteFinancialDraft(this.pool, context, "subledger", id, input, key, correlation, input.company_id);
+    } catch (error) {
+      if (error instanceof BankingApiError) throw new SubledgerError(error.status, error.code, error.message);
+      throw error;
+    }
+  }
+
   constructor(
     readonly pool: Pool,
     private readonly finance = new FinancePostingService(),
@@ -950,7 +968,7 @@ export class SourceSubledgerRepository {
         and ($8::text is null or sales_document_id=$8
           or payload->>'original_item_id' in(select id from finance_subledger_item where tenant_id=$1 and company_id=$2 and sales_document_id=$8)
           or exists(select 1 from jsonb_array_elements(coalesce(payload->'allocations','[]'::jsonb)) allocation join finance_subledger_item linked on linked.tenant_id=$1 and linked.company_id=$2 and linked.sales_document_id=$8 and linked.id=allocation->>'item_id')
-          or(type='reversal' and payload->>'operation_id' in(select original.id from finance_subledger_operation original where original.tenant_id=$1 and original.company_id=$2 and(original.sales_document_id=$8
+          or(type='reversal' and payload->>'operation_id' in(select original.id from finance_subledger_operation original where original.deleted_at is null and original.tenant_id=$1 and original.company_id=$2 and(original.sales_document_id=$8
             or original.payload->>'original_item_id' in(select id from finance_subledger_item where tenant_id=$1 and company_id=$2 and sales_document_id=$8)
             or exists(select 1 from jsonb_array_elements(coalesce(original.payload->'allocations','[]'::jsonb)) allocation join finance_subledger_item linked on linked.tenant_id=$1 and linked.company_id=$2 and linked.sales_document_id=$8 and linked.id=allocation->>'item_id')))))`;
       const operationValues = [
@@ -965,13 +983,13 @@ export class SourceSubledgerRepository {
       ];
       const operations = (
         await client.query<OperationRow>(
-          `select ${operationProjection} from finance_subledger_operation where ${operationFilter} order by created_at desc,id limit $9 offset $10`,
+          `select ${operationProjection} from finance_subledger_operation where deleted_at is null and ${operationFilter} order by created_at desc,id limit $9 offset $10`,
           [...operationValues, query.limit, query.offset],
         )
       ).rows.map((row) => this.operation(row));
       const count = (
         await client.query<{ total: number }>(
-          `select count(*)::integer as total from finance_subledger_operation where ${operationFilter}`,
+          `select count(*)::integer as total from finance_subledger_operation where deleted_at is null and ${operationFilter}`,
           operationValues,
         )
       ).rows[0]!.total;
@@ -1044,7 +1062,7 @@ export class SourceSubledgerRepository {
   private async loadOperation(client: PoolClient, tenant: string, company: string, id: string): Promise<OperationRow> {
     const row = (
       await client.query<OperationRow>(
-        `select ${operationProjection} from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3 for update`,
+        `select ${operationProjection} from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3 for update`,
         [tenant, company, id],
       )
     ).rows[0];
@@ -1068,7 +1086,7 @@ export class SourceSubledgerRepository {
         input.type === "reversal"
           ? (
               await client.query(
-                "select journal_id from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3",
+                "select journal_id from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3",
                 [context.tenantId, input.company_id, input.operation_id],
               )
             ).rows[0]?.journal_id
@@ -1207,7 +1225,7 @@ export class SourceSubledgerRepository {
       if (
         (
           await client.query(
-            "select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2 and state='posted' and type='reversal' and payload->>'operation_id'=$3",
+            "select 1 from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and state='posted' and type='reversal' and payload->>'operation_id'=$3",
             [context.tenantId, input.company_id, original.id],
           )
         ).rowCount
@@ -1420,7 +1438,7 @@ export class SourceSubledgerRepository {
       if (
         (
           await client.query(
-            `select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2 and type='revaluation' and state='posted'
+            `select 1 from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and type='revaluation' and state='posted'
         and payload->>'side'=$3 and payload->>'currency'=$4 and operation_date>=$5::date
         and (payload->>'party_id' is null or payload->>'party_id'=$6)
         limit 1`,
@@ -2172,7 +2190,7 @@ export class SourceSubledgerRepository {
             input.sales_document_id &&
             (
               await client.query(
-                "select 1 from finance_subledger_operation where(tenant_id,company_id,sales_document_id)=($1,$2,$3)",
+                "select 1 from finance_subledger_operation where deleted_at is null and(tenant_id,company_id,sales_document_id)=($1,$2,$3)",
                 [context.tenantId, input.company_id, input.sales_document_id],
               )
             ).rowCount
@@ -2186,7 +2204,7 @@ export class SourceSubledgerRepository {
             input.source_document_id &&
             (
               await client.query(
-                "select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2 and type='recognition' and payload->>'source_document_id'=$3 limit 1",
+                "select 1 from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and type='recognition' and payload->>'source_document_id'=$3 limit 1",
                 [context.tenantId, input.company_id, input.source_document_id],
               )
             ).rowCount
@@ -2255,7 +2273,7 @@ export class SourceSubledgerRepository {
             reject("Prepare accounting from an approved Sales invoice or credit.", "SALES_SOURCE_INELIGIBLE");
           const existing = (
             await client.query<OperationRow>(
-              `select ${operationProjection} from finance_subledger_operation where(tenant_id,company_id,sales_document_id)=($1,$2,$3)`,
+              `select ${operationProjection} from finance_subledger_operation where deleted_at is null and(tenant_id,company_id,sales_document_id)=($1,$2,$3)`,
               [context.tenantId, input.company_id, source.id],
             )
           ).rows[0];
@@ -2347,7 +2365,7 @@ export class SourceSubledgerRepository {
           const linked = (
             await client.query<{ operation_id: string }>(
               `select op.id as operation_id from finance_subledger_operation op left join procurement_accounting_link link on link.tenant_id=op.tenant_id and link.company_id=op.company_id and link.operation_id=op.id
-               where op.tenant_id=$1 and op.company_id=$2 and (link.document_id=$3 or (op.type='recognition' and op.payload->>'source_document_id'=$3))
+               where op.deleted_at is null and op.tenant_id=$1 and op.company_id=$2 and (link.document_id=$3 or (op.type='recognition' and op.payload->>'source_document_id'=$3))
                order by (op.state='posted') desc,(link.document_id is not null) desc,op.created_at,op.id limit 1`,
               [context.tenantId, input.company_id, documentId],
             )
@@ -2442,7 +2460,7 @@ export class SourceSubledgerRepository {
           const preview = await this.preview(client, context, payload, id, code);
           if (previous) {
             await client.query(
-              "insert into procurement_accounting_link(tenant_id,company_id,document_id,operation_id,source_version,created_by) values($1,$2,$3,$4,$5,$6) on conflict(tenant_id,company_id,document_id) do nothing",
+              "insert into procurement_accounting_link(tenant_id,company_id,document_id,operation_id,source_version,created_by) values($1,$2,$3,$4,$5,$6) on conflict(tenant_id,company_id,operation_id) do nothing",
               [context.tenantId, input.company_id, source.id, id, source.version, context.actor.userId],
             );
             await client.query(

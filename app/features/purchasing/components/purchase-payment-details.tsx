@@ -171,6 +171,9 @@ export function PurchasePaymentDetailsForm({
                 onChange={(event) => onTermsChange({ document_date: event.target.value })}
               />
             </LabeledField>
+            <LabeledField label="Payment currency">
+              <Input readOnly value={input.currency} placeholder="Selected automatically from the bank" />
+            </LabeledField>
             {savedValue ? (
               <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
                 <span className="text-sm font-medium">Bank *</span>
@@ -202,9 +205,6 @@ export function PurchasePaymentDetailsForm({
                 ) : null}
               </div>
             ) : null}
-            <LabeledField label="Payment currency">
-              <Input readOnly value={input.currency} placeholder="Selected automatically from the bank" />
-            </LabeledField>
           </div>
           {value.entries.length ? (
             value.entries.map((entry, index) => {

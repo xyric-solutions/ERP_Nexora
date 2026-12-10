@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import {
+  assetDraftDeleteInputSchema,
   assetQuerySchema,
   assetDetailQuerySchema,
   assetCategoryInputSchema,
@@ -60,6 +61,22 @@ export function createFixedAssetsRouter(
     if (version !== undefined && req.get("if-match") !== `"${version}"`)
       throw new HttpError(412, "ASSET_PRECONDITION_FAILED", "Supply the quoted current version in If-Match.");
     return key;
+  }
+  for (const [resource, entity] of [
+    ["records", "record"],
+    ["events", "event"],
+    ["depreciation", "depreciation_run"],
+  ] as const) {
+    router.delete(`/${resource}/:id`, async (req, res) => {
+      if (!req.get("if-match"))
+        throw new HttpError(428, "PRECONDITION_REQUIRED", "Supply the current version in If-Match.");
+      const input = assetDraftDeleteInputSchema.parse(req.body),
+        key = guard(req, input.expected_version);
+      const result = await handle(async () =>
+        s.repository.deleteDraft(await context(req, true), entity, id.parse(req.params.id), input, key),
+      );
+      res.setHeader("etag", `"${result.version}"`).json(result);
+    });
   }
   router.get("/options", async (req, res) => {
     const q = scope.parse(req.query);

@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import {
+  manufacturingDraftDeleteInputSchema,
   bomByProductQuerySchema,
   bomInputSchema,
   convertProductionPlanInputSchema,
@@ -37,6 +38,7 @@ export type ManufacturingRepository = Pick<
   | "getOrder"
   | "saveOrder"
   | "action"
+  | "deleteDraft"
   | "requirements"
   | "productUnits"
   | "materialBalance"
@@ -203,5 +205,19 @@ export function createManufacturingRouter(
     const result = await handle(() => repository.action(ctx, id(req), input, key, correlation()));
     res.setHeader("etag", `"${result.record.version}"`).json(result);
   });
+  for (const [resource, entity] of [
+    ["plans", "plan"],
+    ["orders", "order"],
+  ] as const) {
+    router.delete(`/${resource}/:id`, async (req, res) => {
+      if (!req.get("if-match"))
+        throw new HttpError(428, "PRECONDITION_REQUIRED", "Supply the current version in If-Match.");
+      const input = manufacturingDraftDeleteInputSchema.parse(req.body),
+        key = mutation(req, input.expected_version),
+        ctx = await loadBankingSessionContext(req, dependencies, true);
+      const result = await handle(() => repository.deleteDraft(ctx, entity, id(req), input, key, correlation()));
+      res.setHeader("etag", `"${result.version}"`).json(result);
+    });
+  }
   return router;
 }

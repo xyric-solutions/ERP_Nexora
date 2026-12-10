@@ -126,7 +126,8 @@ const app = createApp({
   assistantAi: createGeminiAssistant({
     apiKey: config.geminiApiKey,
     model: config.geminiModel,
-    log: (event) => (event.outcome === "ok" ? logger.debug(event, "Gemini call") : logger.warn(event, "Gemini call failed")),
+    log: (event) =>
+      event.outcome === "ok" ? logger.debug(event, "Gemini call") : logger.warn(event, "Gemini call failed"),
   }),
   assistantRateLimiter: createAssistantRateLimiter(
     new RedisLoginThrottleStore(redis, "nexora:assistant:rate:v1"),
@@ -218,7 +219,7 @@ const app = createApp({
     },
     operational_integration: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select to_regclass('public.inventory_stock_entry') is not null and to_regclass('public.sales_document') is not null and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=5 and name='purchase_receipt_accrual') and exists(select 1 from nexora_schema_migration where module_name='sales' and version=4 and name='compensation_and_tax') and exists(select 1 from nexora_schema_migration where module_name='security' and version=29 and name='persistent_sales_permissions') as available",
+        "select to_regclass('public.inventory_stock_entry') is not null and to_regclass('public.sales_document') is not null and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=5 and name='purchase_receipt_accrual') and exists(select 1 from nexora_schema_migration where module_name='sales' and version=4 and name='compensation_and_tax') and exists(select 1 from nexora_schema_migration where module_name='sales' and version=7) and exists(select 1 from nexora_schema_migration where module_name='security' and version=29 and name='persistent_sales_permissions') as available",
       );
       if (!result.rows[0]?.available) throw new Error("Operational stock and Sales migrations are required");
     },
@@ -230,9 +231,15 @@ const app = createApp({
     },
     canonical_business_parties: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select exists(select 1 from nexora_schema_migration where module_name='procurement' and version=8 and name='canonical_business_parties') as available",
+        "select exists(select 1 from nexora_schema_migration where module_name='procurement' and version=8 and name='canonical_business_parties') and exists(select 1 from nexora_schema_migration where module_name='procurement' and version=9) as available",
       );
       if (!result.rows[0]?.available) throw new Error("Canonical business party migration 0008 is required");
+    },
+    journal_currency: async () => {
+      const result = await pool.query<{available: boolean}>(
+        "select exists(select 1 from nexora_schema_migration where module_name='finance' and version=49 and name='manual_journal_transaction_currency') as available",
+      );
+      if (!result.rows[0]?.available) throw new Error("Journal transaction currency migration 0049 is required");
     },
     accounting_integrity: async () => {
       const result = await pool.query<{ available: boolean }>(
@@ -242,19 +249,19 @@ const app = createApp({
     },
     budget_management: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select to_regclass('public.budget_commitment_event') is not null and exists(select 1 from nexora_schema_migration where module_name='budget' and version=3) and exists(select 1 from nexora_schema_migration where module_name='security' and version=24) as available",
+        "select to_regclass('public.budget_commitment_event') is not null and exists(select 1 from nexora_schema_migration where module_name='budget' and version=4) and exists(select 1 from nexora_schema_migration where module_name='security' and version=24) as available",
       );
       if (!result.rows[0]?.available) throw new Error("Budget management migrations are required");
     },
     fixed_assets: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select to_regclass('public.fixed_asset_record') is not null and to_regclass('public.fixed_asset_attachment') is not null and to_regclass('public.fixed_asset_company_policy') is not null and to_regclass('public.fixed_asset_staged_document') is not null and to_regclass('public.fixed_asset_zero_accrual_observation') is not null and exists(select 1 from nexora_schema_migration where module_name='fixed_assets' and version=7) and exists(select 1 from nexora_schema_migration where module_name='finance' and version=39) and exists(select 1 from nexora_schema_migration where module_name='security' and version=23) as available",
+        "select to_regclass('public.fixed_asset_record') is not null and to_regclass('public.fixed_asset_attachment') is not null and to_regclass('public.fixed_asset_company_policy') is not null and to_regclass('public.fixed_asset_staged_document') is not null and to_regclass('public.fixed_asset_zero_accrual_observation') is not null and exists(select 1 from nexora_schema_migration where module_name='fixed_assets' and version=8) and exists(select 1 from nexora_schema_migration where module_name='finance' and version=39) and exists(select 1 from nexora_schema_migration where module_name='security' and version=23) as available",
       );
       if (!result.rows[0]?.available) throw new Error("Fixed Assets migrations are required");
     },
     multi_currency_accounting: async () => {
       const result = await pool.query<{ available: boolean }>(
-        `select to_regclass('public.finance_subledger_item_event') is not null and to_regclass('public.finance_subledger_operation') is not null and exists(select 1 from nexora_schema_migration where module_name='finance' and version=43) and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=7) and exists(select 1 from nexora_schema_migration where module_name='security' and version=21) as available`,
+        `select to_regclass('public.finance_subledger_item_event') is not null and to_regclass('public.finance_subledger_operation') is not null and exists(select 1 from nexora_schema_migration where module_name='finance' and version=48) and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=10) and exists(select 1 from nexora_schema_migration where module_name='security' and version=21) as available`,
       );
       if (!result.rows[0]?.available) throw new Error("Multi-currency subledger migrations are required");
       const taxes = await pool.query<{ available: boolean }>(
@@ -264,13 +271,13 @@ const app = createApp({
     },
     inventory_foundation: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select to_regclass('public.inventory_product') is not null and to_regclass('public.inventory_warehouse') is not null and to_regclass('public.inventory_transfer') is not null and to_regclass('public.inventory_transfer_line') is not null and to_regclass('public.inventory_operation_change') is not null and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=7) as available",
+        "select to_regclass('public.inventory_product') is not null and to_regclass('public.inventory_warehouse') is not null and to_regclass('public.inventory_transfer') is not null and to_regclass('public.inventory_transfer_line') is not null and to_regclass('public.inventory_operation_change') is not null and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=10) as available",
       );
       if (!result.rows[0]?.available) throw new Error("Inventory product migrations are required");
     },
     posted_stock_ledger: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select to_regclass('public.inventory_stock_entry') is not null and to_regclass('public.inventory_stock_operation') is not null and to_regprocedure('public.check_stock_posting()') is not null and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=7) and exists(select 1 from nexora_schema_migration where module_name='security' and version=30) as available",
+        "select to_regclass('public.inventory_stock_entry') is not null and to_regclass('public.inventory_stock_operation') is not null and to_regprocedure('public.check_stock_posting()') is not null and exists(select 1 from nexora_schema_migration where module_name='inventory' and version=10) and exists(select 1 from nexora_schema_migration where module_name='security' and version=30) as available",
       );
       if (!result.rows[0]?.available) throw new Error("Posted stock ledger migrations are required");
     },
@@ -280,7 +287,7 @@ const app = createApp({
             and to_regclass('public.manufacturing_plan') is not null
             and to_regclass('public.manufacturing_order') is not null
             and to_regclass('public.manufacturing_change') is not null
-            and exists(select 1 from nexora_schema_migration where module_name='manufacturing' and version=5)
+            and exists(select 1 from nexora_schema_migration where module_name='manufacturing' and version=6)
             and exists(select 1 from nexora_schema_migration where module_name='security' and version=27 and name='manufacturing_permissions')
             as available`,
       );

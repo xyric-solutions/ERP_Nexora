@@ -24,6 +24,7 @@ const deny = (message = "Current company-scoped Payroll and Banking authority is
 };
 const permission = {
   prepare: "hr.payroll.payment.manage",
+  cancel: "hr.payroll.payment.manage",
   approve: "workflow.approval.approve",
   reject: "workflow.approval.reject",
   confirm: "hr.payroll.payment.confirm",
@@ -171,7 +172,7 @@ export class PayrollPayment {
     const can = async (action: keyof typeof permission) => {
       try {
         await this.authorize(client, c, q.company_id, permission[action]);
-        if (action !== "prepare") await this.independent(client, c, p!, b!);
+        if (action !== "prepare" && action !== "cancel") await this.independent(client, c, p!, b!);
         return true;
       } catch (e) {
         if (e instanceof HrApiError && e.status === 403) return false;
@@ -184,6 +185,7 @@ export class PayrollPayment {
     if (b?.workflow_managed && b.state === "draft") {
       if (!x.blocked.length && (await can("approve"))) allowed.push("approve");
       if (await can("reject")) allowed.push("reject");
+      if (b.created_by === c.actor.userId && (await can("cancel"))) allowed.push("cancel");
     }
     const canConfirm = !!(b?.workflow_managed && b.state === "released" && !x.blocked.length && (await can("confirm")));
     const bankLines =
@@ -271,7 +273,7 @@ export class PayrollPayment {
           { p, j, b } = x;
         if (x.hash !== input.source_hash || (b?.version ?? 0) !== input.expected_version)
           fail("Payment evidence changed. Refresh and review the batch again.");
-        if (input.action !== "reject" && x.blocked.length) fail(x.blocked.join(" "));
+        if (input.action !== "reject" && input.action !== "cancel" && x.blocked.length) fail(x.blocked.join(" "));
         if (!p || !j) fail("A posted governed Payroll accrual is required.");
         let id = b?.id ?? "",
           status = "",
@@ -314,8 +316,29 @@ export class PayrollPayment {
             );
         } else {
           if (!b?.workflow_managed) fail("Historical batches are read-only.");
-          await this.independent(client, c, p!, b!);
-          if (input.action === "approve" || input.action === "reject") {
+          if (input.action === "cancel") {
+            if (b!.created_by !== c.actor.userId) deny("Only the batch maker may delete a draft.");
+            if (
+              (
+                await client.query(
+                  "select 1 from bank_payment_line l join bank_payment p on p.tenant_id=l.tenant_id and p.id=l.payment_id and p.company_id=l.company_id join hr_payroll_payment x on x.tenant_id=l.tenant_id and x.id=l.external_reference where x.tenant_id=$1 and p.company_id=$2 and x.batch_id=$3 and p.deleted_at is null and p.state not in('cancelled','reversed') limit 1",
+                  [c.tenantId, input.company_id, b!.id],
+                )
+              ).rowCount
+            )
+              fail("Resolve linked Bank Payments before deleting this salary batch draft.");
+            if (
+              (
+                await client.query(
+                  "select 1 from hr_payroll_payment_settlement where tenant_id=$1 and company_id=$2 and batch_id=$3 limit 1",
+                  [c.tenantId, input.company_id, b!.id],
+                )
+              ).rowCount ||
+              x.rows.some((r) => r.state !== "pending" || r.bank_payment_line_id)
+            )
+              fail("A batch with bank settlement evidence cannot be deleted.");
+          } else await this.independent(client, c, p!, b!);
+          if (input.action === "approve" || input.action === "reject" || input.action === "cancel") {
             if (b!.state !== "draft" || p!.state !== "posted") fail("Only an unpaid draft batch can be reviewed.");
             status = input.action === "approve" ? "released" : "cancelled";
             if (input.action === "approve")

@@ -33,7 +33,7 @@ export class AssetLifecycleService {
   async event(client: PoolClient, tenant: string, company: string, id: string, lock = false) {
     const row = (
       await client.query(
-        `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.tenant_id=$1 and e.company_id=$2 and e.id=$3 ${lock ? "for update of e" : ""}`,
+        `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and e.id=$3 ${lock ? "for update of e" : ""}`,
         [tenant, company, id],
       )
     ).rows[0];
@@ -50,7 +50,7 @@ export class AssetLifecycleService {
     type?: AssetEventInput["type"],
   ) {
     const rows = await client.query(
-      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.tenant_id=$1 and e.company_id=$2 and ($3::text is null or e.asset_id=$3) and ($6::text is null or e.type=$6) order by e.event_date desc,e.created_at desc,e.id limit $4 offset $5`,
+      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and ($3::text is null or e.asset_id=$3) and ($6::text is null or e.type=$6) order by e.event_date desc,e.created_at desc,e.id limit $4 offset $5`,
       [tenant, company, asset ?? null, limit, offset, type ?? null],
     );
     return rows.rows.map((row) => assetEventSchema.parse(row));
@@ -71,7 +71,7 @@ export class AssetLifecycleService {
       );
     parameters.push(query.limit, query.offset);
     const rows = await client.query(
-      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.tenant_id=$1 and e.company_id=$2 and ${conditions.join(" and ")} order by e.event_date desc,e.created_at desc,e.id limit $${parameters.length - 1} offset $${parameters.length}`,
+      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and ${conditions.join(" and ")} order by e.event_date desc,e.created_at desc,e.id limit $${parameters.length - 1} offset $${parameters.length}`,
       parameters,
     );
     return rows.rows.map((row) => assetEventSchema.parse(row));

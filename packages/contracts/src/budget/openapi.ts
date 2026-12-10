@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  budgetDraftDeleteInputSchema,
+  budgetDraftDeleteResultSchema,
   budgetOptionsSchema,
   budgetDirectorySchema,
   budgetDetailSchema,
@@ -53,7 +55,7 @@ export function budgetPaths() {
     { in: "query", name: "offset", schema: { type: "integer", minimum: 0, maximum: 1000000 } },
   ];
   const errors = Object.fromEntries(
-    [400, 401, 403, 404, 409, 412, 422, 503].map((status) => [
+    [400, 401, 403, 404, 409, 412, 428, 422, 503].map((status) => [
       status,
       {
         description: "Standard problem response",
@@ -119,6 +121,7 @@ export function budgetPaths() {
       post: write("createBudgetVersion", budgetVersionInputSchema, budgetDetailSchema, false, false, 201),
     },
     "/budget/versions/{id}": {
+      delete: write("deleteBudgetVersion", budgetDraftDeleteInputSchema, budgetDraftDeleteResultSchema, true, true),
       get: get("getBudgetVersion", budgetDetailSchema, [scope, id]),
       patch: write("updateBudgetVersion", budgetVersionUpdateSchema, budgetDetailSchema, true, true),
     },

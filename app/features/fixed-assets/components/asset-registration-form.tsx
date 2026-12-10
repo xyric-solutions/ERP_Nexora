@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
@@ -224,6 +225,7 @@ export function AssetRegistrationForm({
               onChange={(e) => setSupplier(e.target.value)}
             />
           </Field>
+          <TransactionCurrencyField id="asset-registration-currency" value={options.base_currency} hint="Asset costs are recorded in the company base currency. Source currency and rate are retained with the acquisition." />
           {source && (
             <>
               <Field label="Original posting">

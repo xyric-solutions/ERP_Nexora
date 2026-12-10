@@ -68,6 +68,7 @@ function repository(overrides: Partial<BankingStatementImportRepository> = {}): 
       .fn()
       .mockResolvedValue({ id: "import-a", state: "draft", version: 1, audit_event_id: "event-a", replayed: false }),
     prepareReparse: vi.fn(),
+    delete: vi.fn(),
     replaceMapping: vi.fn(),
     updateLine: vi.fn(),
     validate: vi.fn(),
@@ -144,21 +145,30 @@ describe("BankingStatementImportService", () => {
     expect(row?.direction).toBe("money_out");
   });
 
-  it("keeps CSV serial dates invalid and text dates subject to the selected format", () => {
+  it("accepts ISO calendar dates in CSV while preserving the selected order for regional dates", () => {
     const rows = normalizeBankStatementRows(
       {
         format: "csv",
         worksheet: null,
         headers: ["Date", "Payment", "Receipt", "Ref No.", "Detail"],
-        rows: ["46360", "04/12/2026", "12/04/2026"].map((Date, index) => ({
-          sourceRowNumber: index + 2,
-          values: { Date, Payment: "10", Receipt: "", "Ref No.": `R-${index}`, Detail: "Payment" },
-        })),
+        rows: ["46360", "04/12/2026", "12/04/2026", "2026-12-04", "2026-02-30", "2026-12-04T00:00:00Z"].map(
+          (Date, index) => ({
+            sourceRowNumber: index + 2,
+            values: { Date, Payment: "10", Receipt: "", "Ref No.": `R-${index}`, Detail: "Payment" },
+          }),
+        ),
       },
       mapping,
       "PKR",
     );
-    expect(rows.map((row) => row.transactionDate)).toEqual([null, "2026-12-04", "2026-04-12"]);
+    expect(rows.map((row) => row.transactionDate)).toEqual([
+      null,
+      "2026-12-04",
+      "2026-04-12",
+      "2026-12-04",
+      null,
+      null,
+    ]);
   });
 
   it("uploads, parses and passes normalized draft evidence to one repository transaction", async () => {
@@ -207,6 +217,30 @@ describe("BankingStatementImportService", () => {
     );
   });
 
+  it.each([
+    ["04-12-26", "2026-12-04"],
+    ["1-1-00", "2000-01-01"],
+    ["31-12-99", "2099-12-31"],
+    ["29-02-24", "2024-02-29"],
+    ["29-02-26", null],
+    ["04-12-2026", "2026-12-04"],
+    ["04/12/26", null],
+    ["4122026", null],
+  ])("reads short-year date %s only with an explicit day-first hyphen mapping", (date, expected) => {
+    const parsed = {
+      format: "csv" as const,
+      worksheet: null,
+      headers: ["Date", "Payment", "Receipt", "Ref No.", "Detail"],
+      rows: [
+        { sourceRowNumber: 2, values: { Date: date, Payment: "10", Receipt: "", "Ref No.": "PAY-1", Detail: "" } },
+      ],
+    };
+    const [row] = normalizeBankStatementRows(parsed, { ...mapping, date_format: "dd-MM-yyyy" }, "PKR");
+    expect(row?.transactionDate).toBe(expected);
+    expect(row?.validationState).toBe(expected ? "valid" : "error");
+    expect(normalizeBankStatementRows(parsed, mapping, "PKR")[0]?.transactionDate).toBeNull();
+  });
+
   it("normalizes exact decimals, signed directions, invalid rows and deterministic duplicates", () => {
     const signed: BankStatementMappingSnapshot = {
       ...mapping,
@@ -233,7 +267,72 @@ describe("BankingStatementImportService", () => {
     });
     expect(rows[1]?.rowFingerprint).toBe(rows[0]?.rowFingerprint);
     expect(rows[2]).toMatchObject({ direction: "money_out", amount: "10.00000000", validationState: "error" });
-    expect(rows[2]?.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "DATE_INVALID" })]));
+    expect(rows[2]?.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "DATE_INVALID",
+          message: "The transaction date is missing or invalid. Use dd/MM/yyyy, yyyy-MM-dd.",
+        }),
+      ]),
+    );
+  });
+
+  it("reparses an existing short-year CSV draft after correcting its date format, including blank Account values", async () => {
+    const source = repository();
+    const objects = storage();
+    const service = new BankingStatementImportService(source, objects);
+    const csv = [
+      "Date,Payment,Receipt,Transaction Type,Account,Payment Mode,Ref No.,Detail",
+      "04-12-26,100,,Debit,ABC Supplies,Bank transfer,PAY-001,Supplier payment",
+      "04-12-26,,200,Credit,,Bank transfer,REC-001,Customer receipt",
+    ].join("\n");
+    await service.upload(
+      context,
+      {
+        company_id: "company-a",
+        bank_account_id: "bank-a",
+        statement_reference: "DEC-2026",
+        date_format: "dd/MM/yyyy",
+      },
+      { originalFilename: "statement.csv", sizeBytes: Buffer.byteLength(csv), body: Readable.from([csv]) },
+      "upload-a",
+      "correlation-a",
+    );
+    const command = vi.mocked(source.createImport).mock.calls[0]![1];
+    expect(command.lines.map((line) => line.validationState)).toEqual(["error", "error"]);
+    vi.mocked(source.prepareReparse).mockResolvedValue({
+      currency: "GBP",
+      fileFormat: "csv",
+      objectKey: command.object.objectKey,
+      byteSize: command.object.sizeBytes,
+      checksumSha256: command.object.checksumSha256,
+    });
+    const input = { expected_version: 1, mapping: { ...command.mappingSnapshot, date_format: "dd-MM-yyyy" as const } };
+    await service.updateMapping(context, "import-a", input, "mapping-a", "correlation-a");
+    expect(source.replaceMapping).toHaveBeenCalledWith(
+      context,
+      "import-a",
+      input,
+      [
+        expect.objectContaining({
+          transactionDate: "2026-12-04",
+          direction: "money_out",
+          accountText: "ABC Supplies",
+          validationState: "valid",
+          issues: [],
+        }),
+        expect.objectContaining({
+          transactionDate: "2026-12-04",
+          direction: "money_in",
+          accountText: null,
+          validationState: "valid",
+          issues: [],
+        }),
+      ],
+      "mapping-a",
+      "correlation-a",
+    );
+    expect(objects.writeBounded).toHaveBeenCalledTimes(1);
   });
 
   it("extracts an optional signed running balance without weakening row validation", () => {
@@ -307,15 +406,59 @@ describe("BankingStatementImportService", () => {
     expect(objects.remove).toHaveBeenCalledTimes(1);
   });
 
-  it("exports tenant-free CSV and XLSX templates", () => {
-    const service = new BankingStatementImportService(repository(), storage());
-    const csv = service.template("csv");
-    const xlsx = service.template("xlsx");
-    expect(csv.body.toString("utf8")).toContain(
-      "Date,Payment,Receipt,Transaction Type,Account,Payment Mode,Ref No.,Detail",
-    );
-    expect(csv.body.toString("utf8")).not.toContain(context.tenantId);
-    expect(xlsx.body.subarray(0, 2).toString("ascii")).toBe("PK");
-    expect(xlsx.body.toString("utf8")).not.toContain(context.tenantId);
-  });
+  it.each(["csv", "xlsx"] as const)(
+    "exports a tenant-free %s template with valid debit and credit examples",
+    async (format) => {
+      const service = new BankingStatementImportService(repository(), storage());
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-04T00:00:00Z"));
+      let template: ReturnType<BankingStatementImportService["template"]>;
+      try {
+        template = service.template(format);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(template.body.toString("utf8")).not.toContain(context.tenantId);
+      const parsed = await parseBankStatementFile(
+        Readable.from([template.body]),
+        format === "csv"
+          ? { format, delimiter: ",", encoding: "utf-8", headerRow: 1 }
+          : { format, worksheet: "Statement", headerRow: 1 },
+      );
+      expect(parsed.rows).toHaveLength(2);
+      const dateFormats = ["dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "dd-MM-yyyy"] as const;
+      for (const date_format of dateFormats) {
+        const rows = normalizeBankStatementRows(
+          parsed,
+          {
+            ...mapping,
+            file_format: format,
+            worksheet: format === "xlsx" ? "Statement" : null,
+            date_format,
+            columns: { ...mapping.columns, transaction_type: "Transaction Type" },
+          },
+          "GBP",
+        );
+        expect(rows).toMatchObject([
+          {
+            transactionDate: "2026-12-04",
+            direction: "money_out",
+            amount: "100.00000000",
+            transactionType: "Debit",
+            validationState: "valid",
+            issues: [],
+          },
+          {
+            transactionDate: "2026-12-04",
+            direction: "money_in",
+            amount: "200.00000000",
+            transactionType: "Credit",
+            validationState: "valid",
+            issues: [],
+          },
+        ]);
+        expect(rows.every((row) => row.details?.includes("replace with your transaction"))).toBe(true);
+      }
+    },
+  );
 });

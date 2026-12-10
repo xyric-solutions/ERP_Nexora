@@ -44,7 +44,8 @@ export class TransferAttachmentService {
     write = false,
   ) {
     const row = await client.query(
-      "select id from inventory_transfer where tenant_id=$1 and company_id=$2 and id=$3" + (write ? " for update" : ""),
+      "select id from inventory_transfer where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null" +
+        (write ? " for update" : ""),
       [context.tenantId, company, transfer],
     );
     if (!row.rowCount) reject("The stock transfer is unavailable in this company.", "TRANSFER_NOT_FOUND", 404);

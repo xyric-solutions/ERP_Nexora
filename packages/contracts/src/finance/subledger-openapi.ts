@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deleteSubledgerDraftRequestSchema, financialDraftDeletionResultSchema } from "./draft-deletion.js";
 import { connectedReportIds, connectedReportSchema } from "./connected-reports.js";
 import {
   customerMasterDirectorySchema,
@@ -29,7 +30,7 @@ export function subledgerPaths() {
     "application/json": { schema: z.toJSONSchema(schema, { target: "openapi-3.0" }) },
   });
   const errors = Object.fromEntries(
-    [400, 401, 403, 404, 409, 412, 422, 503].map((status) => [
+    [400, 401, 403, 404, 409, 412, 422, 428, 503].map((status) => [
       status,
       {
         description: "Standard problem response",
@@ -235,6 +236,16 @@ export function subledgerPaths() {
           ...mutation,
           { in: "header", name: "if-match", required: true, schema: { type: "string" } },
           { in: "path", name: "documentId", required: true, schema: { type: "string" } },
+        ],
+      },
+    },
+    "/finance/subledger/operations/{operationId}": {
+      delete: {
+        ...post("deleteSubledgerDraft", deleteSubledgerDraftRequestSchema, financialDraftDeletionResultSchema, true),
+        parameters: [
+          ...mutation,
+          { in: "header", name: "if-match", required: true, schema: { type: "string" } },
+          { in: "path", name: "operationId", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } },
         ],
       },
     },

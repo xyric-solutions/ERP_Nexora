@@ -247,6 +247,28 @@ export function PersistentSalesForm({
                 onChange={(event) => update({ document_date: event.target.value })}
               />
             </Field>
+            <PersistentSalesLookup
+              company={company}
+              kind="currency"
+              label="Currency"
+              value={draft.currency}
+              selectedLabel={draft.currency}
+              required
+              disabled={sourceLocked}
+              onChange={(choice) => {
+                update({ currency: choice?.id ?? "" });
+                setPrecision(choice?.decimal_places ?? undefined);
+                setLines((current) => current.map((line) => ({ ...line, input: { ...line.input, unit_price: "" } })));
+              }}
+            />
+            <Field label="Reference">
+              <Input
+                aria-label="Reference"
+                value={draft.reference}
+                maxLength={160}
+                onChange={(event) => update({ reference: event.target.value })}
+              />
+            </Field>
             {kind !== "recurring" ? (
               <PersistentSalesLookup
                 company={company}
@@ -275,20 +297,6 @@ export function PersistentSalesForm({
             ) : (
               <ReadField label="Billing customers">Select the actual customers below.</ReadField>
             )}
-            <PersistentSalesLookup
-              company={company}
-              kind="currency"
-              label="Currency"
-              value={draft.currency}
-              selectedLabel={draft.currency}
-              required
-              disabled={sourceLocked}
-              onChange={(choice) => {
-                update({ currency: choice?.id ?? "" });
-                setPrecision(choice?.decimal_places ?? undefined);
-                setLines((current) => current.map((line) => ({ ...line, input: { ...line.input, unit_price: "" } })));
-              }}
-            />
             <PersistentSalesLookup
               company={company}
               kind="project"
@@ -325,14 +333,6 @@ export function PersistentSalesForm({
                 update({ warehouse_id: choice?.id ?? null });
               }}
             />
-            <Field label="Reference">
-              <Input
-                aria-label="Reference"
-                value={draft.reference}
-                maxLength={160}
-                onChange={(event) => update({ reference: event.target.value })}
-              />
-            </Field>
             {kind === "quotation" ? (
               <Field label="Valid until">
                 <Input

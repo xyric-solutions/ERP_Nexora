@@ -1,5 +1,6 @@
 "use client";
 
+import { HrConfirmDeleteButton } from "../components/hr-confirm-delete-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
@@ -216,9 +217,9 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
       return { ...f, values };
     });
   }
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (!form || guard.current || !csrfToken()) return;
+  async function save(event: React.FormEvent | null, forcedAction?: "cancel") {
+    event?.preventDefault();
+    if (!form || guard.current || !csrfToken()) return false;
     const v = form.values;
     let terms: Record<string, unknown> = { kind: form.kind };
     if (!form.row && form.kind === "pack_release") {
@@ -239,7 +240,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
     const parsed = form.row
       ? hrLocalizationDecisionSchema.safeParse({
           company_id: company,
-          action: v.action,
+          action: forcedAction ?? v.action,
           expected_version: form.row.version,
           source_hash: form.row.source_hash,
           confirm_override: v.confirm_override === "true",
@@ -253,7 +254,7 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
         });
     if (!parsed.success) {
       setError(parsed.error.issues.map((i) => i.path.join(".") + ": " + i.message).join(" "));
-      return;
+      return false;
     }
     const fingerprint = JSON.stringify([form.row?.id, parsed.data]);
     if (retry.current?.fingerprint !== fingerprint) retry.current = { fingerprint, key: crypto.randomUUID() };
@@ -278,8 +279,10 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
       setForm(null);
       setRevision((r) => r + 1);
       setNotice("Statutory setup saved with its approval history.");
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "The statutory setup could not be saved.");
+      return false;
     } finally {
       guard.current = false;
       setBusy(false);
@@ -300,7 +303,8 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
             aria-pressed={kind === k}
             variant="outline"
             className={
-              "h-auto min-h-(--nx-control-height) whitespace-normal text-left " + (kind === k ? "border-primary bg-primary/10" : "")
+              "h-auto min-h-(--nx-control-height) whitespace-normal text-left " +
+              (kind === k ? "border-primary bg-primary/10" : "")
             }
             disabled={!!form || busy}
             onClick={() => {
@@ -423,7 +427,20 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
             </div>
           )}
           {!!data && (
-            <WorkOffsetPagination busy={!!(form || busy || state.loading)} total={data.total} offset={offset} size={workPageSize} previousDisabled={!!(!offset || !!form || busy || state.loading)} nextDisabled={!!(offset + workPageSize >= data.total || !!form || busy || state.loading)} onSizeChange={(size) => { setWorkPageSize(size); setOffset(0); }} onPrevious={() => setOffset((v) => Math.max(0, v - workPageSize))} onNext={() => setOffset((v) => v + workPageSize)} />
+            <WorkOffsetPagination
+              busy={!!(form || busy || state.loading)}
+              total={data.total}
+              offset={offset}
+              size={workPageSize}
+              previousDisabled={!!(!offset || !!form || busy || state.loading)}
+              nextDisabled={!!(offset + workPageSize >= data.total || !!form || busy || state.loading)}
+              onSizeChange={(size) => {
+                setWorkPageSize(size);
+                setOffset(0);
+              }}
+              onPrevious={() => setOffset((v) => Math.max(0, v - workPageSize))}
+              onNext={() => setOffset((v) => v + workPageSize)}
+            />
           )}
         </>
       )}
@@ -545,87 +562,89 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
             ) : (
               <fieldset disabled={busy} className="m-0! min-w-0 border-0! p-0!">
                 <HrFormRows>
-                <HrRecordCodeField
-                  kind="statutory_setup"
-                  companyId={company || undefined}
-                  value={null}
-                  id="hr-statutory-setup-code"
-                />
-                {definitions[form.kind].map((d) => {
-                  let options = d.options ? form.options[d.options] : [];
-                  if (d.options === "jurisdictions" || d.options === "entity_types")
-                    options = options.filter(
-                      (o) => !form.values.country_code || o.country_code === form.values.country_code,
-                    );
-                  if (d.options === "assignments")
-                    options = options.filter((o) => o.employee_id === form.values.employee_id);
-                  if (d.options === "declarations")
-                    options = options.filter(
-                      (o) =>
-                        o.employee_id === form.values.employee_id &&
-                        o.jurisdiction_id === form.values.jurisdiction_id &&
-                        o.tax_year === Number(form.values.tax_year),
-                    );
-                  return (
-                    <Field title={"Statutory " + d.title.toLowerCase()} key={d.key}>
-                      {d.options || d.choices ? (
-                        <NativeSelect
-                          className={selectClass}
-                          required={!d.optional}
-                          value={form.values[d.key] ?? ""}
-                          onChange={(e) => change(d.key, e.target.value)}
-                        >
-                          <option value="">
-                            {d.optional ? "No predecessor / new authority" : "Choose " + d.title.toLowerCase()}
-                          </option>
-                          {(d.choices ?? options.map((o) => [o.id, o.label])).map(([id, label]) => (
-                            <option key={id} value={id}>
-                              {label}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      ) : d.key === "legal_basis" ? (
-                        <Textarea
-                          required
-                          maxLength={1000}
-                          rows={4}
-                          value={form.values[d.key] ?? ""}
-                          onChange={(e) => change(d.key, e.target.value)}
-                        />
-                      ) : d.type === "money" ? (
-                        <AmountInput
-                          required={!d.optional}
-                          decimals={4}
-                          maxLength={26}
-                          value={form.values[d.key] ?? ""}
-                          onValueChange={(raw) => change(d.key, raw)}
-                        />
-                      ) : (
-                        <Input
-                          required={!d.optional}
-                          type={d.type === "date" ? "date" : d.type === "number" ? "number" : "text"}
-                          min={d.type === "number" ? 2000 : undefined}
-                          max={d.type === "number" ? 2200 : undefined}
-                          readOnly={form.kind === "jurisdiction_override_revocation" && d.type === "date"}
-                          maxLength={d.key === "legal_basis" ? 1000 : d.key === "evidence_reference" ? 500 : undefined}
-                          value={form.values[d.key] ?? ""}
-                          onChange={(e) => change(d.key, e.target.value)}
-                        />
-                      )}
-                    </Field>
-                  );
-                })}
-                {form.kind === "payroll_configuration" && (
-                  <p className="text-sm text-muted-foreground">Supported payroll frequency: monthly.</p>
-                )}
-                <Field title="Statutory source reference">
-                  <Textarea
-                    required
-                    maxLength={500}
-                    value={form.values.source_reference ?? ""}
-                    onChange={(e) => change("source_reference", e.target.value)}
+                  <HrRecordCodeField
+                    kind="statutory_setup"
+                    companyId={company || undefined}
+                    value={null}
+                    id="hr-statutory-setup-code"
                   />
-                </Field>
+                  {definitions[form.kind].map((d) => {
+                    let options = d.options ? form.options[d.options] : [];
+                    if (d.options === "jurisdictions" || d.options === "entity_types")
+                      options = options.filter(
+                        (o) => !form.values.country_code || o.country_code === form.values.country_code,
+                      );
+                    if (d.options === "assignments")
+                      options = options.filter((o) => o.employee_id === form.values.employee_id);
+                    if (d.options === "declarations")
+                      options = options.filter(
+                        (o) =>
+                          o.employee_id === form.values.employee_id &&
+                          o.jurisdiction_id === form.values.jurisdiction_id &&
+                          o.tax_year === Number(form.values.tax_year),
+                      );
+                    return (
+                      <Field title={"Statutory " + d.title.toLowerCase()} key={d.key}>
+                        {d.options || d.choices ? (
+                          <NativeSelect
+                            className={selectClass}
+                            required={!d.optional}
+                            value={form.values[d.key] ?? ""}
+                            onChange={(e) => change(d.key, e.target.value)}
+                          >
+                            <option value="">
+                              {d.optional ? "No predecessor / new authority" : "Choose " + d.title.toLowerCase()}
+                            </option>
+                            {(d.choices ?? options.map((o) => [o.id, o.label])).map(([id, label]) => (
+                              <option key={id} value={id}>
+                                {label}
+                              </option>
+                            ))}
+                          </NativeSelect>
+                        ) : d.key === "legal_basis" ? (
+                          <Textarea
+                            required
+                            maxLength={1000}
+                            rows={4}
+                            value={form.values[d.key] ?? ""}
+                            onChange={(e) => change(d.key, e.target.value)}
+                          />
+                        ) : d.type === "money" ? (
+                          <AmountInput
+                            required={!d.optional}
+                            decimals={4}
+                            maxLength={26}
+                            value={form.values[d.key] ?? ""}
+                            onValueChange={(raw) => change(d.key, raw)}
+                          />
+                        ) : (
+                          <Input
+                            required={!d.optional}
+                            type={d.type === "date" ? "date" : d.type === "number" ? "number" : "text"}
+                            min={d.type === "number" ? 2000 : undefined}
+                            max={d.type === "number" ? 2200 : undefined}
+                            readOnly={form.kind === "jurisdiction_override_revocation" && d.type === "date"}
+                            maxLength={
+                              d.key === "legal_basis" ? 1000 : d.key === "evidence_reference" ? 500 : undefined
+                            }
+                            value={form.values[d.key] ?? ""}
+                            onChange={(e) => change(d.key, e.target.value)}
+                          />
+                        )}
+                      </Field>
+                    );
+                  })}
+                  {form.kind === "payroll_configuration" && (
+                    <p className="text-sm text-muted-foreground">Supported payroll frequency: monthly.</p>
+                  )}
+                  <Field title="Statutory source reference">
+                    <Textarea
+                      required
+                      maxLength={500}
+                      value={form.values.source_reference ?? ""}
+                      onChange={(e) => change("source_reference", e.target.value)}
+                    />
+                  </Field>
                 </HrFormRows>
               </fieldset>
             )}
@@ -635,6 +654,15 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                 before creating an activation.
               </p>
             )}
+            {form.row?.status === "draft" && form.row.allowed_actions.includes("cancel") && (
+              <HrConfirmDeleteButton
+                label="Delete draft"
+                title="Delete this draft?"
+                description="The draft will leave the register. Its source terms and audit history are retained."
+                disabled={busy}
+                onConfirm={() => save(null, "cancel")}
+              />
+            )}
             {!!form.row?.allowed_actions.length && (
               <Field title="Statutory decision">
                 <NativeSelect
@@ -643,11 +671,13 @@ export function HrPayrollLocalizationSetup({ company, onDate }: { company: strin
                   value={form.values.action}
                   onChange={(e) => change("action", e.target.value)}
                 >
-                  {form.row.allowed_actions.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
+                  {form.row.allowed_actions
+                    .filter((a) => a !== "cancel")
+                    .map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
                 </NativeSelect>
               </Field>
             )}

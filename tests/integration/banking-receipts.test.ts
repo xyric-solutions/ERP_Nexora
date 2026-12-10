@@ -1,3 +1,4 @@
+import { financialDraftDeletionCase } from "./financial-draft-deletion-cases.js";
 import { randomUUID } from "node:crypto";
 import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { registerBankGovernanceCases } from "./bank-governance-cases.js";
@@ -237,6 +238,17 @@ run("Bank Receipt governed repository", () => {
     await pool?.end();
   });
 
+  financialDraftDeletionCase({
+    table: "bank_receipt",
+    childTable: "bank_receipt_line",
+    childKey: "receipt_id",
+    pool: () => pool,
+    actor: () => maker,
+    create: () => repository.create(maker, receiptInput(postingDate, `DELETE-${suffix}`), randomUUID(), randomUUID()),
+    remove: (actor, id, input, key) => repository.delete(actor, id, input, key, randomUUID()),
+    read: (id) => repository.get(maker, id),
+  });
+
   function registerContextTest() {
     it("persists typed context, routes assigned approval and preserves ledger dimensions through reversal", async () => {
       // Restore access with a new immutable fixture grant if an earlier replay test revoked its own grant.
@@ -427,8 +439,14 @@ run("Bank Receipt governed repository", () => {
     const created = await repository.create(maker, input, `receipt-create-${suffix}`, `receipt-corr-create-${suffix}`);
     expect(created).toMatchObject({ state: "draft", version: 1, replayed: false });
     await expectAssistantEvidence(
-      { receipts: repository }, maker, companyId, `Who is the payer of receipt ${created.reference}?`,
-      "bank-receipt", created.id, "Payer: Synthetic Acceptance Customer", (id) => repository.get(maker, id),
+      { receipts: repository },
+      maker,
+      companyId,
+      `Who is the payer of receipt ${created.reference}?`,
+      "bank-receipt",
+      created.id,
+      "Payer: Synthetic Acceptance Customer",
+      (id) => repository.get(maker, id),
     );
     await expect(
       repository.create(maker, input, `receipt-create-${suffix}`, `receipt-corr-replay-${suffix}`),
@@ -463,7 +481,8 @@ run("Bank Receipt governed repository", () => {
       ]),
     });
     const others = await answerAssistantQuestion({ receipts: repository }, checker, ownQuestion);
-    if (others.status === "answered") expect(others.evidence.some((entry) => entry.record_id === created.id)).toBe(false);
+    if (others.status === "answered")
+      expect(others.evidence.some((entry) => entry.record_id === created.id)).toBe(false);
     else expect(others.status).toBe("unavailable");
     await expect(
       answerAssistantQuestion({ receipts: repository }, checker, { ...ownQuestion, question: "List bank receipts." }),

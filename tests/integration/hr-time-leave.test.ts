@@ -673,4 +673,19 @@ run("Connected Time & Leave", () => {
       }),
     ).rejects.toMatchObject({ status: 404 });
   });
+  it("deletes an unsubmitted leave draft in a locked month while preserving the leave ledger", async () => {
+    const f = await fixture();
+    await credit(f);
+    const { result } = await create(f),
+      before = await balance(f);
+    await pool.query(
+      "insert into hr_attendance_period(tenant_id,id,company_id,month,state,opened_by,locked_by,locked_at,source_hash) values($1,$2,$3,date_trunc('month',$4::date),'locked','r06.maker','r06.checker',now(),'draft-delete-lock')",
+      [tenant, "draft-lock-" + key(), f.companyId, f.date],
+    );
+    expect((await detail(f, result.id)).allowed_actions).toContain("cancel");
+    await expect(action(f, result.id, "submit")).rejects.toMatchObject({ status: 403 });
+    await action(f, result.id, "cancel");
+    expect((await detail(f, result.id)).status).toBe("cancelled");
+    expect((await balance(f)).balance).toBe(before.balance);
+  });
 });

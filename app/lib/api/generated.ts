@@ -13,6 +13,21 @@ import type {
   SystemChartMappingRequest,
 } from "@nexora/contracts";
 import type {
+  DeleteFinancialDraftRequest,
+  DeleteSubledgerDraftRequest,
+  FinancialDraftDeletionResult,
+} from "@nexora/contracts";
+import type {
+  DeleteStockTransferInput,
+  StockTransferDeletion,
+  ManufacturingDraftDeleteInput,
+  ManufacturingDraftDeleteResult,
+  BudgetDraftDeleteInput,
+  BudgetDraftDeleteResult,
+  AssetDraftDeleteInput,
+  AssetDraftDeleteResult,
+} from "@nexora/contracts";
+import type {
   AssetOptions,
   AssetWorkspace,
   AssetDashboard,
@@ -393,6 +408,8 @@ import type {
   BankStatementImportDetail,
   BankStatementUploadFields,
   BankStatementImportMutationResult,
+  DeleteBankStatementImportRequest,
+  BankStatementImportDeletionResult,
   BankStatementMappingProfileDirectory,
   BankStatementMappingProfile,
   CreateBankStatementMappingProfileRequest,
@@ -402,6 +419,8 @@ import type {
   ValidateBankStatementImportRequest,
   FinalizeBankStatementImportRequest,
   BankReconciliationDirectory,
+  DeleteBankReconciliationRequest,
+  BankReconciliationDeletionResult,
   BankReconciliationDetail,
   BankReconciliationSetup,
   BankReconciliationAdjustment,
@@ -909,6 +928,90 @@ export class NexoraApiClient {
   }
   listStockTransfers(query: string): Promise<StockTransferDirectory> {
     return this.request(`/api/v1/inventory/transfers${query}`);
+  }
+  deleteDraftStockTransfer(
+    id: string,
+    payload: DeleteStockTransferInput,
+    csrf: string,
+    key: string,
+  ): Promise<StockTransferDeletion> {
+    return this.request(`/api/v1/inventory/transfers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteProductionPlan(
+    id: string,
+    payload: ManufacturingDraftDeleteInput,
+    csrf: string,
+    key: string,
+  ): Promise<ManufacturingDraftDeleteResult> {
+    return this.request(`/api/v1/manufacturing/plans/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteManufacturingOrder(
+    id: string,
+    payload: ManufacturingDraftDeleteInput,
+    csrf: string,
+    key: string,
+  ): Promise<ManufacturingDraftDeleteResult> {
+    return this.request(`/api/v1/manufacturing/orders/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteBudgetVersion(
+    id: string,
+    payload: BudgetDraftDeleteInput,
+    csrf: string,
+    key: string,
+  ): Promise<BudgetDraftDeleteResult> {
+    return this.request(`/api/v1/budget/versions/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteFixedAsset(
+    id: string,
+    payload: AssetDraftDeleteInput,
+    csrf: string,
+    key: string,
+  ): Promise<AssetDraftDeleteResult> {
+    return this.request(`/api/v1/assets/records/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteFixedAssetEvent(
+    id: string,
+    payload: AssetDraftDeleteInput,
+    csrf: string,
+    key: string,
+  ): Promise<AssetDraftDeleteResult> {
+    return this.request(`/api/v1/assets/events/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteFixedAssetDepreciation(
+    id: string,
+    payload: AssetDraftDeleteInput,
+    csrf: string,
+    key: string,
+  ): Promise<AssetDraftDeleteResult> {
+    return this.request(`/api/v1/assets/depreciation/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
   }
   getTransferAvailability(query: string): Promise<TransferAvailability> {
     return this.request(`/api/v1/inventory/transfers/availability${query}`);
@@ -2878,6 +2981,98 @@ export class NexoraApiClient {
   getBankStatementImport(importId: string): Promise<BankStatementImportDetail> {
     return this.request(`/api/v1/banking/statement_imports/${encodeURIComponent(importId)}`);
   }
+  deleteBankPayment(
+    id: string,
+    payload: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.request(`/api/v1/banking/payments/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteBankReceipt(
+    id: string,
+    payload: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.request(`/api/v1/banking/receipts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteBankTransfer(
+    id: string,
+    payload: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.request(`/api/v1/banking/transfers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteBankRevaluation(
+    id: string,
+    payload: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.request(`/api/v1/banking/revaluations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteSubledgerDraft(
+    id: string,
+    payload: DeleteSubledgerDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.request(`/api/v1/finance/subledger/operations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteBankReconciliationAdjustment(
+    id: string,
+    adjustmentId: string,
+    payload: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<BankReconciliationAdjustmentMutationResult> {
+    return this.request(
+      `/api/v1/banking/reconciliations/${encodeURIComponent(id)}/adjustments/${encodeURIComponent(adjustmentId)}`,
+      {
+        method: "DELETE",
+        headers: { "x-csrf-token": csrf, "idempotency-key": key, "if-match": `"${payload.expected_version}"` },
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+  deleteBankStatementImport(
+    importId: string,
+    payload: DeleteBankStatementImportRequest,
+    csrfToken: string,
+    idempotencyKey: string,
+  ): Promise<BankStatementImportDeletionResult> {
+    return this.request(`/api/v1/banking/statement_imports/${encodeURIComponent(importId)}`, {
+      method: "DELETE",
+      headers: {
+        "x-csrf-token": csrfToken,
+        "idempotency-key": idempotencyKey,
+        "if-match": `"${payload.expected_version}"`,
+      },
+      body: JSON.stringify(payload),
+    });
+  }
   updateBankStatementImportMapping(
     importId: string,
     payload: UpdateBankStatementImportMappingRequest,
@@ -3191,6 +3386,22 @@ export class NexoraApiClient {
         body: JSON.stringify(payload),
       },
     );
+  }
+  deleteBankReconciliation(
+    reconciliationId: string,
+    payload: DeleteBankReconciliationRequest,
+    csrfToken: string,
+    idempotencyKey: string,
+  ): Promise<BankReconciliationDeletionResult> {
+    return this.request(`/api/v1/banking/reconciliations/${encodeURIComponent(reconciliationId)}`, {
+      method: "DELETE",
+      headers: {
+        "x-csrf-token": csrfToken,
+        "idempotency-key": idempotencyKey,
+        "if-match": `"${payload.expected_version}"`,
+      },
+      body: JSON.stringify(payload),
+    });
   }
   submitBankReconciliation(
     reconciliationId: string,

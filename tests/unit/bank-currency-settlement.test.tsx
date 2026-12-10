@@ -91,6 +91,42 @@ afterEach(async () => {
 });
 
 describe("bank-derived operational settlement", () => {
+  it("sends the selected receipt mode and resets it after save and cancel", async () => {
+    await act(async () => root.render(<MultiCurrencyWorkspace operational focusedReceipt initialReceiptFormOpen initialTab="settlement" />));
+    await settle();
+    await select("Customer *", "customer");
+    await select("Bank *", "bank-USD");
+    await select("Mode", "cheque");
+    enter("Amount *", "100.00");
+    await act(async () => field("Mode").closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(harness.api.createSubledgerOperation).toHaveBeenCalledWith(expect.objectContaining({ receipt_method: "cheque", bank_account_id: "bank-USD", payment_amount: "100.00" }), "test-csrf", expect.any(String));
+    expect(field("Mode").value).toBe("");
+    await select("Mode", "card");
+    await act(async () => [...container.querySelectorAll("button")].find((item) => item.textContent === "Cancel")!.click());
+    await act(async () => [...container.querySelectorAll("button")].find((item) => item.textContent === "Add New")!.click());
+    expect(field("Mode").value).toBe("");
+  });
+  it("opens the receipt register before Add New, returns on Cancel, and preserves direct entry", async () => {
+    await act(async () => root.render(<MultiCurrencyWorkspace operational focusedReceipt initialTab="settlement" />));
+    await settle();
+    expect(container.querySelector('form[aria-label="Customer receipt form"]')).toBeNull();
+    expect(container.textContent).toContain("Financial drafts and posting history");
+    const add = [...container.querySelectorAll("button")].find((item) => item.textContent === "Add New")!;
+    await act(async () => add.click());
+    expect(container.querySelector('form[aria-label="Customer receipt form"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("Mailing Address");
+    await act(async () => [...container.querySelectorAll("button")].find((item) => item.textContent === "Cancel")!.click());
+    expect(container.querySelector('form[aria-label="Customer receipt form"]')).toBeNull();
+    await act(async () => root.render(<MultiCurrencyWorkspace operational focusedReceipt initialReceiptFormOpen initialTab="settlement" />));
+    await settle();
+    expect(container.querySelector('form[aria-label="Customer receipt form"]')).not.toBeNull();
+    expect(harness.api.createSubledgerOperation).not.toHaveBeenCalled();
+  });
+  it("opens invoice-linked receipt entry directly", async () => {
+    await act(async () => root.render(<MultiCurrencyWorkspace operational focusedReceipt initialTab="settlement" salesDocumentId="invoice" />));
+    await settle();
+    expect(container.querySelector('form[aria-label="Customer receipt form"]')).not.toBeNull();
+  });
   it("opening a source bill requires explicit financial supplier adoption and performs no hidden master write", async () => {
     harness.api.getPurchaseDocument.mockResolvedValue({
       id: "approved-bill", kind: "bill", state: "approved", supplier_id: "unlinked-vendor",
@@ -107,9 +143,9 @@ describe("bank-derived operational settlement", () => {
     await settle();
     await select("Customer / supplier", "customer");
     await select("Bank account", `bank-${currency}`);
-    expect(field("Payment currency")).toBeInstanceOf(HTMLInputElement);
-    expect(field("Payment currency")).toHaveProperty("readOnly", true);
-    expect(field("Payment currency").value).toBe(currency);
+    expect(field("Currency *")).toBeInstanceOf(HTMLSelectElement);
+    expect(field("Currency *")).toHaveProperty("disabled", true);
+    expect(field("Currency *").value).toBe(currency);
     expect(container.textContent).not.toContain("Accounting setup");
     expect(container.textContent).not.toContain("Bank deal rate");
     expect(field("Ledger")).toHaveProperty("disabled", true);
@@ -133,14 +169,14 @@ describe("bank-derived operational settlement", () => {
     enter("Payment amount before bank fee", "100.00");
     enter("Bank fee in payment currency", "2.00");
     await select("Bank account", "bank-AED");
-    expect(field("Payment currency").value).toBe("AED");
+    expect(field("Currency *").value).toBe("AED");
     expect(field("Payment amount before bank fee").value).toBe("");
     expect(field("Bank fee in payment currency").value).toBe("0");
     harness.company = "company-two";
     await act(async () => root.render(<MultiCurrencyWorkspace operational initialTab="settlement" />));
     await settle();
     expect(field("Bank account").value).toBe("");
-    expect(field("Payment currency").value).toBe("");
+    expect(field("Currency *").value).toBe("");
   });
   it.each([
     ["receivable", "Add customer", "customer"],

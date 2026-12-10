@@ -5,7 +5,7 @@ export function inventoryPaths() {
     content: { "application/json": { schema: ref(name) } },
   });
   const errors = Object.fromEntries(
-    [400, 401, 403, 404, 409, 412, 503].map((code) => [
+    [400, 401, 403, 404, 409, 412, 428, 503].map((code) => [
       String(code),
       {
         description: "Standard problem response",
@@ -250,6 +250,7 @@ export function inventoryPaths() {
     "/inventory/transfers/{id}": {
       get: read("getStockTransfer", "StockTransfer", [id, company]),
       patch: write("updateStockTransfer", "UpdateStockTransferInput", false, "StockTransferMutation"),
+      delete: write("deleteDraftStockTransfer", "DeleteStockTransferInput", false, "StockTransferDeletion"),
     },
   };
 }

@@ -4,6 +4,8 @@ import { createZip } from "../../../files/xlsx.js";
 
 import type {
   BankStatementFileFormat,
+  DeleteBankStatementImportRequest,
+  BankStatementImportDeletionResult,
   BankStatementImportDetail,
   BankStatementImportDirectory,
   BankStatementImportDirectoryQuery,
@@ -76,6 +78,13 @@ export type CreateBankStatementImportCommand = {
 };
 
 export interface BankingStatementImportRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteBankStatementImportRequest,
+    idempotencyKey: string,
+    correlationId: string,
+  ): Promise<BankStatementImportDeletionResult>;
   options(context: BankingActorContext, query: BankStatementImportOptionsQuery): Promise<BankStatementImportOptions>;
   list(context: BankingActorContext, query: BankStatementImportDirectoryQuery): Promise<BankStatementImportDirectory>;
   get(context: BankingActorContext, id: string): Promise<BankStatementImportDetail>;
@@ -331,15 +340,51 @@ export class BankingStatementImportService {
   }
 
   template(format: BankStatementFileFormat): { filename: string; contentType: string; body: Buffer } {
+    const date = new Date();
+    const isoDate = date.toISOString().slice(0, 10);
+    const rows = [
+      [
+        isoDate,
+        "100.00",
+        "",
+        "Debit",
+        "Example supplier",
+        "Bank transfer",
+        "EXAMPLE-DEBIT-001",
+        "Example debit/payment - replace with your transaction",
+        "",
+      ],
+      [
+        isoDate,
+        "",
+        "200.00",
+        "Credit",
+        "Example customer",
+        "Bank transfer",
+        "EXAMPLE-CREDIT-001",
+        "Example credit/receipt - replace with your transaction",
+        "",
+      ],
+    ];
     if (format === "csv") {
-      const body = Buffer.from(`${TEMPLATE_HEADERS.join(",")}\r\n`, "utf8");
+      const body = Buffer.from([TEMPLATE_HEADERS, ...rows].map((row) => row.join(",")).join("\r\n") + "\r\n", "utf8");
       return { filename: "nexora-bank-statement-template.csv", contentType: "text/csv; charset=utf-8", body };
     }
     return {
       filename: "nexora-bank-statement-template.xlsx",
       contentType: mediaType("xlsx"),
-      body: createTemplateXlsx(),
+      body: createTemplateXlsx(rows, Math.round((Date.parse(isoDate) - Date.UTC(1899, 11, 30)) / 86_400_000)),
     };
+  }
+
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteBankStatementImportRequest,
+    idempotencyKey: string,
+    correlationId: string,
+  ) {
+    return this.repository.delete(context, id, input, idempotencyKey, correlationId);
   }
 }
 
@@ -368,7 +413,14 @@ export function normalizeBankStatementRows(
       mapping.date_format,
       parsed.format === "xlsx" ? (parsed.dateSystem ?? "1900") : undefined,
     );
-    if (!transactionDate) issues.push(issue("DATE_INVALID", "date", "The transaction date is invalid."));
+    if (!transactionDate)
+      issues.push(
+        issue(
+          "DATE_INVALID",
+          "date",
+          `The transaction date is missing or invalid. Use ${mapping.date_format}, yyyy-MM-dd${parsed.format === "xlsx" ? " or a valid Excel date cell" : ""}.`,
+        ),
+      );
     const amount = resolveAmount(row.mapped, mapping, issues);
     const reference = boundedValue(row.mapped.reference, 500, "REFERENCE_TOO_LONG", "reference", issues);
     const details = boundedValue(row.mapped.details, 500, "DETAILS_TOO_LONG", "details", issues);
@@ -491,13 +543,17 @@ function parseDate(
   excelDateSystem?: "1900" | "1904",
 ): string | null {
   if (!value) return null;
-  // XLSX permits ISO dates as well as serials. Their calendar order is unambiguous.
-  const isoDate = excelDateSystem
-    ? /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)?)?$/u.exec(
-        value.trim(),
-      )
-    : null;
-  if (isoDate?.[1]) return parseDate(isoDate[1], "yyyy-MM-dd");
+  // ISO calendar dates have an unambiguous order in either file format.
+  // Only XLSX native date cells may also contain an ISO time component.
+  const isoDate = (
+    excelDateSystem
+      ? /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)?)?$/u
+      : /^(\d{4}-\d{2}-\d{2})$/u
+  ).exec(value.trim());
+  if (isoDate?.[1]) {
+    value = isoDate[1];
+    format = "yyyy-MM-dd";
+  }
   if (excelDateSystem && /^\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?$/u.test(value.trim())) {
     const serial = Number(value);
     const day = Math.floor(serial);
@@ -514,11 +570,15 @@ function parseDate(
   const parts = value.trim().split(format.includes("/") ? "/" : "-");
   if (parts.length !== 3 || parts.some((part) => !/^\d+$/u.test(part))) return null;
   const numbers = parts.map(Number);
-  const [year, month, day] = format.startsWith("yyyy")
+  const [sourceYear, month, day] = format.startsWith("yyyy")
     ? [numbers[0], numbers[1], numbers[2]]
     : format.startsWith("MM")
       ? [numbers[2], numbers[0], numbers[1]]
       : [numbers[2], numbers[1], numbers[0]];
+  // Explicit day-first hyphen mappings also support Excel's dd-MM-yy CSV output.
+  // The UI and runbook state the fixed 2000–2099 century; no rolling pivot is used.
+  const year =
+    format === "dd-MM-yyyy" && /^\d{1,2}-\d{1,2}-\d{2}$/u.test(value.trim()) ? 2000 + (sourceYear ?? 0) : sourceYear;
   if (year === undefined || month === undefined || day === undefined || year < 1900 || year > 9999) return null;
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
@@ -617,15 +677,29 @@ function mapStatementError(error: unknown): Error {
   return error instanceof Error ? error : new Error("The Bank Statement operation failed.");
 }
 
-function createTemplateXlsx(): Buffer {
+function createTemplateXlsx(rows: readonly (readonly string[])[], excelDate: number): Buffer {
   const cells = TEMPLATE_HEADERS.map(
     (header, index) => `<c r="${columnName(index)}1" t="inlineStr"><is><t>${escapeXml(header)}</t></is></c>`,
   ).join("");
+  const exampleRows = rows
+    .map((row, index) => {
+      const rowNumber = index + 2;
+      const values = row
+        .map((value, column) => {
+          const reference = `${columnName(column)}${rowNumber}`;
+          if (column === 0) return `<c r="${reference}" s="1"><v>${excelDate}</v></c>`;
+          if ((column === 1 || column === 2) && value) return `<c r="${reference}" s="2"><v>${value}</v></c>`;
+          return `<c r="${reference}" t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`;
+        })
+        .join("");
+      return `<row r="${rowNumber}">${values}</row>`;
+    })
+    .join("");
   return createZip([
     {
       name: "[Content_Types].xml",
       content:
-        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     },
     {
       name: "_rels/.rels",
@@ -640,11 +714,16 @@ function createTemplateXlsx(): Buffer {
     {
       name: "xl/_rels/workbook.xml.rels",
       content:
-        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    },
+    {
+      name: "xl/styles.xml",
+      content:
+        '<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
     },
     {
       name: "xl/worksheets/sheet1.xml",
-      content: `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${cells}</row></sheetData></worksheet>`,
+      content: `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="15" customWidth="1"/><col min="2" max="3" width="15" customWidth="1"/><col min="4" max="7" width="24" customWidth="1"/><col min="8" max="8" width="56" customWidth="1"/><col min="9" max="9" width="20" customWidth="1"/></cols><sheetData><row r="1">${cells}</row>${exampleRows}</sheetData></worksheet>`,
     },
   ]);
 }

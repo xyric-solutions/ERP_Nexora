@@ -1,4 +1,5 @@
 import { allocateHrCode, allocateNewHrCode, previewHrCode } from "./record-codes.js";
+import { requireHrCompanyPermission } from "./company-authority.js";
 import { requireSettlementPayrollDecision } from "./settlement-payroll.js";
 import { confirmLoanDisbursement, loanDisbursementOptions, requireLoanDisbursementAuthority } from "./payroll-loans.js";
 import { randomUUID } from "node:crypto";
@@ -363,7 +364,8 @@ export class PayrollWorkspace {
         values.push(q.loan_kind);
         where.push(`r.loan_kind=$${values.length}`);
       }
-      if (q.section === "loans" && q.state) {
+      if (["salaries", "adjustments", "loans"].includes(q.section) && !q.state) where.push("r.state<>'cancelled'");
+      if (["salaries", "adjustments", "loans"].includes(q.section) && q.state) {
         // Approved covers every approved loan, including disbursed (active) and fully recovered (settled) ones.
         values.push(q.state === "approved" ? ["approved", "active", "settled"] : [q.state]);
         where.push(`r.state=any($${values.length}::text[])`);
@@ -510,7 +512,14 @@ export class PayrollWorkspace {
         c.tenantId,
         c.actor.userId,
       ]);
+      const cancellation =
+        typeof input === "object" && input !== null && "action" in input && input.action === "cancel";
+      if (cancellation)
+        await client.query("select pg_advisory_xact_lock_shared(hashtextextended($1,0))", [
+          "nexora:security:admin:" + c.tenantId,
+        ]);
       await this.company(client, c, company);
+      if (cancellation) await requireHrCompanyPermission(client, c, company, permission);
       await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
         "nexora:payroll:" + c.tenantId + ":" + company,
       ]);
@@ -1032,8 +1041,13 @@ export class PayrollWorkspace {
               idempotencyKey: key,
             });
             next = input.action === "approve" ? "approved" : section === "salaries" ? "cancelled" : "rejected";
-          } else if (input.action === "cancel" && ["draft", "submitted"].includes(state) && section !== "adjustments") {
+          } else if (
+            input.action === "cancel" &&
+            (state === "draft" || (state === "submitted" && section !== "adjustments"))
+          ) {
             if (before.created_by !== c.actor.userId) deny();
+            if (section === "adjustments" && row.consumed_result_id)
+              fail("A consumed Payroll input cannot be deleted.");
             next = "cancelled";
           } else fail("This action is unavailable for the current Payroll state.");
           if (next === "submitted" && before.created_by !== c.actor.userId) deny();

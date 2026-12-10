@@ -5,7 +5,7 @@ export function manufacturingPaths() {
     content: { "application/json": { schema: ref(name) } },
   });
   const errors = Object.fromEntries(
-    [400, 401, 403, 404, 409, 412, 503].map((code) => [
+    [400, 401, 403, 404, 409, 412, 428, 503].map((code) => [
       String(code),
       {
         description: "Standard problem response",
@@ -128,6 +128,7 @@ export function manufacturingPaths() {
       post: write("createProductionPlan", "ProductionPlanInput", "ProductionPlanMutation", true),
     },
     "/manufacturing/plans/{id}": {
+      delete: write("deleteProductionPlan", "ManufacturingDraftDeleteInput", "ManufacturingDraftDeleteResult"),
       get: read("getProductionPlan", "ProductionPlan", [id, company]),
       patch: write("updateProductionPlan", "UpdateProductionPlanInput", "ProductionPlanMutation"),
     },
@@ -139,6 +140,7 @@ export function manufacturingPaths() {
       post: write("createManufacturingOrder", "ManufacturingOrderInput", "ManufacturingOrderMutation", true),
     },
     "/manufacturing/orders/{id}": {
+      delete: write("deleteManufacturingOrder", "ManufacturingDraftDeleteInput", "ManufacturingDraftDeleteResult"),
       get: read("getManufacturingOrder", "ManufacturingOrder", [id, company]),
       patch: write("updateManufacturingOrder", "UpdateManufacturingOrderInput", "ManufacturingOrderMutation"),
     },

@@ -147,7 +147,7 @@ export const salesDocumentSchema = salesSourceSchema.extend({
 export const salesActionSchema = z.strictObject({
   company_id: id,
   expected_version: z.number().int().positive(),
-  action: z.enum(["submit", "approve", "reject", "revise", "cancel", "pause", "resume"]),
+  action: z.enum(["submit", "approve", "reject", "revise", "cancel", "delete", "pause", "resume"]),
   reason: z.string().trim().min(3).max(500),
 });
 export const salesQuerySchema = z.strictObject({

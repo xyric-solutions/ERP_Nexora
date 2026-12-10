@@ -39,7 +39,6 @@ async function currency(c: PoolClient, t: string, company: string, code?: string
   return row;
 }
 export async function normalizeBom(c: PoolClient, t: string, company: string, input: BomInput) {
-  await warehouseNames(c, t, company, [input.warehouse_id, ...input.lines.map((l) => l.warehouse_id)]);
   const units = await productUnitChoices(c, t, company, [input.product_id, ...input.lines.map((l) => l.product_id)]),
     output = productUnitSnapshot(units.get(input.product_id)!, input.output_quantity, input.output_unit_id),
     money = await currency(c, t, company, input.currency);
@@ -65,7 +64,7 @@ export async function normalizeBom(c: PoolClient, t: string, company: string, in
       quantity: snapshot.base_quantity,
       unit: snapshot.base_unit_name,
       unit_snapshot: snapshot,
-      warehouse_id: line.warehouse_id ?? null,
+      warehouse_id: null,
       description: line.description ?? "",
     };
   });
@@ -113,7 +112,7 @@ export async function normalizeBom(c: PoolClient, t: string, company: string, in
     output,
     details: {
       template_name: input.template_name?.trim() || null,
-      warehouse_id: input.warehouse_id ?? null,
+      warehouse_id: null,
       currency: money.code,
       decimal_places: money.decimal_places,
       charges,
@@ -129,11 +128,9 @@ export async function recipeFromBom(
   quantity: string,
   warehouse?: string | null,
 ): Promise<ManufacturingRecipe> {
-  const names = await warehouseNames(c, t, company, [
-      warehouse,
-      bom.warehouse_id,
-      ...bom.lines.map((l) => l.warehouse_id),
-    ]),
+  // BOMs are company-wide templates. Only the current planning/order choice
+  // selects stock, including when an older BOM still has warehouse defaults.
+  const names = await warehouseNames(c, t, company, [warehouse]),
     money = await currency(c, t, company, bom.currency);
   const products = (
     await c.query<{ id: string; type: string; details: { manufacture_enabled?: boolean; track_inventory?: boolean } }>(
@@ -149,7 +146,7 @@ export async function recipeFromBom(
     fail("BOM products require current active manufacturing and inventory setup.", "BOM_COMPONENT_INELIGIBLE");
   const lines = bom.lines.map((line) => {
     const required = scaleQuantity(line.quantity, bom.output_quantity, quantity),
-      warehouse_id = line.warehouse_id ?? warehouse ?? bom.warehouse_id ?? null;
+      warehouse_id = warehouse ?? null;
     if (parseQuantity(required) === 0n)
       fail(
         "A material requirement rounds to zero. Increase the batch quantity or revise the BOM.",
@@ -192,7 +189,7 @@ export async function recipeFromBom(
     output_quantity: bom.output_quantity,
     quantity,
     unit: bom.unit,
-    warehouse_id: warehouse ?? bom.warehouse_id ?? null,
+    warehouse_id: warehouse ?? null,
     currency: money.code,
     decimal_places: money.decimal_places,
     lines,

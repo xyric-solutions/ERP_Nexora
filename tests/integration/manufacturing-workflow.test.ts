@@ -153,8 +153,14 @@ suite("Database-backed Manufacturing workflow", () => {
     expect(created.record).toMatchObject({ code: "BOM-001", output_quantity: "1", component_count: 2, version: 1 });
     expect(created.record.lines.map((line) => line.quantity)).toEqual(["2", "1"]);
     await expectAssistantEvidence(
-      { manufacturing: repo }, maker, company, "What is the output quantity of BOM-001?",
-      "bill-of-materials", created.record.id, "Output quantity: 1 Each", (id) => repo.getBom(maker, company, id),
+      { manufacturing: repo },
+      maker,
+      company,
+      "What is the output quantity of BOM-001?",
+      "bill-of-materials",
+      created.record.id,
+      "Output quantity: 1 Each",
+      (id) => repo.getBom(maker, company, id),
     );
     await expect(repo.saveBom(maker, null, input, key(), key())).rejects.toMatchObject({ code: "BOM_ALREADY_EXISTS" });
     await expect(repo.saveBom(maker, null, { ...input, product_id: plain }, key(), key())).rejects.toMatchObject({
@@ -219,15 +225,27 @@ suite("Database-backed Manufacturing workflow", () => {
     );
     expect(plan.record).toMatchObject({ code: "PP-001", state: "draft", planned_quantity: "10", unit: "Each" });
     await expectAssistantEvidence(
-      { manufacturing: repo }, maker, company, "What is the quantity of PP-001?",
-      "production-plan", plan.record.id, "Planned quantity: 10 Each", (id) => repo.getPlan(maker, company, id),
+      { manufacturing: repo },
+      maker,
+      company,
+      "What is the quantity of PP-001?",
+      "production-plan",
+      plan.record.id,
+      "Planned quantity: 10 Each",
+      (id) => repo.getPlan(maker, company, id),
     );
     const retry = key();
     const convert = { company_id: company, expected_version: plan.record.version };
     const converted = await repo.convertPlan(maker, plan.record.id, convert, retry, key());
     await expectAssistantEvidence(
-      { manufacturing: repo }, maker, company, `What is the status of ${converted.order.code}?`,
-      "manufacturing-order", converted.order.id, "Status: Draft", (id) => repo.getOrder(maker, company, id),
+      { manufacturing: repo },
+      maker,
+      company,
+      `What is the status of ${converted.order.code}?`,
+      "manufacturing-order",
+      converted.order.id,
+      "Status: Draft",
+      (id) => repo.getOrder(maker, company, id),
     );
     expect(converted.plan).toMatchObject({ state: "converted", manufacturing_order_id: converted.order.id });
     expect(converted.order).toMatchObject({
@@ -328,5 +346,101 @@ suite("Database-backed Manufacturing workflow", () => {
       await client.query("rollback");
       client.release();
     }
+  });
+  it("draft deletion retains recipe evidence and releases the converted plan", async () => {
+    await repo.saveBom(
+      maker,
+      null,
+      bomInputSchema.parse({
+        company_id: company,
+        product_id: scooter,
+        output_quantity: "1",
+        lines: [{ product_id: tyre, quantity: "2" }],
+      }),
+      key(),
+      key(),
+    );
+    const plan = (
+      await repo.savePlan(
+        maker,
+        null,
+        productionPlanInputSchema.parse({ company_id: company, product_id: scooter, planned_quantity: "3" }),
+        key(),
+        key(),
+      )
+    ).record;
+    const converted = await repo.convertPlan(
+      maker,
+      plan.id,
+      { company_id: company, expected_version: plan.version },
+      key(),
+      key(),
+    );
+    const input = {
+        company_id: company,
+        expected_version: converted.order.version,
+        reason: "Remove unused synthetic draft",
+      },
+      retry = key();
+    await expect(
+      repo.deleteDraft({ ...maker, realActorId: "r06.checker" }, "order", converted.order.id, input, key(), key()),
+    ).rejects.toMatchObject({ code: "IMPERSONATION_RESTRICTED" });
+    await expect(
+      repo.deleteDraft(context("r06.maker", { permissions: [] }), "order", converted.order.id, input, key(), key()),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(
+      repo.deleteDraft(maker, "order", converted.order.id, { ...input, expected_version: 99 }, key(), key()),
+    ).rejects.toMatchObject({ status: 412 });
+    const removed = await repo.deleteDraft(maker, "order", converted.order.id, input, retry, key());
+    expect(await repo.deleteDraft(maker, "order", converted.order.id, input, retry, key())).toEqual(removed);
+    await expect(repo.getOrder(maker, company, converted.order.id)).rejects.toMatchObject({ status: 404 });
+    expect((await repo.getPlan(maker, company, plan.id)).state).toBe("draft");
+    const again = await repo.convertPlan(
+      maker,
+      plan.id,
+      { company_id: company, expected_version: converted.plan.version + 1 },
+      key(),
+      key(),
+    );
+    expect(again.order.id).not.toBe(converted.order.id);
+    await repo.deleteDraft(
+      maker,
+      "order",
+      again.order.id,
+      { ...input, expected_version: again.order.version },
+      key(),
+      key(),
+    );
+    const restored = await repo.getPlan(maker, company, plan.id);
+    await repo.deleteDraft(maker, "plan", plan.id, { ...input, expected_version: restored.version }, key(), key());
+    await expect(repo.getPlan(maker, company, plan.id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      pool.query(
+        "update manufacturing_plan set deleted_at=null,deleted_by=null,delete_reason=null,row_version=row_version+1 where tenant_id=$1 and company_id=$2 and id=$3",
+        [tenant, company, plan.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query(
+        "update manufacturing_plan_line set required_quantity=required_quantity+1 where tenant_id=$1 and plan_id=$2",
+        [tenant, plan.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(
+      (
+        await pool.query("select count(*)::int as n from manufacturing_order_line where tenant_id=$1 and order_id=$2", [
+          tenant,
+          converted.order.id,
+        ])
+      ).rows[0].n,
+    ).toBeGreaterThan(0);
+    expect(
+      (
+        await pool.query(
+          "select count(*)::int as n from manufacturing_change where tenant_id=$1 and entity_id=$2 and action='deleted'",
+          [tenant, converted.order.id],
+        )
+      ).rows[0].n,
+    ).toBe(1);
   });
 });

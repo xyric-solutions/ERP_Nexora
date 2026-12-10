@@ -4,8 +4,10 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { cloneElement, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { convertMinor } from "@nexora/contracts";
 import type {
   JournalDetail,
   JournalLineInput,
@@ -31,7 +33,7 @@ import { useActionFeedback } from "@/shared/ui/action-feedback";
 import { SearchableSelect } from "@/shared/ui/searchable-select";
 import { JournalPostingStatus, useJournalPostingEligibility } from "../components/journal-posting-status";
 import { FinanceJournalsClient } from "../api/finance-journals-client";
-import { formatJournalAmount, formatJournalDisplayAmount, validateJournalLines } from "../lib/finance-journal-form";
+import { formatJournalAmount, formatJournalDisplayAmount, parseJournalAmount, validateJournalLines } from "../lib/finance-journal-form";
 import { ManualJournalActions, ManualJournalActionError, manualJournalActionVisibility, type ManualJournalActionVisibility, type ManualJournalIntent } from "../lib/manual-journal-actions";
 
 export const financeJournalPages = [
@@ -337,7 +339,7 @@ export function FinanceJournalWorkspace({
             <SheetTitle className="text-lg">{drawerTitle}</SheetTitle>
             <SheetDescription>
               {drawerMode === "create" || drawerMode === "edit"
-                ? "Prepare a balanced draft in the company base currency."
+                ? "Select a currency and prepare a balanced Journal draft."
                 : "Review the Journal, lifecycle evidence and permitted actions without leaving the register."}
             </SheetDescription>
           </SheetHeader>
@@ -447,7 +449,7 @@ function WorkspaceHeader({
           <NativeSelect
             id="journal-display-decimals"
             aria-label="Display decimals"
-            title="Display only. Entry and posting precision follow the company base currency."
+            title="Display only. Entry precision follows the transaction currency; base totals follow the company base currency."
             className="h-(--nx-control-height-sm) min-h-(--nx-control-height-sm) rounded-md border border-input bg-card px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
             value={displayDecimalPlaces}
             onChange={(event) => onDisplayDecimalPlaces(Number(event.target.value))}
@@ -467,7 +469,7 @@ function WorkspaceHeader({
         ) : null}
       </div>
       <p id="journal-display-decimals-hint" className="sr-only">
-        Display only. Entry and posting precision follow the company base currency.
+        Display only. Entry precision follows the transaction currency; base totals follow the company base currency.
       </p>
     </header>
   );
@@ -755,6 +757,9 @@ function ManualJournalForm({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [date, setDate] = useState(today());
+  const [currency, setCurrency] = useState(options?.base_currency ?? "");
+  const [currencyLookup, setCurrencyLookup] = useState<{key: string; value: JournalOptions | null; error: string} | null>(null);
+  const [currencyReload, setCurrencyReload] = useState(0);
   const [reference, setReference] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([emptyLine(), emptyLine()]);
   const [detail, setDetail] = useState<JournalDetail | null>(null);
@@ -787,6 +792,7 @@ function ManualJournalForm({
       .then((value) => {
         setDetail(value);
         setDate(value.journal_date);
+        setCurrency(value.currency);
         setReference(value.reference_number ?? "");
         setLines(
           value.lines.map((line) => ({
@@ -806,14 +812,48 @@ function ManualJournalForm({
       })
       .finally(() => setLoadingDetail(false));
   }, [client, journalId, setError]);
-  const decimalPlaces = options?.decimal_places ?? 2;
+  const currencyKey = `${companyId}:${currency}:${date}`;
+  useEffect(() => {
+    if (!companyId || !currency || !date || loadingDetail) return;
+    let active = true;
+    client.options(companyId, currency, date)
+      .then((value) => active && setCurrencyLookup({key: currencyKey, value, error: ""}))
+      .catch((caught) => active && setCurrencyLookup({key: currencyKey, value: null, error: errorText(caught)}));
+    return () => { active = false; };
+  }, [client, companyId, currency, currencyKey, currencyReload, date, loadingDetail]);
+  const currentLookup = currencyLookup?.key === currencyKey ? currencyLookup : null;
+  const currencyLoading = !currentLookup && Boolean(companyId && currency && date);
+  const entryOptions = currentLookup?.value ?? (currency === options?.base_currency ? options : null);
+  const decimalPlaces = entryOptions?.transaction_decimal_places ?? entryOptions?.decimal_places ?? detail?.transaction_decimal_places ?? 2;
+  const rateSnapshot = entryOptions?.rate_snapshot;
+  const currencyError = currentLookup?.error || entryOptions?.rate_error ||
+    (currency !== options?.base_currency && !currencyLoading && !rateSnapshot ? "An active company exchange rate is required for this currency and date." : "");
   const validation = useMemo(
     () => validateJournalLines(linePayload(lines), decimalPlaces),
     [decimalPlaces, lines],
   );
+  const baseTotals = useMemo(() => {
+    if (!rateSnapshot || currency === options?.base_currency) return null;
+    try {
+      let debit = 0n, credit = 0n;
+      for (const line of lines) {
+        const nativeDebit = parseJournalAmount(line.debit || "0", decimalPlaces);
+        const nativeCredit = parseJournalAmount(line.credit || "0", decimalPlaces);
+        if (nativeDebit === null || nativeCredit === null) return null;
+        debit += convertMinor(nativeDebit, decimalPlaces, rateSnapshot.rate, options?.decimal_places ?? 2);
+        credit += convertMinor(nativeCredit, decimalPlaces, rateSnapshot.rate, options?.decimal_places ?? 2);
+      }
+      return {debit, credit};
+    } catch { return null; }
+  }, [currency, decimalPlaces, lines, options, rateSnapshot]);
   const validate = (reviewErrors: string[] = []) => {
-    const errors = [...validation.errors, ...requiredDimensionErrors(lines, options), ...reviewErrors];
+    const errors = [...validation.errors, ...requiredDimensionErrors(lines, entryOptions), ...reviewErrors];
     if (!date) errors.unshift("Select the Journal date.");
+    if (!currency) errors.unshift("Select the Journal currency.");
+    if (currencyLoading) errors.unshift("Wait for the company currency options to load.");
+    if (currencyError) errors.unshift(currencyError);
+    if (baseTotals && (baseTotals.debit !== baseTotals.credit || baseTotals.debit <= 0n))
+      errors.push("Converted base-currency debits and credits must balance and be greater than zero.");
     setValidationErrors(errors);
     return errors.length === 0;
   };
@@ -870,6 +910,7 @@ function ManualJournalForm({
         reason: overrideReason,
         payload: {
           company_id: companyId,
+          currency,
           journal_date: date,
           ...(reference.trim() ? { reference_number: reference.trim() } : {}),
           lines: linePayload(lines),
@@ -912,7 +953,7 @@ function ManualJournalForm({
         data-manual-journal-editor
         className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-3"
       >
-        <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)]">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
           <div className="grid gap-1">
             <Label htmlFor="journal-date">Date *</Label>
             <Input
@@ -927,6 +968,18 @@ function ManualJournalForm({
               }}
             />
           </div>
+          <TransactionCurrencyField
+            id="journal-currency" value={currency}
+            options={currentLookup?.value?.currencies ?? options?.currencies ?? (options?.base_currency ? [{code: options.base_currency}] : [])}
+            disabled={!editable || Boolean(detail?.source_label === "Recurring Journal Draft")}
+            onChange={(next) => {
+              if (next === currency) return;
+              setCurrency(next);
+              setLines((current) => current.map((line) => ({...line, account_id: "", debit: "", credit: "", dimensions: {}})));
+              setConfirmed(false);
+              setDirty(true);
+            }}
+          />
           <div className="grid gap-1">
             <Label htmlFor="journal-reference">Ref. No.</Label>
             <Input
@@ -941,11 +994,20 @@ function ManualJournalForm({
             />
           </div>
         </div>
+        <p className="m-0 text-xs text-muted-foreground" role="status">
+          Enter amounts in {currency || "the selected currency"}. Changing currency clears line accounts and amounts.
+          {rateSnapshot && currency !== options?.base_currency ? ` 1 ${currency} = ${rateSnapshot.rate} ${rateSnapshot.target_currency}; effective ${rateSnapshot.effective_date}.` : ""}
+          {currencyLoading ? " Loading company exchange rate and accounts…" : ""}
+        </p>
+        {currencyError ? <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="m-0 text-sm text-destructive">{currencyError}</p>
+          <Button type="button" variant="link" disabled={!!busy} onClick={() => {setCurrencyLookup(null); setCurrencyReload((value) => value + 1);}}>Reload currency options</Button>
+        </div> : null}
         <LineEditor
           lines={lines}
-          options={options}
+          options={entryOptions}
           displayDecimalPlaces={displayDecimalPlaces}
-          disabled={!editable}
+          disabled={!editable || currencyLoading}
           onChange={(value) => {
             setLines(value);
             setConfirmed(false);
@@ -995,6 +1057,9 @@ function ManualJournalForm({
             </span>
           </div>
         </div>
+        {baseTotals ? <p className="m-0 text-right text-xs text-muted-foreground" role="status">
+          Base currency totals · {options?.base_currency}: debit {formatJournalDisplayAmount(formatJournalAmount(baseTotals.debit, options?.decimal_places ?? 2), displayDecimalPlaces)} / credit {formatJournalDisplayAmount(formatJournalAmount(baseTotals.credit, options?.decimal_places ?? 2), displayDecimalPlaces)}
+        </p> : null}
         {actionVisibility.approveAndClose && canContinue ? (
           <div className="grid gap-2 border-t border-border pt-2">
             <p className="m-0 text-xs text-muted-foreground" role="status">
@@ -1011,7 +1076,7 @@ function ManualJournalForm({
                   onCheckedChange={(value) => setConfirmed(value === true)}
                 />
                 <Label htmlFor="manual-journal-final-review" className="text-xs font-normal">
-                  Final review confirmed: I verified the date, base-currency lines, nominal accounts, balance
+                  Final review confirmed: I verified the date, currency, exchange rate, nominal accounts, balance
                   and reference.
                 </Label>
               </div>
@@ -1262,8 +1327,11 @@ function JournalDetailView({
             <p className="text-sm text-muted-foreground">{detail.source_label}</p>
             <h2 className="text-section leading-tight font-semibold">{detail.display_number}</h2>
             <p className="mt-1 text-sm">
-              {detail.journal_date} · {detail.reference_number ?? "No reference"}
+              {detail.journal_date} · {detail.currency} · {detail.reference_number ?? "No reference"}
             </p>
+            {detail.rate_snapshot && detail.currency !== detail.base_currency && detail.base_currency ? (
+              <p className="mt-1 text-xs text-muted-foreground">1 {detail.currency} = {detail.rate_snapshot.rate} {detail.base_currency} · Effective {detail.rate_snapshot.effective_date}</p>
+            ) : null}
           </div>
           <div className="flex gap-2">
             <StateBadge state={detail.state} />
@@ -1572,7 +1640,7 @@ function JournalApproval({
               <div>
                 <h2 className="text-section leading-tight font-semibold">{detail.display_number}</h2>
                 <p className="text-sm text-muted-foreground">
-                  Prepared by {detail.maker_user_id} · {detail.currency} base currency
+                  Prepared by {detail.maker_user_id} · {detail.currency} transaction currency
                 </p>
               </div>
               <Badge variant="outline">Balanced · {money(detail.total, detail.currency, displayDecimalPlaces)}</Badge>
@@ -1628,7 +1696,7 @@ function JournalApproval({
               />
               <Label htmlFor="journal-final-confirmation" className="block text-sm font-normal">
                 <strong>Final review confirmed.</strong>{" "}
-                I verified the date, base-currency lines, nominal accounts, balance and supporting reference.
+                I verified the date, currency, exchange rate, nominal accounts, balance and supporting reference.
               </Label>
             </div>
             <div className="mt-2 flex justify-end gap-2">
@@ -2304,6 +2372,17 @@ function RecurringJournals({
                       }}
                     />
                   </Field>
+                  <TransactionCurrencyField id="recurring-journal-currency" value={options?.base_currency ?? ""} hint="Recurring templates use the company base currency." />
+                  <Field label="Reference pattern">
+                    <Input
+                      placeholder="Accrual {date}"
+                      value={reference}
+                      onChange={(event) => {
+                        setReference(event.target.value);
+                        setFormDirty(true);
+                      }}
+                    />
+                  </Field>
                   <Field label="End date">
                     <Input
                       type="date"
@@ -2315,16 +2394,7 @@ function RecurringJournals({
                       }}
                     />
                   </Field>
-                  <Field label="Reference pattern">
-                    <Input
-                      placeholder="Accrual {date}"
-                      value={reference}
-                      onChange={(event) => {
-                        setReference(event.target.value);
-                        setFormDirty(true);
-                      }}
-                    />
-                  </Field>
+
                   <Field label="Narration">
                     <Input
                       value={narration}

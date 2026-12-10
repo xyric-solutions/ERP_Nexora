@@ -3,6 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 import { ProductUnitSelect } from "@/features/inventory/components/product-unit-select";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -48,6 +49,7 @@ import { PurchaseBillDetailsForm } from "./purchase-bill-details";
 import { PurchaseAssetDetailsDialog } from "@/features/fixed-assets/components/purchase-asset-details-dialog";
 import { PurchaseAccounting } from "./purchase-accounting";
 import { PurchaseBudgetFields } from "./purchase-budget-fields";
+import { PurchaseLineTaxSelect } from "./purchase-line-tax-select";
 
 const CUSTOM_PRODUCT_VALUE = "__custom_product__";
 const newLine = (): PurchaseLine => ({
@@ -89,7 +91,8 @@ export function PurchaseDocumentForm({
     notify = useActionFeedback(),
     step = purchaseSteps.find((item) => item.kind === kind)!;
   const payment = kind === "payment" || kind === "multi_payment";
-  const unpricedLines = kind === "request" || kind === "rfq";
+  const receiving = kind === "receipt";
+  const unpricedLines = kind === "request" || kind === "rfq" || receiving;
   const pricedLineColumns = kind === "order" || kind === "bill";
   const [assetOptions, setAssetOptions] = useState<AssetOptions | null>(null),
     [assetOptionsError, setAssetOptionsError] = useState(""),
@@ -127,7 +130,7 @@ export function PurchaseDocumentForm({
     invited_supplier_ids: [],
     source_id: null,
     document_date: new Date().toLocaleDateString("en-CA"),
-    ...(kind === "bill" ? { bill_date: new Date().toLocaleDateString("en-CA") } : {}),
+    ...(kind === "bill" ? { bill_date: new Date().toLocaleDateString("en-CA"), payment_term: null } : {}),
     due_date: null,
     currency: payment ? "" : (options.currencies[0]?.code ?? ""),
     reference: "",
@@ -1038,7 +1041,6 @@ export function PurchaseDocumentForm({
         />
       ) : kind === "bill" ? (
         <PurchaseBillDetailsForm
-          allowSupplierDefaults={!record}
           input={input}
           options={options}
           disabled={!canSave || busy}
@@ -1091,45 +1093,35 @@ export function PurchaseDocumentForm({
                 onChange={(event) => change({ document_date: event.target.value })}
               />
             </LabeledField>
-            <LabeledField label="Due / expected date">
-              <Input
-                type="date"
-                value={input.due_date ?? ""}
-                onChange={(event) => change({ due_date: event.target.value || null })}
-              />
-            </LabeledField>
-            <LabeledField label="Currency *">
-              <NativeSelect
-                className={purchaseSelectClass}
-                value={input.currency}
-                onChange={(event) =>
-                  change({
-                    currency: event.target.value,
-                    ...(payment
-                      ? {
-                          allocations: [],
-                          payment_details: input.payment_details ? { bank_account_id: "", entries: [] } : null,
-                        }
-                      : {}),
-                  })
-                }
-              >
-                <option value="">Select currency</option>
-                {options.currencies.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.code} · {item.name}
-                  </option>
-                ))}
-                {input.currency && !options.currencies.some((item) => item.code === input.currency) ? (
-                  <option value={input.currency}>{input.currency} · saved currency</option>
-                ) : null}
-              </NativeSelect>
-            </LabeledField>
+            <TransactionCurrencyField
+              id="purchase-document-currency"
+              className="gap-1.5 [&_label]:text-xs [&_label]:leading-tight"
+              value={input.currency ?? ""}
+              options={options.currencies}
+              onChange={(currency) =>
+                change({
+                  currency,
+                  ...(payment
+                    ? {
+                        allocations: [],
+                        payment_details: input.payment_details ? { bank_account_id: "", entries: [] } : null,
+                      }
+                    : {}),
+                })
+              }
+            />
             <LabeledField label="External reference">
               <Input
                 maxLength={128}
                 value={input.reference}
                 onChange={(event) => change({ reference: event.target.value })}
+              />
+            </LabeledField>
+            <LabeledField label="Due / expected date">
+              <Input
+                type="date"
+                value={input.due_date ?? ""}
+                onChange={(event) => change({ due_date: event.target.value || null })}
               />
             </LabeledField>
             {["order", "receipt", "bill"].includes(kind) ? (
@@ -1538,7 +1530,8 @@ export function PurchaseDocumentForm({
             <fieldset disabled={!editable || busy} className="m-0 min-w-0 border-0 p-0">
               <NativeTable
                 data-print-lines
-                className={`w-full table-fixed border-collapse text-sm print:min-w-0 print:table-auto ${unpricedLines ? "min-w-[680px]" : pricedLineColumns ? "min-w-[1240px]" : "min-w-[940px]"}`}
+                presentation="document"
+                className={`w-full table-fixed border-collapse text-sm [&_td]:align-top print:min-w-0 print:table-auto ${unpricedLines ? "min-w-[680px]" : pricedLineColumns ? "min-w-[1400px]" : "min-w-[1080px]"}`}
               >
                 <colgroup className="print:hidden">
                   {unpricedLines ? (
@@ -1551,15 +1544,15 @@ export function PurchaseDocumentForm({
                     </>
                   ) : pricedLineColumns ? (
                     <>
-                      <col className="w-[22%]" />
+                      <col className="w-[17%]" />
                       <col className="w-[20%]" />
                       <col className="w-[8%]" />
                       <col className="w-[8%]" />
-                      <col className="w-[10%]" />
                       <col className="w-[9%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[15%]" />
                       <col className="w-[10%]" />
-                      <col className="w-[9%]" />
-                      <col className="w-[4%]" />
+                      <col className="w-[5%]" />
                     </>
                   ) : (
                     <>
@@ -1583,13 +1576,13 @@ export function PurchaseDocumentForm({
                     </th>
                     {[
                       "Product code · name",
-                      "Description *",
+                      receiving ? "Description" : "Description *",
                       ...(unpricedLines || pricedLineColumns ? ["Unit *", "Quantity *"] : ["Quantity *", "Unit *"]),
                       ...(unpricedLines
                         ? []
                         : pricedLineColumns
-                          ? ["Unit price", "Discount", "Tax %", "Amount"]
-                          : ["Unit price", "Tax %"]),
+                          ? ["Unit price", "Discount", "Tax", "Amount"]
+                          : ["Unit price", "Tax"]),
                       "Actions",
                     ].map((label) => (
                       <th
@@ -1742,14 +1735,20 @@ export function PurchaseDocumentForm({
                           )}
                         </td>
                         <td className="p-2">
-                          <Input
-                            aria-label={`Line ${index + 1} description`}
-                            required
-                            maxLength={500}
-                            value={line.description}
-                            onChange={(event) => updateLine(index, { description: event.target.value })}
-                          />
-                          {kind !== "request" && (options.asset_categories?.length || line.asset_category_id) ? (
+                          {receiving ? (
+                            <span className="block break-words py-2">{line.description}</span>
+                          ) : (
+                            <Input
+                              aria-label={`Line ${index + 1} description`}
+                              required
+                              maxLength={500}
+                              value={line.description}
+                              onChange={(event) => updateLine(index, { description: event.target.value })}
+                            />
+                          )}
+                          {!receiving &&
+                          kind !== "request" &&
+                          (options.asset_categories?.length || line.asset_category_id) ? (
                             <NativeSelect
                               className={`${purchaseSelectClass} mt-2`}
                               aria-label={`Line ${index + 1} asset category`}
@@ -1786,7 +1785,7 @@ export function PurchaseDocumentForm({
                               ))}
                             </NativeSelect>
                           ) : null}
-                          {kind !== "request" && (
+                          {!receiving && kind !== "request" && kind !== "rfq" && (
                             <PurchaseBudgetFields
                               line={line}
                               index={index}
@@ -1887,7 +1886,7 @@ export function PurchaseDocumentForm({
                                 value={line.uom}
                                 onChange={(event) => updateLine(index, { uom: event.target.value })}
                               />
-                              {line.unit_snapshot ? (
+                              {!receiving && kind !== "rfq" && line.unit_snapshot ? (
                                 <p className="mt-1 text-xs text-muted-foreground">
                                   {line.unit_snapshot.base_quantity} {line.unit_snapshot.base_unit_name}
                                 </p>
@@ -1918,55 +1917,17 @@ export function PurchaseDocumentForm({
                             </td>
                             {pricedLineColumns && <td className="p-2">{discountInput}</td>}
                             <td className="p-2">
-                              <Input
-                                aria-label={`Line ${index + 1} tax percent`}
-                                disabled={sourceLocked || !!line.tax_definition_id}
-                                inputMode="decimal"
-                                value={line.tax_percent}
-                                onChange={(event) => updateLine(index, { tax_percent: event.target.value })}
+                              <PurchaseLineTaxSelect
+                                line={line}
+                                index={index}
+                                taxes={taxChoices.filter(
+                                  (tax) => tax.module === "purchases" || !!line.asset_category_id,
+                                )}
+                                canReadDefinitions={!!session?.user.permissions.includes("finance.tax.read")}
+                                disabled={sourceLocked}
+                                onChange={(patch) => updateLine(index, patch)}
+                                onSearchChange={setTaxSearch}
                               />
-                              {line.tax_snapshot?.print_label && (
-                                <p className="mt-1 text-xs text-muted-foreground">{line.tax_snapshot.print_label}</p>
-                              )}
-                              {index === 0 && session?.user.permissions.includes("finance.tax.read") && (
-                                <Input
-                                  aria-label="Search purchase tax definitions"
-                                  placeholder="Search taxes"
-                                  value={taxSearch}
-                                  onChange={(e) => setTaxSearch(e.target.value)}
-                                />
-                              )}
-                              {session?.user.permissions.includes("finance.tax.read") && (
-                                <NativeSelect
-                                  aria-label={`Line ${index + 1} tax definition`}
-                                  className={purchaseSelectClass}
-                                  disabled={sourceLocked}
-                                  value={line.tax_definition_id ?? ""}
-                                  onChange={(e) => {
-                                    const tax = taxChoices.find((t) => t.id === e.target.value);
-                                    updateLine(index, {
-                                      tax_definition_id: tax?.id,
-                                      tax_snapshot: undefined,
-                                      ...(tax ? { tax_percent: tax.rate } : {}),
-                                    });
-                                  }}
-                                >
-                                  <option value="">Manual tax (legacy)</option>
-                                  {line.tax_definition_id &&
-                                    !taxChoices.some((t) => t.id === line.tax_definition_id) && (
-                                      <option value={line.tax_definition_id}>
-                                        {line.tax_snapshot?.print_label || line.tax_snapshot?.code || "Retained tax"}
-                                      </option>
-                                    )}
-                                  {taxChoices
-                                    .filter((tax) => tax.module === "purchases" || !!line.asset_category_id)
-                                    .map((t) => (
-                                      <option key={t.id} value={t.id}>
-                                        {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
-                                      </option>
-                                    ))}
-                                </NativeSelect>
-                              )}
                             </td>
                             {pricedLineColumns && (
                               <td className="p-2">
@@ -2009,7 +1970,7 @@ export function PurchaseDocumentForm({
           ) : null}
         </section>
       )}
-      {!payment && kind !== "request" && (
+      {!payment && !receiving && kind !== "request" && (
         <details
           className="min-w-0 rounded-lg border border-border bg-card p-3"
           open={!!input.additional_charges?.length || undefined}
@@ -2165,7 +2126,7 @@ export function PurchaseDocumentForm({
           </fieldset>
         </details>
       )}
-      {!payment && kind !== "request" && (
+      {!payment && !receiving && kind !== "request" && (
         <section
           aria-label="Total Purchase Amount"
           className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]"

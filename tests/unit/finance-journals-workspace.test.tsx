@@ -56,7 +56,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const options = {
   companies: [{ id: "company-1", code: "C01", name: "Nexora" }],
   selected_company_id: "company-1",
-  base_currency: "PKR",
+  base_currency: "USD",
   decimal_places: 2,
   nominals: [{ id: "nominal-1", code: "1000", name: "Cash", kind: "general" as const, required_dimensions: [] }],
 };
@@ -515,6 +515,59 @@ describe("Finance Journal screens", () => {
     act(() => bank.click());
     await settle();
     expect(nominal.getAttribute("data-value")).toBe("bank-1");
+  });
+
+  it("places all three company currencies between Date and Reference and finds existing PKR Cash on Hand", async () => {
+    const currencies = [
+      { code: "USD", name: "US Dollar", decimal_places: 2 },
+      { code: "AED", name: "UAE Dirham", decimal_places: 2 },
+      { code: "PKR", name: "Pakistan Rupee", decimal_places: 2 },
+    ];
+    harness.api.getJournalOptions.mockImplementation(async (query: string) => {
+      const currency = new URLSearchParams(query).get("currency") ?? "USD";
+      return { ...options, currencies, selected_currency: currency, transaction_decimal_places: 2,
+        rate_snapshot: { rate_id: currency === "USD" ? null : "rate-pkr", source_currency: currency,
+          target_currency: "USD", rate: currency === "USD" ? "1" : "0.01", effective_date: currency === "USD" ? null : "2026-01-01" },
+        nominals: currency === "PKR" ? [...options.nominals,
+          { id: "existing-cash", code: "230901", name: "Cash on Hand", kind: "bank", required_dimensions: [] }] : options.nominals,
+      };
+    });
+    await act(async () => root.render(<FinanceJournalWorkspace page="manual-journal" onNavigate={vi.fn()} />));
+    await settle();
+    const currency = document.querySelector("#journal-currency");
+    if (!(currency instanceof HTMLSelectElement)) throw new Error("Missing currency selector");
+    expect([...currency.options].filter((option) => option.value).map((option) => option.value)).toEqual(["USD", "AED", "PKR"]);
+    expect(document.querySelector("#journal-date")!.compareDocumentPosition(currency) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(currency.compareDocumentPosition(document.querySelector("#journal-reference")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(currency, "PKR");
+      currency.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(harness.api.getJournalOptions).toHaveBeenCalledWith(expect.stringContaining("currency=PKR"));
+    click("Nominal account line 1");
+    await settle();
+    const cash = [...document.querySelectorAll('[role="option"]')].find((item) => item.textContent?.includes("Cash on Hand"));
+    expect(cash).toBeTruthy();
+    if (!(cash instanceof HTMLElement)) throw new Error("Missing existing cash option");
+    act(() => cash.click());
+    expect(document.querySelector('[aria-label="Nominal account line 1"]')?.getAttribute("data-value")).toBe("existing-cash");
+    expect(document.body.textContent).toContain("1 PKR = 0.01 USD");
+  });
+
+  it("blocks saving a foreign-currency Journal when its company rate is missing", async () => {
+    harness.api.getJournal.mockResolvedValue({ ...submittedJournal, state: "draft", currency: "PKR",
+      capabilities: { ...submittedJournal.capabilities, update: true, submit: true } });
+    harness.api.getJournalOptions.mockResolvedValue({ ...options, selected_currency: "PKR",
+      currencies: [{ code: "USD" }, { code: "PKR" }], transaction_decimal_places: 2,
+      rate_snapshot: null, rate_error: "No active PKR to USD exchange rate is configured for this date." });
+    await act(async () => root.render(<FinanceJournalWorkspace page="manual-journal" recordRef="journal-1" onNavigate={vi.fn()} />));
+    await settle();
+    click("Save Draft");
+    await settle();
+    expect(document.body.textContent).toContain("No active PKR to USD exchange rate is configured for this date.");
+    expect(harness.api.updateJournal).not.toHaveBeenCalled();
+    expect(document.querySelector('[aria-label="Debit line 1"]')).toHaveProperty("value", "100,000.00");
   });
 
   it("keeps Bank nominals out of the Recurring Journal line selector", async () => {

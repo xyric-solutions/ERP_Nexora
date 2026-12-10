@@ -7,6 +7,9 @@ import {
   stockTransferInputSchema,
   stockTransferSchema,
   stockTransferMutationSchema,
+  deleteStockTransferInputSchema,
+  stockTransferDeletionSchema,
+  type DeleteStockTransferInput,
   transferAvailabilitySchema,
   type TransferAvailabilityQuery,
   type WarehouseInput,
@@ -275,7 +278,14 @@ export class SourceInventoryRepository {
   belowLowStockLevel(context: InventoryContext, company: string) {
     return this.transaction(context, company, false, async (client) => {
       return (
-        await client.query<{ id: string; code: string; name: string; on_hand: string; level: string; unit: string | null }>(
+        await client.query<{
+          id: string;
+          code: string;
+          name: string;
+          on_hand: string;
+          level: string;
+          unit: string | null;
+        }>(
           `select p.id,p.code,p.name,on_hand.quantity::text on_hand,p.details->>'low_stock_level' as level,
             p.details->>'unit' as unit
           from inventory_product p
@@ -886,7 +896,7 @@ export class SourceInventoryRepository {
   }
   private async loadTransfer(client: PoolClient, tenant: string, company: string, id: string): Promise<StockTransfer> {
     const result = await client.query(
-      `select ${transferProjection} from inventory_transfer t join inventory_warehouse f on f.tenant_id=t.tenant_id and f.id=t.from_warehouse_id join inventory_warehouse d on d.tenant_id=t.tenant_id and d.id=t.to_warehouse_id where t.tenant_id=$1 and t.company_id=$2 and t.id=$3`,
+      `select ${transferProjection} from inventory_transfer t join inventory_warehouse f on f.tenant_id=t.tenant_id and f.id=t.from_warehouse_id join inventory_warehouse d on d.tenant_id=t.tenant_id and d.id=t.to_warehouse_id where t.tenant_id=$1 and t.company_id=$2 and t.id=$3 and t.deleted_at is null`,
       [tenant, company, id],
     );
     if (!result.rows[0]) fail("The stock transfer was not found in this company.", "TRANSFER_NOT_FOUND", 404);
@@ -901,6 +911,109 @@ export class SourceInventoryRepository {
       "inventory.stock.read",
     );
   }
+  deleteTransfer(
+    context: InventoryContext,
+    id: string,
+    raw: DeleteStockTransferInput,
+    key: string,
+    correlation: string,
+  ) {
+    const input = deleteStockTransferInputSchema.parse(raw);
+    this.validateMutation(id, input.expected_version, key);
+    return this.transaction(
+      context,
+      input.company_id,
+      true,
+      async (client) => {
+        if (
+          !context.actor.permissions.includes("inventory.stock.read") ||
+          !(
+            await client.query(companyAuthoritySql, [
+              context.tenantId,
+              context.actor.userId,
+              input.company_id,
+              "inventory.stock.read",
+            ])
+          ).rowCount
+        )
+          fail("Stock access is required to delete this transfer.", "PERMISSION_DENIED", 403);
+        const fingerprint = hash({ entity: "transfer", action: "delete", id, input });
+        const replay = await this.operationReplay(client, context, key, fingerprint);
+        if (replay) return stockTransferDeletionSchema.parse(replay);
+        const header = (
+          await client.query<{ created_by: string }>(
+            "select created_by from inventory_transfer where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null for update",
+            [context.tenantId, input.company_id, id],
+          )
+        ).rows[0];
+        if (!header) fail("The stock transfer was not found in this company.", "TRANSFER_NOT_FOUND", 404);
+        if (header.created_by !== context.actor.userId)
+          fail("Only the transfer creator can delete this draft.", "TRANSFER_MAKER_REQUIRED", 403);
+        const before = await this.loadTransfer(client, context.tenantId, input.company_id, id);
+        if (before.version !== input.expected_version)
+          fail("The stock transfer changed. Reload before deleting.", "TRANSFER_VERSION_CONFLICT");
+        if (
+          before.state !== "draft" ||
+          before.posted ||
+          (
+            await client.query(
+              "select 1 from inventory_stock_operation where tenant_id=$1 and company_id=$2 and kind='transfer' and payload->>'source_id'=$3 and state not in('cancelled','reversed') limit 1",
+              [context.tenantId, input.company_id, id],
+            )
+          ).rowCount
+        )
+          fail(
+            "Delete the linked draft movement first. A submitted or posted transfer cannot be deleted.",
+            "TRANSFER_DOCUMENT_LINKED",
+          );
+        await client.query(
+          "update inventory_transfer set deleted_at=clock_timestamp(),deleted_by=$4,delete_reason=$5,row_version=row_version+1,updated_by=$4,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
+          [context.tenantId, input.company_id, id, context.actor.userId, input.reason],
+        );
+        const snapshot = (
+          await client.query<{ snapshot: unknown }>(
+            "select inventory_operation_snapshot('transfer',$1,$2,$3) snapshot",
+            [context.tenantId, input.company_id, id],
+          )
+        ).rows[0]!.snapshot;
+        const auditId = await this.audit(
+          client,
+          context,
+          "transfer",
+          id,
+          input.company_id,
+          before,
+          snapshot,
+          "deleted",
+          correlation,
+        );
+        const result = stockTransferDeletionSchema.parse({
+          id,
+          version: before.version + 1,
+          deleted: true,
+          audit_event_id: auditId,
+        });
+        await client.query(
+          "insert into inventory_operation_change(tenant_id,company_id,id,entity_type,entity_id,record_version,actor_id,action,audit_event_id,idempotency_key,request_sha256,snapshot,result) values($1,$2,$3,'transfer',$4,$5,$6,'deleted',$7,$8,$9,$10::jsonb,$11::jsonb)",
+          [
+            context.tenantId,
+            input.company_id,
+            randomUUID(),
+            id,
+            result.version,
+            context.actor.userId,
+            auditId,
+            key,
+            fingerprint,
+            JSON.stringify(snapshot),
+            JSON.stringify(result),
+          ],
+        );
+        return result;
+      },
+      "inventory.item.create",
+    );
+  }
   transfers(context: InventoryContext, query: InventoryDirectoryQuery) {
     return this.transaction(
       context,
@@ -910,7 +1023,7 @@ export class SourceInventoryRepository {
         const scope = { tenant: context.tenantId, entity: "transfer", ...query, cursor: undefined },
           after = this.cursor(query.cursor, scope);
         const result = await client.query(
-          `select ${transferProjection} from inventory_transfer t join inventory_warehouse f on f.tenant_id=t.tenant_id and f.id=t.from_warehouse_id join inventory_warehouse d on d.tenant_id=t.tenant_id and d.id=t.to_warehouse_id where t.tenant_id=$1 and t.company_id=$2 and (t.code ilike $3 escape '\\' or t.reference ilike $3 escape '\\' or f.name ilike $3 escape '\\' or d.name ilike $3 escape '\\') and ($4::text is null or t.code>(select code from inventory_transfer where tenant_id=$1 and company_id=$2 and id=$4)) order by t.code limit $5`,
+          `select ${transferProjection} from inventory_transfer t join inventory_warehouse f on f.tenant_id=t.tenant_id and f.id=t.from_warehouse_id join inventory_warehouse d on d.tenant_id=t.tenant_id and d.id=t.to_warehouse_id where t.tenant_id=$1 and t.company_id=$2 and t.deleted_at is null and (t.code ilike $3 escape '\\' or t.reference ilike $3 escape '\\' or f.name ilike $3 escape '\\' or d.name ilike $3 escape '\\') and ($4::text is null or t.code>(select code from inventory_transfer where tenant_id=$1 and company_id=$2 and id=$4)) order by t.code limit $5`,
           [context.tenantId, query.company_id, `%${query.search.replace(/[\\%_]/g, "\\$&")}%`, after, query.limit + 1],
         );
         const items = result.rows.slice(0, query.limit).map((row) => stockTransferSchema.parse(row));
@@ -1064,7 +1177,7 @@ export class SourceInventoryRepository {
 
 const warehouseProjection =
   "w.id,w.company_id,w.code,w.name,w.location_id,l.name as location_name,w.address,w.contact_name,w.phone,w.email,w.notes,w.status,w.row_version as version,w.created_at::text,w.updated_at::text";
-const transferProjection = `t.id,t.company_id,t.code,t.from_warehouse_id,t.to_warehouse_id,to_char(t.transfer_date,'YYYY-MM-DD') as transfer_date,t.reference,t.notes,coalesce((select state from inventory_stock_operation o where(o.tenant_id,o.company_id,o.payload->>'source_id')=(t.tenant_id,t.company_id,t.id) and o.kind='transfer' and o.state<>'cancelled' order by o.created_at desc limit 1),'draft') as state,exists(select 1 from inventory_stock_operation o where(o.tenant_id,o.company_id,o.payload->>'source_id')=(t.tenant_id,t.company_id,t.id) and o.kind='transfer' and o.state='posted') as posted,t.row_version as version,f.name as from_warehouse_name,d.name as to_warehouse_name,t.created_at::text,t.updated_at::text,
+const transferProjection = `t.id,t.company_id,t.code,t.from_warehouse_id,t.to_warehouse_id,to_char(t.transfer_date,'YYYY-MM-DD') as transfer_date,t.reference,t.notes,coalesce((select state from inventory_stock_operation o where(o.tenant_id,o.company_id,o.payload->>'source_id')=(t.tenant_id,t.company_id,t.id) and o.kind='transfer' and o.state<>'cancelled' order by o.created_at desc limit 1),'draft') as state,exists(select 1 from inventory_stock_operation o where(o.tenant_id,o.company_id,o.payload->>'source_id')=(t.tenant_id,t.company_id,t.id) and o.kind='transfer' and o.state='posted') as posted,t.row_version as version,t.created_by,f.name as from_warehouse_name,d.name as to_warehouse_name,t.created_at::text,t.updated_at::text,
  t.from_location_id,t.from_project_id,t.to_location_id,t.to_project_id,
  (select name from organization_unit where tenant_id=t.tenant_id and id=t.from_location_id) as from_location_name,
  (select name from organization_unit where tenant_id=t.tenant_id and id=t.from_project_id) as from_project_name,

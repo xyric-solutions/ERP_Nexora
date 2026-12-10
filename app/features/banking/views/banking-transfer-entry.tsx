@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
@@ -6,6 +7,7 @@ import { WorkFormLayout } from "@/shared/ui/work-form";
 
 import { BankEntryHeader } from "../components/bank-entry-header";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Trash2Icon } from "lucide-react";
 import type {
   BankTransferDetail,
   BankTransferMode,
@@ -157,8 +159,7 @@ export function BankingTransferEntry({
     Boolean(session?.user.roles.includes("super_administrator")) && permissions.has("platform.approval.override");
   const canPostApproval = Boolean(
     canPost &&
-      (globalApproval ||
-        (detail && detail.created_by !== session?.user.id && detail.submitted_by !== session?.user.id)),
+    (globalApproval || (detail && detail.created_by !== session?.user.id && detail.submitted_by !== session?.user.id)),
   );
   const canApproveAndClose =
     canApprove &&
@@ -443,329 +444,348 @@ export function BankingTransferEntry({
     return <TransferState title="Permission required" detail="banking.transfer.create is required." />;
 
   return (
-    <WorkFormLayout><div className="grid min-w-0 gap-3.5" aria-busy={busy}>
-      <BankEntryHeader
-        title={
-          detail ? `Edit Transfer · ${detail.reference}` : creationKind === "fx" ? "Add FX Transfer" : "Add Transfer"
-        }
-        description={
-          creationKind === "fx"
-            ? "Convert funds between different-currency Bank Accounts in the same company using an entered or configured exchange rate."
-            : creationKind === "transfer"
-              ? "Move funds between same-currency Bank Accounts owned by the same company."
-              : "Move funds between Bank Accounts owned by the same company."
-        }
-        status={
-          <Badge variant="outline">
-            {submittedAfterFailure ? "Review required" : detail ? bankTransferStateLabel(detail.state) : "Draft"}
-          </Badge>
-        }
-      />
+    <WorkFormLayout>
+      <div className="grid min-w-0 gap-3.5" aria-busy={busy}>
+        <BankEntryHeader
+          title={
+            detail ? `Edit Transfer · ${detail.reference}` : creationKind === "fx" ? "Add FX Transfer" : "Add Transfer"
+          }
+          description={
+            creationKind === "fx"
+              ? "Convert funds between different-currency Bank Accounts in the same company using an entered or configured exchange rate."
+              : creationKind === "transfer"
+                ? "Move funds between same-currency Bank Accounts owned by the same company."
+                : "Move funds between Bank Accounts owned by the same company."
+          }
+          status={
+            <Badge variant="outline">
+              {submittedAfterFailure ? "Review required" : detail ? bankTransferStateLabel(detail.state) : "Draft"}
+            </Badge>
+          }
+        />
 
-      {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Bank Transfer could not be completed</AlertTitle>
-          <AlertDescription>
-            {error}
-            {submittedAfterFailure ? (
-              <div className="mt-2">
-                <Button type="button" variant="outline" onClick={() => onOpen(submittedAfterFailure)}>
-                  Open submitted transfer
+        {error ? (
+          <Alert variant="destructive">
+            <AlertTitle>Bank Transfer could not be completed</AlertTitle>
+            <AlertDescription>
+              {error}
+              {submittedAfterFailure ? (
+                <div className="mt-2">
+                  <Button type="button" variant="outline" onClick={() => onOpen(submittedAfterFailure)}>
+                    Open submitted transfer
+                  </Button>
+                </div>
+              ) : null}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {!error && !companyId ? (
+          <Alert variant="destructive">
+            <AlertTitle>Company unavailable</AlertTitle>
+            <AlertDescription>Your session has no authorized company for Bank Transfers.</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {policyConfigured === false ? (
+          <Alert>
+            <AlertTitle>Bank Transfer FX policy needs setup</AlertTitle>
+            <AlertDescription>
+              Select FX gain, FX loss, rounding and bank-charge nominals for the signed-in company in Finance →
+              Currencies &amp; Transfer FX before saving a transfer.
+              <div className="mt-3 flex flex-wrap gap-2">
+                {onConfigurePolicy && permissions.has("finance.transfer_fx_policy.manage") ? (
+                  <Button type="button" variant="outline" size="sm" onClick={onConfigurePolicy}>
+                    Configure policy
+                  </Button>
+                ) : (
+                  <p className="m-0">Ask an authorized Finance administrator to configure this policy.</p>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={optionsLoading}
+                  onClick={() => void refreshOptions()}
+                >
+                  {optionsLoading ? "Checking setup…" : "Refresh setup"}
                 </Button>
               </div>
-            ) : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {!error && !companyId ? (
-        <Alert variant="destructive">
-          <AlertTitle>Company unavailable</AlertTitle>
-          <AlertDescription>Your session has no authorized company for Bank Transfers.</AlertDescription>
-        </Alert>
-      ) : null}
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
-      {policyConfigured === false ? (
-        <Alert>
-          <AlertTitle>Bank Transfer FX policy needs setup</AlertTitle>
-          <AlertDescription>
-            Select FX gain, FX loss, rounding and bank-charge nominals for{" "}
-            the signed-in company in Finance → Currencies
-            &amp; Transfer FX before saving a transfer.
-            <div className="mt-3 flex flex-wrap gap-2">
-              {onConfigurePolicy && permissions.has("finance.transfer_fx_policy.manage") ? (
-                <Button type="button" variant="outline" size="sm" onClick={onConfigurePolicy}>
-                  Configure policy
-                </Button>
-              ) : (
-                <p className="m-0">Ask an authorized Finance administrator to configure this policy.</p>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={optionsLoading}
-                onClick={() => void refreshOptions()}
-              >
-                {optionsLoading ? "Checking setup…" : "Refresh setup"}
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      <div className="min-w-0 rounded-lg border border-border bg-card">
-        <section aria-label="Transfer controls" className="grid items-start gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label htmlFor="transfer-posting-date" className="grid min-w-0 gap-1.5 text-xs font-semibold xl:col-span-1">
-            Posting date *
-            <Input
-              id="transfer-posting-date"
-              type="date"
-              value={postingDate}
-              disabled={!editable}
-              onChange={(event) => {
-                setPostingDate(event.target.value);
-                markDirty();
-              }}
-            />
-          </label>
-          <label htmlFor="transfer-value-date" className="grid min-w-0 gap-1.5 text-xs font-semibold xl:col-span-1">
-            Value date
-            <Input
-              id="transfer-value-date"
-              type="date"
-              value={valueDate}
-              disabled={!editable}
-              onChange={(event) => {
-                setValueDate(event.target.value);
-                markDirty();
-              }}
-            />
-          </label>
-        </section>
-
-        <BankWorkflowControls
-          className="rounded-none border-0 border-t border-border bg-transparent p-3"
-          onSelfApprovalChange={setSelectedSelfApproval}
-          transaction="transfers"
-          company={companyId}
-          value={workflow}
-          disabled={!editable || busy}
-          onChange={(next) => {
-            setWorkflow(next);
-            markDirty();
-          }}
-        />
-      </div>
-
-      {useFxLayout ? (
-        <section aria-label="Transfer lines" className="grid min-w-0 gap-3">
-          {lines.map((line, index) => {
-            const persisted = currentLineEvidence(line);
-            return (
-              <BankFxTransferLine
-                key={line.id}
-                line={line}
-                index={index}
-                count={lines.length}
-                accounts={accounts}
-                editable={editable && !busy}
-                savedAmount={
-                  persisted
-                    ? {
-                        amount: persisted.destination_amount,
-                        currency: persisted.destination_currency,
-                        enteredRate: Boolean(persisted.conversion_rate),
-                      }
-                    : undefined
-                }
-                destinationMatches={destinationMatches}
-                onChange={(patch) => changeLine(line.id, patch)}
-                onDelete={() => {
-                  setLines((current) => current.filter((candidate) => candidate.id !== line.id));
+        <div className="min-w-0 rounded-lg border border-border bg-card">
+          <section aria-label="Transfer controls" className="grid items-start gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label htmlFor="transfer-posting-date" className="grid min-w-0 gap-1.5 text-xs font-semibold xl:col-span-1">
+              Posting date *
+              <Input
+                id="transfer-posting-date"
+                type="date"
+                value={postingDate}
+                disabled={!editable}
+                onChange={(event) => {
+                  setPostingDate(event.target.value);
                   markDirty();
                 }}
               />
-            );
-          })}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!editable || busy || lines.length >= 200}
-              onClick={() => {
-                setLines((current) => [...current, emptyLine(postingDate)]);
-                markDirty();
-              }}
-            >
-              + Add More
-            </Button>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-              <span className="text-muted-foreground">Total sent</span>
-              <strong className="tabular-nums">{totalsLabel}</strong>
+            </label>
+            <TransactionCurrencyField id="bank-transfer-currency" value={[...new Set(lines.map((line) => accounts.find((account) => account.id === line.fromBankId)?.currency).filter(Boolean))].join(" / ")} hint="Source account currency. FX destination currency is shown on each line." />
+            <label htmlFor="transfer-value-date" className="grid min-w-0 gap-1.5 text-xs font-semibold xl:col-span-1">
+              Value date
+              <Input
+                id="transfer-value-date"
+                type="date"
+                value={valueDate}
+                disabled={!editable}
+                onChange={(event) => {
+                  setValueDate(event.target.value);
+                  markDirty();
+                }}
+              />
+            </label>
+          </section>
+
+          <BankWorkflowControls
+            className="rounded-none border-0 border-t border-border bg-transparent p-3"
+            onSelfApprovalChange={setSelectedSelfApproval}
+            transaction="transfers"
+            company={companyId}
+            value={workflow}
+            disabled={!editable || busy}
+            onChange={(next) => {
+              setWorkflow(next);
+              markDirty();
+            }}
+          />
+        </div>
+
+        {useFxLayout ? (
+          <section aria-label="Transfer lines" className="grid min-w-0 gap-3">
+            {lines.map((line, index) => {
+              const persisted = currentLineEvidence(line);
+              return (
+                <BankFxTransferLine
+                  key={line.id}
+                  line={line}
+                  index={index}
+                  count={lines.length}
+                  accounts={accounts}
+                  editable={editable && !busy}
+                  savedAmount={
+                    persisted
+                      ? {
+                          amount: persisted.destination_amount,
+                          currency: persisted.destination_currency,
+                          enteredRate: Boolean(persisted.conversion_rate),
+                        }
+                      : undefined
+                  }
+                  destinationMatches={destinationMatches}
+                  onChange={(patch) => changeLine(line.id, patch)}
+                  onDelete={() => {
+                    setLines((current) => current.filter((candidate) => candidate.id !== line.id));
+                    markDirty();
+                  }}
+                />
+              );
+            })}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!editable || busy || lines.length >= 200}
+                onClick={() => {
+                  setLines((current) => [...current, emptyLine(postingDate)]);
+                  markDirty();
+                }}
+              >
+                + Add More
+              </Button>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                <span className="text-muted-foreground">Total sent</span>
+                <strong className="tabular-nums">{totalsLabel}</strong>
+              </div>
             </div>
-          </div>
-        </section>
-      ) : (
-        <section
-          className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
-          aria-label="Transfer lines"
-        >
-          <div className="overflow-x-auto">
-            <NativeTable className="w-full min-w-[1080px] table-fixed border-collapse text-xs">
-              <colgroup>
-                <col className="w-[12%]" />
-                <col className="w-[18%]" />
-                <col className="w-[10%]" />
-                <col className="w-[10%]" />
-                <col className="w-[18%]" />
-                <col className="w-[15%]" />
-                <col className="w-[12%]" />
-                <col className="w-[5%]" />
-              </colgroup>
-              <thead className="bg-muted text-left text-foreground">
-                <tr>
-                  {["Date *", "From Bank *", "Ref. No.", "Mode", "To Bank *", "Details", "Amount *", ""].map(
-                    (heading) => (
-                      <th key={heading} className="border-r border-border px-3 py-2 font-semibold last:border-r-0">
+          </section>
+        ) : (
+          <section
+            className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+            aria-label="Transfer lines"
+          >
+            <div className="overflow-x-auto">
+              <NativeTable className="w-full min-w-[1440px] table-fixed border-collapse text-xs [&_tbody_td]:align-top">
+                <colgroup>
+                  <col className="w-[11%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[5%]" />
+                </colgroup>
+                <thead className="bg-muted text-left text-foreground">
+                  <tr>
+                    {[
+                      "Date *",
+                      "From Bank *",
+                      "Ref. No.",
+                      "Mode",
+                      "To Bank *",
+                      "Details",
+                      "Amount *",
+                      "Bank charges",
+                      "Actions",
+                    ].map((heading) => (
+                      <th
+                        key={heading}
+                        scope="col"
+                        className="border-r border-border px-3 py-2 font-semibold last:border-r-0"
+                      >
                         {heading}
                       </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line) => {
-                  const source = accounts.find((account) => account.id === line.fromBankId);
-                  const destination = accounts.find((account) => account.id === line.toBankId);
-                  const persistedLine = currentLineEvidence(line);
-                  const evidenceIsCurrent = Boolean(persistedLine);
-                  const crossCurrency = Boolean(source && destination && source.currency !== destination.currency);
-                  return (
-                    <Fragment key={line.id}>
-                      <tr className="border-b border-border align-top last:border-b-0">
-                        <td className="p-2">
-                          <Input
-                            aria-label="Transfer line date"
-                            className="min-w-0"
-                            type="date"
-                            value={line.date}
-                            disabled={!editable}
-                            onChange={(event) => changeLine(line.id, { date: event.target.value })}
-                          />
-                        </td>
-                        <td className="p-2">
-                          <div className="min-w-0">
-                            <SearchableSelect
-                              label="From Bank"
-                              value={line.fromBankId}
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((line) => {
+                    const source = accounts.find((account) => account.id === line.fromBankId);
+                    const destination = accounts.find((account) => account.id === line.toBankId);
+                    const persistedLine = currentLineEvidence(line);
+                    const evidenceIsCurrent = Boolean(persistedLine);
+                    const crossCurrency = Boolean(source && destination && source.currency !== destination.currency);
+                    return (
+                      <Fragment key={line.id}>
+                        <tr className="border-b border-border align-top last:border-b-0">
+                          <td className="p-2">
+                            <Input
+                              aria-label="Transfer line date"
+                              className="min-w-0"
+                              type="date"
+                              value={line.date}
                               disabled={!editable}
-                              required
-                              placeholder="Select source Bank"
-                              options={accounts.map((account) => ({ value: account.id, label: accountLabel(account) }))}
-                              onValueChange={(value) =>
-                                changeLine(line.id, {
-                                  fromBankId: value,
-                                  toBankId:
-                                    value === line.toBankId ||
-                                    !destinationMatches(
-                                      accounts.find((account) => account.id === value),
-                                      accounts.find((account) => account.id === line.toBankId),
-                                    )
-                                      ? ""
-                                      : line.toBankId,
-                                })
-                              }
+                              onChange={(event) => changeLine(line.id, { date: event.target.value })}
                             />
-                          </div>
-                          {source ? (
-                            <p className="mb-0 mt-1 text-xs text-muted-foreground">
-                              Control: {source.ledger_account_code} · {source.ledger_account_name}
-                            </p>
-                          ) : null}
-                        </td>
-                        <td className="p-2">
-                          <Input
-                            aria-label="Transfer reference number"
-                            className="min-w-0"
-                            value={line.reference}
-                            disabled={!editable}
-                            maxLength={128}
-                            onChange={(event) => changeLine(line.id, { reference: event.target.value })}
-                          />
-                        </td>
-                        <td className="p-2">
-                          <NativeSelect
-                            aria-label="Transfer mode"
-                            className="h-(--nx-control-height) w-full min-w-0 rounded-md border border-input bg-background px-2"
-                            value={line.mode}
-                            disabled={!editable}
-                            onChange={(event) => changeLine(line.id, { mode: event.target.value as BankTransferMode })}
-                          >
-                            {modes.map((mode) => (
-                              <option key={mode.value} value={mode.value}>
-                                {mode.label}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </td>
-                        <td className="p-2">
-                          <div className="min-w-0">
-                            <SearchableSelect
-                              label="To Bank"
-                              value={line.toBankId}
-                              disabled={!editable || Boolean(creationKind && !source)}
-                              required
-                              placeholder="Select destination Bank"
-                              options={accounts
-                                .filter((account) => !creationKind || destinationMatches(source, account))
-                                .map((account) => ({
+                          </td>
+                          <td className="p-2">
+                            <div className="min-w-0">
+                              <SearchableSelect
+                                label="From Bank"
+                                value={line.fromBankId}
+                                disabled={!editable}
+                                required
+                                placeholder="Select source Bank"
+                                options={accounts.map((account) => ({
                                   value: account.id,
                                   label: accountLabel(account),
-                                  disabled: account.id === line.fromBankId,
                                 }))}
-                              onValueChange={(value) => changeLine(line.id, { toBankId: value })}
-                            />
-                            {creationKind &&
-                            source &&
-                            !accounts.some(
-                              (account) => account.id !== source.id && destinationMatches(source, account),
-                            ) ? (
+                                onValueChange={(value) =>
+                                  changeLine(line.id, {
+                                    fromBankId: value,
+                                    toBankId:
+                                      value === line.toBankId ||
+                                      !destinationMatches(
+                                        accounts.find((account) => account.id === value),
+                                        accounts.find((account) => account.id === line.toBankId),
+                                      )
+                                        ? ""
+                                        : line.toBankId,
+                                  })
+                                }
+                              />
+                            </div>
+                            {source ? (
                               <p className="mb-0 mt-1 text-xs text-muted-foreground">
-                                No other Bank Account in this currency is available for this company.
+                                Control: {source.ledger_account_code} · {source.ledger_account_name}
                               </p>
                             ) : null}
-                          </div>
-                        </td>
-                        <td className="p-2">
-                          <Textarea
-                            aria-label="Details"
-                            className="h-(--nx-control-height) min-h-(--nx-control-height) min-w-0 resize-y"
-                            value={line.details}
-                            disabled={!editable}
-                            maxLength={500}
-                            rows={2}
-                            placeholder="Transfer details (optional)"
-                            onChange={(event) => changeLine(line.id, { details: event.target.value })}
-                          />
-                        </td>
-                        <td className="p-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="text-xs font-semibold text-muted-foreground">
-                              {source?.currency ?? "—"}
-                            </span>
-                            <AmountInput
-                              aria-label="Amount"
-                              decimals={8}
-                              className="text-right"
-                              value={line.amount}
+                          </td>
+                          <td className="p-2">
+                            <Input
+                              aria-label="Transfer reference number"
+                              className="min-w-0"
+                              value={line.reference}
                               disabled={!editable}
-                              onValueChange={(raw) => changeLine(line.id, { amount: raw })}
+                              maxLength={128}
+                              onChange={(event) => changeLine(line.id, { reference: event.target.value })}
                             />
-                          </div>
-                          {line.chargeExpanded ? (
-                            <div className="mt-3 rounded-md border border-border bg-muted/30 p-2">
-                              <label className="grid gap-1 text-xs font-medium">
-                                Optional bank charge ({source?.currency ?? "source currency"})
+                          </td>
+                          <td className="p-2">
+                            <NativeSelect
+                              aria-label="Transfer mode"
+                              className="h-(--nx-control-height) w-full min-w-0 rounded-md border border-input bg-background px-2"
+                              value={line.mode}
+                              disabled={!editable}
+                              onChange={(event) =>
+                                changeLine(line.id, { mode: event.target.value as BankTransferMode })
+                              }
+                            >
+                              {modes.map((mode) => (
+                                <option key={mode.value} value={mode.value}>
+                                  {mode.label}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          </td>
+                          <td className="p-2">
+                            <div className="min-w-0">
+                              <SearchableSelect
+                                label="To Bank"
+                                value={line.toBankId}
+                                disabled={!editable || Boolean(creationKind && !source)}
+                                required
+                                placeholder="Select destination Bank"
+                                options={accounts
+                                  .filter((account) => !creationKind || destinationMatches(source, account))
+                                  .map((account) => ({
+                                    value: account.id,
+                                    label: accountLabel(account),
+                                    disabled: account.id === line.fromBankId,
+                                  }))}
+                                onValueChange={(value) => changeLine(line.id, { toBankId: value })}
+                              />
+                              {creationKind &&
+                              source &&
+                              !accounts.some(
+                                (account) => account.id !== source.id && destinationMatches(source, account),
+                              ) ? (
+                                <p className="mb-0 mt-1 text-xs text-muted-foreground">
+                                  No other Bank Account in this currency is available for this company.
+                                </p>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            <Textarea
+                              aria-label="Details"
+                              className="h-(--nx-control-height) min-h-(--nx-control-height) min-w-0 resize-y"
+                              value={line.details}
+                              disabled={!editable}
+                              maxLength={500}
+                              rows={2}
+                              placeholder="Transfer details (optional)"
+                              onChange={(event) => changeLine(line.id, { details: event.target.value })}
+                            />
+                          </td>
+                          <td className="p-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="text-xs font-semibold text-muted-foreground">
+                                {source?.currency ?? "—"}
+                              </span>
+                              <AmountInput
+                                aria-label="Amount"
+                                decimals={8}
+                                className="text-right"
+                                value={line.amount}
+                                disabled={!editable}
+                                onValueChange={(raw) => changeLine(line.id, { amount: raw })}
+                              />
+                            </div>
+                          </td>
+                          <td className="p-2">
+                            {line.chargeExpanded ? (
+                              <div>
                                 <AmountInput
                                   aria-label="Bank charge"
                                   decimals={8}
@@ -774,162 +794,166 @@ export function BankingTransferEntry({
                                   disabled={!editable}
                                   onValueChange={(raw) => changeLine(line.id, { bankCharge: raw })}
                                 />
-                              </label>
-                              {editable ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="mt-1 h-auto justify-start whitespace-normal px-0 py-1 text-left text-xs"
-                                  onClick={() => changeLine(line.id, { bankCharge: "0", chargeExpanded: false })}
-                                >
-                                  Remove charge
-                                </Button>
-                              ) : null}
-                            </div>
-                          ) : editable ? (
+                                <p className="mb-0 mt-1 text-xs text-muted-foreground">
+                                  {source?.currency ?? "Source currency"} · Optional
+                                </p>
+                                {editable ? (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="mt-1 h-auto justify-start whitespace-normal px-0 py-1 text-left text-xs"
+                                    onClick={() => changeLine(line.id, { bankCharge: "0", chargeExpanded: false })}
+                                  >
+                                    Remove charge
+                                  </Button>
+                                ) : null}
+                              </div>
+                            ) : editable ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full px-2 text-xs"
+                                onClick={() => changeLine(line.id, { chargeExpanded: true })}
+                              >
+                                + Add bank charge
+                              </Button>
+                            ) : null}
+                          </td>
+                          <td className="p-2">
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
-                              className="mt-1 h-auto justify-start whitespace-normal px-0 py-1 text-left text-xs"
-                              onClick={() => changeLine(line.id, { chargeExpanded: true })}
+                              size="icon"
+                              disabled={!editable || lines.length === 1}
+                              aria-label="Delete transfer line"
+                              title="Delete transfer line"
+                              onClick={() => {
+                                setLines((current) => current.filter((candidate) => candidate.id !== line.id));
+                                markDirty();
+                              }}
                             >
-                              + Add bank charge
+                              <Trash2Icon aria-hidden="true" />
                             </Button>
-                          ) : null}
-                        </td>
-                        <td className="p-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={!editable || lines.length === 1}
-                            className="px-0 text-xs"
-                            aria-label="Delete transfer line"
-                            onClick={() => {
-                              setLines((current) => current.filter((candidate) => candidate.id !== line.id));
-                              markDirty();
-                            }}
-                          >
-                            Delete
-                          </Button>
-                        </td>
-                      </tr>
-                      {crossCurrency ? (
-                        <tr className="border-b border-border bg-muted/30 last:border-b-0">
-                          <td colSpan={8} className="p-3">
-                            <div className="flex items-center gap-4">
-                              <label
-                                htmlFor={`transfer-rate-${line.id}`}
-                                className="grid shrink-0 gap-1 text-xs font-medium"
-                              >
-                                Exchange rate
-                                <span className="flex items-center gap-2">
-                                  <span className="text-muted-foreground">1 {source?.currency} =</span>
-                                  <Input
-                                    id={`transfer-rate-${line.id}`}
-                                    aria-label="Exchange rate"
-                                    inputMode="decimal"
-                                    className="w-40 text-right"
-                                    value={line.exchangeRate}
-                                    disabled={!editable}
-                                    maxLength={39}
-                                    placeholder="Configured rate"
-                                    onChange={(event) => changeLine(line.id, { exchangeRate: event.target.value })}
-                                  />
-                                  <span className="text-muted-foreground">{destination?.currency} received</span>
-                                </span>
-                              </label>
-                              <div className="grid max-w-xl gap-1 text-xs text-muted-foreground">
-                                <p className="m-0">Leave blank to use configured rates.</p>
-                                <p className="m-0">
-                                  {persistedLine && evidenceIsCurrent
-                                    ? `${persistedLine.destination_currency} ${persistedLine.destination_amount} · ${persistedLine.conversion_rate ? "Entered exchange rate" : "Configured currency rates"}`
-                                    : "Save the draft to calculate and lock the destination amount and exchange-rate evidence."}
-                                </p>
-                              </div>
-                            </div>
                           </td>
                         </tr>
+                        {crossCurrency ? (
+                          <tr className="border-b border-border bg-muted/30 last:border-b-0">
+                            <td colSpan={9} className="p-3">
+                              <div className="flex items-center gap-4">
+                                <label
+                                  htmlFor={`transfer-rate-${line.id}`}
+                                  className="grid shrink-0 gap-1 text-xs font-medium"
+                                >
+                                  Exchange rate
+                                  <span className="flex items-center gap-2">
+                                    <span className="text-muted-foreground">1 {source?.currency} =</span>
+                                    <Input
+                                      id={`transfer-rate-${line.id}`}
+                                      aria-label="Exchange rate"
+                                      inputMode="decimal"
+                                      className="w-40 text-right"
+                                      value={line.exchangeRate}
+                                      disabled={!editable}
+                                      maxLength={39}
+                                      placeholder="Configured rate"
+                                      onChange={(event) => changeLine(line.id, { exchangeRate: event.target.value })}
+                                    />
+                                    <span className="text-muted-foreground">{destination?.currency} received</span>
+                                  </span>
+                                </label>
+                                <div className="grid max-w-xl gap-1 text-xs text-muted-foreground">
+                                  <p className="m-0">Leave blank to use configured rates.</p>
+                                  <p className="m-0">
+                                    {persistedLine && evidenceIsCurrent
+                                      ? `${persistedLine.destination_currency} ${persistedLine.destination_amount} · ${persistedLine.conversion_rate ? "Entered exchange rate" : "Configured currency rates"}`
+                                      : "Save the draft to calculate and lock the destination amount and exchange-rate evidence."}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="font-semibold">
+                    <td colSpan={6} className="px-3 py-3">
+                      Total
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      {totalsLabel}
+                      {groupedTotals.size > 1 && detail ? (
+                        <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                          Base {detail.accounting_preview.base_currency} {detail.accounting_preview.debit_total}
+                        </span>
                       ) : null}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="font-semibold">
-                  <td colSpan={6} className="px-3 py-3">
-                    Total
-                  </td>
-                  <td className="px-3 py-3 text-right">
-                    {totalsLabel}
-                    {groupedTotals.size > 1 && detail ? (
-                      <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                        Base {detail.accounting_preview.base_currency} {detail.accounting_preview.debit_total}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </NativeTable>
-          </div>
-          <div className="border-t border-border p-3">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!editable || lines.length >= 200}
-              onClick={() => {
-                setLines((current) => [...current, emptyLine(postingDate)]);
-                markDirty();
-              }}
-            >
-              + Add More
-            </Button>
-          </div>
-        </section>
-      )}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                </tfoot>
+              </NativeTable>
+            </div>
+            <div className="border-t border-border p-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!editable || lines.length >= 200}
+                onClick={() => {
+                  setLines((current) => [...current, emptyLine(postingDate)]);
+                  markDirty();
+                }}
+              >
+                + Add More
+              </Button>
+            </div>
+          </section>
+        )}
 
-      {canApproveAndClose && globalApproval && !readOnly ? <SuperAdminOverrideWarning reasonRequired={false} /> : null}
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <Button type="button" variant="outline" onClick={onBack}>
-          Cancel
-        </Button>
-        {editable ? (
-          <BankEntryActions
-            busy={busy}
-            saveDisabled={
-              readOnly || optionsLoading || policyConfigured === false || (detail ? !canUpdate : !canCreate)
-            }
-            submitDisabled={
-              readOnly ||
-              optionsLoading ||
-              policyConfigured === false ||
-              !canSubmit ||
-              (detail ? !canUpdate : !canCreate)
-            }
-            showApproval={canApproveAndClose && !readOnly}
-            approvalLabel={canPostApproval ? "Approve & Post" : "Approve & Close"}
-            approveDisabled={
-              readOnly ||
-              optionsLoading ||
-              policyConfigured === false ||
-              !canApproveAndClose ||
-              (detail ? !canUpdate : !canCreate)
-            }
-            onSave={() => void save(false)}
-            onSubmit={() => void save(true)}
-            onApprove={() => void save(true, true)}
-          />
+        {canApproveAndClose && globalApproval && !readOnly ? (
+          <SuperAdminOverrideWarning reasonRequired={false} />
         ) : null}
-      </footer>
-      {dirty ? (
-        <p className="sr-only" role="status">
-          Bank Transfer has unsaved changes.
-        </p>
-      ) : null}
-    </div></WorkFormLayout>
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onBack}>
+            Cancel
+          </Button>
+          {editable ? (
+            <BankEntryActions
+              busy={busy}
+              saveDisabled={
+                readOnly || optionsLoading || policyConfigured === false || (detail ? !canUpdate : !canCreate)
+              }
+              submitDisabled={
+                readOnly ||
+                optionsLoading ||
+                policyConfigured === false ||
+                !canSubmit ||
+                (detail ? !canUpdate : !canCreate)
+              }
+              showApproval={canApproveAndClose && !readOnly}
+              approvalLabel={canPostApproval ? "Approve & Post" : "Approve & Close"}
+              approveDisabled={
+                readOnly ||
+                optionsLoading ||
+                policyConfigured === false ||
+                !canApproveAndClose ||
+                (detail ? !canUpdate : !canCreate)
+              }
+              onSave={() => void save(false)}
+              onSubmit={() => void save(true)}
+              onApprove={() => void save(true, true)}
+            />
+          ) : null}
+        </footer>
+        {dirty ? (
+          <p className="sr-only" role="status">
+            Bank Transfer has unsaved changes.
+          </p>
+        ) : null}
+      </div>
+    </WorkFormLayout>
   );
 }
 

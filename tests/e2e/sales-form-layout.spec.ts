@@ -334,6 +334,19 @@ for (const theme of ["light", "dark"] as const) {
       const receipt = page.locator("form[data-work-form]").filter({
         has: page.getByRole("heading", { name: "Add Receipts" }),
       });
+      await expect(page.getByRole("heading", { name: "Receipts", exact: true })).toBeVisible();
+      await expect(receipt).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("table")
+          .filter({ has: page.getByText("Financial drafts and posting history", { exact: true }) }),
+      ).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("receipt-register.png") });
+      await page.getByRole("button", { name: "Add New", exact: true }).click();
+      await expect(receipt.getByLabel("Bank account", { exact: true })).toBeVisible();
+      await receipt.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(receipt).toHaveCount(0);
+      await page.getByRole("button", { name: "Add New", exact: true }).click();
       await expect(receipt.getByLabel("Bank account", { exact: true })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Currency accounting sections" })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Customer receipts & invoices", exact: true })).toHaveCount(0);
@@ -354,6 +367,12 @@ for (const theme of ["light", "dark"] as const) {
       const customerControl = receipt.getByLabel("Customer *", { exact: true });
       const bankControl = receipt.getByLabel("Bank account", { exact: true });
       const modeControl = receipt.getByLabel("Mode", { exact: true });
+      await expect(modeControl).toBeEnabled();
+      for (const method of ["bank_transfer", "cheque", "cash", "online", "direct_debit", "card"]) {
+        await modeControl.selectOption(method);
+        await expect(modeControl).toHaveValue(method);
+      }
+      await modeControl.selectOption("");
       if (width === 1440) {
         const [customerBox, bankBox, modeBox] = await Promise.all([
           customerControl.boundingBox(),
@@ -366,11 +385,35 @@ for (const theme of ["light", "dark"] as const) {
           const element = receipt.locator("label").filter({ hasText: label }).first();
           const labelBox = await element.boundingBox();
           const controlBox = label === "Customer *" ? customerBox : label === "Bank *" ? bankBox : modeBox;
-          expect(labelBox!.x).toBeLessThan(controlBox!.x);
+          expect(labelBox!.y + labelBox!.height).toBeLessThanOrEqual(controlBox!.y);
         }
       }
+      const receiptFields = [
+        "Customer *",
+        "Bank account",
+        "Mode",
+        "Date *",
+        "Currency",
+        "Ref. No.",
+        "Amount *",
+        "WHT Rate",
+        "Unallocated Balance",
+        "Additional WHT",
+      ];
+      const boxes = await Promise.all(
+        receiptFields.map((label) => receipt.getByLabel(label, { exact: true }).boundingBox()),
+      );
+      const columns = width === 1440 ? 3 : width === 768 ? 2 : 1;
+      for (let index = 0; index < boxes.length; index++) {
+        const box = boxes[index]!;
+        expect(Math.abs(box.width - boxes[0]!.width)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.height - boxes[0]!.height)).toBeLessThanOrEqual(1);
+        if (index % columns !== 0) expect(Math.abs(box.y - boxes[index - 1]!.y)).toBeLessThanOrEqual(1);
+        if (index >= columns) expect(Math.abs(box.x - boxes[index % columns]!.x)).toBeLessThanOrEqual(1);
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(receipt.getByRole("table", { name: "Outstanding Invoices", exact: true })).toBeVisible();
-      await expect(receipt.getByLabel("Mailing Address", { exact: true })).toHaveJSProperty("readOnly", true);
+      await expect(receipt.getByLabel("Mailing Address", { exact: true })).toHaveCount(0);
       await expect(receipt.getByLabel("Notes *", { exact: true })).toBeVisible();
       await receipt.screenshot({ path: testInfo.outputPath("receipt.png") });
 
@@ -383,6 +426,8 @@ for (const theme of ["light", "dark"] as const) {
           }),
         );
         for (const action of ["new", "print", "close"] as const) {
+          const mode = action === "new" ? "bank_transfer" : action === "print" ? "cheque" : "online";
+          await modeControl.selectOption(mode);
           await receipt.getByLabel("Customer *", { exact: true }).selectOption("customer-1");
           await expect(receipt.getByLabel("Bank account", { exact: true })).toBeVisible();
           await receipt.getByLabel("Bank account", { exact: true }).selectOption("bank-1");
@@ -403,11 +448,14 @@ for (const theme of ["light", "dark"] as const) {
             await expect(receipt.getByLabel("Amount *", { exact: true })).toHaveValue("");
             expect(receiptKeys[0]).toBe(receiptKeys[1]);
             expect(receiptOperations).toHaveLength(1);
+            expect(receiptOperations[0].input).toMatchObject({ receipt_method: "bank_transfer" });
+            await expect(modeControl).toHaveValue("");
           }
           if (action === "print") {
             const preview = page.getByRole("dialog", { name: "Receipt draft print preview", exact: true });
             await expect(preview).toBeVisible();
             await expect(preview).toContainText("RCT-002");
+            await expect(preview).toContainText("Cheque");
             await expect(preview).toContainText("Draft - pending review and approval");
             await expect(page.locator("html")).toHaveAttribute("data-receipt-printed", "true");
             await page.emulateMedia({ media: "print" });
@@ -422,6 +470,7 @@ for (const theme of ["light", "dark"] as const) {
             await expect(receipt).toHaveCount(0);
             await expect(page.getByRole("heading", { name: "Receipts", exact: true })).toBeVisible();
             expect(receiptOperations).toHaveLength(3);
+            expect(receiptOperations[2].input).toMatchObject({ receipt_method: "online" });
             expect(new Set(receiptKeys).size).toBe(3);
           }
         }

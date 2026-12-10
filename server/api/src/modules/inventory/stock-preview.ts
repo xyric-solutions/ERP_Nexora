@@ -424,7 +424,7 @@ export async function buildStockPreview(
   } else if (input.kind === "transfer") {
     const transfer = (
       await client.query<{ record: unknown }>(
-        `select to_jsonb(t)||jsonb_build_object('lines',coalesce((select jsonb_agg(to_jsonb(l)||jsonb_build_object('quantity',l.quantity::text) order by l.line_no) from inventory_transfer_line l where(l.tenant_id,l.company_id,l.transfer_id)=(t.tenant_id,t.company_id,t.id)),'[]'::jsonb)) as record from inventory_transfer t where tenant_id=$1 and company_id=$2 and id=$3 for share`,
+        `select to_jsonb(t)||jsonb_build_object('lines',coalesce((select jsonb_agg(to_jsonb(l)||jsonb_build_object('quantity',l.quantity::text) order by l.line_no) from inventory_transfer_line l where(l.tenant_id,l.company_id,l.transfer_id)=(t.tenant_id,t.company_id,t.id)),'[]'::jsonb)) as record from inventory_transfer t where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null for share`,
         [tenant, company, input.source_id],
       )
     ).rows[0];
@@ -640,7 +640,7 @@ async function assertOutputUnit(
 async function manufacturingOrder(client: PoolClient, tenant: string, company: string, id: string) {
   const order = (
     await client.query(
-      "select id,code,product_id,quantity::text,unit,state,row_version as version,order_date::text,project_id,location_id,recipe from manufacturing_order where tenant_id=$1 and company_id=$2 and id=$3 for share",
+      "select id,code,product_id,quantity::text,unit,state,row_version as version,order_date::text,project_id,location_id,recipe from manufacturing_order where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null for share",
       [tenant, company, id],
     )
   ).rows[0];

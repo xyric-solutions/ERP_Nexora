@@ -1,4 +1,5 @@
 "use client";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
@@ -300,6 +301,22 @@ export function BankingTransfers({
                     </Badge>
                   </td>
                   <td className="px-4 py-1.5">
+                    {row.state === "draft" &&
+                    session?.user.permissions.includes("banking.transfer.update") &&
+                    !session.impersonation ? (
+                      <DraftDeleteButton
+                        label={`Delete draft transfer ${row.reference}`}
+                        onDelete={async () => {
+                          await client.deleteTransfer(
+                            row.id,
+                            { expected_version: row.version, reason: "Deleted draft transfer." },
+                            csrfToken(),
+                            `delete-${row.id}-${row.version}`,
+                          );
+                          setRows((current) => current.filter((record) => record.id !== row.id));
+                        }}
+                      />
+                    ) : null}
                     {row.state === "approved" && canPost ? (
                       <Button
                         type="button"

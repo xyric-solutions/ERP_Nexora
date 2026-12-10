@@ -33,7 +33,21 @@ export const journalLineSchema = journalLineInputSchema.extend({
   account_name: z.string().min(1).max(200),
 });
 
-export const journalOptionsQuerySchema = z.strictObject({ company_id: identifier.optional() });
+export const journalOptionsQuerySchema = z.strictObject({
+  company_id: identifier.optional(),
+  currency: currency.optional(),
+  journal_date: date.optional(),
+});
+export const journalRateSnapshotSchema = z.strictObject({
+  rate_id: identifier.nullable(),
+  source_currency: currency,
+  target_currency: currency,
+  rate: z
+    .string()
+    .regex(/^(0|[1-9][0-9]{0,19})(\.[0-9]{1,18})?$/)
+    .refine((value) => /[1-9]/.test(value), "Exchange rate must be positive."),
+  effective_date: date.nullable(),
+});
 export const journalPostingEligibilityQuerySchema = z.strictObject({ company_id: identifier, journal_date: date });
 export const journalPostingEligibilitySchema = z.strictObject({
   company_id: identifier,
@@ -56,6 +70,14 @@ export const journalOptionsSchema = z.strictObject({
   selected_company_id: identifier.nullable(),
   base_currency: currency.nullable(),
   decimal_places: z.number().int().min(0).max(8).nullable(),
+  selected_currency: currency.nullable().optional(),
+  transaction_decimal_places: z.number().int().min(0).max(8).nullable().optional(),
+  currencies: z
+    .array(z.strictObject({ code: currency, name: z.string(), decimal_places: z.number().int().min(0).max(8) }))
+    .max(200)
+    .optional(),
+  rate_snapshot: journalRateSnapshotSchema.nullable().optional(),
+  rate_error: z.string().max(500).nullable().optional(),
   nominals: z
     .array(
       z.strictObject({
@@ -116,6 +138,9 @@ export const journalEventSchema = z.strictObject({
 export const journalDetailSchema = journalSummarySchema.extend({
   posting_eligibility: journalPostingEligibilitySchema.optional(),
   base_decimal_places: z.number().int().min(0).max(8),
+  base_currency: currency.optional(),
+  transaction_decimal_places: z.number().int().min(0).max(8).optional(),
+  rate_snapshot: journalRateSnapshotSchema.nullable().optional(),
   approval_note: z.string().max(500).nullable(),
   rejection_reason: z.string().max(500).nullable(),
   posted_entry_number: z.string().max(160).nullable(),
@@ -135,6 +160,7 @@ export const journalDetailSchema = journalSummarySchema.extend({
 
 export const createJournalRequestSchema = z.strictObject({
   company_id: identifier,
+  currency: currency.optional(),
   journal_date: date,
   reference_number: z.string().trim().min(1).max(160).optional(),
   lines: z.array(journalLineInputSchema).min(2).max(1_000),
@@ -142,6 +168,7 @@ export const createJournalRequestSchema = z.strictObject({
 
 export const updateJournalRequestSchema = z.strictObject({
   expected_version: version,
+  currency: currency.optional(),
   journal_date: date,
   reference_number: z.string().trim().min(1).max(160).nullable().optional(),
   lines: z.array(journalLineInputSchema).min(2).max(1_000),

@@ -418,7 +418,17 @@ describe("BankingTransferEntry", () => {
     expect(container.querySelectorAll('[aria-label="Details"]')).toHaveLength(1);
     expect(container.querySelector('[aria-label="Details"]')?.tagName).toBe("TEXTAREA");
     expect(container.querySelector('[aria-label="Bank charge"]')).toBeNull();
-    expect(container.querySelector("thead")?.textContent).not.toContain("Bank charge");
+    expect([...container.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
+      "Date *",
+      "From Bank *",
+      "Ref. No.",
+      "Mode",
+      "To Bank *",
+      "Details",
+      "Amount *",
+      "Bank charges",
+      "Actions",
+    ]);
     change("From Bank", "bank-a");
     expect(container.textContent).toContain("Control: 1010 · Bank USD");
     change("To Bank", "bank-b");
@@ -429,6 +439,11 @@ describe("BankingTransferEntry", () => {
     );
     await act(async () => addCharge?.click());
     change("Bank charge", "2.50");
+    const amountCell = container.querySelector('[aria-label="Amount"]')?.closest("td");
+    const chargeCell = container.querySelector('[aria-label="Bank charge"]')?.closest("td");
+    expect(chargeCell).not.toBe(amountCell);
+    expect(chargeCell?.cellIndex).toBe(7);
+    expect(container.querySelector("tfoot tr")?.children).toHaveLength(3);
     const save = [...container.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Save Draft",
     );
@@ -451,6 +466,29 @@ describe("BankingTransferEntry", () => {
       expect.stringMatching(/^web-bank-transfer-create-/),
     );
     expect(onOpen).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
+  });
+
+  it("clears a removed optional bank charge without changing the transfer amount", async () => {
+    await act(async () => root.render(<BankingTransferEntry onBack={vi.fn()} onOpen={vi.fn()} />));
+    await settleWorkflow();
+    change("From Bank", "bank-a");
+    change("To Bank", "bank-b");
+    change("Amount", "250.00");
+    const button = (label: string) =>
+      [...container.querySelectorAll("button")].find((item) => item.textContent?.trim() === label)!;
+    await act(async () => button("+ Add bank charge").click());
+    change("Bank charge", "2.50");
+    await act(async () => button("Remove charge").click());
+    expect(container.querySelector('[aria-label="Bank charge"]')).toBeNull();
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Amount"]')?.value).toBe("250.00");
+    await act(async () => button("Save Draft").click());
+    expect(harness.api.createBankTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [expect.objectContaining({ source_amount: "250.00", bank_charge_amount: "0" })],
+      }),
+      "csrf-token",
+      expect.any(String),
+    );
   });
 
   it("shows grouped source totals and defers cross-currency calculation to the server", async () => {

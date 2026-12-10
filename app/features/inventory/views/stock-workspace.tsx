@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { StockWorkspace as Workspace, StockOperation, StockAction } from "@nexora/contracts";
 import { ApiError } from "@/lib/api/generated";
 import { inActiveCompany } from "@/lib/session/active-company";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 import { useSession } from "@/lib/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -126,6 +127,28 @@ function CompanyStockWorkspace({
     [dirty, setDirty] = useState(false);
   const lock = useRef(false),
     retry = useRef<{ body: string; key: string } | null>(null);
+  const deleteKeys = useRef(new Map<string, string>());
+  async function deleteDraft(record: StockOperation) {
+    const identity = `${company}:${record.id}:${record.version}`;
+    if (!deleteKeys.current.has(identity)) deleteKeys.current.set(identity, crypto.randomUUID());
+    await api.actOnStockMovement(
+      record.id,
+      {
+        company_id: company,
+        expected_version: record.version,
+        action: "delete",
+        reason: "Deleted draft from the Stock register",
+      },
+      csrfToken(),
+      deleteKeys.current.get(identity)!,
+    );
+    deleteKeys.current.delete(identity);
+    if (selected?.id === record.id) {
+      setSelected(null);
+      onNavigate("inventory", "stock-movements");
+    }
+    setRefresh((value) => value + 1);
+  }
   const can = (permission: string) =>
     !!session?.user.permissions.includes(`inventory.stock.${permission}`) && !session?.impersonation;
   const reportDirty = useCallback(
@@ -276,6 +299,7 @@ function CompanyStockWorkspace({
       {tab === "new" && can("manage") ? (
         <StockMovementForm
           company={company}
+          currency={data?.base_currency}
           onDirtyChange={reportDirty}
           onCreated={(record) => {
             setSelected(record);
@@ -331,7 +355,7 @@ function CompanyStockWorkspace({
                 <tr>
                   {(tab === "balances"
                     ? ["Product", "Warehouse", "Quantity", "Unit", `Value (${data.base_currency})`]
-                    : ["Movement", "Date", "Type", "State"]
+                    : ["Movement", "Date", "Type", "State", "Actions"]
                   ).map((label) => (
                     <th key={label} className="px-3 py-2 font-medium">
                       {label}
@@ -368,6 +392,16 @@ function CompanyStockWorkspace({
                         <td className="px-3 py-2">{record.kind.replaceAll("_", " ")}</td>
                         <td className="px-3 py-2">
                           <Badge variant="outline">{record.state}</Badge>
+                        </td>
+                        <td className="px-3 py-2">
+                          {record.state === "draft" && record.maker_id === session?.user.id && can("manage") ? (
+                            <DraftDeleteButton
+                              label={`Delete draft ${record.code}`}
+                              disabled={busy || dirty}
+                              description="Remove this draft from the register. Stock and accounting entries remain unchanged."
+                              onDelete={() => deleteDraft(record)}
+                            />
+                          ) : null}
                         </td>
                       </tr>
                     ))}

@@ -103,7 +103,7 @@ export class AssetDraftPreparation {
                   and date_trunc('month',coalesce(z.period_end+1,a.last_depreciation_end+1,a.depreciation_start))::date=p.period_start
                   and a.cost-a.accumulated_depreciation-a.impairment>a.residual_value
                   and not exists(select 1 from fixed_asset_depreciation_run r cross join lateral jsonb_array_elements(r.details) d
-                    where r.tenant_id=a.tenant_id and r.company_id=a.company_id and r.period_id=p.id
+                    where r.deleted_at is null and r.tenant_id=a.tenant_id and r.company_id=a.company_id and r.period_id=p.id
                       and r.state in('draft','submitted','approved') and d->>'asset_id'=a.id and coalesce(d->>'skip_reason','')=''))
               order by p.period_start limit 1`,
                 [tenant, company.company_id, now.toISOString().slice(0, 10)],
@@ -119,7 +119,7 @@ export class AssetDraftPreparation {
                 `select a.id from fixed_asset_record a left join fixed_asset_zero_accrual_observation z on z.tenant_id=a.tenant_id and z.company_id=a.company_id and z.asset_id=a.id and z.asset_version=a.version where a.tenant_id=$1 and a.company_id=$2 and a.status='active'
               and date_trunc('month',coalesce(z.period_end+1,a.last_depreciation_end+1,a.depreciation_start))::date=$3::date
               and a.cost-a.accumulated_depreciation-a.impairment>a.residual_value
-              and not exists(select 1 from fixed_asset_depreciation_run r cross join lateral jsonb_array_elements(r.details) d where r.tenant_id=a.tenant_id and r.company_id=a.company_id
+              and not exists(select 1 from fixed_asset_depreciation_run r cross join lateral jsonb_array_elements(r.details) d where r.deleted_at is null and r.tenant_id=a.tenant_id and r.company_id=a.company_id
                 and r.period_id=$4 and r.state in('draft','submitted','approved') and d->>'asset_id'=a.id and coalesce(d->>'skip_reason','')='')
               order by a.id limit 400`,
                 [tenant, company.company_id, period.start, period.id],

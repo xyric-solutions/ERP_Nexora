@@ -311,13 +311,7 @@ export function DocumentEntry({
                 {sourceOrder && draft.links.quotation ? ` · ${draft.links.quotation}` : ""}
               </ReadField>
             )}
-            <Field label={meta.referenceLabel}>
-              <Input
-                value={draft.reference}
-                placeholder="Optional"
-                onChange={(event) => update({ reference: event.target.value })}
-              />
-            </Field>
+
             <ReadField label={kind === "invoice" ? "Billing address" : "Delivery address"}>
               {customer ? (
                 deliveryAddress(customer)
@@ -333,6 +327,25 @@ export function DocumentEntry({
                 value={draft.date}
                 aria-invalid={Boolean(errors.date)}
                 onChange={(event) => update({ date: event.target.value })}
+              />
+            </Field>
+            <CurrencyFields
+              value={{ currency: docCurrency(draft), fxRate: draft.fxRate ?? 1 }}
+              errors={errors}
+              onChange={update}
+              disabled={Boolean(sourceOrder)}
+              amount={totals.total}
+              hint={
+                customer && customer.currency !== docCurrency(draft)
+                  ? `${customer.display} prefers ${customer.currency}.`
+                  : undefined
+              }
+            />
+            <Field label={meta.referenceLabel}>
+              <Input
+                value={draft.reference}
+                placeholder="Optional"
+                onChange={(event) => update({ reference: event.target.value })}
               />
             </Field>
             <Field label={meta.date2} error={errors.date2}>
@@ -367,18 +380,7 @@ export function DocumentEntry({
                 </NativeSelect>
               </Field>
             ) : null}
-            <CurrencyFields
-              value={{ currency: docCurrency(draft), fxRate: draft.fxRate ?? 1 }}
-              errors={errors}
-              onChange={update}
-              disabled={Boolean(sourceOrder)}
-              amount={totals.total}
-              hint={
-                customer && customer.currency !== docCurrency(draft)
-                  ? `${customer.display} prefers ${customer.currency}.`
-                  : undefined
-              }
-            />
+
           </div>
         </section>
 

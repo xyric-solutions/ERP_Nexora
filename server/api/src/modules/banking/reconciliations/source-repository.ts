@@ -3,6 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { evaluateApprovalActor } from "@nexora/auth";
 import {
   bankReconciliationDetailSchema,
+  bankReconciliationDeletionResultSchema,
+  type DeleteBankReconciliationRequest,
+  type BankReconciliationDeletionResult,
   bankReconciliationDirectorySchema,
   bankReconciliationMatchMutationResultSchema,
   bankReconciliationManualSelectionMutationResultSchema,
@@ -328,6 +331,7 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
     context: BankingActorContext,
     id: string,
     lock = false,
+    includeDeleted = false,
   ): Promise<ReconciliationRow> {
     const row = (
       await client.query<ReconciliationRow>(
@@ -339,7 +343,7 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
             and bank.id=reconciliation.bank_account_id
            join currency
              on currency.tenant_id=reconciliation.tenant_id and currency.code=reconciliation.currency
-          where reconciliation.tenant_id=$1 and reconciliation.id=$2${lock ? " for update of reconciliation" : ""}`,
+          where reconciliation.tenant_id=$1 and reconciliation.id=$2${includeDeleted ? "" : " and reconciliation.deleted_at is null"}${lock ? " for update of reconciliation" : ""}`,
         [context.tenantId, id],
       )
     ).rows[0];
@@ -430,7 +434,8 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
       | "unmatched"
       | "submitted"
       | "approved"
-      | "returned",
+      | "returned"
+      | "deleted",
     correlationId: string,
     reason: string | null = null,
   ): Promise<string> {
@@ -731,7 +736,7 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
     const confirmedLedger = new Set(confirmed.map((match) => match.journal_line_id));
     const adjustments = await client.query<{ count: string }>(
       `select count(*)::text as count from bank_reconciliation_adjustment
-        where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and state<>'reversed'`,
+        where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and state<>'reversed' and deleted_at is null`,
       [context.tenantId, row.company_id, row.id],
     );
     return calculateReconciliationBalances({
@@ -1060,7 +1065,11 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
     return this.transaction(context, false, async (client) => {
       await this.scoped(client, context, "banking.reconciliation.read", query.company_id);
       const values: unknown[] = [context.tenantId, query.company_id];
-      const filters = ["reconciliation.tenant_id=$1", "reconciliation.company_id=$2"];
+      const filters = [
+        "reconciliation.tenant_id=$1",
+        "reconciliation.company_id=$2",
+        "reconciliation.deleted_at is null",
+      ];
       for (const [field, value] of [
         ["bank_account_id", query.bank_account_id],
         ["state", query.state],
@@ -1109,6 +1118,78 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
     });
   }
 
+  async delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteBankReconciliationRequest,
+    idempotencyKey: string,
+    correlationId: string,
+  ): Promise<BankReconciliationDeletionResult> {
+    this.claim(context, "banking.reconciliation.match");
+    return this.transaction(context, true, async (client) => {
+      // Retained headers permit an authorized replay after a response was lost.
+      const authority = await this.header(client, context, id, false, true);
+      await this.scoped(client, context, "banking.reconciliation.match", authority.company_id);
+      return this.idempotent(
+        client,
+        context,
+        `/api/v1/banking/reconciliations/${id}/delete`,
+        input,
+        idempotencyKey,
+        (value, replayed) => ({ ...bankReconciliationDeletionResultSchema.parse(value), replayed }),
+        async () => {
+          const row = await this.header(client, context, id, true);
+          this.version(row, input.expected_version);
+          if (!["draft", "in_progress"].includes(row.state))
+            throw new BankingApiError(
+              409,
+              "RECONCILIATION_NOT_DELETABLE",
+              "Only a draft or in-progress reconciliation can be deleted.",
+            );
+          const adjustments = await client.query<{ state: string }>(
+            "select state from bank_reconciliation_adjustment where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 for update",
+            [context.tenantId, row.company_id, id],
+          );
+          if (adjustments.rows.some((adjustment) => adjustment.state !== "draft"))
+            throw new BankingApiError(
+              409,
+              "RECONCILIATION_ADJUSTMENTS_LOCKED",
+              "This reconciliation has submitted or processed adjustments and must be retained.",
+            );
+          // Release provisional matching reservations, retaining rows and events.
+          await client.query(
+            `update bank_reconciliation_match set state='rejected',decided_by=$4,decided_at=clock_timestamp(),decision_reason=$5,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and state in ('proposed','confirmed')`,
+            [context.tenantId, row.company_id, id, context.actor.userId, input.reason],
+          );
+          await client.query(
+            `update bank_reconciliation_adjustment set deleted_at=clock_timestamp(),row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and state='draft' and deleted_at is null`,
+            [context.tenantId, row.company_id, id],
+          );
+          await client.query(
+            `update bank_reconciliation set deleted_at=clock_timestamp(),deleted_by=$4,delete_reason=$5,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3`,
+            [context.tenantId, row.company_id, id, context.actor.userId, input.reason],
+          );
+          const version = Number(row.row_version) + 1;
+          const eventId = await this.event(
+            client,
+            context,
+            { ...row, row_version: version },
+            "deleted",
+            correlationId,
+            input.reason,
+          );
+          return bankReconciliationDeletionResultSchema.parse({
+            id,
+            deleted: true,
+            version,
+            audit_event_id: eventId,
+            replayed: false,
+          });
+        },
+      );
+    });
+  }
+
   async get(context: BankingActorContext, id: string): Promise<BankReconciliationDetail> {
     this.claim(context, "banking.reconciliation.read");
     return this.transaction(context, false, async (client) => {
@@ -1151,7 +1232,7 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
            join account nominal
              on nominal.tenant_id=adjustment.tenant_id and nominal.company_id=adjustment.company_id
             and nominal.id=adjustment.offset_nominal_id
-          where adjustment.tenant_id=$1 and adjustment.company_id=$2 and adjustment.reconciliation_id=$3
+          where adjustment.tenant_id=$1 and adjustment.company_id=$2 and adjustment.reconciliation_id=$3 and adjustment.deleted_at is null
           order by adjustment.created_at,adjustment.id`,
         [context.tenantId, row.company_id, id],
       );

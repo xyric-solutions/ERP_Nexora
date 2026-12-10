@@ -185,7 +185,7 @@ run("Bank Statement Import governed repository", () => {
       ],
     );
     repository = new SourceBankStatementImportRepository(pool);
-  }, 60_000);
+  }, 180_000);
 
   afterAll(async () => {
     await pool?.end();
@@ -358,6 +358,158 @@ run("Bank Statement Import governed repository", () => {
       duplicate_disposition: "unresolved",
     });
   }, 30_000);
+
+  it("deletes only authorized drafts with retained evidence, replay and safe re-upload", async () => {
+    const id = `statement-delete-${suffix}`;
+    const command: CreateBankStatementImportCommand = {
+      id,
+      fields: {
+        company_id: companyId,
+        bank_account_id: bankAccountId,
+        statement_reference: `DELETE-${suffix}`,
+        date_format: "dd/MM/yyyy",
+      },
+      originalFilename: "delete-draft.csv",
+      fileFormat: "csv",
+      detectedMediaType: "text/csv",
+      mappingProfileId: null,
+      mappingSnapshot: mapping,
+      object: {
+        objectKey: `bank-statements/quarantine/${sourceTestTenantId}/${companyId}/${id}.csv`,
+        sizeBytes: 128,
+        checksumSha256: fingerprint(id),
+        contentType: "text/csv",
+        etag: fingerprint(id),
+      },
+      lines: [line(2, `DELETE-${suffix}`)],
+    };
+    const created = await repository.createImport(maker, command, `delete-create-${suffix}`, "delete-test");
+    const input = { expected_version: created.version, reason: "Discard test draft" };
+    const before = (
+      await pool.query(
+        "select (select count(*) from journal_entry) as journals,(select count(*) from accounting_event) as events",
+      )
+    ).rows[0];
+    await expect(
+      repository.delete(actor("r06.maker", []), id, input, `deny-${suffix}`, "delete-test"),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      repository.delete(
+        actor("r06.checker", ["banking.statement_import.update"]),
+        id,
+        input,
+        `scope-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      repository.delete(
+        { ...maker, realActorId: "administrator" },
+        id,
+        input,
+        `impersonation-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      repository.delete(maker, id, { ...input, expected_version: 99 }, `stale-${suffix}`, "delete-test"),
+    ).rejects.toMatchObject({ status: 409 });
+    const result = await repository.delete(maker, id, input, `delete-${suffix}`, "delete-test");
+    expect(result).toMatchObject({ id, deleted: true, version: 2, replayed: false });
+    expect(await repository.delete(maker, id, input, `delete-${suffix}`, "delete-replay")).toEqual({
+      ...result,
+      replayed: true,
+    });
+    await expect(
+      repository.delete(maker, id, { ...input, reason: "Changed reason" }, `delete-${suffix}`, "delete-conflict"),
+    ).rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
+    await expect(repository.get(maker, id)).rejects.toMatchObject({ status: 404 });
+    expect(
+      (await repository.list(maker, { company_id: companyId, limit: 100 })).items.some((row) => row.id === id),
+    ).toBe(false);
+    expect(
+      (
+        await pool.query("select count(*)::int count from bank_statement_line where tenant_id=$1 and import_id=$2", [
+          sourceTestTenantId,
+          id,
+        ])
+      ).rows[0].count,
+    ).toBe(1);
+    expect(
+      (
+        await pool.query(
+          "select count(*)::int count from bank_statement_import_event where tenant_id=$1 and import_id=$2 and event_type='deleted'",
+          [sourceTestTenantId, id],
+        )
+      ).rows[0].count,
+    ).toBe(1);
+    await expect(
+      pool.query(
+        "update bank_statement_import set deleted_at=null,deleted_by=null,delete_reason=null,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and id=$2",
+        [sourceTestTenantId, id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query(
+        "update bank_statement_line set reference='changed',row_version=row_version+1 where tenant_id=$1 and import_id=$2",
+        [sourceTestTenantId, id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    const nextId = `${id}-new`;
+    const replacement = await repository.createImport(
+      maker,
+      {
+        ...command,
+        id: nextId,
+        object: {
+          ...command.object,
+          objectKey: `bank-statements/quarantine/${sourceTestTenantId}/${companyId}/${nextId}.csv`,
+        },
+      },
+      `replacement-${suffix}`,
+      "delete-test",
+    );
+    expect(replacement).toMatchObject({ id: nextId, replayed: false });
+    const validated = await repository.validate(
+      maker,
+      nextId,
+      { expected_version: 1 },
+      `validate-delete-${suffix}`,
+      "delete-test",
+    );
+    await expect(
+      repository.delete(
+        maker,
+        nextId,
+        { ...input, expected_version: validated.version },
+        `deny-validated-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ status: 409, code: "STATEMENT_NOT_DELETABLE" });
+    const finalized = await repository.finalize(
+      maker,
+      nextId,
+      { expected_version: validated.version },
+      `finalize-delete-${suffix}`,
+      "delete-test",
+    );
+    await expect(
+      repository.delete(
+        maker,
+        nextId,
+        { ...input, expected_version: finalized.version },
+        `deny-finalized-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ status: 409, code: "STATEMENT_NOT_DELETABLE" });
+    expect(
+      (
+        await pool.query(
+          "select (select count(*) from journal_entry) as journals,(select count(*) from accounting_event) as events",
+        )
+      ).rows[0],
+    ).toEqual(before);
+  }, 60_000);
 
   it("reparses an open import under optimistic versioning and saves its immutable mapping profile", async () => {
     const importId = `statement-reparse-${suffix}`;

@@ -15,6 +15,7 @@ const harness = vi.hoisted(() => ({
     getProductUnits: vi.fn(),
     listPurchaseApprovers: vi.fn(),
     listPurchaseSuppliers: vi.fn(),
+    getTaxes: vi.fn(),
   },
   permissions: [
     "procurement.document.read",
@@ -156,6 +157,7 @@ beforeEach(() => {
   });
   harness.api.listPurchaseApprovers.mockResolvedValue({ items: [], next_cursor: null });
   harness.api.listPurchaseSuppliers.mockResolvedValue({ items: [], next_cursor: null });
+  harness.api.getTaxes.mockResolvedValue({ items: [], total: 0 });
   harness.api.getPurchaseFlow.mockResolvedValue({
     root_id: "purchase-one",
     root_code: "PRQ-001",
@@ -262,6 +264,20 @@ describe("Persisted Purchase creation and approval form", () => {
       nominal_account_id: "product-account",
       discount_amount: "1.00",
       tax_percent: "5",
+      budget_period_id: "saved-period",
+      dimensions: { department: "saved-department" },
+      unit_snapshot: {
+        unit_id: "kg",
+        unit_name: "Kg",
+        base_unit_id: "kg",
+        base_unit_name: "Kg",
+        entered_quantity: "1",
+        base_quantity: "1",
+        numerator: "1",
+        denominator: "1",
+        unit_precision: 2,
+        base_precision: 2,
+      },
     };
     const rfq = {
       ...record(),
@@ -281,6 +297,7 @@ describe("Persisted Purchase creation and approval form", () => {
           reference="purchase-one"
           options={{
             ...props.options,
+            budget_dimensions: { departments: [], projects: [], cost_centres: [], branches: [], periods: [] },
             nominals: [
               { id: "product-account", code: "5001", name: "Product expense", type: "expense", fixed_asset: false },
             ],
@@ -301,6 +318,8 @@ describe("Persisted Purchase creation and approval form", () => {
       expect(container.querySelector(`[aria-label="Line 1 ${label}"]`)).toBeNull();
     const unit = container.querySelector('[aria-label="Line 1 unit"]')!;
     const quantity = container.querySelector('[aria-label="Line 1 quantity"]')!;
+    expect(container.textContent).not.toContain("Budget period & dimensions");
+    expect(unit.closest("td")!.querySelector("p")).toBeNull();
     expect(unit.compareDocumentPosition(quantity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const remove = container.querySelector<HTMLButtonElement>('[aria-label="Delete line 2"]')!;
     expect(remove.querySelector("svg")).not.toBeNull();
@@ -316,6 +335,106 @@ describe("Persisted Purchase creation and approval form", () => {
       "test-csrf",
       expect.any(String),
     );
+  });
+  it("receives quantities after Unit while preserving hidden source accounting and partial allocations", async () => {
+    const sourceLine = {
+      ...record().lines[0],
+      id: "ordered-line",
+      product_name: "Rice",
+      item_code: "PRD-003",
+      description: "Rice",
+      quantity: "4",
+      uom: "Kg",
+      unit_price: "300.00",
+      tax_percent: "10",
+      discount_amount: "4.00",
+      nominal_account_id: "product-account",
+      asset_category_id: "saved-category",
+      budget_period_id: "saved-period",
+      dimensions: { department: "saved-department" },
+    };
+    const order = {
+      ...record(),
+      id: "order-one",
+      code: "PO-001",
+      kind: "order",
+      state: "approved",
+      supplier_id: "supplier-a",
+      lines: [sourceLine],
+      discount_amount: "8.00",
+      source_consumption: { receipt: { lines: [], charges: [] }, bill: { lines: [], charges: [] } },
+      additional_charges: [
+        { id: "freight", type: "freight", description: "Freight", amount: "20.00", tax_percent: "5" },
+      ],
+    };
+    const receipt = {
+      ...order,
+      id: "purchase-one",
+      code: "GRN-001",
+      kind: "receipt",
+      state: "draft",
+      source_id: order.id,
+      lines: [{ ...sourceLine, id: "received-line", source_line_id: sourceLine.id }],
+    };
+    harness.api.getPurchaseDocument.mockImplementation(async (id: string) => (id === receipt.id ? receipt : order));
+    harness.api.savePurchaseDocument.mockImplementation(async (_id, input) => ({
+      record: { ...receipt, ...input, version: 2 },
+    }));
+    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="receipt" reference="purchase-one" />));
+    await settle();
+    expect([...container.querySelectorAll("thead th:not(.hidden)")].map((cell) => cell.textContent)).toEqual([
+      "Product code · name",
+      "Description",
+      "Unit *",
+      "Quantity *",
+      "Actions",
+    ]);
+    expect(container.querySelectorAll("colgroup col")).toHaveLength(5);
+    for (const field of [
+      "description",
+      "nominal account",
+      "asset category",
+      "unit price",
+      "tax percent",
+      "tax",
+      "discount",
+      "amount",
+    ])
+      expect(container.querySelector(`[aria-label="Line 1 ${field}"]`)).toBeNull();
+    expect(container.textContent).not.toContain("Budget period & dimensions");
+    expect(container.textContent).not.toContain("Discounts and additional charges");
+    expect(container.querySelector('[aria-label="Total Purchase Amount"]')).toBeNull();
+    const unit = container.querySelector('[aria-label="Line 1 unit"]')!;
+    const quantity = container.querySelector('[aria-label="Line 1 quantity"]')!;
+    expect(unit).toHaveProperty("value", "Kg");
+    expect(unit).toHaveProperty("disabled", true);
+    expect(unit.compareDocumentPosition(quantity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    change("Line 1 quantity", "2");
+    await click("Save Draft");
+    expect(harness.api.savePurchaseDocument).toHaveBeenCalledWith(
+      "purchase-one",
+      expect.objectContaining({
+        kind: "receipt",
+        source_id: order.id,
+        discount_amount: "4.00",
+        additional_charges: [
+          expect.objectContaining({ source_charge_id: "freight", amount: "10.00", tax_percent: "5" }),
+        ],
+        lines: [
+          expect.objectContaining({
+            ...sourceLine,
+            id: "received-line",
+            source_line_id: sourceLine.id,
+            quantity: "2",
+            discount_amount: "2.00",
+            allocated_discount_amount: "4.00",
+          }),
+        ],
+      }),
+      "test-csrf",
+      expect.any(String),
+    );
+    expect(order.lines[0].quantity).toBe("4");
   });
   it("updates the Order breakdown for discounts and taxed freight", async () => {
     harness.api.getPurchaseDocument.mockResolvedValue({ ...record(), kind: "order" });
@@ -345,7 +464,7 @@ describe("Persisted Purchase creation and approval form", () => {
       "Quantity *",
       "Unit price",
       "Discount",
-      "Tax %",
+      "Tax",
       "Amount",
       "Actions",
     ]);
@@ -378,6 +497,92 @@ describe("Persisted Purchase creation and approval form", () => {
     expect(summary.textContent).toContain("Grand Total—");
     expect(summary.textContent).not.toContain("22.50");
     expect(lineAmount.textContent).toBe("—");
+  });
+  it("uses one inline tax box to search definitions, enter a manual rate and clear tax", async () => {
+    prepareComboboxDom();
+    harness.permissions.push("finance.tax.read");
+    harness.api.getPurchaseDocument.mockResolvedValue({
+      ...record(),
+      kind: "order",
+      supplier_id: "supplier-one",
+      source_id: "rfq-one",
+    });
+    harness.api.getTaxes.mockImplementation(async (query: string) => ({
+      items: query.includes("module=purchases")
+        ? [
+            {
+              id: "gst",
+              code: "GST-18",
+              name: "General sales tax",
+              print_label: "GST",
+              rate: "18",
+              module: "purchases",
+              treatment: "recoverable",
+              trigger: "recognition",
+            },
+          ]
+        : [],
+      total: 1,
+    }));
+    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="order" reference="purchase-one" />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    const tax = container.querySelector<HTMLInputElement>('[aria-label="Line 1 tax"]')!;
+    expect(tax).not.toBeNull();
+    expect(tax.closest("td")!.querySelectorAll('input:not([aria-hidden="true"]):not([type="hidden"])')).toHaveLength(1);
+    expect(container.querySelector('[aria-label="Line 1 tax percent"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Search purchase tax definitions"]')).toBeNull();
+    change("Line 1 tax", "GST");
+    await settle();
+    expect(container.querySelector('[aria-label="Line 1 amount"]')!.textContent).toBe("USD 10.00");
+    const gst = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) =>
+      item.textContent?.includes("GST-18"),
+    )!;
+    await act(async () => gst.click());
+    expect(tax.value).toContain("18%");
+    expect(container.querySelector('[aria-label="Line 1 amount"]')!.textContent).toBe("USD 11.80");
+    change("Line 1 tax", "12.5");
+    await settle();
+    const manual = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (item) => item.textContent === "Apply 12.5% manual tax",
+    )!;
+    await act(async () => manual.click());
+    expect(tax.value).toBe("Manual tax · 12.5%");
+    expect(container.querySelector('[aria-label="Line 1 amount"]')!.textContent).toBe("USD 11.25");
+    change("Line 1 tax", "No tax");
+    await settle();
+    const none = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (item) => item.textContent === "No tax · 0%",
+    )!;
+    await act(async () => none.click());
+    expect(tax.value).toBe("No tax · 0%");
+    expect(container.querySelector('[aria-label="Line 1 amount"]')!.textContent).toBe("USD 10.00");
+    await click("Save Draft");
+    expect(harness.api.savePurchaseDocument).toHaveBeenCalledWith(
+      "purchase-one",
+      expect.objectContaining({
+        lines: [expect.objectContaining({ tax_percent: "0", tax_definition_id: undefined, tax_snapshot: undefined })],
+      }),
+      "test-csrf",
+      expect.any(String),
+    );
+  });
+  it("retains a saved unavailable tax in one locked Bill box", async () => {
+    prepareComboboxDom();
+    harness.permissions.push("finance.tax.read");
+    harness.api.getPurchaseDocument.mockResolvedValue({
+      ...record(),
+      kind: "bill",
+      bill_date: "2026-11-05",
+      lines: [{ ...record().lines[0], tax_definition_id: "retained-tax", tax_percent: "10" }],
+    });
+    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="bill" reference="purchase-one" />));
+    await settle();
+    const tax = container.querySelector<HTMLInputElement>('[aria-label="Line 1 tax"]')!;
+    expect(tax.disabled).toBe(true);
+    expect(tax.value).toBe("Saved tax · 10%");
+    expect(tax.closest("td")!.querySelectorAll('input:not([aria-hidden="true"]):not([type="hidden"])')).toHaveLength(1);
   });
   it("rounds the PO line amount with the shared purchase calculation and rejects excess discounts", async () => {
     harness.api.getPurchaseDocument.mockResolvedValue({ ...record(), kind: "order" });
@@ -491,7 +696,7 @@ describe("Persisted Purchase creation and approval form", () => {
       "Quantity *",
       "Unit price",
       "Discount",
-      "Tax %",
+      "Tax",
       "Amount",
       "Actions",
     ]);
@@ -518,6 +723,27 @@ describe("Persisted Purchase creation and approval form", () => {
       expect.any(String),
     );
   });
+  it("starts Bills with an editable specific due date and only the remaining payment terms", async () => {
+    await act(async () => root.render(<PurchaseDocumentForm {...props} kind="bill" />));
+    await settle();
+    const termLabel = [...container.querySelectorAll("label")].find((item) => item.textContent === "Payment term")!;
+    const term = container.querySelector<HTMLSelectElement>(`[id="${termLabel.htmlFor}"]`)!;
+    expect(term.value).toBe("");
+    expect([...term.options].map((option) => option.text)).toEqual([
+      "Specific due date",
+      "Immediate Payment",
+      "15 Days",
+      "21 Days",
+      "30 Days",
+      "45 Days",
+      "End of Following Month",
+      "10 Days after End of Next Month",
+      "30% Now, Balance 60 Days",
+    ]);
+    expect(container.textContent).not.toContain("Use reviewed supplier financial terms");
+    const dueLabel = [...container.querySelectorAll("label")].find((item) => item.textContent === "Due date")!;
+    expect(container.querySelector(`[id="${dueLabel.htmlFor}"]`)).toHaveProperty("readOnly", false);
+  });
   it("reopens bill dates, recalculates terms from bill date and saves manual due dates", async () => {
     const invoice = {
       ...record(),
@@ -538,6 +764,13 @@ describe("Persisted Purchase creation and approval form", () => {
       return container.querySelector(`[id="${element.htmlFor}"]`)!;
     }
     expect(field("Document date *")).toHaveProperty("value", "2026-11-05");
+    expect(
+      field("Document date *").compareDocumentPosition(field("Currency *")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      field("Currency *").compareDocumentPosition(field("Supplier invoice reference *")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(field("Bill date *")).toHaveProperty("value", "2026-11-01");
     act(() => {
       const term = field("Payment term") as HTMLSelectElement;
@@ -635,6 +868,12 @@ describe("Persisted Purchase creation and approval form", () => {
     )!;
     expect(document.getElementById(currencyLabel.htmlFor)).toHaveProperty("readOnly", true);
     expect(document.getElementById(currencyLabel.htmlFor)).toHaveProperty("value", "USD");
+    const dateLabel = [...container.querySelectorAll("label")].find((item) => item.textContent === "Document date *")!;
+    expect(
+      document
+        .getElementById(dateLabel.htmlFor)!
+        .compareDocumentPosition(document.getElementById(currencyLabel.htmlFor)!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     change("WHT rate 1", "5");
     change("Additional WHT 1", "2.00");
     change("Discount BILL-001", "4.00");

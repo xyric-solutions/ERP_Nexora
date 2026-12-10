@@ -9,6 +9,7 @@ const harness = vi.hoisted(() => ({
     companies: vi.fn(),
     statementImportOptions: vi.fn(),
     statementImports: vi.fn(),
+    deleteStatementImport: vi.fn(),
   },
   session: {
     tenant_id: "tenant-1",
@@ -133,5 +134,45 @@ describe("Bank Statement Import work page", () => {
     await settle();
     expect(container.textContent).toContain("banking.statement_import.read is required");
     expect(harness.client.statementImports).not.toHaveBeenCalled();
+  });
+
+  it("confirms draft deletion, retains failed rows and retries with the same key", async () => {
+    harness.session.user.permissions.push("banking.statement_import.update");
+    harness.client.statementImports.mockResolvedValue({
+      items: [
+        { ...statementImport, state: "draft" },
+        { ...statementImport, id: "finalized", statement_reference: "FINAL", state: "finalized" },
+      ],
+      next_cursor: null,
+    });
+    harness.client.deleteStatementImport
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ deleted: true });
+    await act(async () => root.render(<BankingStatementImportRegister onAddNew={vi.fn()} onOpen={vi.fn()} />));
+    await settle();
+    const remove = container.querySelector<HTMLButtonElement>('[aria-label="Delete draft statement OCT-2026"]')!;
+    expect(remove).not.toBeNull();
+    expect(container.querySelector('[aria-label="Delete draft statement FINAL"]')).toBeNull();
+    const button = (text: string) =>
+      [...document.body.querySelectorAll("button")].find((item) => item.textContent === text)!;
+    await act(async () => remove.click());
+    await act(async () => button("Cancel").click());
+    expect(harness.client.deleteStatementImport).not.toHaveBeenCalled();
+    await act(async () => remove.click());
+    await act(async () => button("Delete draft statement").click());
+    expect(document.body.textContent).toContain("could not be deleted");
+    expect(container.textContent).toContain("OCT-2026");
+    await act(async () => button("Delete draft statement").click());
+    expect(harness.client.deleteStatementImport).toHaveBeenCalledTimes(2);
+    const calls = harness.client.deleteStatementImport.mock.calls;
+    expect(calls[0]).toEqual([
+      statementImport.id,
+      { expected_version: 1, reason: "Deleted draft statement import." },
+      "csrf",
+      expect.stringMatching(/^web-bank-statement-delete-/),
+    ]);
+    expect(calls[1]).toEqual(calls[0]);
+    expect(container.textContent).not.toContain("OCT-2026");
+    expect(container.textContent).toContain("FINAL");
   });
 });

@@ -6,6 +6,8 @@ import {
   decideJournalRequestSchema,
   deleteJournalRequestSchema,
   journalOptionsSchema,
+  journalOptionsQuerySchema,
+  journalRateSnapshotSchema,
   journalPostingEligibilityQuerySchema,
   recurringJournalOccurrenceSchema,
 } from "../../packages/contracts/src/finance/journals.js";
@@ -17,6 +19,13 @@ const balancedLines = [
 ];
 
 describe("Finance Journal contracts", () => {
+  it("accepts an explicit active-currency request without changing legacy payload defaults", () => {
+    expect(createJournalRequestSchema.parse({company_id: "company-1", currency: "PKR", journal_date: "2026-12-04", lines: balancedLines}).currency).toBe("PKR");
+    expect(createJournalRequestSchema.parse({company_id: "company-1", journal_date: "2026-12-04", lines: balancedLines}).currency).toBeUndefined();
+    expect(journalOptionsQuerySchema.parse({company_id: "company-1", currency: "PKR", journal_date: "2026-12-04"}).currency).toBe("PKR");
+    expect(journalOptionsQuerySchema.safeParse({currency: "pkr"}).success).toBe(false);
+    expect(journalRateSnapshotSchema.safeParse({rate_id: "rate-1", source_currency: "PKR", target_currency: "USD", rate: "0", effective_date: "2026-12-04"}).success).toBe(false);
+  });
   it("requires an explicit company and valid calendar date for eligibility reads", () => {
     expect(
       journalPostingEligibilityQuerySchema.safeParse({ company_id: "company", journal_date: "2026-11-17" }).success,

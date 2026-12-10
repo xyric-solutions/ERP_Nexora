@@ -5,7 +5,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({
-  client: { companies: vi.fn(), statementImportOptions: vi.fn(), reconciliations: vi.fn() },
+  client: {
+    companies: vi.fn(),
+    statementImportOptions: vi.fn(),
+    reconciliations: vi.fn(),
+    deleteReconciliation: vi.fn(),
+  },
   session: {
     tenant_id: "tenant-1",
     user: {
@@ -147,5 +152,92 @@ describe("live Bank Reconciliation register", () => {
     await settle();
     expect(container.textContent).toContain("banking.reconciliation.read is required");
     expect(harness.client.reconciliations).not.toHaveBeenCalled();
+  });
+
+  it("offers deletion only for draft and in-progress rows with management permission", async () => {
+    harness.session.user.permissions.push("banking.reconciliation.match");
+    harness.client.reconciliations.mockResolvedValue({
+      items: ["draft", "in_progress", "submitted", "approved"].map((state) => ({
+        ...reconciliation,
+        id: state,
+        state,
+        statement_reference: state,
+      })),
+      next_cursor: null,
+    });
+    await act(async () => root.render(<BankingReconciliationRegister onOpen={vi.fn()} />));
+    await settle();
+    expect(container.querySelectorAll('button[aria-label^="Delete reconciliation"]')).toHaveLength(2);
+    expect(container.querySelector('[aria-label="Delete reconciliation draft"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Delete reconciliation in_progress"]')).not.toBeNull();
+  });
+
+  it("hides deletion from read-only users even for an in-progress row", async () => {
+    harness.client.reconciliations.mockResolvedValue({
+      items: [{ ...reconciliation, state: "in_progress" }],
+      next_cursor: null,
+    });
+    await act(async () => root.render(<BankingReconciliationRegister onOpen={vi.fn()} />));
+    await settle();
+    expect(container.querySelectorAll('button[aria-label^="Delete reconciliation"]')).toHaveLength(0);
+  });
+
+  async function openDelete() {
+    harness.session.user.permissions.push("banking.reconciliation.match");
+    harness.client.reconciliations.mockResolvedValue({
+      items: [{ ...reconciliation, state: "in_progress" }],
+      next_cursor: null,
+    });
+    await act(async () => root.render(<BankingReconciliationRegister onOpen={vi.fn()} />));
+    await settle();
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Delete reconciliation OCT-2026"]')!.click(),
+    );
+    await settle();
+  }
+  function dialogButton(name: string) {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (item) => item.textContent?.trim() === name,
+    );
+    if (!button) throw new Error(`Missing dialog button ${name}`);
+    return button;
+  }
+  it("requires confirmation and cancellation leaves the row unchanged", async () => {
+    await openDelete();
+    expect(harness.client.deleteReconciliation).not.toHaveBeenCalled();
+    await act(async () => dialogButton("Cancel").click());
+    expect(container.textContent).toContain(reconciliationId);
+    expect(harness.client.deleteReconciliation).not.toHaveBeenCalled();
+  });
+  it("removes the row only after confirmed success and sends its version and CSRF", async () => {
+    harness.client.deleteReconciliation.mockResolvedValue({
+      id: reconciliationId,
+      deleted: true,
+      version: 3,
+      audit_event_id: "audit-delete",
+      replayed: false,
+    });
+    await openDelete();
+    await act(async () => dialogButton("Delete reconciliation").click());
+    await settle();
+    expect(harness.client.deleteReconciliation).toHaveBeenCalledWith(
+      reconciliationId,
+      { expected_version: 2, reason: "Deleted unsubmitted reconciliation." },
+      "csrf",
+      expect.any(String),
+    );
+    expect(container.textContent).not.toContain(reconciliationId);
+    expect(container.textContent).toContain("No reconciliation records match");
+  });
+  it("keeps the row on failure and reuses the idempotency key on retry", async () => {
+    harness.client.deleteReconciliation.mockRejectedValue(new Error("offline"));
+    await openDelete();
+    await act(async () => dialogButton("Delete reconciliation").click());
+    await settle();
+    expect(document.body.textContent).toContain("The reconciliation could not be deleted");
+    expect(container.textContent).toContain(reconciliationId);
+    const firstKey = harness.client.deleteReconciliation.mock.calls[0]![3];
+    await act(async () => dialogButton("Delete reconciliation").click());
+    expect(harness.client.deleteReconciliation.mock.calls[1]![3]).toBe(firstKey);
   });
 });

@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SalesDirectory, SalesDocument, SalesKind } from "@nexora/contracts";
 import { useSession } from "@/lib/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, FilterSelect, ListToolbar, PageHead, SearchBox, StatusPill } from "../components/sales-ui";
 import type { ListColumn } from "../components/list-view-options";
 import { WorkTable } from "@/shared/ui/work-table";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 import {
   salesLabels,
   salesPages,
@@ -29,12 +30,13 @@ export function PersistentSalesList({
   selected?: string;
   onKindChange?: (kind: SalesKind) => void;
 }) {
-  const { api, session } = useSession(),
+  const { api, session, csrfToken } = useSession(),
     [search, setSearch] = useState(""),
     [state, setState] = useState(""),
     [offset, setOffset] = useState(0),
     [limit, setLimit] = useState(25),
     [refresh, setRefresh] = useState(0);
+  const deleteKeys = useRef(new Map<string, string>());
   const columns = useMemo<ListColumn<SalesDocument>[]>(
     () => [
       {
@@ -106,20 +108,48 @@ export function PersistentSalesList({
       {
         id: "next",
         label: "Actions",
-        optional: kind === "invoice",
         cell: (record) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onNavigate("sales", salesPages[record.kind], record.id)}
-          >
-            Open
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigate("sales", salesPages[record.kind], record.id)}
+            >
+              Open
+            </Button>
+            {record.state === "draft" &&
+            record.maker_id === session?.user.id &&
+            session.user.permissions.includes("sales.document.create") &&
+            !session.impersonation ? (
+              <DraftDeleteButton
+                label={`Delete draft ${record.code}`}
+                description="Remove this draft from the register. Its audit history is retained."
+                onDelete={async () => {
+                  const identity = `${company}:${record.id}:${record.version}`;
+                  if (!deleteKeys.current.has(identity)) deleteKeys.current.set(identity, crypto.randomUUID());
+                  await api.actOnSalesDocument(
+                    record.id,
+                    {
+                      company_id: company,
+                      expected_version: record.version,
+                      action: "delete",
+                      reason: "Deleted draft from the Sales register",
+                    },
+                    csrfToken(),
+                    deleteKeys.current.get(identity)!,
+                  );
+                  deleteKeys.current.delete(identity);
+                  window.dispatchEvent(new Event("nexora:sales-changed"));
+                  setRefresh((value) => value + 1);
+                }}
+              />
+            ) : null}
+          </div>
         ),
       },
     ],
-    [kind, onNavigate],
+    [kind, onNavigate, session, company, api, csrfToken],
   );
   const visibleColumns = columns.filter((column) => !column.optional);
   const scope = salesQuery({

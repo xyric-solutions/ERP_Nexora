@@ -279,6 +279,37 @@ run("Purchase-owned AP / Bank integration", () => {
       connectedReportQuerySchema.parse({ company_id: f.company, report: id, as_of: "2026-11-18", ...extra }),
     );
   }
+  it("reprepares source accounting after deleting its draft while preserving both immutable source links", async () => {
+    const { bill } = await supplierBill("10", "USD", false);
+    const first = await prepare(bill);
+    const before = (await f.pool.query("select count(*)::integer as n from journal_entry")).rows[0].n;
+    await f.repository.deleteDraft(
+      maker,
+      first.id,
+      { company_id: f.company, expected_version: first.version, reason: "Replace unsubmitted source accounting" },
+      randomUUID(),
+      randomUUID(),
+    );
+    const second = await prepare(bill);
+    expect(second.id).not.toBe(first.id);
+    expect(second.state).toBe("draft");
+    expect(
+      (
+        await f.pool.query(
+          "select count(*)::integer as n from procurement_accounting_link where tenant_id=$1 and company_id=$2 and document_id=$3",
+          [f.tenant, f.company, bill.id],
+        )
+      ).rows[0].n,
+    ).toBe(2);
+    expect((await f.pool.query("select count(*)::integer as n from journal_entry")).rows[0].n).toBe(before);
+    await f.repository.deleteDraft(
+      maker,
+      second.id,
+      { company_id: f.company, expected_version: second.version, reason: "Delete replacement accounting draft" },
+      randomUUID(),
+      randomUUID(),
+    );
+  });
   it.each(["0", "10"])("posts one USD credit and AP relief with %s percent governed withholding", async (wht) => {
     const bill = await supplierBill();
     const bankClosing = async () => {

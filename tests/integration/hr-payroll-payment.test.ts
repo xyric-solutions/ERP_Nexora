@@ -262,4 +262,28 @@ run("Governed salary batch and actual Banking settlement", () => {
     );
     expect(posted.rowCount).toBe(1);
   });
+  it("allows the batch maker to cancel an unpaid draft without weakening independent review", async () => {
+    const f = await fixture();
+    await f.paymentAction("prepare");
+    const w = await f.paymentRead();
+    expect(w.allowed_actions).toContain("cancel");
+    const input = {
+        ...f.query,
+        action: "cancel" as const,
+        expected_version: w.batch!.version,
+        source_hash: w.source_hash,
+        reason: "Delete unused draft salary batch",
+      },
+      key = randomUUID();
+    await expect(
+      f.repo.actOnPayrollPayment(paymentActor("r06.checker"), input, key, "draft-delete"),
+    ).rejects.toMatchObject({ status: 403 });
+    const result = await f.repo.actOnPayrollPayment(paymentActor(), input, key, "draft-delete");
+    expect(result.status).toBe("cancelled");
+    expect((await f.repo.actOnPayrollPayment(paymentActor(), input, key, "draft-delete")).replayed).toBe(true);
+    const after = await f.paymentRead();
+    expect(after.period?.state).toBe("posted");
+    expect(after.payments.every((p) => p.state === "cancelled")).toBe(true);
+    expect(after.allowed_actions).toContain("prepare");
+  });
 });

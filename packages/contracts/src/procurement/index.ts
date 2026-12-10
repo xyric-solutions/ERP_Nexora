@@ -190,7 +190,7 @@ export const purchaseActionRequestSchema = z
   .strictObject({
     company_id: identity,
     expected_version: z.number().int().positive(),
-    action: z.enum(["submit", "approve", "reject", "cancel"]),
+    action: z.enum(["submit", "approve", "reject", "cancel", "delete"]),
     reason: z
       .string()
       .trim()
@@ -307,8 +307,14 @@ export const supplierSchema = supplierInputSchema.omit({ expected_version: true 
 });
 export const updateSupplierInputSchema = supplierInputSchema.required({ expected_version: true });
 export const supplierSummarySchema = supplierSchema.pick({
-  id: true, company_id: true, code: true, name: true, email: true, phone: true,
-  status: true, risk_status: true,
+  id: true,
+  company_id: true,
+  code: true,
+  name: true,
+  email: true,
+  phone: true,
+  status: true,
+  risk_status: true,
 });
 export const supplierDirectorySchema = z.strictObject({
   items: z.array(supplierSchema),

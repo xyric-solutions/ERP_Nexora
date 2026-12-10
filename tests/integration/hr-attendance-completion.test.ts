@@ -475,13 +475,55 @@ run("Connected Overtime → Attendance Close → Payroll Inputs", () => {
       client.release();
     }
   });
-  it('creates an effective successor while retaining the original claimed rule terms',async()=>{
-    const f=await fixture();await punches(f);const original=await rule(f);await claim(f);
-    const next=(await pool.query<{date:string}>("select ($1::date+interval '1 month')::date::text as date",[f.month])).rows[0]!.date;
-    const successor=await repo.createOvertimeRule(actor(),{company_id:f.companyId,category:'regular',effective_from:next,effective_to:null,minimum_minutes:45,daily_cap_minutes:180,reason:'Future operational overtime rule with preserved historical claim terms'},key(),corr);
+  it("creates an effective successor while retaining the original claimed rule terms", async () => {
+    const f = await fixture();
+    await punches(f);
+    const original = await rule(f);
+    await claim(f);
+    const next = (
+      await pool.query<{ date: string }>("select ($1::date+interval '1 month')::date::text as date", [f.month])
+    ).rows[0]!.date;
+    const successor = await repo.createOvertimeRule(
+      actor(),
+      {
+        company_id: f.companyId,
+        category: "regular",
+        effective_from: next,
+        effective_to: null,
+        minimum_minutes: 45,
+        daily_cap_minutes: 180,
+        reason: "Future operational overtime rule with preserved historical claim terms",
+      },
+      key(),
+      corr,
+    );
     expect(successor.version).toBe(2);
-    const rows=(await pool.query<{id:string;minimum_minutes:number;effective_to:string|null}>('select id,minimum_minutes,effective_to::text from hr_overtime_rule where tenant_id=$1 and id=any($2::text[])',[tenant,[original.id,successor.id]])).rows;
-    expect(rows.find(r=>r.id===original.id)?.minimum_minutes).toBe(30);expect(rows.find(r=>r.id===original.id)?.effective_to).not.toBeNull();expect(rows.find(r=>r.id===successor.id)?.effective_to).toBeNull();
+    const rows = (
+      await pool.query<{ id: string; minimum_minutes: number; effective_to: string | null }>(
+        "select id,minimum_minutes,effective_to::text from hr_overtime_rule where tenant_id=$1 and id=any($2::text[])",
+        [tenant, [original.id, successor.id]],
+      )
+    ).rows;
+    expect(rows.find((r) => r.id === original.id)?.minimum_minutes).toBe(30);
+    expect(rows.find((r) => r.id === original.id)?.effective_to).not.toBeNull();
+    expect(rows.find((r) => r.id === successor.id)?.effective_to).toBeNull();
   });
 
+  it("deletes an unused overtime draft after month lock without changing frozen inputs", async () => {
+    const f = await fixture();
+    await punches(f);
+    await rule(f);
+    const { result } = await claim(f);
+    await pool.query(
+      "insert into hr_attendance_period(tenant_id,id,company_id,month,state,opened_by,locked_by,locked_at,source_hash) values($1,$2,$3,$4,'locked','r06.maker','r06.checker',now(),'draft-delete-lock')",
+      [tenant, "draft-lock-" + key(), f.companyId, f.month],
+    );
+    const before = await repo.getOvertime(actor(), f.companyId, result.id);
+    expect(before.allowed_actions).toContain("cancel");
+    expect(before.allowed_actions).not.toContain("submit");
+    await expect(action(f, result.id, "submit")).rejects.toMatchObject({ status: 403 });
+    await action(f, result.id, "cancel");
+    expect((await repo.getOvertime(actor(), f.companyId, result.id)).status).toBe("cancelled");
+    await expect(punches(f, f.month, "11:00:00")).rejects.toThrow(/locked/i);
+  });
 });

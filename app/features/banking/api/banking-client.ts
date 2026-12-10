@@ -1,5 +1,8 @@
+import type { DeleteFinancialDraftRequest, FinancialDraftDeletionResult } from "@nexora/contracts";
 import { inActiveCompany } from "@/lib/session/active-company";
 import type {
+  DeleteBankStatementImportRequest,
+  BankStatementImportDeletionResult,
   BankAccountDetail,
   BankAccountDirectory,
   BankAccountDirectoryQuery,
@@ -77,6 +80,8 @@ import type {
   BankReconciliationAdjustment,
   BankReconciliationAdjustmentMutationResult,
   BankReconciliationDetail,
+  DeleteBankReconciliationRequest,
+  BankReconciliationDeletionResult,
   BankReconciliationDirectory,
   BankReconciliationDirectoryQuery,
   BankReconciliationMatchMutationResult,
@@ -106,6 +111,7 @@ import type {
   BankRevaluationEventDirectory,
   BankRevaluationMutationResult,
   BankRevaluationPreview,
+  UpsertBankRevaluationPolicyRequest,
   BankRevaluationPreviewRequest,
   CreateBankRevaluationRequest,
   PostBankRevaluationRequest,
@@ -127,6 +133,48 @@ function query(values: Record<string, string | number | undefined>): string {
 }
 
 export class BankingApiClient {
+  deletePayment(
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.api.deleteBankPayment(id, input, csrf, key);
+  }
+  deleteReceipt(
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.api.deleteBankReceipt(id, input, csrf, key);
+  }
+  deleteTransfer(
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.api.deleteBankTransfer(id, input, csrf, key);
+  }
+  deleteRevaluation(
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<FinancialDraftDeletionResult> {
+    return this.api.deleteBankRevaluation(id, input, csrf, key);
+  }
+  deleteAdjustment(
+    parent: string,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    csrf: string,
+    key: string,
+  ): Promise<BankReconciliationAdjustmentMutationResult> {
+    return this.api.deleteBankReconciliationAdjustment(parent, id, input, csrf, key);
+  }
+
   constructor(private readonly api: NexoraApiClient) {}
 
   companies(): Promise<BankingCompanyDirectory> {
@@ -458,6 +506,14 @@ export class BankingApiClient {
     return this.api.reverseBankTransfer(transferId, input, csrfToken, idempotencyKey);
   }
 
+  revaluationPolicy(companyId: string) {
+    return this.api.getBankRevaluationPolicy(query({ company_id: companyId }));
+  }
+
+  saveRevaluationPolicy(input: UpsertBankRevaluationPolicyRequest, csrfToken: string, idempotencyKey: string) {
+    return this.api.upsertBankRevaluationPolicy(input, csrfToken, idempotencyKey);
+  }
+
   revaluations(input: BankRevaluationDirectoryQuery): Promise<BankRevaluationDirectory> {
     const parameters = new URLSearchParams();
     parameters.set("company_id", input.company_id);
@@ -681,6 +737,24 @@ export class BankingApiClient {
 
   reconciliation(reconciliationId: string): Promise<BankReconciliationDetail> {
     return this.api.getBankReconciliation(reconciliationId);
+  }
+
+  deleteStatementImport(
+    id: string,
+    input: DeleteBankStatementImportRequest,
+    csrfToken: string,
+    idempotencyKey: string,
+  ): Promise<BankStatementImportDeletionResult> {
+    return this.api.deleteBankStatementImport(id, input, csrfToken, idempotencyKey);
+  }
+
+  deleteReconciliation(
+    id: string,
+    input: DeleteBankReconciliationRequest,
+    csrfToken: string,
+    idempotencyKey: string,
+  ): Promise<BankReconciliationDeletionResult> {
+    return this.api.deleteBankReconciliation(id, input, csrfToken, idempotencyKey);
   }
 
   reconciliationSetup(input: BankReconciliationSetupQuery): Promise<BankReconciliationSetup> {

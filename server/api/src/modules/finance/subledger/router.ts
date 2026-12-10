@@ -1,3 +1,5 @@
+import { deleteSubledgerDraftRequestSchema } from "@nexora/contracts";
+import { currentRequestContext } from "../../../http/request-context.js";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import {
@@ -52,6 +54,22 @@ export function createSubledgerRouter(
       throw new HttpError(412, "SUBLEDGER_PRECONDITION_FAILED", "Supply the quoted current version in If-Match.");
     return key;
   }
+  router.delete("/operations/:id", async (req, res) => {
+    const context = await loadBankingSessionContext(req, dependencies, true);
+    const input = deleteSubledgerDraftRequestSchema.parse(req.body);
+    const key = guard(req, input.expected_version);
+    const result = await handle(async () =>
+      dependencies.repository.deleteDraft(
+        context,
+        z.string().trim().min(1).max(128).parse(req.params.id),
+        input,
+        key,
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", `"${result.version}"`);
+    res.json(result);
+  });
   router.get("/supplier-masters", async (req, res) => {
     const query = subledgerSupplierQuerySchema.parse(req.query);
     res.json(

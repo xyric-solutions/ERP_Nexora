@@ -29,7 +29,7 @@ export class AssetReportService {
         `with register as (
           select id,code,details->>'name' as name,base_currency as currency,decimal_places,cost,
             cost-accumulated_depreciation-impairment as value
-          from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')
+          from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')
         )
         select id,code,name,currency,round(cost,decimal_places)::text as cost,
           round(value,decimal_places)::text as value,
@@ -40,7 +40,7 @@ export class AssetReportService {
         [context.tenantId, company],
       );
       const currencies = await client.query<{ currency: string }>(
-        "select distinct base_currency as currency from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')",
+        "select distinct base_currency as currency from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')",
         [context.tenantId, company],
       );
       return currencies.rows.length === 1 ? rows.rows : [];
@@ -118,8 +118,8 @@ export class AssetReportService {
       const reconciliation = (
         await client.query(
           `with register as(
-    select category_snapshot->>'asset_account_id' as account_id,'asset'::text as role,sum(case when status in ('returned','disposed') then 0 else cost-impairment end) as balance from fixed_asset_record where tenant_id=$1 and company_id=$2 group by category_snapshot->>'asset_account_id'
-    union all select category_snapshot->>'accumulated_account_id','accumulated',sum(case when status in ('returned','disposed') then 0 else -accumulated_depreciation end) from fixed_asset_record where tenant_id=$1 and company_id=$2 group by category_snapshot->>'accumulated_account_id'
+    select category_snapshot->>'asset_account_id' as account_id,'asset'::text as role,sum(case when status in ('returned','disposed') then 0 else cost-impairment end) as balance from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 group by category_snapshot->>'asset_account_id'
+    union all select category_snapshot->>'accumulated_account_id','accumulated',sum(case when status in ('returned','disposed') then 0 else -accumulated_depreciation end) from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 group by category_snapshot->>'accumulated_account_id'
    ), roles as(select account_id,role,sum(balance) as register_balance from register group by account_id,role)
    select r.account_id,a.name as account_name,r.role,r.register_balance::text,coalesce(g.balance,0)::text as gl_balance,(coalesce(g.balance,0)-r.register_balance)::text as difference from roles r join account a on a.tenant_id=$1 and a.company_id=$2 and a.id=r.account_id
    left join lateral(select sum(l.base_debit-l.base_credit) as balance from journal_line l join journal_entry j on j.tenant_id=l.tenant_id and j.id=l.journal_id where l.tenant_id=$1 and j.company_id=$2 and l.account_id=r.account_id and j.status in ('posted','reversed')) g on true order by a.code,r.role`,

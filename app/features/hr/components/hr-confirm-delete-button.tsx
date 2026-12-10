@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import {
   AlertDialog,
@@ -35,6 +36,8 @@ export function HrConfirmDeleteButton({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const lock = useRef(false);
   return (
     <>
       <HrDeleteButton
@@ -44,28 +47,46 @@ export function HrConfirmDeleteButton({
         disabled={disabled}
         onClick={(event) => {
           event.stopPropagation();
+          setError("");
           setOpen(true);
         }}
       />
-      <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-        <AlertDialogContent className="z-[1501]!" overlayClassName="z-[1500]!" onClick={(event) => event.stopPropagation()}>
+      <AlertDialog open={open} onOpenChange={(next) => !lock.current && setOpen(next)}>
+        <AlertDialogContent
+          className="z-[1501]!"
+          overlayClassName="z-[1500]!"
+          onClick={(event) => event.stopPropagation()}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter className="border-border">
-            <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
               Cancel
             </Button>
             <Button
+              type="button"
               variant="destructive"
-              disabled={busy}
+              disabled={busy || disabled}
               onClick={async () => {
+                if (lock.current || disabled) return;
+                lock.current = true;
                 setBusy(true);
+                setError("");
                 try {
                   const result = await onConfirm();
                   if (result !== false) setOpen(false);
+                  else setError("The record could not be deleted. Review the details and retry.");
+                } catch (caught) {
+                  setError(caught instanceof Error ? caught.message : "The record could not be deleted. Please retry.");
                 } finally {
+                  lock.current = false;
                   setBusy(false);
                 }
               }}

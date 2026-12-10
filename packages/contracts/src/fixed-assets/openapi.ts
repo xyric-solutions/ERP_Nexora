@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  assetDraftDeleteInputSchema,
+  assetDraftDeleteResultSchema,
   assetQuerySchema,
   assetOptionsSchema,
   assetWorkspaceSchema,
@@ -39,7 +41,7 @@ export function fixedAssetPaths() {
     "application/json": { schema: z.toJSONSchema(schema, { target: "openapi-3.0", unrepresentable: "any" }) },
   });
   const errors = Object.fromEntries(
-    [400, 401, 403, 404, 409, 412, 422, 503].map((status) => [
+    [400, 401, 403, 404, 409, 412, 428, 422, 503].map((status) => [
       status,
       {
         description: "Standard problem response",
@@ -212,6 +214,7 @@ export function fixedAssetPaths() {
       post: write("createFixedAssets", assetCreateSchema, assetCreateResultSchema, false, false, 201),
     },
     "/assets/records/{id}": {
+      delete: write("deleteFixedAsset", assetDraftDeleteInputSchema, assetDraftDeleteResultSchema, true, true),
       get: read("getFixedAsset", assetDetailSchema, [
         path,
         ...Object.entries(z.toJSONSchema(assetDetailQuerySchema).properties ?? {}).map(([name, schema]) => ({
@@ -233,6 +236,9 @@ export function fixedAssetPaths() {
     "/assets/events": {
       post: write("createFixedAssetEvent", assetEventInputSchema, assetEventSchema, false, false, 201),
     },
+    "/assets/events/{id}": {
+      delete: write("deleteFixedAssetEvent", assetDraftDeleteInputSchema, assetDraftDeleteResultSchema, true, true),
+    },
     "/assets/events/{id}/actions": {
       post: write("actOnFixedAssetEvent", assetEventActionSchema, assetEventSchema, true, true),
     },
@@ -244,6 +250,15 @@ export function fixedAssetPaths() {
         false,
         false,
         201,
+      ),
+    },
+    "/assets/depreciation/{id}": {
+      delete: write(
+        "deleteFixedAssetDepreciation",
+        assetDraftDeleteInputSchema,
+        assetDraftDeleteResultSchema,
+        true,
+        true,
       ),
     },
     "/assets/depreciation/{id}/actions": {

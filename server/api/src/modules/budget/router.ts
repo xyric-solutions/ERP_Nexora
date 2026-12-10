@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import busboy from "busboy";
 import { z } from "zod";
 import {
+  budgetDraftDeleteInputSchema,
   budgetQuerySchema,
   budgetScopeSchema,
   budgetPlanInputSchema,
@@ -83,6 +84,16 @@ export function createBudgetRouter(
   router.get("/controls/:id", async (req, res) => {
     const q = budgetScopeSchema.parse(req.query);
     res.json(await handle(async () => service.sourceControl(await ctx(req), q.company_id, id(req))));
+  });
+  router.delete("/versions/:id", async (req, res) => {
+    if (!req.get("if-match"))
+      throw new HttpError(428, "PRECONDITION_REQUIRED", "Supply the current version in If-Match.");
+    const input = budgetDraftDeleteInputSchema.parse(req.body),
+      key = guard(req, input.expected_version);
+    const result = await handle(async () =>
+      service.records.deleteDraft(await ctx(req, true), id(req), input, key, correlation()),
+    );
+    res.setHeader("etag", `"${result.version}"`).json(result);
   });
   router.get("/versions/:id", async (req, res) => {
     const q = budgetScopeSchema.parse(req.query);

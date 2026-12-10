@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deleteFinancialDraftRequestSchema, financialDraftDeletionResultSchema } from "../finance/draft-deletion.js";
 
 import {
   bankTransferDetailSchema,
@@ -38,7 +39,7 @@ export function bankTransferPaths() {
     schema: { type: "string", pattern: '^"[1-9][0-9]*"$' },
   };
   const errors = Object.fromEntries(
-    [400, 401, 403, 404, 409, 412].map((status) => [
+    [400, 401, 403, 404, 409, 412, 428].map((status) => [
       status,
       {
         description: "Standard problem response",
@@ -80,7 +81,10 @@ export function bankTransferPaths() {
         operationId: "createBankTransfer",
         security: [{ cookieAuth: [] }],
         parameters: [csrf, key],
-        requestBody: { required: true, content: { "application/json": { schema: json(createBankTransferRequestSchema) } } },
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: json(createBankTransferRequestSchema) } },
+        },
         responses: response("Bank Transfer draft created", bankTransferMutationResultSchema, "201"),
       },
     },
@@ -88,9 +92,7 @@ export function bankTransferPaths() {
       get: {
         operationId: "listBankTransferOptions",
         security: [{ cookieAuth: [] }],
-        parameters: [
-          { in: "query", name: "company_id", required: true, schema: { type: "string", maxLength: 128 } },
-        ],
+        parameters: [{ in: "query", name: "company_id", required: true, schema: { type: "string", maxLength: 128 } }],
         responses: response("Eligible same-company Bank Accounts and Transfer modes", bankTransferOptionsSchema),
       },
     },
@@ -100,7 +102,12 @@ export function bankTransferPaths() {
         security: [{ cookieAuth: [] }],
         parameters: [
           { in: "query", name: "company_id", required: true, schema: { type: "string", maxLength: 128 } },
-          { in: "query", name: "kind", required: true, schema: { type: "string", enum: ["project", "location", "approver"] } },
+          {
+            in: "query",
+            name: "kind",
+            required: true,
+            schema: { type: "string", enum: ["project", "location", "approver"] },
+          },
           { in: "query", name: "search", schema: { type: "string", maxLength: 160 } },
           { in: "query", name: "selected_id", schema: { type: "string", maxLength: 128 } },
           { in: "query", name: "cursor", schema: { type: "string", maxLength: 512 } },
@@ -110,28 +117,67 @@ export function bankTransferPaths() {
       },
     },
     "/banking/transfers/{transferId}": {
+      delete: {
+        ...action(
+          "deleteBankTransfer",
+          deleteFinancialDraftRequestSchema,
+          financialDraftDeletionResultSchema,
+          "Draft deleted; financial evidence retained",
+        ),
+        parameters: [pathId, csrf, key, { ...version, required: true }],
+      },
       get: {
         operationId: "getBankTransfer",
         security: [{ cookieAuth: [] }],
         parameters: [pathId],
         responses: response("Persisted Bank Transfer detail", bankTransferDetailSchema),
       },
-      patch: action("updateBankTransfer", updateBankTransferRequestSchema, bankTransferMutationResultSchema, "Draft updated"),
+      patch: action(
+        "updateBankTransfer",
+        updateBankTransferRequestSchema,
+        bankTransferMutationResultSchema,
+        "Draft updated",
+      ),
     },
     "/banking/transfers/{transferId}/submit": {
-      post: action("submitBankTransfer", submitBankTransferRequestSchema, bankTransferMutationResultSchema, "Transfer submitted"),
+      post: action(
+        "submitBankTransfer",
+        submitBankTransferRequestSchema,
+        bankTransferMutationResultSchema,
+        "Transfer submitted",
+      ),
     },
     "/banking/transfers/{transferId}/decision": {
-      post: action("decideBankTransfer", decideBankTransferRequestSchema, bankTransferMutationResultSchema, "Transfer decided; post_on_approval atomically posts an approval with both permissions"),
+      post: action(
+        "decideBankTransfer",
+        decideBankTransferRequestSchema,
+        bankTransferMutationResultSchema,
+        "Transfer decided; post_on_approval atomically posts an approval with both permissions",
+      ),
     },
     "/banking/transfers/{transferId}/approver": {
-      post: action("reassignBankTransferApprover", reassignBankApproverRequestSchema, bankTransferMutationResultSchema, "Approver reassigned"),
+      post: action(
+        "reassignBankTransferApprover",
+        reassignBankApproverRequestSchema,
+        bankTransferMutationResultSchema,
+        "Approver reassigned",
+      ),
     },
     "/banking/transfers/{transferId}/post": {
-      post: action("postBankTransfer", postBankTransferRequestSchema, bankTransferPostingResultSchema, "Transfer posted"),
+      post: action(
+        "postBankTransfer",
+        postBankTransferRequestSchema,
+        bankTransferPostingResultSchema,
+        "Transfer posted",
+      ),
     },
     "/banking/transfers/{transferId}/reverse": {
-      post: action("reverseBankTransfer", reverseBankTransferRequestSchema, bankTransferReversalResultSchema, "Transfer reversed"),
+      post: action(
+        "reverseBankTransfer",
+        reverseBankTransferRequestSchema,
+        bankTransferReversalResultSchema,
+        "Transfer reversed",
+      ),
     },
   };
 }

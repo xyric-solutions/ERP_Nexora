@@ -166,6 +166,25 @@ for (const kind of ["rfq", "order"] as const)
               source_line_id: kind === "rfq" ? "prq-line" : "rfq-line",
               nominal_account_id: "product-account",
               discount_amount: "1.00",
+              ...(kind === "rfq"
+                ? {
+                    uom: "Kg",
+                    budget_period_id: "saved-period",
+                    dimensions: { department: "saved-department" },
+                    unit_snapshot: {
+                      unit_id: "kg",
+                      unit_name: "Kg",
+                      base_unit_id: "kg",
+                      base_unit_name: "Kg",
+                      entered_quantity: "10",
+                      base_quantity: "10",
+                      numerator: "1",
+                      denominator: "1",
+                      unit_precision: 2,
+                      base_precision: 2,
+                    },
+                  }
+                : {}),
             },
             { ...line, id: `${kind}-line-two`, source_line_id: kind === "rfq" ? "prq-line" : "rfq-line" },
           ],
@@ -210,6 +229,7 @@ for (const kind of ["rfq", "order"] as const)
               json: {
                 currencies: [{ code: "USD", name: "US Dollar" }],
                 execution_mode: "instruction_only",
+                budget_dimensions: { departments: [], projects: [], cost_centres: [], branches: [], periods: [] },
                 nominals: [
                   { id: "product-account", code: "5001", name: "Product expense", type: "expense", fixed_asset: false },
                 ],
@@ -277,6 +297,22 @@ for (const kind of ["rfq", "order"] as const)
         const unit = await form.getByLabel("Line 1 unit", { exact: true }).boundingBox();
         const quantity = await form.getByLabel("Line 1 quantity", { exact: true }).boundingBox();
         expect(unit!.x + unit!.width).toBeLessThanOrEqual(quantity!.x);
+        if (kind === "rfq") {
+          await expect(form.getByText("Budget period & dimensions", { exact: true })).toHaveCount(0);
+          await expect(form.getByLabel("Line 1 unit", { exact: true }).locator("..").locator("p")).toHaveCount(0);
+          const description = await form.getByLabel("Line 1 description", { exact: true }).boundingBox();
+          expect(Math.abs(description!.y - unit!.y)).toBeLessThanOrEqual(1);
+          expect(Math.abs(unit!.y - quantity!.y)).toBeLessThanOrEqual(1);
+          expect(Math.abs(unit!.height - quantity!.height)).toBeLessThanOrEqual(1);
+          if (width >= 1024) {
+            const headers = await Promise.all(
+              ["Document date *", "Currency", "External reference", "Due / expected date"].map((label) =>
+                form.getByLabel(label, { exact: true }).boundingBox(),
+              ),
+            );
+            for (const box of headers) expect(Math.abs(box!.y - headers[0]!.y)).toBeLessThanOrEqual(1);
+          }
+        }
         const remove = form.getByRole("button", { name: "Delete line 2", exact: true });
         await expect(remove.locator("svg")).toHaveCount(1);
         await expect(remove).toHaveText("");

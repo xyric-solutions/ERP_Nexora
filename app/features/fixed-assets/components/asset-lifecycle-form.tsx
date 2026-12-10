@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 import { useState } from "react";
 import {
   assetEventInputSchema,
@@ -202,6 +203,7 @@ export function AssetLifecycleForm({
               onChange={(e) => setDate(e.target.value)}
             />
           </Field>
+          <TransactionCurrencyField id="asset-event-currency" value={asset?.base_currency ?? options.base_currency} hint="Asset lifecycle amounts use the company base currency." />
           {asset && (
             <>
               <Field label="Acquisition cost">

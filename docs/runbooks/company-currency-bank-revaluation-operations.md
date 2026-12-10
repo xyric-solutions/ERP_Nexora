@@ -76,6 +76,39 @@ journals or other financial facts.
 
 ## Revaluation policy and lifecycle
 
+On **Bank / Revaluation / Add New**, open **Configure policy** (the panel opens
+when setup is missing). Select distinct unrealized gain and loss accounts from
+the searchable company Chart of Accounts, enter an audit reason, then choose
+**Save and activate policy**. This requires `banking.revaluation_policy.read`,
+`banking.revaluation_policy.manage` and `finance.nominal.read`; impersonation is
+read-only. The API validates posting eligibility, company scope and the expected
+policy version. A conflict requires **Reload policy** and review before retrying.
+
+The two read-only exchange-rate boxes show **1 base currency = selected currency**
+and **1 selected currency = base currency**. Users with company rate read
+permission see the latest active rate effective on or before the selected date
+before Apply. Other users receive the rates with the authorized preview.
+The inverse is informational only; calculations use the server's foreign-to-base
+rate snapshot. Maintain rates through **Finance / Currencies**.
+
+The currency selector lists all active company currencies, including the base
+currency labelled **Base currency (not revalued)**. That option is disabled:
+revaluation applies only to foreign-currency balances.
+
+**Apply** uses the configured effective-dated rate. Once a foreign currency and
+date are selected, Apply sends the preview request even if the policy directory
+could not be verified. The server validates the active policy and rate; errors
+appear directly beneath the revaluation basis, and Apply remains available for
+retry. Activate the gain/loss policy above, or use **Reload policy** after a
+verification error. A missing closing rate
+requires an authorized user to create an active company rate effective on or
+before the valuation date, then retry Apply. Preview errors leave draft saving
+blocked until a preview succeeds. **Save draft** opens the saved draft,
+**Save and New** clears the form after a successful draft save, and **Save and
+Close** returns to the register. None submits, approves or posts. Changing the
+currency/date or saving a policy invalidates the displayed preview; choose Apply
+again before saving.
+
 Before creating a Revaluation, configure the company policy with active,
 posting-capable unrealized gain and unrealized loss nominals. The policy,
 closing rate, account balances and calculation fingerprint are snapshotted by
@@ -150,3 +183,43 @@ rows. If a cutover validation fails, stop API and worker use of the feature,
 preserve all evidence, restore only through the approved database recovery
 procedure, and investigate before resuming. Never compensate by editing
 posted journals or Revaluation history.
+
+## Manual Journal transaction currency
+
+Manual Journal entry uses Date, Currency, Ref. No. Select an active company
+currency before entering lines. General nominals remain available; eligible cash
+and bank nominals must match the Journal currency. The existing PKR Cash on Hand
+account remains the same account: select PKR to use it. Changing currency clears
+line accounts, amounts and dimensions so they can be reviewed in the new currency.
+
+The API resolves the company-owned exchange rate effective on the Journal date.
+Original amounts, currency, precision and rate evidence are stored with the draft;
+the shared Finance posting service produces base-currency amounts. Both native
+and rounded base totals must balance. Missing rates block saving/posting. A rate
+change after saving blocks submission or posting until the draft is refreshed and
+reviewed. A submitted Journal must use its existing rejection-to-draft workflow
+before editing. Reversal preserves the original posted rate.
+
+Deploy Finance migration 0049 before the new Journal API. It adds nullable rate
+evidence and independent database guards without rewriting historical records.
+Legacy and recurring-generated Journals retain base-currency behavior. Recurring
+templates display their fixed base currency. Approval, scope, maker/checker,
+idempotency, concurrency, audit and posting-period checks remain authoritative.
+
+Cash/bank-specific payments, receipts, transfers, statements and reconciliation
+derive currency from the selected account. Invoice and manual Journal selectors
+retain their supported currency changes. Assets, budgets, stock valuation and
+payroll displays show the currency already owned by those workflows. A visible
+Currency field does not enable arbitrary foreign-currency posting in a base-only
+workflow.
+
+Fleet fuel and maintenance show the base currency returned by their scoped
+company directory. Fleet still records costs and supplier invoice references;
+the display does not create Procurement bills or ledger/bank postings. Physical
+quantity-only forms and ordinary masters retain their existing fields.
+
+For rollback, retain migration 0049 and its evidence. The previous API can only
+be restored while no foreign-currency Manual Journal exists. Once foreign drafts
+or postings exist, suspend Journal mutations and deploy a compatible fix; an old
+base-only API must not reinterpret those records. Never remove currency evidence,
+rewrite financial rows or restore a database backup over newer user activity.

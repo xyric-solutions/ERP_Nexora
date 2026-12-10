@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  manufacturingDraftDeleteInputSchema,
+  manufacturingDraftDeleteResultSchema,
+  type ManufacturingDraftDeleteInput,
   bomInputSchema,
   bomMutationSchema,
   bomSchema,
@@ -630,7 +633,7 @@ export class SourceManufacturingRepository {
   }
   private async loadPlan(client: PoolClient, tenant: string, company: string, id: string): Promise<ProductionPlan> {
     const result = await client.query<{ record: unknown }>(
-      `select ${planProjection} ${planJoins} where x.tenant_id=$1 and x.company_id=$2 and x.id=$3`,
+      `select ${planProjection} ${planJoins} where x.deleted_at is null and x.tenant_id=$1 and x.company_id=$2 and x.id=$3`,
       [tenant, company, id],
     );
     if (!result.rows[0]) fail("The production plan was not found in this company.", "PLAN_NOT_FOUND", 404);
@@ -641,7 +644,7 @@ export class SourceManufacturingRepository {
       const scope = { tenant: context.tenantId, entity: "plan", ...query, cursor: undefined },
         after = this.cursor(query.cursor, scope);
       const result = await client.query<{ record: unknown }>(
-        `select ${planProjection} ${planJoins} where x.tenant_id=$1 and x.company_id=$2 and ($6::text is null or x.state=$6)
+        `select ${planProjection} ${planJoins} where x.deleted_at is null and x.tenant_id=$1 and x.company_id=$2 and ($6::text is null or x.state=$6)
          and (x.code ilike $3 escape '\\' or fp.name ilike $3 escape '\\' or fp.code ilike $3 escape '\\')
          and ($4::text is null or (x.created_at,x.id)<(select a.created_at,a.id from manufacturing_plan a where a.tenant_id=$1 and a.company_id=$2 and a.id=$4))
          order by x.created_at desc,x.id desc limit $5`,
@@ -845,6 +848,91 @@ export class SourceManufacturingRepository {
     });
   }
 
+  deleteDraft(
+    context: ManufacturingContext,
+    entity: "plan" | "order",
+    id: string,
+    raw: ManufacturingDraftDeleteInput,
+    key: string,
+    correlation: string,
+  ) {
+    const input = manufacturingDraftDeleteInputSchema.parse(raw),
+      company = input.company_id;
+    return this.transaction(context, company, `manufacturing.${entity}.create`, true, async (client) => {
+      const fingerprint = digest({ action: "delete", entity, id, input });
+      const prior = await this.replay(client, context, key, fingerprint);
+      if (prior) return manufacturingDraftDeleteResultSchema.parse(prior);
+      const table = entity === "plan" ? "manufacturing_plan" : "manufacturing_order";
+      const row = (
+        await client.query<{ state: string; row_version: number; plan_id?: string | null; created_by: string }>(
+          `select * from ${table} where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null for update`,
+          [context.tenantId, company, id],
+        )
+      ).rows[0];
+      if (!row) fail("The draft was not found in this company.", "NOT_FOUND", 404);
+      if (row.row_version !== input.expected_version)
+        fail("The draft changed. Refresh before deleting.", "VERSION_CONFLICT", 412);
+      if (row.state !== "draft") fail("Only a draft can be deleted.", "DRAFT_REQUIRED");
+      if (
+        entity === "order" &&
+        (
+          await client.query(
+            `select 1 from inventory_stock_operation where tenant_id=$1 and company_id=$2 and payload->>'source_id'=$3 and state not in ('cancelled','reversed') limit 1`,
+            [context.tenantId, company, id],
+          )
+        ).rowCount
+      )
+        fail("A stock movement still uses this order.", "DRAFT_IN_USE");
+      if (
+        entity === "plan" &&
+        (
+          await client.query(
+            `select 1 from manufacturing_order where tenant_id=$1 and company_id=$2 and plan_id=$3 and deleted_at is null limit 1`,
+            [context.tenantId, company, id],
+          )
+        ).rowCount
+      )
+        fail("A Manufacturing Order still uses this plan.", "DRAFT_IN_USE");
+      await client.query(
+        `update ${table} set deleted_at=clock_timestamp(),deleted_by=$4,delete_reason=$5,row_version=row_version+1,updated_by=$4,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3`,
+        [context.tenantId, company, id, context.actor.userId, input.reason],
+      );
+      if (entity === "order" && row.plan_id) {
+        await client.query(
+          `update manufacturing_plan set state='draft',manufacturing_order_id=null,row_version=row_version+1,updated_by=$4,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3 and manufacturing_order_id=$5`,
+          [context.tenantId, company, row.plan_id, context.actor.userId, id],
+        );
+        const plan = await this.loadPlan(client, context.tenantId, company, row.plan_id);
+        await this.evidence(
+          client,
+          context,
+          "plan",
+          plan,
+          "draft_restored",
+          input.reason,
+          () => ({ record: plan }),
+          `restore-plan-${digest({ key, id }).slice(0, 48)}`,
+          fingerprint,
+          correlation,
+        );
+      }
+      const result = manufacturingDraftDeleteResultSchema.parse({ id, deleted: true, version: row.row_version + 1 });
+      await this.evidence(
+        client,
+        context,
+        entity,
+        { id, company_id: company, version: result.version },
+        "deleted",
+        input.reason,
+        () => result,
+        key,
+        fingerprint,
+        correlation,
+      );
+      return result;
+    });
+  }
+
   /* ------------------------------------------------------------------ Manufacturing orders */
 
   private async loadOrder(
@@ -855,7 +943,7 @@ export class SourceManufacturingRepository {
     history = false,
   ): Promise<ManufacturingOrder> {
     const result = await client.query<{ record: Record<string, unknown> }>(
-      `select ${orderProjection} ${orderJoins} where x.tenant_id=$1 and x.company_id=$2 and x.id=$3`,
+      `select ${orderProjection} ${orderJoins} where x.deleted_at is null and x.tenant_id=$1 and x.company_id=$2 and x.id=$3`,
       [tenant, company, id],
     );
     if (!result.rows[0]) fail("The Manufacturing Order was not found in this company.", "ORDER_NOT_FOUND", 404);
@@ -877,7 +965,7 @@ export class SourceManufacturingRepository {
       const scope = { tenant: context.tenantId, entity: "order", ...query, cursor: undefined },
         after = this.cursor(query.cursor, scope);
       const result = await client.query<{ record: unknown }>(
-        `select ${orderProjection} ${orderJoins} where x.tenant_id=$1 and x.company_id=$2 and ($6::text is null or x.state=$6)
+        `select ${orderProjection} ${orderJoins} where x.deleted_at is null and x.tenant_id=$1 and x.company_id=$2 and ($6::text is null or x.state=$6)
          and (x.code ilike $3 escape '\\' or fp.name ilike $3 escape '\\' or fp.code ilike $3 escape '\\' or coalesce(plan.code,'') ilike $3 escape '\\')
          and ($4::text is null or (x.created_at,x.id)<(select a.created_at,a.id from manufacturing_order a where a.tenant_id=$1 and a.company_id=$2 and a.id=$4))
          order by x.created_at desc,x.id desc limit $5`,

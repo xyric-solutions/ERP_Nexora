@@ -1,5 +1,6 @@
 "use client";
 
+import { HrConfirmDeleteButton } from "../components/hr-confirm-delete-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
@@ -48,7 +49,14 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
-  const query: HrOvertimeMoneyQuery = { company_id: company, on_date: onDate, section, search, limit: workPageSize, offset },
+  const query: HrOvertimeMoneyQuery = {
+      company_id: company,
+      on_date: onDate,
+      section,
+      search,
+      limit: workPageSize,
+      offset,
+    },
     enabled = company && (section === "policies" ? canPolicy : canArrangement),
     state = useAttendanceRead(enabled ? JSON.stringify([query, revision]) : null, () =>
       client.overtimeMoneyWorkspace(query),
@@ -95,9 +103,9 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
   function change(key: string, value: string) {
     setForm((f) => (f ? { ...f, values: { ...f.values, [key]: value } } : f));
   }
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (!form || lock.current) return;
+  async function save(event: React.FormEvent | null, forcedAction?: "cancel") {
+    event?.preventDefault();
+    if (!form || lock.current) return false;
     const v = form.values,
       currency = form.options.currencies.find((c) => c.id === v.currency_code),
       common = { company_id: company, reason: v.reason };
@@ -105,7 +113,7 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
       ? hrOvertimeMoneyDecisionSchema.safeParse({
           ...common,
           kind: form.kind,
-          action: v.action,
+          action: forcedAction ?? v.action,
           expected_version: form.row.version,
           source_hash: form.row.source_hash,
           confirm_override: v.confirm_override === "true",
@@ -149,7 +157,7 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
         });
     if (!parsed.success) {
       setError(parsed.error.issues.map((i) => i.message).join(" "));
-      return;
+      return false;
     }
     const hash = JSON.stringify({ id: form.row?.id, input: parsed.data });
     if (retry.current?.hash !== hash) retry.current = { hash, key: crypto.randomUUID() };
@@ -173,8 +181,10 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
       setNotice("Saved monetary overtime · " + label(result.status) + " · version " + result.version);
       setForm(null);
       setRevision((n) => n + 1);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "The monetary overtime change could not be saved.");
+      return false;
     } finally {
       lock.current = false;
       setBusy(false);
@@ -292,16 +302,34 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
         </p>
       ) : (
         <div className="min-w-0 overflow-x-auto rounded-lg border border-border bg-card">
-          <WorkTable paging={false} tableId={`app/features/hr/views/hr-payroll-overtime-setup:${section}`} className="w-full text-left text-sm">
-            <caption className="sr-only">{section === "policies" ? "Overtime policies" : "Employee assignments"}</caption>
+          <WorkTable
+            paging={false}
+            tableId={`app/features/hr/views/hr-payroll-overtime-setup:${section}`}
+            className="w-full text-left text-sm"
+          >
+            <caption className="sr-only">
+              {section === "policies" ? "Overtime policies" : "Employee assignments"}
+            </caption>
             <thead className="border-b border-border bg-muted/60">
               <tr>
-                <th scope="col" className={`${hrCell} font-semibold`}>Reference</th>
-                <th scope="col" className={`${hrCell} font-semibold`}>{section === "policies" ? "Policy" : "Employee"}</th>
-                <th scope="col" className={`${hrCell} font-semibold max-sm:hidden`}>Category</th>
-                <th scope="col" className={`${hrCell} font-semibold max-md:hidden`}>Multiplier</th>
-                <th scope="col" className={`${hrCell} font-semibold max-lg:hidden`}>Effective</th>
-                <th scope="col" className={`${hrCell} font-semibold`}>Status</th>
+                <th scope="col" className={`${hrCell} font-semibold`}>
+                  Reference
+                </th>
+                <th scope="col" className={`${hrCell} font-semibold`}>
+                  {section === "policies" ? "Policy" : "Employee"}
+                </th>
+                <th scope="col" className={`${hrCell} font-semibold max-sm:hidden`}>
+                  Category
+                </th>
+                <th scope="col" className={`${hrCell} font-semibold max-md:hidden`}>
+                  Multiplier
+                </th>
+                <th scope="col" className={`${hrCell} font-semibold max-lg:hidden`}>
+                  Effective
+                </th>
+                <th scope="col" className={`${hrCell} font-semibold`}>
+                  Status
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -328,7 +356,20 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
         </div>
       )}
       {data && (
-        <WorkOffsetPagination busy={!!(state.loading)} total={data.total} offset={offset} size={workPageSize} previousDisabled={!!(!offset || state.loading)} nextDisabled={!!(offset + workPageSize >= data.total || state.loading)} onSizeChange={(size) => { setWorkPageSize(size); setOffset(0); }} onPrevious={() => setOffset((n) => Math.max(0, n - workPageSize))} onNext={() => setOffset((n) => n + workPageSize)} />
+        <WorkOffsetPagination
+          busy={!!state.loading}
+          total={data.total}
+          offset={offset}
+          size={workPageSize}
+          previousDisabled={!!(!offset || state.loading)}
+          nextDisabled={!!(offset + workPageSize >= data.total || state.loading)}
+          onSizeChange={(size) => {
+            setWorkPageSize(size);
+            setOffset(0);
+          }}
+          onPrevious={() => setOffset((n) => Math.max(0, n - workPageSize))}
+          onNext={() => setOffset((n) => n + workPageSize)}
+        />
       )}
       {data?.options.truncated && (
         <p className="text-xs text-muted-foreground">
@@ -414,106 +455,120 @@ export function HrPayrollOvertimeSetup({ company, onDate }: { company: string; o
             ) : (
               <fieldset disabled={busy} className="m-0! min-w-0 border-0! p-0!">
                 <HrFormRows>
-                <HrRecordCodeField
-                  kind={form.kind === "policy" ? "overtime" : "ot_arrangement"}
-                  companyId={company || undefined}
-                  value={null}
-                  id={form.kind === "policy" ? "hr-overtime-policy-code" : "hr-overtime-arrangement-code"}
-                  label={form.kind === "policy" ? "Monetary policy reference" : "Assignment reference"}
-                />
-                {form.kind === "policy" ? (
-                  <>
-                    {field("name", "Monetary policy name")}
-                    {field("effective_from", "Overtime effective from", "date")}
-                    {field("effective_to", "Overtime effective to", "date", false)}
-                    {select("category", "Overtime category", enumOptions(["regular", "weekend", "holiday"]))}
-                    {select("currency_code", "Monetary currency", form.options.currencies)}
-                    {select(
-                      "basis_source",
-                      "Rate basis source",
-                      enumOptions(["selected_components", "direct_contractual_rate"]),
-                    )}
-                    {select("earning_component_id", "Overtime earning component", form.options.components)}
-                    {form.values.basis_source === "selected_components" && (
-                      <>
-                        <Field title="Overtime basis components">
-                          <NativeSelect
-                            multiple
-                            required
-                            size={4}
-                            className={selectClass + " h-32!"}
-                            value={form.components}
-                            onChange={(e) => {
-                              const components = Array.from(e.target.selectedOptions).map((o) => o.value);
-                              setForm((f) => (f ? { ...f, components } : f));
-                            }}
-                          >
-                            {form.options.components.map((c) => (
-                              <option value={c.id} key={c.id}>
-                                {c.label}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </Field>
-                        {field("ordinary_hours", "Ordinary hours for monthly basis")}
-                      </>
-                    )}
-                    {field("multiplier", "Monetary multiplier")}
-                    {select(
-                      "rounding_stage",
-                      "Overtime rounding stage",
-                      enumOptions(["per_ot_day", "hourly_rate", "final_employee_period"]),
-                    )}
-                    {select(
-                      "rounding_mode",
-                      "Overtime rounding mode",
-                      enumOptions(["half_up", "half_even", "down", "up"]),
-                    )}
-                    {field("source_reference", "Monetary policy source reference")}
-                    <details>
-                      <summary className="cursor-pointer text-sm">Intermediate precision</summary>
-                      <div className="mt-3 grid grid-cols-1 gap-3">
-                        {select(
-                          "minute_precision",
-                          "Minute precision",
-                          enumOptions(Array.from({ length: 9 }, (_, i) => String(i))),
-                        )}
-                        {select(
-                          "hourly_rate_precision",
-                          "Hourly rate precision",
-                          enumOptions(Array.from({ length: 9 }, (_, i) => String(i))),
-                        )}
-                        {select(
-                          "intermediate_precision",
-                          "Amount precision",
-                          enumOptions(Array.from({ length: 9 }, (_, i) => String(i))),
-                        )}
-                      </div>
-                    </details>
-                  </>
-                ) : (
-                  <>
-                    {select("employee_id", "Overtime employee", form.options.employees)}
-                    {select(
-                      "policy_version_id",
-                      "Released monetary policy",
-                      form.options.policies.map((p) => ({
-                        id: p.id,
-                        label: p.reference + " · " + p.name + " · " + p.terms?.currency_code,
-                      })),
-                    )}
-                    {form.options.policies.find((p) => p.id === form.values.policy_version_id)?.terms?.basis_source ===
-                      "direct_contractual_rate" && field("direct_rate", "Direct contractual hourly rate")}
-                    {field("effective_from", "Overtime effective from", "date")}
-                    {field("effective_to", "Overtime effective to", "date", false)}
-                  </>
-                )}
+                  <HrRecordCodeField
+                    kind={form.kind === "policy" ? "overtime" : "ot_arrangement"}
+                    companyId={company || undefined}
+                    value={null}
+                    id={form.kind === "policy" ? "hr-overtime-policy-code" : "hr-overtime-arrangement-code"}
+                    label={form.kind === "policy" ? "Monetary policy reference" : "Assignment reference"}
+                  />
+                  {form.kind === "policy" ? (
+                    <>
+                      {field("name", "Monetary policy name")}
+                      {field("effective_from", "Overtime effective from", "date")}
+                      {field("effective_to", "Overtime effective to", "date", false)}
+                      {select("category", "Overtime category", enumOptions(["regular", "weekend", "holiday"]))}
+                      {select("currency_code", "Monetary currency", form.options.currencies)}
+                      {select(
+                        "basis_source",
+                        "Rate basis source",
+                        enumOptions(["selected_components", "direct_contractual_rate"]),
+                      )}
+                      {select("earning_component_id", "Overtime earning component", form.options.components)}
+                      {form.values.basis_source === "selected_components" && (
+                        <>
+                          <Field title="Overtime basis components">
+                            <NativeSelect
+                              multiple
+                              required
+                              size={4}
+                              className={selectClass + " h-32!"}
+                              value={form.components}
+                              onChange={(e) => {
+                                const components = Array.from(e.target.selectedOptions).map((o) => o.value);
+                                setForm((f) => (f ? { ...f, components } : f));
+                              }}
+                            >
+                              {form.options.components.map((c) => (
+                                <option value={c.id} key={c.id}>
+                                  {c.label}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          </Field>
+                          {field("ordinary_hours", "Ordinary hours for monthly basis")}
+                        </>
+                      )}
+                      {field("multiplier", "Monetary multiplier")}
+                      {select(
+                        "rounding_stage",
+                        "Overtime rounding stage",
+                        enumOptions(["per_ot_day", "hourly_rate", "final_employee_period"]),
+                      )}
+                      {select(
+                        "rounding_mode",
+                        "Overtime rounding mode",
+                        enumOptions(["half_up", "half_even", "down", "up"]),
+                      )}
+                      {field("source_reference", "Monetary policy source reference")}
+                      <details>
+                        <summary className="cursor-pointer text-sm">Intermediate precision</summary>
+                        <div className="mt-3 grid grid-cols-1 gap-3">
+                          {select(
+                            "minute_precision",
+                            "Minute precision",
+                            enumOptions(Array.from({ length: 9 }, (_, i) => String(i))),
+                          )}
+                          {select(
+                            "hourly_rate_precision",
+                            "Hourly rate precision",
+                            enumOptions(Array.from({ length: 9 }, (_, i) => String(i))),
+                          )}
+                          {select(
+                            "intermediate_precision",
+                            "Amount precision",
+                            enumOptions(Array.from({ length: 9 }, (_, i) => String(i))),
+                          )}
+                        </div>
+                      </details>
+                    </>
+                  ) : (
+                    <>
+                      {select("employee_id", "Overtime employee", form.options.employees)}
+                      {select(
+                        "policy_version_id",
+                        "Released monetary policy",
+                        form.options.policies.map((p) => ({
+                          id: p.id,
+                          label: p.reference + " · " + p.name + " · " + p.terms?.currency_code,
+                        })),
+                      )}
+                      {form.options.policies.find((p) => p.id === form.values.policy_version_id)?.terms
+                        ?.basis_source === "direct_contractual_rate" &&
+                        field("direct_rate", "Direct contractual hourly rate")}
+                      {field("effective_from", "Overtime effective from", "date")}
+                      {field("effective_to", "Overtime effective to", "date", false)}
+                    </>
+                  )}
                 </HrFormRows>
               </fieldset>
             )}
+            {form.row?.status === "draft" && form.row.allowed_actions.includes("cancel") && (
+              <HrConfirmDeleteButton
+                label="Delete draft"
+                title="Delete this draft?"
+                description="The draft will leave the register. Its source terms and audit history are retained."
+                disabled={busy}
+                onConfirm={() => save(null, "cancel")}
+              />
+            )}
             {form.row && !!form.row.allowed_actions.length && (
               <fieldset disabled={busy} className="m-0! grid min-w-0 grid-cols-1 gap-4 border-0! p-0!">
-                {select("action", "Monetary decision", enumOptions(form.row.allowed_actions))}
+                {select(
+                  "action",
+                  "Monetary decision",
+                  enumOptions(form.row.allowed_actions.filter((a) => a !== "cancel")),
+                )}
                 {permissions.includes("platform.approval.override") &&
                   form.values.action !== "submit" &&
                   select("confirm_override", "Monetary administrator override", [

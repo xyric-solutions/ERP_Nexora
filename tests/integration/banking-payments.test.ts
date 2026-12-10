@@ -1,3 +1,4 @@
+import { financialDraftDeletionCase } from "./financial-draft-deletion-cases.js";
 import { randomUUID } from "node:crypto";
 import { expectAssistantEvidence } from "./assistant-evidence.js";
 import { registerBankGovernanceCases } from "./bank-governance-cases.js";
@@ -291,6 +292,23 @@ run("Bank Payment governed repository", () => {
 
   afterAll(async () => {
     await pool?.end();
+  });
+
+  financialDraftDeletionCase({
+    table: "bank_payment",
+    childTable: "bank_payment_line",
+    childKey: "payment_id",
+    pool: () => pool,
+    actor: () => maker,
+    create: () =>
+      repository.create(
+        maker,
+        paymentInput(bankAccountId, postingDate, `DELETE-${suffix}`),
+        randomUUID(),
+        randomUUID(),
+      ),
+    remove: (actor, id, input, key) => repository.delete(actor, id, input, key, randomUUID()),
+    read: (id) => repository.get(maker, id),
   });
 
   function registerContextTest() {

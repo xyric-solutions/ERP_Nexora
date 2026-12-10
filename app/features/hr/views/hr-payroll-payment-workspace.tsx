@@ -1,5 +1,7 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
+import { HrConfirmDeleteButton } from "../components/hr-confirm-delete-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
@@ -29,11 +31,21 @@ import { payrollNavigationContext } from "../components/payroll-navigation";
 import { Field, State, panel, selectClass, useAttendanceRead, localDate } from "../components/hr-workspace-controls";
 const titles = {
   prepare: "Prepare salary batch",
+  cancel: "Delete draft salary batch",
   approve: "Approve salary batch",
   reject: "Reject this draft",
   confirm: "Confirm bank settlement",
 };
-const columns = ["Batch reference", "Payroll month", "Run", "Employees", "Net salary", "Confirmed", "Outstanding", "Status"];
+const columns = [
+  "Batch reference",
+  "Payroll month",
+  "Run",
+  "Employees",
+  "Net salary",
+  "Confirmed",
+  "Outstanding",
+  "Status",
+];
 type Review = {
   action: HrPayrollPaymentAction["action"];
   snapshot: HrPayrollPaymentWorkspace;
@@ -88,19 +100,20 @@ export function HrPayrollPaymentWorkspace({
     setDetail(false);
     setError("");
   }
-  async function act(e: React.FormEvent) {
-    e.preventDefault();
-    if (!review || guard.current) return;
+  async function act(e: React.FormEvent | null, draft?: HrPayrollPaymentWorkspace) {
+    e?.preventDefault();
+    const current = draft ? { action: "cancel" as const, snapshot: draft } : review;
+    if (!current || guard.current) return false;
     const input = hrPayrollPaymentActionSchema.safeParse({
-      company_id: review.snapshot.company_id,
-      month: review.snapshot.month,
-      action: review.action,
-      expected_version: review.snapshot.batch?.version ?? 0,
-      source_hash: review.snapshot.source_hash,
-      reason,
-      ...(review.action === "confirm"
+      company_id: current.snapshot.company_id,
+      month: current.snapshot.month,
+      action: current.action,
+      expected_version: current.snapshot.batch?.version ?? 0,
+      source_hash: current.snapshot.source_hash,
+      reason: draft ? "Delete unused draft salary payment batch" : reason,
+      ...(current.action === "confirm"
         ? {
-            payment_id: review.payment?.id,
+            payment_id: "payment" in current ? current.payment?.id : undefined,
             bank_payment_line_id: line,
             bank_reference: bankReference,
             confirmed_on: date,
@@ -109,7 +122,7 @@ export function HrPayrollPaymentWorkspace({
     });
     if (!input.success) {
       setError(input.error.issues.map((i) => i.message).join(" "));
-      return;
+      return false;
     }
     guard.current = true;
     setBusy(true);
@@ -124,8 +137,10 @@ export function HrPayrollPaymentWorkspace({
       setReview(null);
       setDetail(false);
       setRevision((v) => v + 1);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "The payment action could not be completed.");
+      return false;
     } finally {
       guard.current = false;
       setBusy(false);
@@ -135,7 +150,7 @@ export function HrPayrollPaymentWorkspace({
   if (!canRead)
     return <section className={panel}>Payroll payment, result and Banking read permissions are required.</section>;
   const w = data.data;
-  const hasRecord = !!w && (!!w.batch || !!w.period || w.allowed_actions.length > 0);
+  const hasRecord = !!w && w.batch?.state !== "cancelled" && (!!w.batch || !!w.period || w.allowed_actions.length > 0);
   const lines =
     review?.snapshot.bank_lines.slice(0, 500).filter((l) => l.payment_reference === review.payment?.id) ?? [];
   const currency = w?.currency_code ?? "";
@@ -159,6 +174,7 @@ export function HrPayrollPaymentWorkspace({
             />
           </Field>
         </div>
+        <TransactionCurrencyField id="payroll-payment-currency" value={currency} hint="Currency follows the payroll batch." className="w-full sm:w-48" />
         <Button
           variant="outline"
           className="sm:ml-auto"
@@ -179,8 +195,27 @@ export function HrPayrollPaymentWorkspace({
           {notice}
         </p>
       )}
+      {w?.batch?.state === "cancelled" && w.allowed_actions.includes("prepare") && (
+        <Button
+          disabled={busy}
+          onClick={() => {
+            open("prepare");
+            setDetail(true);
+          }}
+        >
+          Prepare new salary batch
+        </Button>
+      )}
+      {w?.batch?.state === "cancelled" && (
+        <Button variant="outline" disabled={busy} onClick={() => setDetail(true)}>
+          View deleted batch history
+        </Button>
+      )}
       <div className="relative overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
-        <WorkTable tableId="app/features/hr/views/hr-payroll-payment-workspace:1" className="w-full border-collapse text-left text-sm">
+        <WorkTable
+          tableId="app/features/hr/views/hr-payroll-payment-workspace:1"
+          className="w-full border-collapse text-left text-sm"
+        >
           <caption className="sr-only">Salary payment batch for the selected company and payroll month</caption>
           <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <tr>
@@ -242,18 +277,29 @@ export function HrPayrollPaymentWorkspace({
                 </Button>
               </>
             ) : (
-              w.allowed_actions.map((action) => (
-                <Button
-                  key={action}
-                  type="button"
-                  disabled={busy}
-                  variant={action === "reject" ? "outline" : "default"}
-                  onClick={() => open(action)}
-                >
-                  {action === "approve" && <ShieldCheck className="size-4" />}
-                  {titles[action]}
-                </Button>
-              ))
+              w.allowed_actions.map((action) =>
+                action === "cancel" ? (
+                  <HrConfirmDeleteButton
+                    key={action}
+                    label="Delete draft salary batch"
+                    title="Delete this salary batch draft?"
+                    description="The unpaid draft will be cancelled. Payroll results and all audit evidence are retained."
+                    disabled={busy}
+                    onConfirm={() => act(null, w)}
+                  />
+                ) : (
+                  <Button
+                    key={action}
+                    type="button"
+                    disabled={busy}
+                    variant={action === "reject" ? "outline" : "default"}
+                    onClick={() => open(action)}
+                  >
+                    {action === "approve" && <ShieldCheck className="size-4" />}
+                    {titles[action]}
+                  </Button>
+                ),
+              )
             )
           }
         >
@@ -329,12 +375,7 @@ export function HrPayrollPaymentWorkspace({
                 </>
               )}
               <Field title="Review reason">
-                <Textarea
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  maxLength={500}
-                  disabled={busy}
-                />
+                <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} disabled={busy} />
               </Field>
             </WorkForm>
           ) : (

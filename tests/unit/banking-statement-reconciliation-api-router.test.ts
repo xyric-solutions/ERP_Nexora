@@ -119,7 +119,7 @@ function appForAdjustment(
   } as AppDependencies);
 }
 
-function mutation(app: ReturnType<typeof appForAdjustment>, method: "post" | "patch", path: string) {
+function mutation(app: ReturnType<typeof appForAdjustment>, method: "post" | "patch" | "delete", path: string) {
   const agent = request(app);
   return agent[method](path)
     .set("cookie", "nexora_session=br06-token")
@@ -130,6 +130,60 @@ function mutation(app: ReturnType<typeof appForAdjustment>, method: "post" | "pa
 }
 
 describe("Bank Reconciliation adjustment API routes", () => {
+  it("protects draft statement deletion with authentication, CSRF, version and idempotency", async () => {
+    const remove = vi.fn(async () => ({
+      id: "import-a",
+      deleted: true,
+      version: 2,
+      audit_event_id: "event-delete",
+      replayed: false,
+    }));
+    const app = appForAdjustment({}, ["banking.statement_import.update"], { statementRepository: { delete: remove } });
+    const path = "/api/v1/banking/statement_imports/import-a",
+      body = { expected_version: 1, reason: "Discard draft import" };
+    expect((await request(app).delete(path).send(body)).status).toBe(401);
+    expect((await mutation(app, "delete", path).unset("x-csrf-token").send(body)).status).toBe(403);
+    expect((await mutation(app, "delete", path).unset("idempotency-key").send(body)).status).toBe(400);
+    expect((await mutation(app, "delete", path).unset("if-match").send(body)).status).toBe(428);
+    expect((await mutation(app, "delete", path).set("if-match", '"2"').send(body)).status).toBe(412);
+    const response = await mutation(app, "delete", path).send(body);
+    expect(response.status).toBe(200);
+    expect(response.headers.etag).toBe('"2"');
+    expect(remove).toHaveBeenCalledOnce();
+  });
+  it("protects reconciliation deletion with session, CSRF, version and idempotency evidence", async () => {
+    const remove = vi.fn(async () => ({
+      id: "reconciliation-a",
+      deleted: true,
+      version: 2,
+      audit_event_id: "deleted-a",
+      replayed: false,
+    }));
+    const app = appForAdjustment({}, ["banking.reconciliation.match"], {
+      reconciliationRepository: { delete: remove },
+    });
+    const path = "/api/v1/banking/reconciliations/reconciliation-a";
+    const body = { expected_version: 1, reason: "Unfinished work no longer required" };
+    expect((await request(app).delete(path).send(body)).status).toBe(401);
+    expect((await request(app).delete(path).set("cookie", "nexora_session=br06-token").send(body)).status).toBe(403);
+    expect(
+      (await mutation(app, "delete", path).set("origin", "https://untrusted.example.test").send(body)).status,
+    ).toBe(403);
+    expect((await mutation(app, "delete", path).unset("idempotency-key").send(body)).status).toBe(400);
+    expect((await mutation(app, "delete", path).unset("if-match").send(body)).status).toBe(428);
+    expect((await mutation(app, "delete", path).set("if-match", '"2"').send(body)).status).toBe(412);
+    expect(remove).not.toHaveBeenCalled();
+    const response = await mutation(app, "delete", path).send(body);
+    expect(response.status).toBe(200);
+    expect(response.headers.etag).toBe('"2"');
+    expect(remove).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: "tenant-a" }),
+      "reconciliation-a",
+      body,
+      expect.any(String),
+      expect.any(String),
+    );
+  });
   it("requires authentication, trusted origin, CSRF, idempotency and exact version evidence", async () => {
     const create = vi.fn(async () => mutationResult);
     const app = appForAdjustment({ create });

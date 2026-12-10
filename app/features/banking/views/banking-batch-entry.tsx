@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
@@ -202,6 +203,7 @@ export function BankingBatchEntry({
           <Input type="date" value={postingDate} onChange={(event) => setPostingDate(event.target.value)} />
           <small>Open financial period</small>
         </label>
+        <TransactionCurrencyField id="bank-batch-currency" value={bank?.currency ?? ""} hint="Currency follows the selected cash or bank account." />
         <label>
           <span>Approval route</span>
           <NativeSelect value={approvalRoute} onChange={(event) => setApprovalRoute(event.target.value)}>

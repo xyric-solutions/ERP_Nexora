@@ -3,6 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkTable } from "@/shared/ui/work-table";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProcurementCompanies, ProcurementOptions, PurchaseDocument, Supplier } from "@nexora/contracts";
@@ -29,7 +30,8 @@ export function PurchaseWorkspace({
   onNavigate: (module: string, page: string, reference?: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const { api, session, loading: sessionLoading } = useSession();
+  const { api, session, csrfToken, loading: sessionLoading } = useSession();
+  const deleteKeys = useRef(new Map<string, string>());
   const [companies, setCompanies] = useState<ProcurementCompanies["items"]>([]),
     [company, setCompany] = useState("");
   const [options, setOptions] = useState<ProcurementOptions>({ currencies: [], execution_mode: "instruction_only" });
@@ -365,6 +367,33 @@ export function PurchaseWorkspace({
                         <Button variant="outline" size="sm" onClick={() => navigate(step.form, record.id)}>
                           Open
                         </Button>
+                        {record.state === "draft" &&
+                        session?.user.permissions.includes("procurement.document.action") &&
+                        !session.impersonation ? (
+                          <DraftDeleteButton
+                            label={`Delete draft ${record.code}`}
+                            description="Remove this draft from the register. Its source and audit evidence are retained."
+                            onDelete={async () => {
+                              const identity = `${company}:${record.id}:${record.version}`;
+                              if (!deleteKeys.current.has(identity))
+                                deleteKeys.current.set(identity, crypto.randomUUID());
+                              await api.actOnPurchaseDocument(
+                                record.id,
+                                {
+                                  company_id: company,
+                                  expected_version: record.version,
+                                  action: "delete",
+                                  reason: "Deleted draft from the Purchase register",
+                                },
+                                csrfToken(),
+                                deleteKeys.current.get(identity)!,
+                              );
+                              deleteKeys.current.delete(identity);
+                              setRecords((rows) => rows.filter((row) => row.id !== record.id));
+                              setRefresh((value) => value + 1);
+                            }}
+                          />
+                        ) : null}
                         {record.state === "approved" &&
                         nextPurchaseStep(record.kind) &&
                         record.kind !== "payment" &&

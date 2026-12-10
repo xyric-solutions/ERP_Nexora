@@ -1,3 +1,4 @@
+import type { DeleteFinancialDraftRequest, FinancialDraftDeletionResult } from "@nexora/contracts";
 import type {
   BankRevaluationDetail,
   BankRevaluationDirectory,
@@ -23,6 +24,13 @@ import type {
 import type { BankingActorContext } from "../source-repository.js";
 
 export interface BankingRevaluationRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ): Promise<FinancialDraftDeletionResult>;
   approverOptions(context: BankingActorContext, query: BankWorkflowOptionQuery): Promise<BankWorkflowOptions>;
   getPolicy(context: BankingActorContext, companyId: string): Promise<BankRevaluationPolicy>;
   upsertPolicy(
@@ -83,6 +91,16 @@ export interface BankingRevaluationRepository {
 }
 
 export class BankingRevaluationService {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return this.repository.delete(context, id, input, key, correlation);
+  }
+
   constructor(private readonly repository: BankingRevaluationRepository) {}
 
   approverOptions(context: BankingActorContext, query: BankWorkflowOptionQuery) {

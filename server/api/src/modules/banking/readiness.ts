@@ -52,7 +52,7 @@ export function createBankingFoundationReadiness(database: ReadinessDatabase): (
         and to_regclass('public.bank_revaluation_line') is not null
         and to_regclass('public.bank_revaluation_event') is not null
         and to_regclass('public.bank_revaluation_reversal_schedule') is not null
-        and exists(select 1 from nexora_schema_migration where module_name='finance' and version>=30)
+        and exists(select 1 from nexora_schema_migration where module_name='finance' and version>=48)
         and exists(select 1 from nexora_schema_migration where module_name='platform' and version>=11)
         and exists(select 1 from nexora_schema_migration where module_name='security' and version>=19) as available`,
     );

@@ -1,4 +1,5 @@
 "use client";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Plus,
@@ -598,6 +599,35 @@ function CompanyBudgetWorkspace({
                 {issue}
               </p>
             ))}
+          {detail?.record.state === "draft" &&
+            options.permissions.includes("budget.plan.update") &&
+            !session?.impersonation && (
+              <div className="flex justify-end">
+                <DraftDeleteButton
+                  label={`Delete draft ${detail.record.plan_code} v${detail.record.number}`}
+                  disabled={busy}
+                  description="Remove the draft version from active budgets. Allocations and audit history will be retained."
+                  onDelete={async () => {
+                    const record = detail.record;
+                    await run(
+                      "Budget draft deleted",
+                      { delete: record.id, version: record.version },
+                      (key) =>
+                        api.deleteBudgetVersion(
+                          record.id,
+                          { company_id: company, expected_version: record.version, reason: "Draft deleted by user" },
+                          csrfToken(),
+                          key,
+                        ),
+                      () => {
+                        choose("");
+                        setDetail(null);
+                      },
+                    );
+                  }}
+                />
+              </div>
+            )}
           {page === "planning-dashboard" && (
             <BudgetDashboard
               directory={directory}

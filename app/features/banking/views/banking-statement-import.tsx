@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
@@ -66,6 +67,10 @@ function errorMessage(error: unknown) {
 
 function stateLabel(state: BankStatementImportDetail["state"]) {
   return state.charAt(0).toUpperCase() + state.slice(1);
+}
+
+function dateFormatLabel(format: BankStatementMappingSnapshot["date_format"]) {
+  return format === "dd-MM-yyyy" ? "dd-MM-yyyy / dd-MM-yy (2000–2099)" : format;
 }
 
 function amountColumns(mapping: BankStatementMappingSnapshot) {
@@ -440,7 +445,7 @@ export function BankingStatementImport({
           <h2 className="text-section leading-tight font-semibold">⌄ Search</h2>
         </div>
         <div className="grid gap-3 p-3 md:grid-cols-2 lg:grid-cols-12">
-          <label className="order-1 space-y-1 text-sm lg:col-span-4">
+          <label className="order-1 space-y-1 text-sm lg:col-span-3">
             <span>
               Bank{" "}
               <span aria-hidden="true" className="text-destructive">
@@ -468,7 +473,7 @@ export function BankingStatementImport({
               ))}
             </NativeSelect>
           </label>
-          <label className="order-1 space-y-1 text-sm lg:col-span-4">
+          <label className="order-1 space-y-1 text-sm lg:col-span-3">
             <span>
               Date Format{" "}
               <span aria-hidden="true" className="text-destructive">
@@ -484,12 +489,13 @@ export function BankingStatementImport({
             >
               {options?.date_formats.map((format) => (
                 <option key={format} value={format}>
-                  {format}
+                  {dateFormatLabel(format)}
                 </option>
               ))}
             </NativeSelect>
           </label>
-          <label className="order-1 space-y-1 text-sm lg:col-span-4">
+          <TransactionCurrencyField id="bank-statement-currency" value={selectedBank?.currency ?? ""} className="order-1 lg:col-span-3" hint="Statement currency follows the selected cash or bank account." />
+          <label className="order-1 space-y-1 text-sm lg:col-span-3">
             <span>
               Statement Ref. No.{" "}
               <span aria-hidden="true" className="text-destructive">
@@ -569,6 +575,17 @@ export function BankingStatementImport({
             Statement worksheet. Enter money out in Payment and money in in Receipt, with only one positive amount per
             row. For a transfer, use Payment for the sending bank or Receipt for the receiving bank, in that bank’s
             currency.
+          </p>
+          <p className="order-4 text-xs text-muted-foreground md:col-span-2 lg:col-span-12">
+            Account is optional: enter the supplier, customer or other bank name, for example ABC Supplies, XYZ Customer
+            or HBL Current Account. No account code or ledger selection is required. Replace the example rows with your
+            transactions before uploading.
+          </p>
+          <p className="order-4 text-xs text-muted-foreground md:col-span-2 lg:col-span-12">
+            Dates such as 2026-12-04 are accepted in every date format. For dates such as 04/12/2026, select the
+            matching Date Format. To correct an uploaded draft, use Edit mapping, choose its date format, then Save
+            mapping. For 04-12-26, choose dd-MM-yyyy / dd-MM-yy; two-digit years mean 2000–2099. Use four digits for
+            older dates.
           </p>
         </div>
       </div>
@@ -712,6 +729,25 @@ export function BankingStatementImport({
                   value={mapping.columns.date}
                   onChange={(value) => setMapping({ ...mapping, columns: { ...mapping.columns, date: value } })}
                 />
+                <label className="space-y-1 text-sm">
+                  <span>Date format</span>
+                  <NativeSelect
+                    aria-label="Mapping date format"
+                    value={mapping.date_format}
+                    onChange={(event) =>
+                      setMapping({
+                        ...mapping,
+                        date_format: event.target.value as BankStatementMappingSnapshot["date_format"],
+                      })
+                    }
+                  >
+                    {options?.date_formats.map((format) => (
+                      <option key={format} value={format}>
+                        {dateFormatLabel(format)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
                 {mapping.amount_convention === "separate_debit_credit" ? (
                   <>
                     <MappingInput
@@ -881,7 +917,14 @@ export function BankingStatementImport({
                             }
                           />
                         </td>
-                        <td className="px-3 py-2 whitespace-nowrap">{line.transaction_date ?? "—"}</td>
+                        <td className="px-3 py-2">
+                          {line.transaction_date ?? "—"}
+                          {!line.transaction_date ? (
+                            <p className="mt-1 max-w-48 break-words text-xs text-muted-foreground">
+                              File value: {sourceDate(line, detail.mapping_snapshot?.columns.date) || "Blank"}
+                            </p>
+                          ) : null}
+                        </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           {line.direction === "money_out" ? line.amount : "—"}
                         </td>
@@ -947,9 +990,15 @@ export function BankingStatementImport({
                             size="sm"
                             variant="outline"
                             disabled={!canUpdate || immutable || busy !== null}
-                            onClick={() => void saveLine(line)}
+                            onClick={() => {
+                              if (line.validation_state === "error" && resolution.included) {
+                                setMappingOpen(true);
+                                return;
+                              }
+                              void saveLine(line);
+                            }}
                           >
-                            Apply
+                            {line.validation_state === "error" && resolution.included ? "Fix mapping" : "Apply"}
                           </Button>
                         </td>
                       </tr>
@@ -1002,6 +1051,12 @@ export function BankingStatementImport({
       </div>
     </section>
   );
+}
+
+function sourceDate(line: BankStatementLine, dateColumn: string | undefined): string | null {
+  if (!dateColumn) return null;
+  const normalize = (header: string) => header.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
+  return Object.entries(line.raw_row).find(([header]) => normalize(header) === normalize(dateColumn))?.[1] ?? null;
 }
 
 function MappingInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {

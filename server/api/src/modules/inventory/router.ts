@@ -9,6 +9,7 @@ import {
   warehouseInputSchema,
   updateWarehouseInputSchema,
   stockTransferInputSchema,
+  deleteStockTransferInputSchema,
   transferAvailabilityQuerySchema,
   updateStockTransferInputSchema,
   inventoryDirectoryQuerySchema,
@@ -44,7 +45,8 @@ export type InventoryRepository = Pick<
   | "units"
   | "categories"
   | "attachments"
-> & Partial<Pick<SourceInventoryRepository, "count">>;
+> &
+  Partial<Pick<SourceInventoryRepository, "count" | "deleteTransfer">>;
 const identity = z.string().trim().min(1).max(128),
   companyQuery = z.strictObject({ company_id: identity });
 export function createInventoryRouter(
@@ -350,6 +352,25 @@ export function createInventoryRouter(
       ),
     );
     res.setHeader("etag", `"${result.record.version}"`).json(result);
+  });
+  router.delete("/transfers/:id", async (req, res) => {
+    if (!req.get("if-match"))
+      throw new HttpError(428, "PRECONDITION_REQUIRED", "Supply the current version in If-Match.");
+    const input = deleteStockTransferInputSchema.parse(req.body),
+      key = mutation(req, input.expected_version),
+      ctx = await loadBankingSessionContext(req, dependencies, true);
+    if (!dependencies.repository.deleteTransfer)
+      throw new HttpError(503, "INVENTORY_UNAVAILABLE", "Draft transfer deletion is unavailable.");
+    const result = await handle(() =>
+      dependencies.repository.deleteTransfer!(
+        ctx,
+        identity.parse(req.params.id),
+        input,
+        key,
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", `"${result.version}"`).json(result);
   });
   return router;
 }

@@ -14,6 +14,11 @@ import {
 } from "./administration/registration.js";
 import { systemChartMappingRequestSchema, systemChartMappingResultSchema } from "./finance/chart-templates.js";
 import {
+  deleteFinancialDraftRequestSchema,
+  deleteSubledgerDraftRequestSchema,
+  financialDraftDeletionResultSchema,
+} from "./finance/draft-deletion.js";
+import {
   forgotPasswordRequestSchema,
   forgotPasswordResponseSchema,
   resetPasswordRequestSchema,
@@ -48,6 +53,8 @@ import {
   fleetFuelEfficiencyReportSchema,
 } from "./fleet/index.js";
 import { manufacturingPaths } from "./manufacturing/openapi.js";
+import { manufacturingDraftDeleteInputSchema, manufacturingDraftDeleteResultSchema } from "./manufacturing/index.js";
+import { deleteStockTransferInputSchema, stockTransferDeletionSchema } from "./inventory/index.js";
 import {
   manufacturingCompaniesSchema,
   manufacturingLookupDirectorySchema,
@@ -399,6 +406,10 @@ import {
   createBankPaymentRequestSchema,
   createBankReconciliationAdjustmentRequestSchema,
   createBankReconciliationMatchRequestSchema,
+  deleteBankReconciliationRequestSchema,
+  deleteBankStatementImportRequestSchema,
+  bankStatementImportDeletionResultSchema,
+  bankReconciliationDeletionResultSchema,
   createBankReconciliationRequestSchema,
   createBankReceiptRequestSchema,
   createBankStatementMappingProfileRequestSchema,
@@ -718,6 +729,34 @@ const nominalVersionParameter = {
   description: "Quoted expected_version; must agree with the request body.",
   schema: { type: "string", pattern: '^"[1-9][0-9]*"$' },
 } as const;
+
+function financialDraftDeleteOperation(operationId: string, idName: string) {
+  return {
+    operationId,
+    description: "Delete an unsubmitted draft using current company authority; retain source and audit evidence.",
+    security: [{ cookieAuth: [] }],
+    parameters: [
+      { in: "path", name: idName, required: true, schema: { type: "string", minLength: 1, maxLength: 128 } },
+      csrfParameter,
+      idempotencyParameter,
+      nominalVersionParameter,
+    ],
+    requestBody: {
+      required: true,
+      content: { "application/json": { schema: { $ref: "#/components/schemas/DeleteFinancialDraftRequest" } } },
+    },
+    responses: {
+      "200": {
+        description: "Draft removed; financial entries unchanged",
+        content: { "application/json": { schema: { $ref: "#/components/schemas/FinancialDraftDeletionResult" } } },
+      },
+      ...securityErrors,
+      "404": problemResponse,
+      "412": problemResponse,
+      "428": problemResponse,
+    },
+  };
+}
 
 function nominalMutationOperation(operationId: string, requestSchema: string, create = false) {
   return {
@@ -1054,6 +1093,13 @@ function bankStatementAndReconciliationPaths() {
       },
     },
     "/banking/statement_imports/{id}": {
+      delete: mutation(
+        "deleteBankStatementImport",
+        deleteBankStatementImportRequestSchema,
+        bankStatementImportDeletionResultSchema,
+        "Draft statement import removed; source and audit history retained",
+        [importId],
+      ),
       get: {
         operationId: "getBankStatementImport",
         security: [{ cookieAuth: [] }],
@@ -1173,6 +1219,13 @@ function bankStatementAndReconciliationPaths() {
       },
     },
     "/banking/reconciliations/{id}": {
+      delete: mutation(
+        "deleteBankReconciliation",
+        deleteBankReconciliationRequestSchema,
+        bankReconciliationDeletionResultSchema,
+        "In-progress reconciliation removed; audit evidence retained",
+        [reconciliationId],
+      ),
       get: {
         operationId: "getBankReconciliation",
         security: [{ cookieAuth: [] }],
@@ -1227,6 +1280,13 @@ function bankStatementAndReconciliationPaths() {
       ),
     },
     "/banking/reconciliations/{id}/adjustments/{adjustmentId}": {
+      delete: mutation(
+        "deleteBankReconciliationAdjustment",
+        deleteFinancialDraftRequestSchema,
+        bankReconciliationAdjustmentMutationResultSchema,
+        "Draft adjustment removed with retained evidence",
+        [reconciliationId, adjustmentId],
+      ),
       get: {
         operationId: "getBankReconciliationAdjustment",
         security: [{ cookieAuth: [] }],
@@ -3091,6 +3151,7 @@ export function buildOpenApiDocument() {
         },
       },
       "/banking/payments/{paymentId}": {
+        delete: financialDraftDeleteOperation("deleteBankPayment", "paymentId"),
         get: {
           operationId: "getBankPayment",
           security: [{ cookieAuth: [] }],
@@ -3353,6 +3414,7 @@ export function buildOpenApiDocument() {
         },
       },
       "/banking/receipts/{receiptId}": {
+        delete: financialDraftDeleteOperation("deleteBankReceipt", "receiptId"),
         get: {
           operationId: "getBankReceipt",
           security: [{ cookieAuth: [] }],
@@ -9061,6 +9123,8 @@ export function buildOpenApiDocument() {
         WarehouseDirectory: schema(warehouseDirectorySchema),
         WarehouseMutation: schema(warehouseMutationSchema),
         StockTransferInput: schema(stockTransferInputSchema),
+        DeleteStockTransferInput: schema(deleteStockTransferInputSchema),
+        StockTransferDeletion: schema(stockTransferDeletionSchema),
         UpdateStockTransferInput: schema(updateStockTransferInputSchema),
         StockTransfer: schema(stockTransferSchema),
         StockTransferDirectory: schema(stockTransferDirectorySchema),
@@ -9080,6 +9144,8 @@ export function buildOpenApiDocument() {
         ProductMutation: schema(productMutationSchema),
         ProductLookupDirectory: schema(productLookupDirectorySchema),
         ManufacturingCompanies: schema(manufacturingCompaniesSchema),
+        ManufacturingDraftDeleteInput: schema(manufacturingDraftDeleteInputSchema),
+        ManufacturingDraftDeleteResult: schema(manufacturingDraftDeleteResultSchema),
         ManufacturingLookupDirectory: schema(manufacturingLookupDirectorySchema),
         BomInput: schema(bomInputSchema),
         RequirementsPreview: schema(requirementsPreviewSchema),
@@ -9220,6 +9286,11 @@ export function buildOpenApiDocument() {
         BankStatementImportDirectory: schema(bankStatementImportDirectorySchema),
         BankStatementImportDetail: schema(bankStatementImportDetailSchema),
         BankStatementImportMutationResult: schema(bankStatementImportMutationResultSchema),
+        DeleteBankStatementImportRequest: schema(deleteBankStatementImportRequestSchema),
+        DeleteFinancialDraftRequest: schema(deleteFinancialDraftRequestSchema),
+        DeleteSubledgerDraftRequest: schema(deleteSubledgerDraftRequestSchema),
+        FinancialDraftDeletionResult: schema(financialDraftDeletionResultSchema),
+        BankStatementImportDeletionResult: schema(bankStatementImportDeletionResultSchema),
         BankStatementMappingProfileDirectory: schema(bankStatementMappingProfileDirectorySchema),
         BankStatementMappingProfile: schema(bankStatementMappingProfileSchema),
         CreateBankStatementMappingProfileRequest: schema(createBankStatementMappingProfileRequestSchema),
@@ -9239,6 +9310,8 @@ export function buildOpenApiDocument() {
         CreateBankReconciliationMatchRequest: schema(createBankReconciliationMatchRequestSchema),
         DecideBankReconciliationMatchRequest: schema(decideBankReconciliationMatchRequestSchema),
         UnmatchBankReconciliationRequest: schema(unmatchBankReconciliationRequestSchema),
+        DeleteBankReconciliationRequest: schema(deleteBankReconciliationRequestSchema),
+        BankReconciliationDeletionResult: schema(bankReconciliationDeletionResultSchema),
         CreateBankReconciliationAdjustmentRequest: schema(createBankReconciliationAdjustmentRequestSchema),
         UpdateBankReconciliationAdjustmentRequest: schema(updateBankReconciliationAdjustmentRequestSchema),
         SubmitBankReconciliationAdjustmentRequest: schema(submitBankReconciliationAdjustmentRequestSchema),

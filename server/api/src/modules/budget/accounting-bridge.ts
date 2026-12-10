@@ -397,7 +397,7 @@ export async function applyBudgetPosting(c: BudgetClient, input: BudgetPosting, 
   if (input.sourceType === "currency_subledger") {
     const operation = (
       await c.query<{ payload: { source_document_id?: string }; type: string; preview: unknown }>(
-        "select type,payload,preview from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3",
+        "select type,payload,preview from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null",
         [t, company, input.sourceId],
       )
     ).rows[0];

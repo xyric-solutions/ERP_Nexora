@@ -7,6 +7,7 @@ import {
   fleetMaintenanceInputSchema,
   fleetToolInputSchema,
   fleetVehicleInputSchema,
+  fleetCompaniesSchema,
 } from "../../packages/contracts/src/index.js";
 
 describe("Fleet fuel average (meeting 16 Nov 2026)", () => {
@@ -35,6 +36,12 @@ describe("Fleet fuel average (meeting 16 Nov 2026)", () => {
 });
 
 describe("Fleet input contracts", () => {
+  it("exposes an optional company base currency without breaking older company responses", () => {
+    const company = { id: "company-1", code: "C01", name: "Company" };
+    expect(fleetCompaniesSchema.parse({ items: [company] }).items[0]).toEqual(company);
+    expect(fleetCompaniesSchema.parse({ items: [{ ...company, base_currency: "PKR" }] }).items[0]?.base_currency).toBe("PKR");
+    expect(fleetCompaniesSchema.safeParse({ items: [{ ...company, base_currency: "pkr" }] }).success).toBe(false);
+  });
   const company = "company-1";
   it("normalises the registration and defaults a vehicle to active with no driver", () => {
     const parsed = fleetVehicleInputSchema.parse({

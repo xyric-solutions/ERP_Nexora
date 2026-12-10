@@ -1,3 +1,5 @@
+import { deleteFinancialDraft } from "../draft-deletion.js";
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 import { hasAssetJournalReferences } from "../../fixed-assets/sources.js";
 
@@ -270,6 +272,16 @@ function postgresCode(error: unknown): string | undefined {
 }
 
 export class SourceBankReceiptRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return deleteFinancialDraft(this.pool, context, "receipt", id, input, key, correlation);
+  }
+
   constructor(
     private readonly pool: Pool,
     private readonly finance: FinancePostingService = new FinancePostingService(),
@@ -283,7 +295,7 @@ export class SourceBankReceiptRepository {
     exactIdentifier?: string,
   ) {
     const values: unknown[] = [context.tenantId, query.company_id];
-    const filters = ["receipt.tenant_id=$1", "receipt.company_id=$2"];
+    const filters = ["receipt.deleted_at is null and receipt.tenant_id=$1", "receipt.company_id=$2"];
     const add = (value: unknown): string => {
       values.push(value);
       return `$${values.length}`;
@@ -1444,7 +1456,7 @@ export class SourceBankReceiptRepository {
   ): Promise<ReceiptRow> {
     const result = await client.query<ReceiptRow>(
       `select receipt.* from bank_receipt receipt
-        where receipt.tenant_id=$1 and receipt.id=$2
+        where receipt.deleted_at is null and receipt.tenant_id=$1 and receipt.id=$2
           and exists (select 1 from security_user_company_access access
                        where access.tenant_id=receipt.tenant_id and access.user_id=$3
                          and access.company_id=receipt.company_id and access.revoked_at is null)

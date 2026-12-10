@@ -1,5 +1,261 @@
 # Remaining UI migration checklist
 
+## 2026-12-04 - Deployed statement draft deletion repair
+
+- Actual delete requests repeatedly returned HTTP 404: the deployed router
+  lacked the statement-delete endpoint exposed by the register. The configured
+  local database was on Finance 46, before the existing deletion migration.
+- Applied Finance 47 through `migrateSourceModule`, targeting only the verified
+  local runtime. Before/after digests confirm statement imports, lines, history
+  and accounting records were unchanged. Evidence:
+  `tmp/bank-statement-repair-2/migration-evidence.json`.
+- Packaged the existing statement deletion implementation and compatible banking
+  dependencies over the active API snapshot. Activated it on port 4000 with
+  readiness and rollback checks. The runtime smoke test verifies DELETE and
+  mapping PATCH reject anonymous requests with 401 rather than returning 404.
+  Company scope, update permission, row versions, CSRF, idempotency,
+  draft-only/unlinked restrictions and retained file/audit evidence remain.
+  No existing statement was deleted automatically.
+- The reported draft still has its original `dd/MM/yyyy` mapping and two stored
+  errors for `04-12-26`; its event history contains only the upload. Its included
+  error rows now offer **Fix mapping**, opening the editor instead of submitting
+  an unchanged error row through **Apply**. Exclusion resolution retains Apply.
+- Passed 51 focused unit tests, API compilation, scoped lint and formatting.
+  All three repository integration tests passed in a new isolated database,
+  including deletion, replay, authorization, direct-SQL guards, reload/remap and
+  unchanged accounting. The standard integration command first failed on the
+  existing duplicate `runtime 0003` migration. The existing isolated-test shim
+  excludes only `0003_password_recovery_email.forward.sql`, retaining the
+  established runtime 0003 and every Finance migration. Setup timeout increased
+  from 60 to 180 seconds for full schema setup under concurrent builds;
+  assertions are unchanged. Reproduction:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/banking-statement-import.test.tsx tests/unit/banking-statement-import-register.test.tsx tests/unit/banking-statement-import-service.test.ts tests/unit/banking-statement-reconciliation-api-router.test.ts
+  npm.cmd run build --workspace @nexora/api
+  $env:TEST_SOURCE_BOOTSTRAP_DATABASE_URL='postgresql://nexora@127.0.0.1:55433/nexora_source_test'
+  node node_modules/vitest/vitest.mjs run --config tmp/bank-statement-repair-2/vitest.integration.config.mts tests/integration/banking-statement-import-authority.test.ts
+  node tmp/bank-statement-repair-2/verify-runtime.mjs 4000
+  ```
+
+- Safe resume: refresh and delete an unwanted **Draft** from the register's
+  trash action and confirmation. To retain and correct this draft, open it,
+  choose **Fix mapping**, select **dd-MM-yyyy / dd-MM-yy (2000–2099)**, save
+  the mapping and validate. Finalized or reconciliation-linked imports remain
+  protected. Existing unrelated source changes were preserved.
+
+- The production web build passed, including its full TypeScript check; build
+  ID `uxYFFY1nz61_eHnpcYAyP`. The first build saw an unrelated HR offer type
+  error during concurrent work; it was already corrected in the workspace
+  before the successful rebuild. Scoped ESLint, Prettier, theme write/check and
+  `git diff --check` passed. No stylesheet was added or retired.
+  Activated this build on local ports 3000/3200; both login endpoints return
+  200. The active API on 4000 again passes readiness and deployed-route checks.
+- All 12 browser cases passed in light/dark at 1440/768/390px: six register
+  deletion checks and six date-correction checks exercising **Fix mapping**,
+  saving the correct date format and reload persistence. Browser API responses
+  are intercepted; actual repository behavior is covered separately by the
+  isolated database tests and the deployed-route smoke check. Axe reported no
+  tested form/dialog violations; no page errors or page overflow occurred.
+  Visually reviewed desktop light and phone dark deletion evidence under
+  `tmp/bank-statement-repair-2/delete-browser/`; date-correction evidence is
+  under `tmp/bank-statement-repair-2/date-browser/`, with desktop light also
+  visually reviewed. Commands:
+
+  ```powershell
+  $env:NEXT_DIST_DIR='tmp/bank-statement-repair-2/build'
+  npm.cmd run build:web
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-statement-draft-delete.spec.ts --workers=1 --max-failures=1 --output tmp/bank-statement-repair-2/delete-browser
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3279'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-statement-date-correction.spec.ts --workers=1 --max-failures=1 --output tmp/bank-statement-repair-2/date-browser
+  ```
+
+## 2026-12-04 - Bank Revaluation currency visibility and Apply retry
+
+- The form and register retain all active company currencies instead of filtering
+  out the base currency. In the form, the base option is explicitly labelled
+  `Base currency (not revalued)` and disabled, with an explanation below the
+  basis. Foreign-currency revaluation and the server's base-currency rejection
+  remain unchanged.
+- Apply now submits the authenticated preview when a foreign currency/date is
+  selected, including when the separate policy directory is missing or
+  unavailable. Server policy/rate errors appear beside the basis and allow
+  retry. A successful authoritative preview verifies the active policy for
+  draft saving. Failed previews cannot enable saving a new draft. Policy
+  changes still clear preview evidence; posting, approval, tenant/company
+  authorization, CSRF, idempotency and audit requirements remain unchanged.
+- Reused the existing shared controls, font tokens and semantic light/dark
+  colours. No CSS, dependencies, API contracts or database migrations changed.
+  Theme write/check report zero direct feature-view font/colour exceptions;
+  existing shared artwork exceptions remain unchanged.
+- All 19 workspace unit tests passed; the other seven
+  focused calculation/routing/shell tests passed in the initial combined run.
+  That run exposed a test setup omission (no currency selected in the policy
+  conflict case), corrected before the successful workspace rerun. Scoped
+  ESLint, test Prettier, theme write/check and `git diff --check` passed.
+  The first normal build compiled successfully but its type check caught an
+  unrelated HR Offer Management withdraw payload missing required fields. That
+  source was subsequently corrected by concurrent workspace work. The normal
+  production build then passed without suppressing type errors (build ID
+  `E7imQ6uEEQLRWfqQU6Xlg`, isolated output below).
+- All six Chromium fixture cases passed on the isolated production runtime at
+  port 3280: light/dark at 1440/768/390px, three currency options including a
+  disabled base option, missing-policy error beside Apply, policy setup,
+  transient preview error/retry, successful preview and draft-only saving.
+  They also assert zero page errors, page overflow and Axe violations, plus
+  keyboard table scrolling. Visually reviewed desktop light preview and phone
+  dark setup screenshots under `tmp/bank-revaluation-apply-fix/evidence/`.
+- Concurrent work activated `tmp/bank-statement-repair-2/runtime` on local
+  ports 3000/3200 (build `uxYFFY1nz61_eHnpcYAyP`); its compiled bundle includes
+  this fix. All six browser cases also passed on port 3000, for 12 successful
+  browser checks in total; that newer runtime was preserved. No API service was changed for this
+  task. Browser requests are fixtures, not live database operations.
+- Reproduction:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/banking-revaluation-workspace.test.tsx tests/unit/banking-revaluation-shell.test.tsx tests/unit/bank-revaluation-live-routing.test.ts tests/unit/bank-revaluation-calculation.test.ts
+  $env:NEXT_DIST_DIR='tmp/bank-revaluation-apply-fix/build'
+  npm.cmd run build:web
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-revaluation-layout.spec.ts --workers=1 --max-failures=1 --output tmp/bank-revaluation-apply-fix/live-web-evidence
+  node node_modules/eslint/bin/eslint.js app/features/banking/views/banking-revaluation-workspace.tsx tests/unit/banking-revaluation-workspace.test.tsx tests/e2e/bank-revaluation-layout.spec.ts
+  node node_modules/prettier/bin/prettier.cjs --check tests/unit/banking-revaluation-workspace.test.tsx tests/e2e/bank-revaluation-layout.spec.ts
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+- Safe resume: use a foreign currency and Apply. If setup is required, select
+  the company's intended gain/loss accounts and enter an audit reason before
+  **Save and activate policy**, then retry Apply. No real gain/loss mappings,
+  currency rates, bank records or financial postings were created for this fix.
+
+## 2026-12-04 - Statement import date correction and Account guidance
+
+- Confirmed the reported `bank-statement-template (1).csv` contains `04-12-26`.
+  Its selected `dd/MM/yyyy` mapping cannot parse that value. The older downloaded
+  template contains `4122026`; dates without separators must be corrected in the
+  file and remain invalid rather than being inferred.
+- Updated `banking-statement-import.tsx` with an editable mapping date format,
+  original invalid date values, and Account examples. Account remains optional
+  descriptive evidence, with no nominal code, account lookup or ledger posting.
+- Updated the statement service to accept ISO calendar dates in CSV regardless
+  of the regional format and generate ISO CSV template dates. The explicit
+  day-first hyphen mapping also accepts `dd-MM-yy`, visibly labelled with the
+  fixed 2000–2099 range. Other regional mappings retain their selected order;
+  invalid calendar dates, CSV serial numbers and undelimited dates stay invalid.
+  No contract, schema, dependency or database migration was needed.
+- Preserved permissions, immutable originals, version checks, CSRF/idempotency,
+  exclusion/duplicate handling, server validation and reconciliation-only
+  finalization. No CSS was added or retired; shared controls and semantic tokens
+  remain in use. The source theme audit reports zero direct feature-view font
+  and colour exceptions; shared brand artwork exceptions remain unchanged.
+- Passed 71 focused unit tests (parser, mapping, service, contracts, import UI
+  and API router), `npm.cmd run typecheck`, API compilation, scoped ESLint, production web build,
+  theme write/check and `git diff --check`. Reproduction:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/banking-statement-import-service.test.ts tests/unit/banking-statement-parser.test.ts tests/unit/banking-statement-import.test.tsx tests/unit/banking-statement-mapping.test.ts tests/unit/banking-statement-contracts.test.ts tests/unit/banking-statement-reconciliation-api-router.test.ts
+  npm.cmd run build --workspace @nexora/api
+  npm.cmd run typecheck
+  $env:NEXT_DIST_DIR='tmp/bank-statement-date-fix/build'
+  npm.cmd run build:web
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+
+- All 12 mocked browser checks passed: date correction and upload/attachment
+  retry at 1440/768/390px in light/dark, with no page errors or page overflow.
+  Axe reported zero violations in the tested desktop forms. Visually reviewed
+  desktop light and phone dark evidence under
+  `tmp/bank-statement-date-fix/evidence/`. The correction checks exercise the
+  real normalizer behind intercepted API responses; they are not a live
+  database import. The original downloaded two-row CSV independently passes
+  the packaged API parser with zero errors using the corrected mapping.
+  Both packaged templates pass all four date formats. Reproduction:
+
+  ```powershell
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3278'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-statement-date-correction.spec.ts tests/e2e/bank-statement-upload-form.spec.ts --workers=1 --max-failures=1 --output tmp/bank-statement-date-fix/evidence
+  node tmp/bank-statement-date-fix/verify.mjs
+  ```
+
+- Activated the verified web build (`c6jvgFaB4YSNIRX-798iq`) on local ports
+  3000/3200 and the API on 4000. The API candidate preserved the previous
+  runtime and overlaid only the statement service; all 20 readiness checks
+  passed. No migrations, bank record writes or financial posting were performed.
+- Safe resume: refresh the existing draft, select **Edit mapping**, choose
+  **dd-MM-yyyy / dd-MM-yy (2000–2099)**, **Save mapping**, then **Validate
+  Statement**. Replace template examples with actual statement rows before
+  importing real transactions. Existing unrelated working-tree edits remain.
+
+## 2026-12-04 - Bank Revaluation setup and reference layout
+
+- Refined `banking-revaluation-workspace.tsx` with a compact page header,
+  revaluation basis, rate revision/effective date, reference/narration/approver,
+  aligned account balances, totals, gain/loss summary and draft action footer.
+  Added **Save and New** and **Save and Close** while retaining **Save draft**.
+  Changed currency/date inputs invalidate old evidence, including existing drafts;
+  failures retain entered values and do not navigate or clear the preview.
+- Added `banking-revaluation-policy.tsx` and two additive banking client methods
+  around the existing generated policy APIs. Missing/inactive policies expose
+  searchable, company-scoped gain/loss account selection and an audit reason.
+  Active policies remain collapsed. Read/manage/nominal permissions, read-only
+  impersonation, distinct accounts, row versions, CSRF and idempotency are retained;
+  errors show correlation references and version conflicts require a reload.
+- Preserved server-authoritative company/base currency, effective-dated rate,
+  all eligible account lines, calculation, draft/approval/posting/reversal and
+  audit behavior. Rates are not edited or inferred, and rows are not deleted in
+  the browser. No financial records, rates, migrations or account mappings were
+  created in a live database. Actual gain/loss account selection remains pending.
+- Reused shared controls, typography and semantic light/dark colours; no CSS was
+  added or retired. The regenerated source audit has zero direct feature-view
+  font/colour exceptions. Existing shared brand/logo SVG exceptions remain.
+- Passed 20 focused unit tests with:
+
+  ```powershell
+  npm.cmd run test:unit -- tests/unit/banking-revaluation-workspace.test.tsx tests/unit/banking-revaluation-shell.test.tsx tests/unit/bank-revaluation-live-routing.test.ts tests/unit/bank-revaluation-calculation.test.ts
+  ```
+
+- The final production web build passed using the existing `NEXT_DIST_DIR`
+  override to avoid another active root build. Build ID: `KHu_zZBL5GglCLviK47ln`.
+  Scoped ESLint, new/changed test/component Prettier, theme write/check and
+  `git diff --check` passed. The first root build attempt was blocked by an
+  existing build lock; no other process was stopped or its output removed.
+- All six mocked browser cases passed in light/dark at 1440/768/390 with zero
+  page errors, zero page overflow and zero Axe violations on the form. Assertions
+  cover policy setup, CSRF/idempotency, authoritative preview, draft-only writes,
+  Save and New reset, keyboard horizontal scrolling, and a phone footer that
+  does not overlap the form. Initial browser checks found the non-focusable
+  table scroll area; it now reuses `WorkTable keyboardScroll` with tools disabled
+  to preserve all preview rows. The phone footer scrolls normally; larger
+  screens retain the existing sticky actions.
+- Visually reviewed desktop light/dark, tablet and phone evidence under
+  `tmp/bank-revaluation-refresh/evidence/`. Review-only production build server:
+  `http://127.0.0.1:3244/#/banking/revaluation/new`; existing application services
+  were not replaced. Browser fixtures are test-only and create no database facts.
+  Reproduction commands (in addition to the unit command above):
+
+  ```powershell
+  $env:NEXT_DIST_DIR='tmp/bank-revaluation-refresh/next'
+  npm.cmd run build:web
+  $env:PLAYWRIGHT_BASE_URL='http://127.0.0.1:3244'
+  $env:PLAYWRIGHT_USE_EXISTING_WEB='true'
+  node node_modules/@playwright/test/cli.js test tests/e2e/bank-revaluation-layout.spec.ts --workers=1 --max-failures=1
+  node node_modules/eslint/bin/eslint.js app/features/banking/api/banking-client.ts app/features/banking/views/banking-revaluation-workspace.tsx app/features/banking/views/banking-revaluation-policy.tsx tests/unit/banking-revaluation-workspace.test.tsx tests/e2e/bank-revaluation-layout.spec.ts
+  node node_modules/prettier/bin/prettier.cjs --check app/features/banking/views/banking-revaluation-policy.tsx tests/unit/banking-revaluation-workspace.test.tsx tests/e2e/bank-revaluation-layout.spec.ts
+  node scripts/audit-ui-theme.mjs --write
+  node scripts/audit-ui-theme.mjs --check
+  git diff --check
+  ```
+- Safe resume: activate the policy with user-selected company gain/loss accounts
+  through the page, then Apply and save a draft. Independently authorize any real
+  approval/posting. Other banking changes already in the working tree were retained.
+
 ## 2026-12-03 - Atomic transfer approval and posting
 
 - Added **Approve & Post** to transfer entry/detail when the session has both
@@ -10447,6 +10703,104 @@ Remaining / resume point:
   are under `tmp/bill-line-layout/`; the temporary preview on 3265 was stopped.
   Safe resume: refresh either local web address to load the new bundle.
 
+## 2026-12-04 - Delete in-progress Bank Reconciliations
+
+- Added an Actions column and accessible trash button to the live reconciliation
+  register. Only `in_progress` rows expose Delete to users with the existing
+  `banking.reconciliation.match` management permission, outside impersonation.
+  A shared Dialog confirms the action, retains the row on failure and reuses the
+  idempotency key on retry. Draft, submitted and approved rows have no delete action.
+- Added documented `DELETE /api/v1/banking/reconciliations/{id}` contracts,
+  generated client, feature adapter, service and repository support. The API
+  enforces authentication, company/tenant permission, CSRF/origin, If-Match,
+  idempotency and current lifecycle state. Submitted or processed adjustments
+  prevent deletion. No posted journal or bank transaction is removed.
+- Finance migration 0046 adds deletion metadata and database guards. Reconciliation
+  headers, captured populations, selections, matches, draft adjustments and audit
+  history are retained. Provisional matches are rejected and draft adjustments
+  retired atomically so the imported statement and period can be reused. Deleted
+  evidence cannot be mutated or restored through ordinary writes. Banking API
+  readiness now requires Finance 0046. No stylesheet or dependency was added.
+- Passed `npm.cmd run build`, generated API `npm.cmd run api:check`, targeted
+  ESLint/Prettier checks, theme audit write/check, Impeccable detector (no findings),
+  and `git diff --check`. Reconciliation unit command
+  `npm.cmd run test:unit -- tests/unit/banking-reconciliation tests/unit/banking-statement-reconciliation-api-router.test.ts tests/unit/bank-reconciliation`
+  passes 45 tests across 10 files.
+- The standard integration command fails during setup on the existing duplicate
+  runtime migration 0003. No migration history was edited. The disposable-database
+  command `npx.cmd vitest run --config tmp/reconciliation-delete/vitest.integration.config.mts tests/integration/banking-reconciliation-authority.test.ts`
+  (with the existing test bootstrap database setting) passes both PostgreSQL
+  scenarios. They verify status/permission/impersonation/version restrictions,
+  deletion replay and conflicting keys, retained immutable evidence, same-import
+  and period reuse, draft-adjustment retention and processed-adjustment rejection,
+  and unchanged journal/accounting-event counts, alongside existing approval tests.
+- `playwright test tests/e2e/bank-reconciliation-delete.spec.ts --workers=1`
+  passes six cases against packaged production build `nOYa87jMkxisGuGpX7rZF`
+  at 390/768/1440px in light/dark. Dialog Axe checks pass. The initial run had an
+  incorrect assertion that used an accessibility query for a background row while
+  its modal was open; the assertion was corrected and the complete suite passed.
+  Browser writes are intercepted fixtures. Evidence: `tmp/reconciliation-delete/browser-final/`.
+- Activated after the reported delete failure: correlation reference
+  `c163bda2-78f0-473f-8524-67975cb1b69c` identifies a DELETE returning generic 404
+  from the previous API release, whose router lacks the new deletion endpoint.
+  Refreshed the Finance-45 snapshot, verified the prepared artifact/migration
+  hashes, applied only Finance 0046 and compared all 13 table checksums. Existing
+  reconciliation, statement, journal and accounting records remain unchanged.
+- Verified the pinned API on preview 4056, switched API 4000 to
+  `tmp/reconciliation-delete/api-release/source` and updated only the API branch
+  of `tmp/latest-local-runtime/start.ps1`. Both web services retain the latest
+  Bank Transfer delete-icon build and already contain the reconciliation UI.
+  All 20 readiness checks pass. Rollback metadata and verification results are
+  under `tmp/reconciliation-delete/`; the API preview was stopped.
+- Re-ran the 45 focused unit/API tests and `npm.cmd run api:check` successfully.
+  The disposable PostgreSQL integration run initially timed out in its 60-second
+  setup hook; the same command passed both scenarios on retry (58.62 seconds).
+  Six fixture browser cases pass again on web 3000. The requested reconciliation
+  remains in progress and undeleted; retry its Delete action in the live UI.
+
+## 2026-12-04 - Bank Transfer row alignment and separate bank charges
+
+- Updated `banking-transfer-entry.tsx` to top-align the table's body cells,
+  overriding the shared record table's middle alignment. Bank charges now have
+  their own column beside Amount, with the charge input at the same height and
+  top position as Date, From Bank, Reference, Mode, To Bank, Details and Amount.
+  Column widths and horizontal scrolling keep the date and amount fields usable
+  on narrow screens. Exchange-rate and footer spans now cover all nine columns.
+- Preserved optional add/remove charges, source-currency hints, saved charge
+  values, transfer totals, account filtering, permissions, approval and posting
+  safeguards. FX cards and the shared table primitive were left unchanged.
+- Passed transfer unit tests (16), `npm.cmd run typecheck`,
+  `npm.cmd run build:web`, changed-file ESLint, test-file Prettier checks,
+  `node scripts/audit-ui-theme.mjs --write` / `--check` and `git diff --check`.
+  The six fixture-based `bank-transfer-menu.spec.ts` browser cases pass at
+  390/768/1440px in light/dark, covering equal control heights/top positions,
+  separate charge/amount cells, charge removal/reset, date clipping, page
+  overflow, existing FX behavior and Axe accessibility checks on the line table.
+- Activated standalone build `2T11uN2KUMdECOEIFergx` on local ports 3000/3200.
+  Additional desktop/light (3000) and mobile/dark (3200) browser checks passed;
+  the temporary preview on 3273 was stopped after validation.
+  Evidence, release hashes, launcher and rollback metadata are under
+  `tmp/bank-transfer-columns/`. No API deployment, migration or live financial
+  write was performed. Safe resume: refresh either local web address.
+
+## 2026-12-04 - Bank Transfer delete icon
+
+- Replaced the Transfer table's text Delete action with the existing Lucide
+  trash icon and shared Button icon size. Preserved the accessible label,
+  added a tooltip and retained the existing handler and last-line/read-only
+  guards. The separate Bank charges column and row alignment are unchanged.
+- Passed `npm.cmd run test:unit -- tests/unit/banking-transfer-entry.test.tsx`
+  (16 tests), `npm.cmd run build:web` with isolated
+  `NEXT_DIST_DIR=tmp/bank-transfer-delete-icon/build`, changed-file ESLint,
+  theme audit write/check and `git diff --check`. The first shared-output build
+  was stopped for isolation; the isolated production build and type checks passed.
+- The packaged preview verified an icon-only button, accessible label/tooltip,
+  deletion from two rows and protection of the final row, with all business
+  requests intercepted. Build `NoGwlgiCsbcB4XWct19Ev` is running on local ports
+  3000/3200; desktop/light and mobile/dark icon checks passed on both addresses.
+  Evidence and local runtime helpers are under `tmp/bank-transfer-delete-icon/`.
+  The preview on 3273 was stopped. API 4000 and financial data were unchanged.
+
 ## 2026-12-04 - Bank statement upload validation and templates
 
 - Moved Statement Ref. No. before the attachment and Upload controls. Missing
@@ -10482,3 +10836,445 @@ Remaining / resume point:
   metadata and browser evidence are under tmp/bank-import-template/.
   Safe resume: refresh the local app, enter the statement reference, fill the
   template's Statement sheet, select Standard columns, upload and review rows.
+
+## 2026-12-04 - Prefilled bank statement download examples
+
+- The in-app CSV and XLSX download endpoints now include two editable example
+  transactions: Debit/Payment 100.00 and Credit/Receipt 200.00, dated on the UTC
+  download day. Each has a clearly marked example reference and replace-before-
+  upload description. Headers, Standard columns and one positive amount per row
+  remain unchanged. CSV uses `dd/MM/yyyy`; XLSX uses formatted native date cells
+  and numeric amounts, valid with all four supported date-format selections.
+- `DATE_INVALID` now explains that the date is missing/invalid and names the
+  expected text format, with native-date guidance for XLSX. Existing uploaded
+  transaction dates are never guessed or overwritten. Updated the statement
+  operations runbook with format and example-replacement instructions.
+- Passed API TypeScript build, 43 focused service/parser/router unit tests,
+  changed-file ESLint/Prettier and `git diff --check`. Tests round-trip both
+  template formats through the real parser/normalizer and verify both directions,
+  amounts, current dates and absence of tenant data. Independent openpyxl reading
+  confirms three worksheet rows, native Excel dates and numeric debit/credit cells.
+- Activated the one-module statements/service API overlay on 4000 from the
+  existing bank-import-template baseline. All 20 readiness checks pass; both web
+  addresses keep their existing build and use this API for fresh downloads.
+  Reconciliation deletion and the preceding native Excel parser fixes are
+  preserved. No migration, import or accounting write was performed. Evidence,
+  generated verification files and rollback helpers: `tmp/bank-template-examples/`.
+
+## 2026-12-04 - Bank Revaluation exchange-rate boxes and Apply guidance
+
+- Added the missing read-only base-to-selected and selected-to-base rate inputs
+  in `banking-revaluation-workspace.tsx`, using shared Input controls and semantic
+  theme tokens. Rates load from the company-scoped active rate directory, bounded
+  to one result effective on or before the valuation date. The applied server
+  snapshot takes priority; the exact-decimal reciprocal is informational only.
+  Delayed lookups cannot replace rates for a newer selection. Users without rate
+  directory permission still receive the rates through the authorized preview.
+- Added an accessible hint beside Apply identifying missing currency/date,
+  unverified policy or required policy activation. Missing-rate guidance points
+  to Finance / Currencies. Preserved all API contracts, policy controls, draft
+  saving, permissions, approval/posting safeguards and existing working changes.
+  No stylesheet or shared primitive was changed or retired.
+- Passed `npm.cmd run test:unit -- tests/unit/banking-revaluation-workspace.test.tsx
+  tests/unit/bank-revaluation-live-routing.test.ts tests/unit/banking-revaluation-shell.test.tsx`
+  (20 tests), `npm.cmd run typecheck`, and `npm.cmd run build:web` with
+  `NEXT_DIST_DIR=tmp/bank-revaluation-rates/build`. Changed-file ESLint,
+  test-file Prettier checks, theme audit write/check and `git diff --check` passed.
+- All six `bank-revaluation-layout.spec.ts` browser cases passed on the isolated
+  preview and active port 3000 in light/dark at 1440/768/390px, including Axe,
+  disabled Apply guidance, both rates before/after Apply, error/retry, request
+  scope/CSRF/idempotency, draft-only saving, reset and horizontal keyboard scroll.
+  Desktop/light and phone/dark also passed on port 3200. Visually reviewed desktop
+  light and phone dark screenshots under `tmp/bank-revaluation-rates/evidence/`.
+  No new theme exceptions were found.
+- Activated local web build `9Bn9i5NbE1csUruqGRREJ` on ports 3000/3200. Local
+  launchers and rollback metadata remain under `tmp/bank-revaluation-rates/`.
+  API 4000 was not restarted. Browser business requests were intercepted; no
+  company rate, policy, bank record, journal or database migration was written.
+  Safe resume: refresh Nexora, select a currency/date, configure the company
+  gain/loss policy if prompted, then Apply. Rate maintenance stays in the
+  governed Finance / Currencies workflow.
+
+
+## 2026-12-04 - Confirmed deletion of ERP document drafts
+
+- Added shared confirmed trash controls across Banking, Finance subledger, Sales,
+  Purchasing, Stock/transfers, Manufacturing, budget versions, fixed assets and
+  active HR/payroll draft views. Existing employee/requisition/lifecycle/leave,
+  and manual-journal draft deletion/cancellation remains available. Fleet entries
+  and payroll periods have no persisted draft lifecycle; their rules are preserved.
+  API-only HR proposal workflows have draft cancellation where no active view
+  exists. Ordinary masters/configuration retain their existing rules.
+- Preserved company/tenant and maker policies, live permissions, concurrency,
+  idempotency, immutable audit evidence and consumed/posted protections. Failed
+  deletion stays visible for retry; successful deletion refreshes the register.
+  Source reservations can be reused without erasing their historical links.
+  Removed no stylesheet and introduced no new font or palette override.
+- Shared controls changed: `DraftDeleteButton`, `HrConfirmDeleteButton`. Domain
+  registers changed in Banking, budget, Finance, assets, HR, Inventory,
+  Manufacturing, Purchasing and persistent Sales. Asset refresh uses state plus
+  its existing cancellable loading effect. All use semantic Tailwind/shadcn UI.
+- Final typecheck, API build, generated-client check, 23 contract cases,
+  focused domain unit/database suites and production web build passed. All 12
+  final production-preview browser cases passed in light/dark at 1440/768/390px,
+  including eligibility, confirmation/cancel, refusal/retry, version/CSRF, Axe and
+  overflow. Active desktop-light/phone-dark checks cover ports 3000 and 3200.
+  Browser mutations were intercepted. Desktop-light Bank and phone-dark Sales
+  screenshots were visually inspected; evidence is under
+  `tmp/erp-draft-deletion-final/{browser,active-3000,active-3200}/`.
+- Theme audit write/check reports zero direct feature-view font/color exceptions
+  across 141 view source files. Whitespace check passed. Changed-file style
+  comparison found zero introduced lint findings across 152 files; existing HR
+  offer/source lint and HR contracts/source formatting debt remain identical to
+  HEAD. Exact findings are in `tmp/erp-draft-deletion/style-evidence.json`.
+- Applied additive Finance48, Procurement9, Inventory10, Manufacturing6, Sales7,
+  HR157, FixedAssets8 and Budget4. Before/after record counts and digests matched
+  for 254 existing business tables; no deletion events or financial posting were
+  produced by deployment. Active local build is `nHP_dMzwvCgiSmSMGIR6M` on
+  3000/3200; API 4000 is healthy. Pinned manifests, rollback launchers and route
+  evidence are under `tmp/erp-draft-deletion-final/`.
+- Full coverage and exact verification are recorded in
+  `.planning/phases/01-erp-draft-deletion/01-05-SUMMARY.md`. Safe resume: refresh
+  Nexora, open a draft register and use the trash icon. Linked/consumed drafts
+  continue to explain the dependent record that must be handled first. No real
+  company document was deleted for verification.
+
+## 2026-12-04 - Transaction currency headers and existing Cash on Hand
+
+- Manual Journal now uses Date / Currency / Ref. No. Company currency options
+  include USD, AED and PKR. Selecting PKR returns the existing Cash on Hand
+  nominal 230901; no replacement account or historical reclassification is made.
+  Native line amounts, rate evidence, rounded base totals and persisted details
+  follow server currency authority. Changed or missing rates fail visibly.
+- Shared `TransactionCurrencyField` uses semantic Tailwind and shared controls.
+  No stylesheet was added or retired. Existing form callbacks, bank ownership,
+  approval, draft, idempotency and no-posting safeguards were preserved.
+
+| Entry surface | Currency behavior |
+| --- | --- |
+| Manual Journal | Select active company currency; same-currency cash/bank accounts; effective company rate |
+| Recurring Journal | Fixed company base currency |
+| Banking payment, receipt and batch | Fixed selected cash/bank currency |
+| Banking transfer | Source currency display; each line retains destination currency and FX controls |
+| Statement import and reconciliation | Fixed selected bank currency |
+| Revaluation basis | Date precedes existing foreign-currency selector; base currency remains visible and unavailable for revaluation |
+| Persistent and prototype Sales documents | Existing selector moved beside date/reference; source locks retained |
+| Customer receipts and Sales money forms | Existing supported account/transaction currency behavior retained beside date/reference |
+| Purchase request/RFQ/order/receipt/return | Existing selector after document date, before external reference |
+| Purchase bill | Currency after document date, before supplier invoice reference |
+| Purchase payment and batch payment | Existing fixed Payment currency after document date; selected bank remains its authority |
+| Asset registration and lifecycle | Fixed asset/company base currency; original source FX evidence retained |
+| Budget version, stock movement, payroll payment | Fixed workflow/company valuation or payroll currency |
+| Fleet fuel and maintenance costs | Fixed company base currency from the company-scoped Fleet API; supplier billing remains separate |
+
+- Finance49 is additive. Local backup and before/after count/digest evidence are
+  under `tmp/journal-currency/`. All checked financial rows matched across the
+  migration and read-only acceptance. An existing live authorized account loaded
+  options through the real repository; all three currencies and the unchanged PKR
+  cash nominal were returned with a valid company rate. No owner Journal or other
+  financial transaction was created, posted or reversed for verification.
+- Targeted unit suites passed: 193 cases across Journal contracts/actions/forms,
+  Banking payment/receipt/transfer/import/revaluation, Purchase, customer receipts
+  and payroll payment. Purchase's final dedicated-header rerun passed 34 cases.
+  Two real database Journal lifecycle tests passed, including legacy base entries,
+  eligibility, missing/stale rates, scale, base-rounding imbalance, FX posting,
+  replay and original-rate reversal. Full integration bootstrap remains blocked by
+  the pre-existing duplicate runtime migration 0003; the bounded temporary config
+  migrates real domain schemas on disposable port 55433 while retaining runtime2.
+  No financial repository or posting service was mocked in that run.
+- `npm.cmd run typecheck`, API compilation, `npm.cmd run api:check`, seven OpenAPI
+  contract tests, affected-file ESLint, theme audit write/check and whitespace
+  verification passed. Production preview build and responsive browser evidence
+  are under `tmp/journal-currency/`; final activation and browser results follow.
+- The final 193-case form suite passed serially (`--maxWorkers=1
+  --no-file-parallelism`). A simultaneous browser/unit run had hit five-second
+  timeouts and overlapping React `act` cleanup; the clean serial rerun passed
+  without changing application behavior or test timeouts. Nine Fleet contract
+  cases also passed. The Purchase payment browser fixture now supplies an active
+  company and selects a bank before allocating currency-matching bills.
+- Final production build `auNYF0M8HIB5XXrvOjp4N` is active on local ports 3000
+  and 3200; API 4000 reports `journal_currency: ok`. The launcher's stale
+  `$LASTEXITCODE` check initially interrupted activation after successful API
+  startup. The recorded baseline was recovered, the check was corrected, and
+  activation completed with consistent runtime metadata and healthy services.
+- Browser verification passed all 42 distinct preview cases: Revaluation6,
+  Purchase flow18, Purchase payment6, Sales6, Journal4 and Fleet2. Final packaged
+  Journal/Fleet verification passed six cases, including keyboard tab order, all
+  three currency choices, existing PKR Cash on Hand selection, fixed Fleet
+  currency, light/dark desktop/phone layout, no horizontal overflow and Axe.
+  Eight active-port checks passed: six on 3000 (Journal, Fleet, Revaluation)
+  and two Journal checks on 3200. These browser business requests were intercepted.
+  Final Journal desktop-light and phone-dark screenshots were visually reviewed;
+  screenshots are under `tmp/journal-currency/evidence/`.
+- Safe resume: refresh Nexora; in Manual Journal select PKR before choosing
+  Cash on Hand. Use the company's governed Currencies workflow for rate changes.
+  Local migration, pinned manifests, active/previous metadata, logs and backup
+  are retained under `tmp/journal-currency/`. Do not restore the old base-only
+  Journal API after foreign-currency Journal records exist.
+
+## 2026-12-07 - RFQ field alignment and helper removal
+
+- Aligned the Purchase header Currency label spacing with its neighboring date
+  and reference controls. RFQ product cells use top alignment so description,
+  unit and quantity boxes share the same baseline even with additional content.
+- Removed the RFQ-only Budget period & dimensions expander and the duplicate
+  base-quantity text below Unit (for example `1 Kg`). Other Purchase document
+  budget controls and unit evidence remain available. Existing RFQ budget,
+  dimensions, unit snapshots, quantities, source links and saved pricing remain
+  in the document payload. No financial or persistence rules changed.
+- All 34 `purchase-document-form.test.tsx` cases passed with
+  `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx --maxWorkers=1`.
+  Affected-file ESLint, theme audit write/check, mechanical UI scan and
+  `git diff --check` passed. No stylesheet was added or retired and no new
+  typography/color exception was introduced. Browser and activation evidence
+  is retained under `tmp/rfq-box-alignment/`.
+- Final RFQ checks passed in light/dark at 1440/768/390px: header and row control
+  bounds align within one pixel, both helper sections are absent, horizontal
+  keyboard scrolling still works, and draft saving retains source/accounting
+  metadata. Desktop-light and phone-dark screenshots were visually inspected.
+  Production build `S3mmc9OS9zgJlpB5A13Mw` passed before the concurrent tax release.
+- A separate `PurchaseLineTaxSelect` edit arrived during the second build. The
+  broader Order comparison encountered its changed `Tax` header versus the old
+  `Tax %` expectation; that independent UI/test work was left intact. The current
+  shared-source RFQ regression passed (one case, 35 unrelated cases skipped).
+  An older-baseline isolated build was prepared, then cancelled when the parallel
+  release was found to include the completed RFQ changes. No older candidate was
+  activated over the tax work.
+- Active release is `SssKRvcgLNMW9q27dqMOH` from
+  `tmp/purchase-tax-combobox/runtime`. All six RFQ cases passed on port 3000 and
+  desktop-light/phone-dark passed on 3200. API runtime 4000 was unchanged. These
+  browser business requests were intercepted; no owner record was saved or posted.
+  Safe resume: refresh Nexora and reopen the RFQ. Retain the current shared release;
+  do not activate the older RFQ-only snapshot under `tmp/rfq-box-alignment/`.
+
+
+## 2026-12-07 - Purchase line tax combobox and column alignment
+
+- Replaced the stacked tax percentage, external tax search and native tax select
+  in purchase lines with `PurchaseLineTaxSelect`, using the existing shared
+  inline-search `SearchableSelect`. The same visible field searches configured
+  taxes, offers a validated manual percentage and supports No tax. Search text
+  alone does not change the selected tax or calculated amount. Retained saved
+  taxes and inherited/locked Bill and receipt terms remain protected. Existing
+  tax-directory permission and manual-only access rules are preserved.
+- Purchase line tables use the document presentation of the shared Table,
+  explicit top cell alignment, a wider tax column and safe horizontal scrolling.
+  This removes the record-table vertical centering overrides that compounded
+  the stacked-control overlap. Unit/Quantity order, discount/amount columns,
+  product accounting, budget details, totals and delete actions remain intact.
+  No stylesheet, shared primitive, font or palette was changed or retired.
+- Passed `npx.cmd vitest run --config vitest.unit.config.ts
+  tests/unit/purchase-document-form.test.tsx` (36 tests), focused ESLint and
+  Prettier checks for both purchase components and the two test files,
+  `git diff --check`, and theme audit `--write`/`--check` (zero direct feature-view
+  font/color exceptions across 141 view source files). Production
+  `npm.cmd run build:web` passed, including TypeScript, with
+  `NEXT_DIST_DIR=tmp/purchase-tax-combobox/build` and the existing API proxy.
+- Six `purchase-tax-combobox.spec.ts` cases passed on the production preview:
+  light/dark at 1440/768/390px. Checks cover exactly one accessible visible tax
+  input, no separate native select/search, column containment/top alignment,
+  configured/manual/no-tax calculations, independent rows, invalid-rate refusal,
+  Escape restoring selection, Axe and document overflow. Initial strict flow
+  fixture projection and hidden accessibility-input counting were corrected;
+  no production contract or accessibility behavior was relaxed.
+- Desktop-light and phone-dark screenshots were visually reviewed. Browser
+  evidence is under `tmp/purchase-tax-combobox/browser-final/`; active-address
+  smoke evidence is under `active-3000/` and `active-3200/`. All browser business
+  mutations were intercepted; no company tax, purchase or accounting record was
+  written. No API restart or database migration was needed.
+- Activated source-pinned local web build `SssKRvcgLNMW9q27dqMOH` on ports
+  3000/3200 from the latest journal-currency baseline. Rollback starters, prior
+  runtime metadata and hashes are retained in `tmp/purchase-tax-combobox/`.
+  Safe resume: refresh Purchase Order/Bills and use the tax field's arrow or
+  type a tax name/code or percentage, then select the matching option.
+
+
+## 2026-12-07 - Remove supplier-default Bill payment term option
+
+- Removed only the ?Use reviewed supplier financial terms? choice and its
+  obsolete supplier-default selector branch from `purchase-bill-details.tsx`.
+  New Bills explicitly default to Specific due date, with an editable due-date
+  field. Saved explicit terms, all eight remaining scheduled choices, their
+  labels/calculations and the rest of the Bill form remain unchanged. The tax
+  combobox and preceding purchase layout fixes are preserved. No shared style,
+  font, palette, API contract or database migration changed.
+- Passed the affected form and payment-term unit suites (50 tests), scoped
+  ESLint/Prettier, `git diff --check`, theme audit write/check and production
+  `npm.cmd run build:web` including TypeScript, with
+  `NEXT_DIST_DIR=tmp/purchase-bill-term/build`.
+- Four browser cases passed on the production preview in light/dark at
+  1440/390px; desktop-light passed again on active port 3000 and phone-dark on
+  3200. Checks verify exact remaining options, removed-option absence, editable
+  manual dates, unchanged immediate/15-day calculations, contained controls,
+  Axe and overflow. Test setup initially used a wrong route and measured a
+  display-contents wrapper; both fixture/assertion issues were corrected.
+- Visually reviewed the desktop Bill screenshot with the short default label
+  contained in its field. Evidence, pins and rollback helpers are under
+  `tmp/purchase-bill-term/{browser-passed,active-3000,active-3200}/`.
+  Activated local build `30xotBNMH-ckCu1_sCtJD` on 3000/3200. All business
+  requests in browser tests were intercepted; no purchase/financial records
+  were written, and API 4000 was not restarted. Safe resume: refresh Bills.
+
+## 2026-12-07 - Sales receipt register and form alignment
+
+- Sales -> Receipts now opens the existing register/work page, with an
+  authorized Add New action opening the receipt form. Cancel and Save and Close
+  return to the register. Explicit new-entry links and invoice-linked receipt
+  entry continue to open the form directly.
+- Removed Mailing Address and its unnecessary customer-address fetch from
+  `customer-receipt-form.tsx`. Reused the shared stacked `LabeledField` and a
+  responsive equal-width grid (three/two/one columns). Date, Currency and
+  Ref. No. remain consecutive. The bank still controls currency; allocations,
+  exact decimal totals, notes, print, draft saving and approval/posting guards
+  remain unchanged. No stylesheet, API contract or database migration changed.
+- Verification passed:
+  - `npm.cmd run test:unit -- tests/unit/customer-receipt-form.test.tsx tests/unit/bank-currency-settlement.test.tsx --maxWorkers=1 --no-file-parallelism`
+    (20 tests). Updated four older settlement assertions to the already-shared
+    disabled currency dropdown; the initial run exposed those stale assertions.
+  - `npx.cmd eslint app/features/finance/components/customer-receipt-form.tsx app/features/finance/views/multi-currency-workspace.tsx app/features/sales/views/persistent-sales-workspace.tsx tests/unit/customer-receipt-form.test.tsx tests/unit/bank-currency-settlement.test.tsx tests/e2e/sales-form-layout.spec.ts`.
+    Scoped Prettier check, `git diff --check`, theme audit `--write`/`--check`
+    and the Impeccable detector passed (no detector findings).
+  - `npm.cmd run build:web`, with `NEXT_DIST_DIR=tmp/sales-receipt-layout/build`
+    and the existing local API proxy, passed compilation and TypeScript.
+  - `node node_modules/@playwright/test/cli.js test tests/e2e/sales-form-layout.spec.ts --workers=1 --output=tmp/sales-receipt-layout/browser-preview`
+    passed six fixture-backed cases at 390/768/1440px, light/dark, on preview
+    3291. Checked register-first entry, Add New/Cancel, address removal, all ten
+    control widths/heights and row/column alignment, document overflow, exact
+    balances, retry idempotency, Save and New/Print/Close and existing Sales forms.
+    Desktop-light and phone-dark passed again on active ports 3000 and 3200.
+- Visually reviewed desktop-light receipt/register and phone-dark receipt
+  screenshots. Evidence and rollback helpers are under
+  `tmp/sales-receipt-layout/{browser-preview,active-3000,active-3200}/`.
+  Activated build `Oq4AEhmeXSK42DTBSvgxH` on 3000/3200 after checking source
+  pins and preserving the preceding Bill payment-term and tax fixes. Browser
+  business requests were intercepted; no financial records were written and
+  API 4000 was not restarted. Safe resume: refresh Sales -> Receipts.
+- The full source-pin guard passed immediately before activation. A final
+  guard subsequently detected a new, independent edit to
+  `purchase-document-form.tsx`; that later Purchasing work is not in this
+  packaged release. It was preserved without rebuilding or overwriting it.
+  Receipt-only source pins still match the verified active build.
+
+
+## 2026-12-07 - Quantity-focused Receive Products entry
+
+- Receive Products lines now show product identity/read-only description, inherited
+  Unit, editable Quantity and the existing trash action. Unit precedes Quantity.
+  Hidden only on receiving: price, tax, line discount, asset/account/budget controls,
+  conversion helper, additional charges/discount panel and financial totals.
+  Order/Bill/RFQ/Request presentation, document/source fields, notes, approval,
+  source locks and partial-receipt validation remain unchanged.
+- Commercial terms remain in the request model and existing server workflow.
+  The new regression verifies a partial receipt retains account/category/budget
+  fields, source price/tax and unit while allocating source discounts/charges from
+  the existing consumption metadata. No financial calculation or API changed.
+  Description is displayed from the approved order rather than editable on receipt.
+- Changed `purchase-document-form.tsx` and its focused unit/browser tests; no
+  stylesheet, shared primitive, font or palette was changed or retired.
+- Passed `npx.cmd vitest run --config vitest.unit.config.ts
+  tests/unit/purchase-document-form.test.tsx` (38 tests), focused ESLint/Prettier,
+  `git diff --check`, semantic theme audit write/check (zero direct feature-view
+  font/color exceptions across 141 source files), and production
+  `npm.cmd run build:web` including TypeScript, with
+  `NEXT_DIST_DIR=tmp/purchase-receiving-quantity/build`.
+- All six `purchase-receiving-quantity.spec.ts` browser cases passed in light/dark
+  at 1440/768/390px. They verify exact columns/order, only Quantity editable per
+  row, absence of commercial fields/totals, fractional receiving, line removal,
+  last-line protection, Axe and page overflow. Desktop-light and phone-dark also
+  passed on active local ports 3000 and 3200 respectively. Desktop screenshot was
+  visually inspected; evidence is in `tmp/purchase-receiving-quantity/browser/`
+  and `active-3000/`, `active-3200/`.
+- Activated pinned build `rkINIW6Xf0kopd8Pg-Np2` from the latest
+  sales-receipt-layout baseline. Rollback metadata and runtime helpers remain
+  under `tmp/purchase-receiving-quantity/`. Browser writes were intercepted; no
+  real receipt, stock, accounting record or migration was written. API 4000 was
+  not restarted. Safe resume: refresh Receive Products and enter received Qty.
+
+## 2026-12-07 - Persist customer receipt payment modes
+
+- Replaced the disabled Mode placeholder in `customer-receipt-form.tsx` with
+  Bank transfer, Cheque, Cash, Online, Direct debit and Card. Shared labels/options
+  now live in `app/shared/constants/receipt-methods.ts`, also used by Banking
+  receipt entry. Preserved the form grid, currency authority and existing controls.
+- Added optional, enum-validated `receipt_method` to the settlement contract;
+  the existing API validates and stores it in the operation JSON payload and
+  audit input. Generated OpenAPI/client outputs together. Older operations and
+  clients without a mode remain compatible. No migration or posting-rule change
+  was needed. The selected mode appears in saved operation review and draft
+  printing; Save and New/Close and Cancel reset it, while retries preserve it.
+- Passed verification:
+  - `npm.cmd run test:unit -- tests/unit/customer-receipt-form.test.tsx tests/unit/bank-currency-settlement.test.tsx tests/unit/subledger-receipt-mode.test.ts tests/unit/banking-receipt-entry.test.tsx --maxWorkers=1 --no-file-parallelism`
+    (45 tests); `npm.cmd run test:contract -- tests/contract/openapi.test.ts`
+    (7 tests); `npm.cmd run api:check`.
+  - `node node_modules/vitest/vitest.mjs run --config tmp/receipt-payment-mode/vitest.persistence.config.ts --maxWorkers=1 --no-file-parallelism`
+    (6 tests with the existing test bootstrap URL). Each method saved, retried
+    idempotently and reloaded as a draft with no receipt journal. The disposable
+    database was removed. This configuration uses the exact packaged API and
+    its deployed migration set, avoiding an unrelated duplicate runtime 0003 in
+    the working tree. The initial candidate-source harness lacked a root
+    tsconfig; switching it to the actual compiled candidate resolved that setup
+    failure without altering domain checks.
+  - `npm.cmd run build:web` with `NEXT_DIST_DIR=tmp/receipt-payment-mode/build`
+    passed compilation and TypeScript. Scoped ESLint/Prettier, theme audit
+    write/check, `git diff --check` and the UI detector passed (no findings).
+  - Six `sales-form-layout.spec.ts` browser cases passed on preview 3292 in
+    light/dark at 390/768/1440px; desktop-light and phone-dark passed again on
+    active 3000/3200. Checked all mode choices, preserved alignment, mode request
+    payloads, retry/reset behavior, printed Cheque mode and existing Sales flows.
+- Visually reviewed phone-dark receipt and desktop draft-print evidence in
+  `tmp/receipt-payment-mode/browser-preview/`. API candidate 4012 and active
+  API 4000 readiness passed. Activated web build `oiab8lX6OjKjSJ91GlgWj` on
+  3000/3200 and the backward-compatible schema on API 4000. The API package
+  preserves the journal-currency baseline and overlays only the receipt schema;
+  source pins also preserve the newer Receive Products release. Rollback
+  metadata/helpers and active-browser evidence are under
+  `tmp/receipt-payment-mode/`. Browser business mutations were intercepted;
+  actual persistence tests used only the disposable database. Safe resume:
+  refresh Sales -> Receipts, Add New, then select Mode.
+
+## 2026-12-07 - General BOMs and planning warehouse selection
+
+- Removed the default and per-material warehouse controls from
+  `bom-template-sections.tsx`; `bom-form.tsx` no longer carries legacy warehouse
+  values into edits. BOM material rows show category/unit, with stock and shortage
+  checks remaining on warehouse-specific planning. Existing shared styles,
+  quantities, units, estimates, permissions and save behavior are preserved.
+- `template-requirements.ts` saves BOM warehouse references as null and builds
+  new material requirements exclusively from the warehouse selected in planning
+  or direct order entry. Legacy BOM defaults cannot override this choice or
+  block planning after their warehouse becomes unavailable. Existing saved plan
+  and order recipe snapshots are retained; no bulk rewrite or migration ran.
+  Deprecated input fields remain accepted for older clients but are ignored,
+  with this documented in the manufacturing contract/OpenAPI.
+- Verification passed:
+  - `npm.cmd run test:unit -- tests/unit/bom-warehouse-scope.test.tsx tests/unit/bom-template-requirements.test.ts tests/unit/manufacturing-contracts.test.ts --maxWorkers=1 --no-file-parallelism`
+    (21 tests), `npm.cmd run test:contract -- tests/contract/openapi.test.ts`
+    (7 tests), and `npm.cmd run api:check` after generation.
+  - `node node_modules/vitest/vitest.mjs run --config tmp/bom-warehouse-scope/vitest.persistence.config.ts --maxWorkers=1 --no-file-parallelism`
+    (6 integration tests with the existing disposable database bootstrap).
+    Checked null BOM warehouse persistence, one BOM used at two warehouses,
+    material quantities/shortages, invalid warehouse rejection, legacy default
+    isolation, conversion, approval and immutable snapshots. The initial legacy
+    fixture attempts correctly hit version/audit guards; the final regression
+    uses read-only legacy recipe input and normal audited saves, without
+    disabling guards or altering audited records. Test databases were removed.
+    The configuration uses the compiled API candidate and deployed migration
+    set, avoiding the unrelated duplicate working-tree runtime migration 0003.
+  - Contracts/API compilation and `npm.cmd run build:web` passed, including
+    TypeScript, with `NEXT_DIST_DIR=tmp/bom-warehouse-scope/build`. Scoped
+    ESLint/Prettier, theme audit write/check, `git diff --check` and the UI
+    detector passed (no detector findings).
+  - Six `bom-warehouse-scope.spec.ts` browser cases passed on preview 3293:
+    light/dark at 390/768/1440px. Checked warehouse-free legacy BOM editing,
+    warehouse-free save payloads, category display, planning warehouse switching,
+    selected-warehouse save payloads and page overflow. Desktop-light passed
+    again on active 3000 and phone-dark on active 3200. Browser writes were
+    intercepted; database tests used only disposable records.
+- Visually reviewed desktop BOM and phone planning evidence under
+  `tmp/bom-warehouse-scope/browser-preview/`; active evidence is in `active-3000/`
+  and `active-3200/`. Activated web build `klwqKJBLmSBDV8nAVzQLY` on 3000/3200
+  and the isolated manufacturing module update on API 4000, preserving the
+  receipt-mode and preceding releases. Readiness and source pins passed;
+  rollback metadata/helpers remain in `tmp/bom-warehouse-scope/`. Safe resume:
+  refresh Manufacturing, create the general BOM, then select Material warehouse
+  in Production Planning.

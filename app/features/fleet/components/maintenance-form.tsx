@@ -15,6 +15,7 @@ import { formatNumber, today } from "../model/fleet";
 import { FleetFormShell } from "./fleet-form-shell";
 import { FleetLookup } from "./fleet-lookup";
 import { useFleetForm } from "./use-fleet-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 /**
  * Maintenance entry (meeting 16 Nov 2026): select the vehicle, describe the work, enter the labour
@@ -22,11 +23,13 @@ import { useFleetForm } from "./use-fleet-form";
  */
 export function MaintenanceForm({
   company,
+  currency,
   vehicleId,
   onClose,
   onDirtyChange,
 }: {
   company: string;
+  currency?: string | null;
   vehicleId: string | null;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -121,6 +124,7 @@ export function MaintenanceForm({
             onChange={(e) => set("entry_date", e.target.value)}
           />
         </LabeledField>
+        <TransactionCurrencyField id="fleet-maintenance-currency" value={currency ?? ""} hint="Company base currency for recorded costs. Supplier billing retains its own workflow." />
         <LabeledField label="Odometer (km)">
           <Input
             inputMode="decimal"

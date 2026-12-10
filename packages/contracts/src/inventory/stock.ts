@@ -101,7 +101,7 @@ export const stockMovementInputSchema = z.discriminatedUnion("kind", [
 export const stockActionSchema = z.strictObject({
   company_id: id,
   expected_version: version.positive(),
-  action: z.enum(["submit", "approve", "reject", "post", "cancel"]),
+  action: z.enum(["submit", "approve", "reject", "post", "cancel", "delete"]),
   reason,
 });
 export const stockQuerySchema = z.strictObject({

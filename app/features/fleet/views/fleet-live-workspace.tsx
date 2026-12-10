@@ -213,6 +213,7 @@ export function FleetLiveWorkspace({
         <EditView
           surface={surface}
           company={company}
+          currency={companies.find((item) => item.id === company)?.base_currency}
           recordRef={recordRef}
           onBack={backToList}
           onDirtyChange={reportDirty}
@@ -244,6 +245,7 @@ export function FleetLiveWorkspace({
 function EditView({
   surface,
   company,
+  currency,
   recordRef,
   onBack,
   onDirtyChange,
@@ -251,6 +253,7 @@ function EditView({
 }: {
   surface: FleetSurface;
   company: string;
+  currency?: string | null;
   recordRef?: string;
   onBack: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -276,10 +279,10 @@ function EditView({
     );
   if (surface === "fuel")
     return (
-      <FuelForm key={key} company={company} vehicleId={vehicleId} onClose={onBack} onDirtyChange={onDirtyChange} />
+      <FuelForm key={key} company={company} currency={currency} vehicleId={vehicleId} onClose={onBack} onDirtyChange={onDirtyChange} />
     );
   return (
-    <MaintenanceForm key={key} company={company} vehicleId={vehicleId} onClose={onBack} onDirtyChange={onDirtyChange} />
+    <MaintenanceForm key={key} company={company} currency={currency} vehicleId={vehicleId} onClose={onBack} onDirtyChange={onDirtyChange} />
   );
 }
 

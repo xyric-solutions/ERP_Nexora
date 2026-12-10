@@ -610,7 +610,7 @@ export class SourceHrRepository {
   async getOvertimeMoneyWorkspace(c:HrActorContext,q:HrOvertimeMoneyQuery):Promise<HrOvertimeMoneyWorkspace>{return this.overtimeMoney().workspace(c,q);}
   // The overtime reason is optional; a standard reason is recorded when it is left blank.
   async createOvertimeMoney(c:HrActorContext,input:CreateHrOvertimeMoney,key:string,corr:string){return this.overtimeMoney().create(c,{...input,reason:input.reason||(input.kind==='policy'?'Overtime policy created.':'Employee assigned to overtime policy.')},key,corr);}
-  async decideOvertimeMoney(c:HrActorContext,id:string,input:HrOvertimeMoneyDecision,key:string,corr:string){const standard={submit:'Submitted for approval.',approve:'Approved.',reject:'Rejected.',release:'Released.'} as const;return this.overtimeMoney().action(c,id,{...input,reason:input.reason||standard[input.action]},key,corr);}
+  async decideOvertimeMoney(c:HrActorContext,id:string,input:HrOvertimeMoneyDecision,key:string,corr:string){const standard={submit:'Submitted for approval.',approve:'Approved.',reject:'Rejected.',release:'Released.',cancel:'Draft deleted; audit history retained.'} as const;return this.overtimeMoney().action(c,id,{...input,reason:input.reason||standard[input.action]},key,corr);}
   private localization(){return new PayrollLocalizationSetup(this.payrollDependencies(),this.statutoryMode);}
   async getPayrollLocalization(c:HrActorContext,q:HrLocalizationQuery){return this.localization().workspace(c,q);}
   async createPayrollLocalization(c:HrActorContext,input:CreateHrLocalization,key:string,corr:string){return this.localization().create(c,input,key,corr);}
@@ -2500,7 +2500,7 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
   async listCorrections(context:HrActorContext,query:HrCorrectionQuery):Promise<HrCorrectionDirectory>{
     return this.read(context,"hr.attendance.correction.read",async client=>{await this.requireCompanyAccess(client,context,query.company_id);
       const values:unknown[]=[context.tenantId,query.company_id,query.search?`%${query.search.replace(/[\\%_]/g,"\\$&")}%`:null,query.status??null];
-      const where=`c.tenant_id=$1 and c.company_id=$2 and ($3::text is null or c.reference ilike $3 escape '\\' or e.employee_number ilike $3 escape '\\' or concat_ws(' ',e.first_name,e.middle_name,e.last_name) ilike $3 escape '\\') and ($4::text is null or c.status=$4)`;
+      const where=`c.tenant_id=$1 and c.company_id=$2 and ($3::text is null or c.reference ilike $3 escape '\\' or e.employee_number ilike $3 escape '\\' or concat_ws(' ',e.first_name,e.middle_name,e.last_name) ilike $3 escape '\\') and (($4::text is null and c.status<>'cancelled') or c.status=$4)`;
       const total=(await client.query<{total:number}>(`select count(*)::int as total from hr_attendance_correction c join employee e on e.tenant_id=c.tenant_id and e.id=c.employee_id where ${where}`,values)).rows[0]!.total;
       const rows=await client.query<HrCorrectionSummary>(`${this.correctionSelect()} where ${where} order by c.created_at desc,c.id limit $5 offset $6`,[...values,query.limit,query.offset]);return {items:rows.rows,total};});
   }
@@ -2539,8 +2539,9 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
     const decisionMakers=hrStage?[...makers,row.manager_decided_by??""]:makers;
     const self=decisionMakers.includes(actor.userId),override=actor.roles.includes("super_administrator")&&permissions.includes("platform.approval.override");
     const actions:HrCorrectionActionRequest["action"][]=[];
+    if(row.workflow_managed&&owner&&row.status==="draft"&&permissions.includes("hr.attendance.correction.cancel"))actions.push("cancel");
     if(row.workflow_managed&&!locked){
-      if(owner&&["draft","pending_manager","pending_hr"].includes(row.status)&&permissions.includes("hr.attendance.correction.cancel"))actions.push("cancel");
+      if(owner&&["pending_manager","pending_hr"].includes(row.status)&&permissions.includes("hr.attendance.correction.cancel"))actions.push("cancel");
       if(owner&&row.status==="draft"&&permissions.includes("hr.attendance.correction.submit")&&evidence&&!evidence.blockers.length&&evidence.manager_user_id)actions.push("submit");
       for(const decision of ["approve","reject"] as const){
         const action=managerStage?`manager_${decision}` as const:`hr_${decision}` as const;

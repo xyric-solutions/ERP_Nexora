@@ -12,6 +12,7 @@ import {
 import { ensureSourceAuthorizationFixture, sourceTestTenantId as tenant } from "./source-security-fixture.js";
 import { createShiftAllocationFixture } from "./hr-shift-allocation-fixture.js";
 import { correctionActor } from "./hr-correction-fixture.js";
+import { grantPayrollDraftAuthority } from "./hr-draft-authority-fixture.js";
 const url = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL,
   run = url ? describe : describe.skip,
   key = () => randomUUID(),
@@ -657,5 +658,101 @@ run("Governed Payroll workspace", () => {
       "r06.checker",
     );
     expect((await list(f, "salaries")).items.find((r) => r.id === base.id)!.effective_to).toBeNull();
+  });
+  it("deletes only the maker's unconsumed draft input with current version/hash and retained audit", async () => {
+    const f = await fixture(),
+      comp = await component(f);
+    await grantPayrollDraftAuthority(pool, f.companyId, ["hr.payroll.adjustment.manage"]);
+    await create(f, {
+      kind: "adjustment",
+      employee_id: f.employee.employeeId,
+      component_id: comp.id,
+      effective_month: f.month,
+      amount: "12.3456",
+    });
+    const draft = (await list(f, "adjustments")).items[0]!;
+    await expect(act(f, "adjustments", draft, "cancel", "r06.checker")).rejects.toMatchObject({ status: 403 });
+    await expect(
+      act(f, "adjustments", draft, "cancel", "r06.maker", { source_hash: "0".repeat(64) }),
+    ).rejects.toMatchObject({ status: 409 });
+    const result = await act(f, "adjustments", draft, "cancel");
+    expect(result.status).toBe("cancelled");
+    expect((await list(f, "adjustments")).items).toHaveLength(0);
+    const evidence = await pool.query(
+      "select action from hr_payroll_workspace_event where tenant_id=$1 and company_id=$2 and record_id=$3",
+      [tenant, f.companyId, draft.id],
+    );
+    expect(evidence.rows.map((r) => r.action)).toContain("cancel");
+    expect(
+      (
+        await pool.query(
+          "select state,version,consumed_result_id from hr_payroll_adjustment where tenant_id=$1 and id=$2",
+          [tenant, draft.id],
+        )
+      ).rows[0],
+    ).toMatchObject({ state: "cancelled", version: draft.version + 1, consumed_result_id: null });
+  });
+  it("requires live target-company cancellation authority, including expired grants and replay", async () => {
+    const f = await fixture(),
+      other = await fixture(),
+      comp = await component(f);
+    await create(f, {
+      kind: "adjustment",
+      employee_id: f.employee.employeeId,
+      component_id: comp.id,
+      effective_month: f.month,
+      amount: "12.3456",
+    });
+    const draft = (await list(f, "adjustments")).items[0]!,
+      permission = "hr.payroll.adjustment.manage";
+    const input = {
+        company_id: f.companyId,
+        section: "adjustments" as const,
+        expected_version: draft.version,
+        source_hash: draft.source_hash,
+        action: "cancel" as const,
+        reason,
+        confirm_override: false,
+      },
+      token = key();
+    await grantPayrollDraftAuthority(pool, other.companyId, [permission]);
+    await expect(repo.actOnPayrollRecord(actor(), draft.id, input, token, "scoped-delete")).rejects.toMatchObject({
+      status: 403,
+    });
+    const policy = "expired-draft-policy-" + key(),
+      assignment = "expired-draft-assignment-" + key();
+    await pool.query(
+      "insert into security_role_policy(id,tenant_id,role,scope,permissions,field_rules,sod_rules,version,status,created_at,role_id,lifecycle_state) select $2,tenant_id,role,scope,permissions,field_rules,sod_rules,$3,'active',now(),role_id,'active' from security_role_policy where tenant_id=$1 and id='r06-uat-policy-maker'",
+      [tenant, policy, 1000000000 + Math.floor(Math.random() * 100000000)],
+    );
+    await pool.query(
+      "insert into security_role_permission_grant(tenant_id,role_policy_id,permission_key,field_allow_mode) values($1,$2,$3,'all')",
+      [tenant, policy, permission],
+    );
+    await pool.query(
+      "insert into security_role_scope_grant(tenant_id,role_policy_id,permission_key,scope_kind,scope_value) values($1,$2,$3,'company',$4)",
+      [tenant, policy, permission, f.companyId],
+    );
+    await pool.query(
+      "insert into security_user_role_assignment(tenant_id,user_id,role_policy_id,assigned_by,assigned_at,assignment_id,lifecycle_state,valid_from,valid_until) values($1,'r06.maker',$2,'r06.last-admin-a',now(),$3,'active',now()-interval '2 days',now()-interval '1 day')",
+      [tenant, policy, assignment],
+    );
+    await pool.query(
+      "insert into security_user_role_assignment_version(tenant_id,assignment_id,version,user_id,role_policy_id,lifecycle_state,valid_from,valid_until,assigned_by,source_kind,source_reference) values($1,$2,1,'r06.maker',$3,'active',now()-interval '2 days',now()-interval '1 day','r06.last-admin-a','legacy_backfill','isolated-draft-expiry-test')",
+      [tenant, assignment, policy],
+    );
+    await expect(repo.actOnPayrollRecord(actor(), draft.id, input, token, "scoped-delete")).rejects.toMatchObject({
+      status: 403,
+    });
+    await grantPayrollDraftAuthority(pool, f.companyId, [permission]);
+    expect((await repo.actOnPayrollRecord(actor(), draft.id, input, token, "scoped-delete")).status).toBe("cancelled");
+    expect((await repo.actOnPayrollRecord(actor(), draft.id, input, token, "scoped-delete")).replayed).toBe(true);
+    await pool.query(
+      "delete from security_role_scope_grant where tenant_id=$1 and permission_key=$2 and scope_kind='company' and scope_value=$3",
+      [tenant, permission, f.companyId],
+    );
+    await expect(repo.actOnPayrollRecord(actor(), draft.id, input, token, "scoped-delete")).rejects.toMatchObject({
+      status: 403,
+    });
   });
 });

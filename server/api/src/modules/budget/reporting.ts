@@ -83,7 +83,7 @@ export async function loadBudgetReport(
   if (q.version_id) {
     const p = (
       await c.query<{ fiscal_calendar_id: string }>(
-        "select p.fiscal_calendar_id from budget_version v join budget_plan p on p.tenant_id=v.tenant_id and p.company_id=v.company_id and p.id=v.plan_id where v.tenant_id=$1 and v.company_id=$2 and v.id=$3",
+        "select p.fiscal_calendar_id from budget_version v join budget_plan p on p.tenant_id=v.tenant_id and p.company_id=v.company_id and p.id=v.plan_id where v.deleted_at is null and v.tenant_id=$1 and v.company_id=$2 and v.id=$3",
         [t, company, q.version_id],
       )
     ).rows[0];
@@ -218,9 +218,28 @@ export async function loadBudgetReport(
       if (!bucket) {
         // Copy only the report-row fields: commitment movements also carry their
         // purchase source, quantities and rate, which the strict row schema rejects.
-        const { account_id, account_code, account_name, account_type, period_id, period_start, period_end, dimensions } = row;
+        const {
+          account_id,
+          account_code,
+          account_name,
+          account_type,
+          period_id,
+          period_start,
+          period_end,
+          dimensions,
+        } = row;
         bucket = {
-          source: { account_id, account_code, account_name, account_type, period_id, period_start, period_end, dimensions, id: key },
+          source: {
+            account_id,
+            account_code,
+            account_name,
+            account_type,
+            period_id,
+            period_start,
+            period_end,
+            dimensions,
+            id: key,
+          },
           budget: 0n,
           transfers: 0n,
           actual: 0n,
@@ -327,7 +346,7 @@ export class BudgetReporting {
           from budget_version v
           join budget_plan p on (p.tenant_id,p.company_id,p.id)=(v.tenant_id,v.company_id,v.plan_id)
           join fiscal_calendar f on (f.tenant_id,f.company_id,f.id)=(p.tenant_id,p.company_id,p.fiscal_calendar_id)
-          where v.tenant_id=$1 and v.company_id=$2 and v.kind in ('baseline','revision')
+          where v.deleted_at is null and v.tenant_id=$1 and v.company_id=$2 and v.kind in ('baseline','revision')
             and $3::date between f.period_start and f.period_end and v.created_at::date<=$3::date
           order by p.id,(v.state='approved' and v.updated_at::date<=$3::date) desc,v.number desc,v.id
         ) chosen order by chosen.code,chosen.id limit 21`,

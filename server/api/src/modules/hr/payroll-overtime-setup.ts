@@ -51,6 +51,15 @@ export class PayrollOvertimeSetup {
           ? " and (p.reference ilike $3 or p.name ilike $3)"
           : " and (e.employee_number ilike $3 or concat_ws(' ',e.first_name,e.last_name) ilike $3)";
     }
+    if (q && q.state !== "all")
+      filter +=
+        q.state === "cancelled"
+          ? kind === "policy"
+            ? " and a.status='cancelled'"
+            : " and a.state='cancelled'"
+          : kind === "policy"
+            ? " and a.status<>'cancelled'"
+            : " and a.state<>'cancelled'";
     const list = q ? ` limit $${params.push(q.limit)} offset $${params.push(q.offset)}` : "";
     return (
       await client.query(
@@ -79,7 +88,8 @@ export class PayrollOvertimeSetup {
     const parsed = hrOvertimeMoneyPolicyTermsSchema.safeParse(policy?.terms),
       actions: HrOvertimeMoneyRecord["allowed_actions"] = [];
     if (r.workflow_managed) {
-      if (r.status === "draft" && r.created_by === c.actor.userId && has(c, manage(kind))) actions.push("submit");
+      if (r.status === "draft" && r.created_by === c.actor.userId && has(c, manage(kind)))
+        actions.push("submit", "cancel");
       if (r.status === "submitted" && has(c, approve(kind))) actions.push("approve", "reject");
       if (kind === "policy" && r.status === "approved" && has(c, approve(kind))) actions.push("release");
     }
@@ -112,9 +122,9 @@ export class PayrollOvertimeSetup {
         (
           await client.query(
             kind === "policy"
-              ? `select count(*)::int as n from hr_ot_monetary_policy_version a join hr_ot_monetary_policy p on p.tenant_id=a.tenant_id and p.id=a.policy_id where a.tenant_id=$1 and a.company_id=$2 and (p.reference ilike $3 or p.name ilike $3)`
-              : `select count(*)::int as n from hr_employee_ot_arrangement a join employee e on e.tenant_id=a.tenant_id and e.id=a.employee_id where a.tenant_id=$1 and a.company_id=$2 and (e.employee_number ilike $3 or concat_ws(' ',e.first_name,e.last_name) ilike $3)`,
-            [c.tenantId, q.company_id, "%" + q.search + "%"],
+              ? `select count(*)::int as n from hr_ot_monetary_policy_version a join hr_ot_monetary_policy p on p.tenant_id=a.tenant_id and p.id=a.policy_id where a.tenant_id=$1 and a.company_id=$2 and ($4='all' or ($4='cancelled' and a.status='cancelled') or ($4='active' and a.status<>'cancelled')) and (p.reference ilike $3 or p.name ilike $3)`
+              : `select count(*)::int as n from hr_employee_ot_arrangement a join employee e on e.tenant_id=a.tenant_id and e.id=a.employee_id where a.tenant_id=$1 and a.company_id=$2 and ($4='all' or ($4='cancelled' and a.state='cancelled') or ($4='active' and a.state<>'cancelled')) and (e.employee_number ilike $3 or concat_ws(' ',e.first_name,e.last_name) ilike $3)`,
+            [c.tenantId, q.company_id, "%" + q.search + "%", q.state ?? "active"],
           )
         ).rows[0].n,
       );
@@ -246,7 +256,14 @@ export class PayrollOvertimeSetup {
           const option = "ot-option-" + randomUUID();
           await client.query(
             `insert into hr_ot_monetary_policy(id,tenant_id,company_id,reference,name,created_by) values($1,$2,$3,$4,$5,$6)`,
-            [parent, c.tenantId, input.company_id, await allocateHrCode(client, c.tenantId, input.company_id, "overtime", input.reference), input.name, c.actor.userId],
+            [
+              parent,
+              c.tenantId,
+              input.company_id,
+              await allocateHrCode(client, c.tenantId, input.company_id, "overtime", input.reference),
+              input.name,
+              c.actor.userId,
+            ],
           );
           await client.query(
             `insert into hr_ot_monetary_policy_version(id,tenant_id,company_id,policy_id,version_number,category,effective_from,effective_to,source_reference,created_by,workflow_managed,currency_code) values($1,$2,$3,$4,1,$5,$6,$7,$8,$9,true,$10)`,
@@ -410,7 +427,7 @@ export class PayrollOvertimeSetup {
             idempotencyKey: key,
           });
         } else if (row.created_by !== c.actor.userId) deny("The monetary overtime maker must submit this draft.");
-        if (input.action !== "reject") {
+        if (input.action !== "reject" && input.action !== "cancel") {
           await this.validatePolicy(client, c, input.company_id, before.terms);
           if (input.kind === "arrangement") {
             const policy = (await this.load(client, c, input.company_id, "policy", String(row.policy_version_id)))[0];
@@ -451,35 +468,41 @@ export class PayrollOvertimeSetup {
             await this.unfrozen(client, c, input.company_id, before.effective_from, before.effective_to);
         }
         const status =
-            input.action === "submit"
-              ? "submitted"
-              : input.action === "approve"
-                ? "approved"
-                : input.action === "reject"
-                  ? "rejected"
-                  : "released",
+            input.action === "cancel"
+              ? "cancelled"
+              : input.action === "submit"
+                ? "submitted"
+                : input.action === "approve"
+                  ? "approved"
+                  : input.action === "reject"
+                    ? "rejected"
+                    : "released",
           stateColumn = input.kind === "policy" ? "status" : "state",
           actorColumn =
             input.action === "submit" ? "submitted_by" : input.action === "release" ? "released_by" : "approved_by",
           timeColumn =
             input.action === "submit" ? "submitted_at" : input.action === "release" ? "released_at" : "approved_at";
         const changed = await client.query(
-          `update ${table(input.kind)} set ${stateColumn}=$4,${actorColumn}=$5,${timeColumn}=now(),workflow_version=workflow_version+1,evidence_hash=$6 where tenant_id=$1 and company_id=$2 and id=$3 and workflow_version=$7`,
-          [
-            c.tenantId,
-            input.company_id,
-            id,
-            status,
-            c.actor.userId,
-            attendanceHash({
-              terms: before.terms,
-              effective_from: before.effective_from,
-              effective_to: before.effective_to,
-              employee_id: before.employee_id,
-              direct_rate: before.direct_rate,
-            }),
-            input.expected_version,
-          ],
+          input.action === "cancel"
+            ? `update ${table(input.kind)} set ${stateColumn}=$4,workflow_version=workflow_version+1 where tenant_id=$1 and company_id=$2 and id=$3 and workflow_version=$5`
+            : `update ${table(input.kind)} set ${stateColumn}=$4,${actorColumn}=$5,${timeColumn}=now(),workflow_version=workflow_version+1,evidence_hash=$6 where tenant_id=$1 and company_id=$2 and id=$3 and workflow_version=$7`,
+          input.action === "cancel"
+            ? [c.tenantId, input.company_id, id, status, input.expected_version]
+            : [
+                c.tenantId,
+                input.company_id,
+                id,
+                status,
+                c.actor.userId,
+                attendanceHash({
+                  terms: before.terms,
+                  effective_from: before.effective_from,
+                  effective_to: before.effective_to,
+                  employee_id: before.employee_id,
+                  direct_rate: before.direct_rate,
+                }),
+                input.expected_version,
+              ],
         );
         if (changed.rowCount !== 1) fail("The monetary overtime decision changed concurrently.");
         const after = await this.map(

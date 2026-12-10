@@ -2,6 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Pool, PoolClient } from "pg";
 import {
+  bankStatementImportDeletionResultSchema,
+  type DeleteBankStatementImportRequest,
+  type BankStatementImportDeletionResult,
   bankStatementImportDetailSchema,
   bankStatementImportDirectorySchema,
   bankStatementImportMutationResultSchema,
@@ -343,6 +346,7 @@ export class SourceBankStatementImportRepository implements BankingStatementImpo
     context: BankingActorContext,
     id: string,
     lock = false,
+    includeDeleted = false,
   ): Promise<ImportRow> {
     const row = (
       await client.query<ImportRow>(
@@ -364,7 +368,7 @@ export class SourceBankStatementImportRepository implements BankingStatementImpo
                 and line.validation_state in ('valid','warning','duplicate')
                 and (line.validation_state<>'duplicate' or line.duplicate_disposition='accepted_duplicate')
            ) period on true
-          where statement.tenant_id=$1 and statement.id=$2${lock ? " for update of statement" : ""}`,
+          where statement.tenant_id=$1 and statement.id=$2${includeDeleted ? "" : " and statement.deleted_at is null"}${lock ? " for update of statement" : ""}`,
         [context.tenantId, id],
       )
     ).rows[0];
@@ -407,7 +411,7 @@ export class SourceBankStatementImportRepository implements BankingStatementImpo
     client: PoolClient,
     context: BankingActorContext,
     row: ImportRow,
-    eventType: "uploaded" | "mapping_updated" | "line_resolved" | "validated" | "finalized",
+    eventType: "uploaded" | "mapping_updated" | "line_resolved" | "validated" | "finalized" | "deleted",
     correlationId: string,
     lineId: string | null = null,
     reason: string | null = null,
@@ -761,7 +765,7 @@ export class SourceBankStatementImportRepository implements BankingStatementImpo
                    on bank.tenant_id=statement.tenant_id and bank.company_id=statement.company_id
                   and bank.id=statement.bank_account_id
                 where statement.tenant_id=$1 and statement.company_id=$2 and statement.bank_account_id=$3
-                  and statement.checksum_sha256=$4
+                  and statement.checksum_sha256=$4 and statement.deleted_at is null
                 limit 1`,
               [
                 context.tenantId,
@@ -912,6 +916,69 @@ export class SourceBankStatementImportRepository implements BankingStatementImpo
     );
   }
 
+  async delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteBankStatementImportRequest,
+    key: string,
+    correlationId: string,
+  ): Promise<BankStatementImportDeletionResult> {
+    this.claim(context, "banking.statement_import.update");
+    return this.transaction(context, true, async (client) => {
+      const authority = await this.importById(client, context, id, false, true);
+      await this.scoped(client, context, "banking.statement_import.update", authority.company_id);
+      return this.idempotent(
+        client,
+        context,
+        `/api/v1/banking/statement_imports/${id}/delete`,
+        input,
+        key,
+        (value, replayed) => ({ ...bankStatementImportDeletionResultSchema.parse(value), replayed }),
+        async () => {
+          const row = await this.importById(client, context, id, true);
+          this.version(row.row_version, input.expected_version);
+          if (row.state !== "draft")
+            throw new BankingApiError(
+              409,
+              "STATEMENT_NOT_DELETABLE",
+              "Only a draft Bank Statement import can be deleted.",
+            );
+          const linked = await client.query(
+            "select 1 from bank_reconciliation where tenant_id=$1 and company_id=$2 and import_id=$3 limit 1",
+            [context.tenantId, row.company_id, id],
+          );
+          if (linked.rowCount)
+            throw new BankingApiError(
+              409,
+              "STATEMENT_ALREADY_LINKED",
+              "A statement linked to a reconciliation must be retained.",
+            );
+          const version = Number(row.row_version) + 1;
+          await client.query(
+            "update bank_statement_import set deleted_at=clock_timestamp(),deleted_by=$4,delete_reason=$5,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
+            [context.tenantId, row.company_id, id, context.actor.userId, input.reason],
+          );
+          const event = await this.importEvent(
+            client,
+            context,
+            { ...row, row_version: version },
+            "deleted",
+            correlationId,
+            null,
+            input.reason,
+          );
+          return bankStatementImportDeletionResultSchema.parse({
+            id,
+            deleted: true,
+            version,
+            audit_event_id: event,
+            replayed: false,
+          });
+        },
+      );
+    });
+  }
+
   async list(
     context: BankingActorContext,
     query: BankStatementImportDirectoryQuery,
@@ -920,7 +987,7 @@ export class SourceBankStatementImportRepository implements BankingStatementImpo
     return this.transaction(context, false, async (client) => {
       await this.scoped(client, context, "banking.statement_import.read", query.company_id);
       const values: unknown[] = [context.tenantId, query.company_id];
-      const filters = ["statement.tenant_id=$1", "statement.company_id=$2"];
+      const filters = ["statement.tenant_id=$1", "statement.company_id=$2", "statement.deleted_at is null"];
       if (query.bank_account_id) {
         values.push(query.bank_account_id);
         filters.push(`statement.bank_account_id=$${values.length}`);

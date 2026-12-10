@@ -1,3 +1,4 @@
+import { deleteFinancialDraftRequestSchema } from "@nexora/contracts";
 import { Router, type Request } from "express";
 import { z } from "zod";
 
@@ -76,6 +77,7 @@ export type BankingRepository = Pick<
 
 export type BankingPaymentRepository = Pick<
   SourceBankPaymentRepository,
+  | "delete"
   | "list"
   | "options"
   | "workflowOptions"
@@ -93,6 +95,7 @@ export type BankingPaymentRepository = Pick<
 
 export type BankingReceiptRepository = Pick<
   SourceBankReceiptRepository,
+  | "delete"
   | "list"
   | "options"
   | "workflowOptions"
@@ -368,6 +371,24 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
     res.status(201).json(result);
   });
 
+  router.delete("/payments/:paymentId", async (req, res) => {
+    trustedOrigin(req, dependencies.allowedOrigins);
+    const context = await loadBankingSessionContext(req, dependencies, true);
+    const input = deleteFinancialDraftRequestSchema.parse(req.body);
+    if (req.get("if-match") !== `"${input.expected_version}"`)
+      throw new HttpError(412, "DRAFT_PRECONDITION_FAILED", "Supply the quoted current version in If-Match.");
+    const result = await handle(async () =>
+      payments.delete(
+        context,
+        identifier.parse(req.params.paymentId),
+        input,
+        idempotencyKey(req),
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", `"${result.version}"`);
+    res.json(result);
+  });
   router.patch("/payments/:paymentId", async (req, res) => {
     trustedOrigin(req, dependencies.allowedOrigins);
     const paymentId = identifier.parse(req.params.paymentId);
@@ -540,6 +561,24 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
     res.status(201).json(result);
   });
 
+  router.delete("/receipts/:receiptId", async (req, res) => {
+    trustedOrigin(req, dependencies.allowedOrigins);
+    const context = await loadBankingSessionContext(req, dependencies, true);
+    const input = deleteFinancialDraftRequestSchema.parse(req.body);
+    if (req.get("if-match") !== `"${input.expected_version}"`)
+      throw new HttpError(412, "DRAFT_PRECONDITION_FAILED", "Supply the quoted current version in If-Match.");
+    const result = await handle(async () =>
+      receipts.delete(
+        context,
+        identifier.parse(req.params.receiptId),
+        input,
+        idempotencyKey(req),
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", `"${result.version}"`);
+    res.json(result);
+  });
   router.patch("/receipts/:receiptId", async (req, res) => {
     trustedOrigin(req, dependencies.allowedOrigins);
     const receiptId = identifier.parse(req.params.receiptId);
@@ -691,6 +730,25 @@ export function createBankingRouter(dependencies: BankingRouterDependencies): Ro
       );
       res.setHeader("etag", `"${result.version}"`);
       res.status(result.replayed ? 200 : 201).json(result);
+    });
+  if (transfers)
+    router.delete("/transfers/:transferId", async (req, res) => {
+      trustedOrigin(req, dependencies.allowedOrigins);
+      const context = await loadBankingSessionContext(req, dependencies, true);
+      const input = deleteFinancialDraftRequestSchema.parse(req.body);
+      if (req.get("if-match") !== `"${input.expected_version}"`)
+        throw new HttpError(412, "DRAFT_PRECONDITION_FAILED", "Supply the quoted current version in If-Match.");
+      const result = await handle(async () =>
+        transfers.delete(
+          context,
+          identifier.parse(req.params.transferId),
+          input,
+          idempotencyKey(req),
+          currentRequestContext().correlationId,
+        ),
+      );
+      res.setHeader("etag", `"${result.version}"`);
+      res.json(result);
     });
   if (transfers)
     router.patch("/transfers/:transferId", async (req, res) => {

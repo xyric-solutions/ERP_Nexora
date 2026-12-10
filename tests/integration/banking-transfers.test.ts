@@ -1,3 +1,4 @@
+import { financialDraftDeletionCase } from "./financial-draft-deletion-cases.js";
 import { createHash, randomUUID } from "node:crypto";
 import { expectAssistantEvidence } from "./assistant-evidence.js";
 
@@ -328,6 +329,38 @@ run("Bank Transfer governed repository", () => {
       await bootstrap.query(`drop database if exists ${isolatedDatabase}`);
       await bootstrap.end();
     }
+  });
+
+  financialDraftDeletionCase({
+    table: "bank_transfer",
+    childTable: "bank_transfer_line",
+    childKey: "transfer_id",
+    pool: () => pool,
+    actor: () => maker,
+    create: () =>
+      repository.create(
+        maker,
+        {
+          company_id: companyId,
+          approver_user_id: "r06.checker",
+          posting_date: postingDate,
+          lines: [
+            {
+              line_order: 1,
+              document_date: postingDate,
+              from_bank_account_id: sourceBankId,
+              to_bank_account_id: destinationBankId,
+              transfer_mode: "internal",
+              source_amount: "1",
+              bank_charge_amount: "0",
+            },
+          ],
+        },
+        randomUUID(),
+        randomUUID(),
+      ),
+    remove: (actor, id, input, key) => repository.delete(actor, id, input, key, randomUUID()),
+    read: (id) => repository.get(maker, id),
   });
 
   it("reports company policy availability in Transfer options", async () => {

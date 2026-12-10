@@ -66,6 +66,7 @@ function props(): ComponentProps<typeof CustomerReceiptForm> {
     data,
     party: "customer",
     bank: "bank",
+    mode: "",
     date: "2026-11-23",
     reference: "",
     amount: "0.30",
@@ -77,6 +78,7 @@ function props(): ComponentProps<typeof CustomerReceiptForm> {
     contextFields: null,
     onParty: vi.fn(),
     onBank: vi.fn(),
+    onMode: vi.fn(),
     onDate: vi.fn(),
     onReference: vi.fn(),
     onAmount: vi.fn(),
@@ -99,10 +101,10 @@ afterEach(() => {
   container.remove();
   vi.clearAllMocks();
 });
-it("loads the company customer address and calculates exact receipt balances", async () => {
+it("omits mailing address and calculates exact receipt balances without loading a customer address", async () => {
   await act(async () => root.render(<CustomerReceiptForm {...props()} />));
-  expect(api.getCustomerMaster).toHaveBeenCalledWith("customer", "company");
-  expect(container.querySelector("textarea")?.value).toBe("Billing street");
+  expect(api.getCustomerMaster).not.toHaveBeenCalled();
+  expect(container.textContent).not.toContain("Mailing Address");
   expect([...container.querySelectorAll("input")].some((input) => input.readOnly && input.value === "0.20")).toBe(true);
   expect(container.querySelector("tfoot")?.textContent).toContain("Total PKR0.30\u20140.100.10");
 });
@@ -157,4 +159,29 @@ it("does not submit while busy", async () => {
     container.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })),
   );
   expect(input.onSave).not.toHaveBeenCalled();
+});
+
+it("offers the receipt modes and reports the selected method", async () => {
+  const input = props();
+  await act(async () => root.render(<CustomerReceiptForm {...input} />));
+  const label = [...container.querySelectorAll("label")].find((item) => item.textContent === "Mode")!;
+  const control = document.getElementById(label.htmlFor) as HTMLSelectElement;
+  expect(control.disabled).toBe(false);
+  expect([...control.options].map((option) => option.value)).toEqual([
+    "",
+    "bank_transfer",
+    "cheque",
+    "cash",
+    "online",
+    "direct_debit",
+    "card",
+  ]);
+  await act(async () => {
+    control.value = "cheque";
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(input.onMode).toHaveBeenCalledWith("cheque");
+  await act(async () => root.render(<CustomerReceiptForm {...input} mode="cheque" canManage={false} />));
+  expect(control.value).toBe("cheque");
+  expect(control.disabled).toBe(true);
 });

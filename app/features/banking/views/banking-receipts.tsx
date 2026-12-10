@@ -1,4 +1,5 @@
 "use client";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
@@ -83,7 +84,7 @@ function stateVariant(state: BankReceiptState): "default" | "secondary" | "destr
 }
 
 export function BankingReceipts({ onOpenReceipt, onCreateReceipt }: BankingReceiptsProps) {
-  const { api, session, loading: sessionLoading } = useSession();
+  const { api, session, loading: sessionLoading, csrfToken } = useSession();
   const client = useMemo(() => new BankingApiClient(api), [api]);
   const canRead = session?.user.permissions.includes("banking.receipt.read") ?? false;
   const canCreate = session?.user.permissions.includes("banking.receipt.create") ?? false;
@@ -397,7 +398,17 @@ export function BankingReceipts({ onOpenReceipt, onCreateReceipt }: BankingRecei
 
         {rows.length > 0 ? (
           <div className="overflow-x-auto">
-            <WorkTable keyboardScroll continuation={{cursor:nextCursor,hasMore:!!(nextCursor),busy:!!(loading || loadingMore),loadMore:() => void load(nextCursor ?? undefined, true)}} tableId="app/features/banking/views/banking-receipts:1" className="w-full min-w-[1240px] border-collapse text-left text-sm">
+            <WorkTable
+              keyboardScroll
+              continuation={{
+                cursor: nextCursor,
+                hasMore: !!nextCursor,
+                busy: !!(loading || loadingMore),
+                loadMore: () => void load(nextCursor ?? undefined, true),
+              }}
+              tableId="app/features/banking/views/banking-receipts:1"
+              className="w-full min-w-[1240px] border-collapse text-left text-sm"
+            >
               <caption className="sr-only">Persisted bank receipts for the selected company</caption>
               <thead className="bg-muted/50 text-xs uppercase tracking-[0.08em] text-muted-foreground">
                 <tr>
@@ -411,6 +422,7 @@ export function BankingReceipts({ onOpenReceipt, onCreateReceipt }: BankingRecei
                     "Lines",
                     "Total",
                     "State",
+                    "Actions",
                   ].map((heading) => (
                     <th key={heading} className="border-b border-border px-4 py-1.5 font-semibold" scope="col">
                       {heading}
@@ -458,6 +470,24 @@ export function BankingReceipts({ onOpenReceipt, onCreateReceipt }: BankingRecei
                     <td className="px-4 py-1.5">
                       <Badge variant={stateVariant(receipt.state)}>{label(receipt.state)}</Badge>
                     </td>
+                    <td className="px-4 py-1.5">
+                      {receipt.state === "draft" &&
+                      session?.user.permissions.includes("banking.receipt.update") &&
+                      !session.impersonation ? (
+                        <DraftDeleteButton
+                          label={`Delete draft receipt ${receipt.reference}`}
+                          onDelete={async () => {
+                            await client.deleteReceipt(
+                              receipt.id,
+                              { expected_version: receipt.version, reason: "Deleted draft receipt." },
+                              csrfToken(),
+                              `delete-${receipt.id}-${receipt.version}`,
+                            );
+                            setRows((current) => current.filter((record) => record.id !== receipt.id));
+                          }}
+                        />
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -468,7 +498,6 @@ export function BankingReceipts({ onOpenReceipt, onCreateReceipt }: BankingRecei
           <span aria-live="polite">
             Showing {rows.length} persisted receipt{rows.length === 1 ? "" : "s"}
           </span>
-
         </footer>
       </section>
     </div>

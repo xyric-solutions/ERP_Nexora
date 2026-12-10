@@ -1,3 +1,5 @@
+import { deleteFinancialDraft } from "../draft-deletion.js";
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 import { hasAssetJournalReferences } from "../../fixed-assets/sources.js";
 
@@ -270,6 +272,16 @@ function postgresCode(error: unknown): string | undefined {
 }
 
 export class SourceBankPaymentRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return deleteFinancialDraft(this.pool, context, "payment", id, input, key, correlation);
+  }
+
   constructor(
     private readonly pool: Pool,
     private readonly finance: FinancePostingService = new FinancePostingService(),
@@ -278,7 +290,7 @@ export class SourceBankPaymentRepository {
   /** The directory filter, shared by the list and its count. Uses `payment` and its `bank` account. */
   private directoryFilter(context: BankingActorContext, query: BankPaymentDirectoryQuery, exactIdentifier?: string) {
     const values: unknown[] = [context.tenantId, query.company_id];
-    const filters = ["payment.tenant_id=$1", "payment.company_id=$2"];
+    const filters = ["payment.deleted_at is null and payment.tenant_id=$1", "payment.company_id=$2"];
     const add = (value: unknown): string => {
       values.push(value);
       return `$${values.length}`;
@@ -1408,7 +1420,7 @@ export class SourceBankPaymentRepository {
   ): Promise<PaymentRow> {
     const result = await client.query<PaymentRow>(
       `select payment.* from bank_payment payment
-        where payment.tenant_id=$1 and payment.id=$2
+        where payment.deleted_at is null and payment.tenant_id=$1 and payment.id=$2
           and exists (select 1 from security_user_company_access access
                        where access.tenant_id=payment.tenant_id and access.user_id=$3
                          and access.company_id=payment.company_id and access.revoked_at is null)

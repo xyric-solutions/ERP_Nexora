@@ -48,7 +48,10 @@ const requestColumns = `r.id,r.reference,r.company_id,r.employee_id,e.employee_n
 const operational = (date: string) =>
   `((a.assignment_status='legacy_compatibility' or (a.assignment_status='ended' and a.employment_relationship_id is null)) or (a.assignment_status in ('active','ended') and er.approval_state='approved' and (er.status='active' or ${date}<current_date)))`;
 /** True when the actor is not the routed manager of a pending-manager request but may override on their behalf. */
-function leaveManagerOnBehalf(c: HrActorContext, r: Pick<HrLeaveRequestSummary, "status" | "manager_user_id">): boolean {
+function leaveManagerOnBehalf(
+  c: HrActorContext,
+  r: Pick<HrLeaveRequestSummary, "status" | "manager_user_id">,
+): boolean {
   return (
     r.status === "pending_manager" &&
     r.manager_user_id !== c.actor.userId &&
@@ -898,6 +901,13 @@ export class TimeLeave {
       locked = context?.blockers.some((b) => b.includes("locked attendance")) ?? true,
       // HR141: a super administrator may decide the manager stage for the routed manager, as an audited override.
       onBehalf = leaveManagerOnBehalf(c, r);
+    if (
+      r.workflow_managed &&
+      r.status === "draft" &&
+      r.requested_by === c.actor.userId &&
+      this.has(c, "hr.leave.request.cancel")
+    )
+      actions.push("cancel");
     if (r.workflow_managed && !locked) {
       if (r.status === "approved" && this.has(c, "hr.leave.request.cancel")) {
         const policy = evaluateApprovalActor({
@@ -910,7 +920,7 @@ export class TimeLeave {
       }
       if (
         r.requested_by === c.actor.userId &&
-        ["draft", "pending_manager", "pending_hr"].includes(r.status) &&
+        ["pending_manager", "pending_hr"].includes(r.status) &&
         this.has(c, "hr.leave.request.cancel")
       )
         actions.push("cancel");
@@ -922,7 +932,10 @@ export class TimeLeave {
         this.has(c, "hr.leave.request.submit")
       )
         actions.push("submit");
-      if ((r.status === "pending_manager" && (r.manager_user_id === c.actor.userId || onBehalf)) || r.status === "pending_hr")
+      if (
+        (r.status === "pending_manager" && (r.manager_user_id === c.actor.userId || onBehalf)) ||
+        r.status === "pending_hr"
+      )
         for (const decision of ["approve", "reject"] as const) {
           const action = `${r.status === "pending_manager" ? "manager" : "hr"}_${decision}` as const,
             policy = evaluateApprovalActor({

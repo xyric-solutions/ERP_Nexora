@@ -1,3 +1,4 @@
+import { financialDraftDeletionCase } from "./financial-draft-deletion-cases.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -99,6 +100,22 @@ run("persistent multi-currency customer/vendor accounting", () => {
     reason: "Controlled currency test",
   });
   let customerId: string, invoice: SubledgerOperation;
+  financialDraftDeletionCase({
+    table: "finance_subledger_operation",
+    pool: () => fixture.pool,
+    actor: () => maker,
+    create: async () => fixture.repository.create(maker, recognize((await party()).id, "USD", "15"), randomUUID()),
+    remove: (actor, id, input, key) =>
+      fixture.repository.deleteDraft(actor, id, { ...input, company_id: fixture.company }, key, randomUUID()),
+    read: (id) =>
+      fixture.repository.action(
+        maker,
+        id,
+        { company_id: fixture.company, expected_version: 1, action: "submit", reason: "Must not submit deleted draft" },
+        randomUUID(),
+      ),
+  });
+
   it("persists separate currency balances, exact carrying values and full-filter totals", async () => {
     const customer = await party();
     customerId = customer.id;
