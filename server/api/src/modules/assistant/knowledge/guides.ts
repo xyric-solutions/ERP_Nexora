@@ -202,8 +202,8 @@ export const guides: readonly Guide[] = [
     id: "products",
     title: "Products, units and low-stock levels",
     keywords:
-      "product item add create sku barcode unit measure low stock reorder level category price cost track inventory",
-    text: "Products are managed in {{inventory/products}}. A product needs a name and a currency; type (goods or service), category, unit, prices, taxes, accounts and the low-stock level are optional settings. When a tracked product's on-hand quantity falls below its low-stock level it appears in the low-stock list. Units of measure are maintained in {{inventory/units-of-measure}} and warehouses in {{inventory/warehouses}}.",
+      "product item add create new sku barcode unit measure low stock reorder level category price cost track inventory",
+    text: "Products are managed in {{inventory/products}}. To create a product: 1. Open {{inventory/products}} and choose Add New. 2. Enter the product name and choose the currency. 3. Optionally set the type (goods or service), category, unit, prices, taxes, accounts and the low-stock level. 4. Choose Save, or Save & Close. When a tracked product's on-hand quantity falls below its low-stock level it appears in the low-stock list. Units of measure are maintained in {{inventory/units-of-measure}} and warehouses in {{inventory/warehouses}}.",
     pages: [
       ["inventory", "products"],
       ["inventory", "units-of-measure"],
@@ -287,8 +287,9 @@ export const guides: readonly Guide[] = [
   {
     id: "budgets",
     title: "Budgets, approvals and budget versus actual",
-    keywords: "budget plan version allocation approve forecast commitment availability actual variance import spread",
-    text: "Budgets are planned in {{budget/budget-entry}}: a budget plan belongs to a fiscal calendar and holds versions with monthly allocations per account and dimension. Workbooks can be uploaded in {{budget/budget-import}}. Versions are submitted and approved in {{budget/budget-approval}}. {{budget/budget-actual}} compares posted actuals with approved allocations, and {{budget/budget-availability}} shows what is left to spend, including purchase commitments.",
+    keywords:
+      "budget create new set up plan version allocation approve forecast commitment availability actual variance import spread",
+    text: "Budgets are planned in {{budget/budget-entry}}: a budget plan belongs to a fiscal calendar and holds versions with monthly allocations per account and dimension. To create a budget: 1. Open {{budget/budget-entry}} and choose New budget. 2. Enter the budget name, choose the fiscal calendar, give a reason and choose Create plan. 3. In the new version, enter a version name, choose Add account line for each account and enter its amounts per period (Apply spread spreads a total). 4. Enter a change reason and choose Save version. 5. Submit the version for approval in {{budget/budget-approval}}, where an independent approver approves it. Workbooks can be uploaded in {{budget/budget-import}}. Versions are submitted and approved in {{budget/budget-approval}}. {{budget/budget-actual}} compares posted actuals with approved allocations, and {{budget/budget-availability}} shows what is left to spend, including purchase commitments.",
     pages: [
       ["budget", "budget-entry"],
       ["budget", "budget-approval"],
@@ -299,14 +300,22 @@ export const guides: readonly Guide[] = [
   {
     id: "fleet",
     title: "Fleet: vehicles, drivers, fuel and maintenance",
-    keywords: "fleet vehicle driver fuel litres odometer maintenance service efficiency registration licence",
-    text: "Vehicles are kept in {{fleet/vehicles}} and drivers in {{fleet/drivers}}; a driver is linked to an employee and needs licence details. Record fuel in {{fleet/fuel-register}}: each entry's odometer reading must be higher than the vehicle's last reading, and the date cannot be in the future. Repairs and servicing go in {{fleet/maintenance-entries}}. {{fleet/fuel-efficiency}} reports consumption per vehicle.",
+    keywords:
+      "fleet vehicle driver fuel log refuel fill-up litres odometer maintenance service efficiency registration licence",
+    text: "Vehicles are kept in {{fleet/vehicles}} and drivers in {{fleet/drivers}}; a driver is linked to an employee and needs licence details. To log fuel for a vehicle (a refuel or fill-up), add an entry in {{fleet/fuel-register}} with the vehicle, date, odometer reading, litres and rate per litre; each entry's odometer reading must be higher than the vehicle's last reading, and the date cannot be in the future. Repairs and servicing go in {{fleet/maintenance-entries}}. A vehicle's tools (jack, spanners, first-aid kit) are kept on the vehicle with their condition; a damaged or destroyed tool is replaced by a new one. A vehicle is active, in the workshop or retired; a retired vehicle keeps no driver, a driver drives one vehicle at a time, and an inactive driver has no vehicle. Once fuel is recorded, the odometer a vehicle was added with can't change. {{fleet/fuel-efficiency}} reports consumption per vehicle.",
     pages: [
       ["fleet", "vehicles"],
       ["fleet", "fuel-register"],
       ["fleet", "maintenance-entries"],
+      ["fleet", "drivers"],
     ],
-    fields: ["fleetVehicleInputSchema", "fleetDriverInputSchema", "fleetFuelEntryInputSchema"],
+    fields: [
+      "fleetVehicleInputSchema",
+      "fleetDriverInputSchema",
+      "fleetFuelEntryInputSchema",
+      "fleetMaintenanceInputSchema",
+      "fleetToolInputSchema",
+    ],
   },
   {
     id: "manufacturing",

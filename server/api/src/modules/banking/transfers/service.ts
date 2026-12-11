@@ -26,7 +26,8 @@ export type BankingTransferRepository = Pick<
   | "post"
   | "reverse"
   | "reassign"
->;
+> &
+  Partial<Pick<SourceBankTransferRepository, "assistantTotals">>;
 export class BankingTransferService {
   constructor(private readonly repository: BankingTransferRepository) {}
   list(context: BankingActorContext, query: BankTransferDirectoryQuery) {

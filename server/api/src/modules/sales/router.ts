@@ -30,7 +30,20 @@ export type SalesRepository = Pick<
   | "overdueInvoices"
   | "productUnits"
 > &
-  Partial<Pick<SourceSalesRepository, "ordersInPeriod" | "unpaidInvoices" | "topCustomerSales" | "salesTotal">>;
+  Partial<
+    Pick<
+      SourceSalesRepository,
+      | "ordersInPeriod"
+      | "unpaidInvoices"
+      | "topCustomerSales"
+      | "salesTotal"
+      | "assistantTotals"
+      // Phase S (S4): the assistant's read-only sales views (optional; the router never calls them).
+      | "assistantOpenInvoices"
+      | "assistantOpenOrders"
+      | "assistantRecurringBills"
+    >
+  >;
 export function createSalesRouter(
   dependencies: BankingSessionContextDependencies & {
     repository: SalesRepository;

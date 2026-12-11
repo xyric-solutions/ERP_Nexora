@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createHrEmployeeDraftRequestSchema, hrOrganizationUnitDirectoryQuerySchema } from "@nexora/contracts";
+import { hiringNeeds } from "./hr-hire.js";
 import {
   dateField,
   recordField,
@@ -12,10 +13,10 @@ import {
 } from "./fields.js";
 
 /**
- * Employee drafts (assistant plan, Phase 7, wave C). Names and contact details are
- * personal data: this definition is private, so nothing the user says about the
- * employee is ever sent to Gemini; every answer is checked by Nexora alone.
- * Department, designation and manager are set by HR after the draft is approved.
+ * Employee drafts (assistant plan, Phase 7, wave C; Phase H, U7). Names and contact details
+ * are personal data: this definition is private, so nothing the user says about the employee
+ * is ever sent to Gemini; every answer is checked by Nexora alone. Once saved, the hire steps
+ * that follow (submit, approval, placement, hire request, salary: see hr-hire.ts) are offered.
  */
 type Unit = { id: string; parent_id: string | null; type: string; code: string; name: string; status: string };
 
@@ -55,6 +56,7 @@ const shape = createHrEmployeeDraftRequestSchema.shape;
 export const employeeCreate: ActionDefinition = {
   id: "employee.create",
   mode: "create",
+  record: "employee",
   noun: "employee draft",
   label: "New employee draft",
   permissions: ["hr.employee.create", "hr.employee.read"],
@@ -62,7 +64,14 @@ export const employeeCreate: ActionDefinition = {
   available: (sources) => Boolean(sources.people),
   fields: [
     textField("first_name", "First name", "What is the employee's first name?", shape.first_name, { required: true }),
+    textField("middle_name", "Middle name", "Do they have a middle name? Skip if none.", shape.middle_name.unwrap()),
     textField("last_name", "Last name", "And their last name?", shape.last_name, { required: true }),
+    textField(
+      "preferred_name",
+      "Preferred name",
+      "Do they go by another name at work? Skip if not.",
+      shape.preferred_name.unwrap(),
+    ),
     dateField("joined_on", "Joining date", "When do they join (or when did they)?"),
     textField("work_email", "Work email", "What is their work email address?", shape.work_email.unwrap(), {
       hint: "Enter a valid email address, such as ali.raza@company.example.",
@@ -96,6 +105,20 @@ export const employeeCreate: ActionDefinition = {
       { noun: "project", required: false, applies: (scope) => Boolean(scope.values.location_id) },
     ),
   ],
+  form: {
+    schema: createHrEmployeeDraftRequestSchema,
+    set: {
+      company_id: "The company in use.",
+      employee_number: 'Sent as "AUTO": HR numbers the employee from its sequence, as the screen does.',
+    },
+  },
+  caution: async (action) => {
+    // Said before the first question, so nothing is missed later in the chain; the draft can still be saved.
+    const needs = await hiringNeeds(action);
+    return needs.length
+      ? `The draft can be saved now, but before this employee can be hired HR still needs ${needs.join(", ")}.`
+      : undefined;
+  },
   async execute(action, values, key) {
     const optional = (field: string) => (values[field] ? { [field]: values[field]!.value } : {});
     const input = createHrEmployeeDraftRequestSchema.parse({
@@ -104,6 +127,8 @@ export const employeeCreate: ActionDefinition = {
       first_name: valueOf(values, "first_name"),
       last_name: valueOf(values, "last_name"),
       joined_on: valueOf(values, "joined_on"),
+      ...optional("middle_name"),
+      ...optional("preferred_name"),
       ...optional("work_email"),
       ...optional("phone"),
       ...optional("location_id"),
@@ -121,7 +146,14 @@ export const employeeCreate: ActionDefinition = {
         label: draft.employee_number,
         detail: `Draft · ${draft.display_name} · joins ${draft.joined_on}`,
       },
-      facts: { first: draft.first_name, last: draft.last_name, joined: draft.joined_on },
+      facts: {
+        first: draft.first_name,
+        last: draft.last_name,
+        joined: draft.joined_on,
+        state: draft.status ?? "draft",
+        may_decide: "false",
+        salary: "not_hired",
+      },
     };
   },
   expect: (values) => ({
@@ -129,6 +161,9 @@ export const employeeCreate: ActionDefinition = {
     last: valueOf(values, "last_name")!,
     joined: valueOf(values, "joined_on")!,
   }),
+  // Test report 2026-12-10 (issue 12): what a draft can't do yet is said before it is saved.
+  notice:
+    "This saves a draft profile only, not a hired employee. To hire them later the company also needs a job placement and a salary from an active salary structure (HR › Payroll › Salary structures).",
   nextStep:
-    "Next step: open HR › Employee drafts and submit it for approval; an HR approver other than you approves it. Department, designation and manager are set after it is approved.",
+    "Next step: submit it for approval; an HR approver other than you approves it, then the placement, the hire request and the salary follow.",
 };

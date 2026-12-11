@@ -107,12 +107,25 @@ describe("assistant action requests", () => {
       definition: { id: "product.update" },
       request: { identifier: "PRD-004" },
     });
+    expect(matchActionRequest("Edit supplier SUP-004")).toMatchObject({ request: { identifier: "SUP-004" } });
+    // A change stated after the record is read by Gemini with the record, not taken as its name.
+    const stated = matchActionRequest("Change product PRD-606 status to inactive");
+    expect(stated?.definition.id).toBe("product.update");
+    expect(stated?.request).toBeUndefined();
+    expect(matchActionRequest("Update customer CUS-306's email")?.request).toBeUndefined();
+    expect(matchActionRequest('Change customer "Back to Basics"')).toMatchObject({
+      request: { identifier: "Back to Basics" },
+    });
     expect(matchActionRequest("How do I create a customer?")).toBeUndefined();
     expect(matchActionRequest("Show customer CUS-001")).toBeUndefined();
     expect(definitionForActionType("create customer")?.id).toBe("customer.create");
     expect(definitionForActionType("update supplier")?.id).toBe("supplier.update");
     expect(definitionForActionType("create sales invoice")?.id).toBe("sales-invoice.create");
-    expect(definitionForActionType("create stock transfer")).toBeUndefined();
+    // Phase I (I3): stock transfers are made from the chat now.
+    expect(definitionForActionType("create stock transfer")?.id).toBe("stock-transfer.create");
+    // Phase M (M2): manufacturing orders too; quality inspections are not live.
+    expect(definitionForActionType("create manufacturing order")?.id).toBe("manufacturing-order.create");
+    expect(definitionForActionType("create quality inspection")).toBeUndefined();
   });
 
   it("starts an action from Gemini's reading only when the request type is supported", async () => {
@@ -168,7 +181,9 @@ describe("assistant actions", () => {
       { label: "USD", value: "USD" },
     ]);
     await reply("pkr");
-    const review = action(await reply("Active"));
+    // S6: the rest of the profile follows; "Skip the rest" leaves it at the screen's defaults.
+    expect(action(await reply("Active")).prompt).toBe("Is the customer a company or an individual?");
+    const review = action(await reply("Skip the rest"));
     expect(review.state).toBe("awaiting_confirmation");
     expect(customers.createCustomerMaster).not.toHaveBeenCalled();
 
@@ -209,7 +224,7 @@ describe("assistant actions", () => {
 
   it("reports failure when the saved record does not read back as entered", async () => {
     const { sources } = customerSources({ savedName: "Someone Else" });
-    const { runtime } = runtimeWith(sources);
+    const { runtime, reply } = runtimeWith(sources);
     const definition = actionDefinition("customer.create")!;
     const ready = action(
       await startAction(runtime, definition, {
@@ -225,8 +240,11 @@ describe("assistant actions", () => {
         },
       }),
     );
-    expect(ready.state).toBe("awaiting_confirmation");
-    expect(await confirmAction(runtime, definition, ready.id, ready.version)).toMatchObject({
+    // The optional profile questions come next; skipping them all reaches the summary.
+    expect(ready.prompt).toBe("Is the customer a company or an individual?");
+    const reviewed = action(await reply("Skip the rest"));
+    expect(reviewed.state).toBe("awaiting_confirmation");
+    expect(await confirmAction(runtime, definition, reviewed.id, reviewed.version)).toMatchObject({
       state: "failed",
       message: "The customer was sent to Nexora but could not be read back as entered. Check it before trying again.",
     });
@@ -237,22 +255,21 @@ describe("assistant actions", () => {
     customers.createCustomerMaster.mockRejectedValueOnce(
       Object.assign(new Error("A customer with this name already exists."), { status: 409 }),
     );
-    const { runtime } = runtimeWith(sources);
+    const { runtime, reply } = runtimeWith(sources);
     const definition = actionDefinition("customer.create")!;
-    const ready = action(
-      await startAction(runtime, definition, {
-        fields: {
-          name: "Lahore Traders",
-          contact_name: "-",
-          phone: "-",
-          email: "a@b.example",
-          address: "-",
-          tax_id: "-",
-          default_currency: "PKR",
-          status: "Active",
-        },
-      }),
-    );
+    await startAction(runtime, definition, {
+      fields: {
+        name: "Lahore Traders",
+        contact_name: "-",
+        phone: "-",
+        email: "a@b.example",
+        address: "-",
+        tax_id: "-",
+        default_currency: "PKR",
+        status: "Active",
+      },
+    });
+    const ready = action(await reply("Skip the rest"));
     expect(await confirmAction(runtime, definition, ready.id, ready.version)).toMatchObject({
       state: "failed",
       message: "Nexora did not save the customer: A customer with this name already exists.",
@@ -313,7 +330,8 @@ describe("assistant actions", () => {
     const choosing = action(await startAction(runtime, definition, { identifier: "karachi mills" }));
     expect(choosing).toMatchObject({
       state: "collecting",
-      prompt: "What would you like to change about Karachi Mills?",
+      // More details than buttons: the rest can be named.
+      prompt: "What would you like to change about Karachi Mills? Choose one below or name another detail.",
     });
     expect(choosing.skippable).toBeUndefined();
   });
@@ -390,7 +408,7 @@ describe("assistant action routes", () => {
     const started = asked.body.messages[1].answer.action;
     expect(started).toMatchObject({ state: "collecting", prompt: "Who is the contact person at this customer?" });
     expect(store.attachMessage).toHaveBeenCalledWith(owner, started.id, 6);
-    for (const answer of ["Ali", "skip", "skip", "skip", "skip", "PKR", "Active"])
+    for (const answer of ["Ali", "skip", "skip", "skip", "skip", "PKR", "Active", "Skip the rest"])
       await send(`/conversations/${conversationId}/messages?company_id=${company}`, { question: answer }).expect(201);
     const pending = (await store.open(owner, conversationId))!;
     expect(pending.state).toBe("awaiting_confirmation");

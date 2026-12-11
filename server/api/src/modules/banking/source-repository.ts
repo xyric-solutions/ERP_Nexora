@@ -19,6 +19,10 @@ import type {
 import type { Pool, PoolClient } from "pg";
 
 import { BankingIdentifierCrypto } from "./crypto.js";
+import {
+  CompanyCurrencyAuthorityError,
+  resolveCompanyCurrencyAuthority,
+} from "../finance/currencies/company-authority.js";
 import { bankDecisionEvidence } from "./decision-evidence.js";
 import { ApprovalOverrideWriterError, writeApprovalOverrideEvent } from "../security/approval-override-writer.js";
 
@@ -342,6 +346,80 @@ export class SourceBankingRepository {
         [context.tenantId, companyId],
       );
       return { items: result.rows };
+    });
+  }
+
+  /**
+   * Assistant only (plan Phase F4, U1): ledger balances of active bank accounts totalled
+   * per currency as of a date, each converted to the base currency at the latest active
+   * company rate on or before that date, with a base-currency grand total. A currency
+   * without a rate is listed and the grand total is left out rather than guessed.
+   */
+  assistantBalanceTotals(context: BankingActorContext, companyId: string, asOf: string) {
+    return this.read(context, "banking.bank_account.read", async (client) => {
+      await this.requireCompanyAccess(client, context, companyId);
+      const balances = await client.query<{ currency: string; ledger_balance: string; account_count: number }>(
+        `with balances as (
+           select bank.id,bank.currency,
+                  coalesce(sum(case when journal.status in ('posted','reversed') and line.currency=bank.currency
+                                     and journal.posting_date<=$3::date
+                                    then line.debit-line.credit else 0 end),0) as ledger_balance
+             from bank_account bank
+             left join journal_line line on line.tenant_id=bank.tenant_id and line.account_id=bank.account_id
+             left join journal_entry journal
+               on journal.tenant_id=line.tenant_id and journal.id=line.journal_id and journal.company_id=bank.company_id
+            where bank.tenant_id=$1 and bank.company_id=$2 and bank.status='active'
+            group by bank.id,bank.currency
+         )
+         select currency,sum(ledger_balance)::text as ledger_balance,count(*)::integer as account_count
+           from balances group by currency order by currency`,
+        [context.tenantId, companyId, asOf],
+      );
+      const items: {
+        currency: string;
+        ledger_balance: string;
+        account_count: number;
+        rate: string | null;
+        rate_date: string | null;
+        base_amount: string | null;
+      }[] = [];
+      let baseCurrency: string | null = null;
+      const missing: string[] = [];
+      for (const row of balances.rows) {
+        try {
+          const authority = await resolveCompanyCurrencyAuthority(client, {
+            tenantId: context.tenantId,
+            companyId,
+            sourceCurrency: row.currency,
+            effectiveOnOrBefore: asOf,
+            lock: false,
+          });
+          baseCurrency = authority.baseCurrency;
+          const converted = await client.query<{ amount: string }>(`select ($1::numeric*$2::numeric)::text as amount`, [
+            row.ledger_balance,
+            authority.rateValue,
+          ]);
+          items.push({
+            ...row,
+            rate: authority.rateValue,
+            rate_date: authority.rateEffectiveDate,
+            base_amount: converted.rows[0]!.amount,
+          });
+        } catch (error) {
+          if (!(error instanceof CompanyCurrencyAuthorityError)) throw error;
+          missing.push(row.currency);
+          items.push({ ...row, rate: null, rate_date: null, base_amount: null });
+        }
+      }
+      const total = missing.length
+        ? null
+        : (
+            await client.query<{ total: string }>(
+              `select coalesce(sum(value::numeric),0)::text as total from unnest($1::text[]) value`,
+              [items.map((item) => item.base_amount!)],
+            )
+          ).rows[0]!.total;
+      return { as_of: asOf, base_currency: baseCurrency, items, base_total: total, missing_rates: missing };
     });
   }
 

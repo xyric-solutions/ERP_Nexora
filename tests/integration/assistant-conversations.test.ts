@@ -58,7 +58,7 @@ describe("assistant conversations on PostgreSQL", () => {
       ["user", 1],
       ["assistant", 2],
     ]);
-    expect(first?.conversation.title).toBe("Show SO-001 please");
+    expect(first?.conversation.title).toBe("Sales · Show SO-001 please");
     expect(await repo.context(owner, created.id)).toEqual({
       prior_questions: ["Show   SO-001\nplease"],
       prior_record: { source: "sales-order", record_id: "order-1" },

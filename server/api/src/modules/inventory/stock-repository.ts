@@ -279,6 +279,89 @@ export class SourceStockRepository {
       this.load(client, context.tenantId, company, id),
     );
   }
+  /**
+   * Assistant-only (Phase P): the latest stock operation prepared from a source document (a goods
+   * receipt's stock receipt), cancelled ones aside; null when none. Read-only, with Stock's read permission.
+   */
+  assistantOperationForSource(
+    context: InventoryContext,
+    company: string,
+    kind: "receipt" | "transfer" | "delivery" | "return",
+    sourceId: string,
+  ) {
+    return this.transaction(context, company, "inventory.stock.read", false, async (client) => {
+      const row = (
+        await client.query<{ id: string }>(
+          "select id from inventory_stock_operation where tenant_id=$1 and company_id=$2 and kind=$3 and payload->>'source_id'=$4 and state<>'cancelled' order by created_at desc,id limit 1",
+          [context.tenantId, company, kind, sourceId],
+        )
+      ).rows[0];
+      return row ? this.load(client, context.tenantId, company, row.id) : null;
+    });
+  }
+  /**
+   * Assistant-only (Phase I, I4): stock movements newest first, filtered by state, kind, the product
+   * or warehouse their posted entries touched (with that net quantity and value), its code, or the movement a
+   * reversal reverses. Read-only, with Stock's read permission; bounded by `limit` (at most 100).
+   */
+  assistantOperations(
+    context: InventoryContext,
+    company: string,
+    filter: {
+      states?: readonly StockOperation["state"][];
+      kinds?: readonly StockOperation["kind"][];
+      product_id?: string;
+      warehouse_id?: string;
+      reversal_of?: string;
+      code?: string;
+      /** M3: movements made from these records (a manufacturing order's issues, an issue's completions). */
+      source_ids?: readonly string[];
+      limit?: number;
+    },
+  ) {
+    return this.transaction(context, company, "inventory.stock.read", false, async (client) => {
+      const entries =
+        "e.tenant_id=o.tenant_id and e.company_id=o.company_id and e.operation_id=o.id and($5::text is null or e.product_id=$5) and($6::text is null or e.warehouse_id=$6)";
+      const where = `o.tenant_id=$1 and o.company_id=$2 and($3::text[] is null or o.state=any($3)) and($4::text[] is null or o.kind=any($4))
+        and(($5::text is null and $6::text is null) or exists(select 1 from inventory_stock_entry e where ${entries}))
+        and($7::text is null or o.payload->>'operation_id'=$7) and($8::text is null or upper(o.code)=upper($8))
+        and($9::text[] is null or o.payload->>'source_id'=any($9))`;
+      const params = [
+        context.tenantId,
+        company,
+        filter.states?.length ? [...filter.states] : null,
+        filter.kinds?.length ? [...filter.kinds] : null,
+        filter.product_id ?? null,
+        filter.warehouse_id ?? null,
+        filter.reversal_of ?? null,
+        filter.code ?? null,
+        filter.source_ids?.length ? [...filter.source_ids] : null,
+      ];
+      const rows = (
+        await client.query<Record<string, unknown> & { moved_quantity: string | null; moved_value: string | null }>(
+          // The lateral sum exposes only quantity and value, so the projection's bare columns are the operation's.
+          `select ${operationProjection},m.quantity as moved_quantity,m.value as moved_value
+          from inventory_stock_operation o left join lateral(select sum(e.quantity)::text as quantity,sum(e.value)::text as value from inventory_stock_entry e where ${entries}) m on true
+          where ${where} order by o.movement_date desc,o.created_at desc,o.id limit $10`,
+          [...params, Math.min(Math.max(filter.limit ?? 20, 1), 100)],
+        )
+      ).rows;
+      const total = (
+        await client.query<{ n: number }>(
+          `select count(*)::int as n from inventory_stock_operation o where ${where}`,
+          params,
+        )
+      ).rows[0]!.n;
+      return {
+        items: rows.map(({ moved_quantity, moved_value, ...row }) => ({
+          ...stockOperationSchema.parse(row),
+          moved_quantity,
+          moved_value,
+        })),
+        total,
+      };
+    });
+  }
   lookups(context: InventoryContext, query: StockLookupQuery) {
     return this.transaction(context, query.company_id, "inventory.stock.read", false, async (client) => {
       if (query.kind === "production_expense") return productionExpenseLookup(client, context, query);
@@ -753,23 +836,48 @@ export class SourceStockRepository {
     return this.transaction(context, company, "inventory.stock.read", false, async (client) => {
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
       const date = asOf ?? (await companyClock(client, context.tenantId, company)).today;
+      // D9 (assistant plan, Phase I, I5): only base-currency entries are totalled. Entries kept in another
+      // currency (posted while the company's base currency was different) are never added to them; they are
+      // returned per currency in `others`, so one such entry no longer empties the whole summary.
       const rows = await client.query<{
         id: string; code: string; kind: string; date: string; value: string; total: string; count: number; base_only: boolean;
       }>(
         `with movements as (
-          select o.id,o.code,o.kind,o.movement_date::text as date,sum(e.value) as value,
-            bool_and(e.currency=$4) as in_base_currency
+          select o.id,o.code,o.kind,o.movement_date::text as date,sum(e.value) as value
           from inventory_stock_entry e
           join inventory_stock_operation o on (o.tenant_id,o.company_id,o.id)=(e.tenant_id,e.company_id,e.operation_id)
-          where e.tenant_id=$1 and e.company_id=$2 and e.movement_date<=$3::date
+          where e.tenant_id=$1 and e.company_id=$2 and e.movement_date<=$3::date and e.currency=$4
           group by o.id,o.code,o.kind,o.movement_date
         )
         select id,code,kind,date,round(value,$5)::text as value,round(sum(value) over(),$5)::text as total,
-          count(*) over()::int as count,bool_and(in_base_currency) over() as base_only
+          count(*) over()::int as count,true as base_only
         from movements order by abs(value) desc,code,id limit 21`,
         [context.tenantId, company, date, base.code, base.decimalPlaces],
       );
-      return { asOf: date, currency: base.code, rows: rows.rows[0]?.base_only ? rows.rows : [] };
+      const others = await client.query<{ currency: string; total: string; count: number }>(
+        `select e.currency,sum(e.value)::text as total,count(distinct e.operation_id)::int as count
+          from inventory_stock_entry e
+          where e.tenant_id=$1 and e.company_id=$2 and e.movement_date<=$3::date and e.currency<>$4
+          group by e.currency order by e.currency`,
+        [context.tenantId, company, date, base.code],
+      );
+      // Assistant only: how many products hold stock and how much, so "total inventory value" also says what it covers.
+      const held = await client.query<{ products: number; quantity: string | null }>(
+        `select count(*)::int as products,sum(quantity)::text as quantity from (
+          select e.product_id,sum(e.quantity) as quantity from inventory_stock_entry e
+          where e.tenant_id=$1 and e.company_id=$2 and e.movement_date<=$3::date
+          group by e.product_id having sum(e.quantity)>0) held`,
+        [context.tenantId, company, date],
+      );
+      const baseOnly = others.rows.length === 0;
+      return {
+        asOf: date,
+        currency: base.code,
+        products: held.rows[0]?.products ?? 0,
+        quantity: held.rows[0]?.quantity ?? "0",
+        rows: rows.rows.map((row) => ({ ...row, base_only: baseOnly })),
+        others: others.rows,
+      };
     });
   }
 }

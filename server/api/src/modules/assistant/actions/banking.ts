@@ -129,7 +129,14 @@ function lineFields(kind: Kind, expensesOnly: boolean): ActionField[] {
   const schema = kind === "payment" ? bankPaymentLineInputSchema.shape : bankReceiptLineInputSchema.shape;
   return [
     ...(kind === "receipt"
-      ? [textField("payer", "Payer", "Who paid?", bankReceiptLineInputSchema.shape.payer_name, { required: true })]
+      ? [
+          {
+            ...textField("payer", "Payer", "Who paid?", bankReceiptLineInputSchema.shape.payer_name, {
+              required: true,
+            }),
+            sends: "payer_name",
+          },
+        ]
       : []),
     recordField(
       "account",
@@ -140,7 +147,7 @@ function lineFields(kind: Kind, expensesOnly: boolean): ActionField[] {
           ? "Which expense account? Type its code or name, for example Rent or Utilities."
           : "Which account is it paid to? Type its code or name.",
       (action, search) => nominals(action, kind, search, expensesOnly),
-      { noun: "account" },
+      { noun: "account", sends: "nominal_account_id" },
     ),
     amountField("amount", "Amount", "How much?", schema.amount),
     textField(
@@ -150,18 +157,37 @@ function lineFields(kind: Kind, expensesOnly: boolean): ActionField[] {
       bankPaymentLineInputSchema.shape.narration,
       { required: kind === "payment", hint: "Describe it in 3 to 500 characters." },
     ),
-    choiceField("method", "Method", kind === "receipt" ? "How was it received?" : "How is it paid?", async () =>
-      (kind === "payment" ? paymentMethods : receiptMethods).map((value) => ({ label: methodLabels[value]!, value })),
-    ),
+    {
+      ...choiceField("method", "Method", kind === "receipt" ? "How was it received?" : "How is it paid?", async () =>
+        (kind === "payment" ? paymentMethods : receiptMethods).map((value) => ({ label: methodLabels[value]!, value })),
+      ),
+      sends: kind === "payment" ? "payment_method" : "receipt_method",
+    },
+    {
+      ...textField(
+        "reference",
+        "Reference",
+        kind === "payment"
+          ? "What is the reference, such as the cheque number, transfer ID or bill number?"
+          : "What is the reference, such as the cheque or transfer number?",
+        bankPaymentLineInputSchema.shape.external_reference,
+        { required: kind === "payment", hint: "Enter a reference of up to 128 characters." },
+      ),
+      sends: "external_reference",
+    },
     textField(
-      "reference",
-      "Reference",
+      "document_reference",
+      "Document reference",
       kind === "payment"
-        ? "What is the reference, such as the cheque number, transfer ID or bill number?"
-        : "What is the reference, such as the cheque or transfer number?",
+        ? "Is there a document reference, such as the supplier's invoice or bill number? Skip if none."
+        : "Is there a document reference, such as the invoice or remittance number? Skip if none.",
       bankPaymentLineInputSchema.shape.external_reference,
-      { required: kind === "payment", hint: "Enter a reference of up to 128 characters." },
+      { hint: "Enter a reference of up to 128 characters." },
     ),
+    dateField("document_date", "Line date", "What is the date on this line's document? Skip to use the posting date.", {
+      required: false,
+      skipped: "Same as the posting date",
+    }),
   ];
 }
 
@@ -173,6 +199,8 @@ function bankDefinition(kind: Kind, options: { expense?: boolean } = {}): Action
   return {
     id: expense ? "expense.create" : `bank-${kind}.create`,
     mode: "create",
+    // An expense is a bank payment: once saved, a payment's steps follow.
+    record: `bank-${kind}`,
     noun,
     label: expense ? "New expense (bank payment)" : `New bank ${kind}`,
     permissions,
@@ -194,6 +222,12 @@ function bankDefinition(kind: Kind, options: { expense?: boolean } = {}): Action
         { noun: "bank account" },
       ),
       dateField("posting_date", "Date", kind === "payment" ? "What is the payment date?" : "What is the receipt date?"),
+      dateField(
+        "value_date",
+        "Value date",
+        `What is the value date, when the bank ${kind === "payment" ? "pays it out" : "credits it"}? Skip if it is the same as the posting date.`,
+        { required: false, skipped: "Not set" },
+      ),
       {
         key: "lines",
         label: expense ? "Expenses" : "Lines",
@@ -204,7 +238,14 @@ function bankDefinition(kind: Kind, options: { expense?: boolean } = {}): Action
           max: 20,
           fields: lineFields(kind, expense),
           describe: (line) =>
-            [line.payer?.display, line.account?.display, line.amount?.display, line.narration?.display]
+            [
+              line.payer?.display,
+              line.account?.display,
+              line.amount?.display,
+              line.narration?.display,
+              line.document_reference ? `Document ${line.document_reference.display}` : undefined,
+              line.document_date ? `Dated ${line.document_date.display}` : undefined,
+            ]
               .filter(Boolean)
               .join(" · "),
         },
@@ -212,38 +253,69 @@ function bankDefinition(kind: Kind, options: { expense?: boolean } = {}): Action
           return { error: "" };
         },
       },
-      recordField(
-        "project_id",
-        "Project",
-        "That account needs a project. Which project is it for?",
-        (action, search) => workflow(action, kind, "project", search),
-        { applies: linesNeed("project"), noun: "project" },
-      ),
-      recordField(
-        "location_id",
-        "Location",
-        "That account needs a location. Which location is it for?",
-        (action, search) => workflow(action, kind, "location", search),
-        { applies: linesNeed("location"), noun: "location" },
-      ),
+      // The header project and location, which Banking copies to every line: optional, unless a line's account needs one.
+      ...(["project", "location"] as const).flatMap((dimension) => {
+        const label = dimension === "project" ? "Project" : "Location";
+        const find = (action: ActionContext, search: string) => workflow(action, kind, dimension, search);
+        return [
+          recordField(`${dimension}_id`, label, `Which ${dimension} is it for? Skip if none.`, find, {
+            applies: (scope) => !linesNeed(dimension)(scope),
+            noun: dimension,
+            required: false,
+            skipped: "None",
+          }),
+          recordField(
+            `${dimension}_needed`,
+            label,
+            `That account needs a ${dimension}. Which ${dimension} is it for?`,
+            find,
+            {
+              applies: linesNeed(dimension),
+              noun: dimension,
+              sends: `${dimension}_id`,
+            },
+          ),
+        ];
+      }),
     ],
+    form: {
+      schema: kind === "payment" ? createBankPaymentRequestSchema : createBankReceiptRequestSchema,
+      set: {
+        company_id: "The company in use.",
+        approver_user_id:
+          "Asked by the activate step (submit for approval), which offers the eligible approvers; a draft needs none.",
+        "lines.line_order": "The line's position.",
+        "lines.dimensions":
+          "Banking copies the header project and location to every line; accounts that need any other dimension are not offered.",
+      },
+    },
     totals: (values) => [{ field: "Total", value: `${currencyOf(values)} ${money(total(values))}`.trim() }],
     async execute(action, values, key) {
       const date = valueOf(values, "posting_date")!;
       const lines = linesOf(values, "lines");
+      // Only the question that applied counts: the optional one, or the one a line's account made required.
+      const dimension = (name: "project" | "location") =>
+        linesNeed(name)({ values }) ? values[`${name}_needed`] : values[`${name}_id`];
+      const project = dimension("project");
+      const location = dimension("location");
       const header = {
         company_id: action.company,
         bank_account_id: valueOf(values, "bank_account_id")!,
         posting_date: date,
-        ...(values.project_id ? { project_id: values.project_id.value } : {}),
-        ...(values.location_id ? { location_id: values.location_id.value } : {}),
+        ...(values.value_date ? { value_date: values.value_date.value } : {}),
+        ...(project ? { project_id: project.value } : {}),
+        ...(location ? { location_id: location.value } : {}),
       };
+      const lineDetails = (line: FieldValues) => ({
+        document_date: line.document_date?.value ?? date,
+        ...(line.document_reference ? { document_reference: line.document_reference.value } : {}),
+      });
       if (kind === "payment") {
         const input = createBankPaymentRequestSchema.parse({
           ...header,
           lines: lines.map((line, index) => ({
             line_order: index + 1,
-            document_date: date,
+            ...lineDetails(line),
             external_reference: line.reference!.value,
             payment_method: line.method!.value,
             nominal_account_id: line.account!.value,
@@ -258,7 +330,7 @@ function bankDefinition(kind: Kind, options: { expense?: boolean } = {}): Action
         ...header,
         lines: lines.map((line, index) => ({
           line_order: index + 1,
-          document_date: date,
+          ...lineDetails(line),
           payer_name: line.payer!.value,
           nominal_account_id: line.account!.value,
           receipt_method: line.method!.value,
@@ -285,6 +357,7 @@ function bankDefinition(kind: Kind, options: { expense?: boolean } = {}): Action
       };
     },
     expect: (values) => ({ total: total(values), lines: String(linesOf(values, "lines").length), state: "draft" }),
+    // Shown only when no step can be offered (for example, without permission to submit).
     nextStep: `Next step: open it in Banking, choose an approver and submit it for approval. It is posted to the ledger only after it is approved.`,
   };
 }

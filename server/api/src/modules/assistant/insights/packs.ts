@@ -127,6 +127,12 @@ export async function buildAdvicePack(
       const valuation = await sources.stock?.valuationSummary?.(context, company, asOf);
       const total = valuation?.rows[0];
       if (valuation && total) fact("Inventory value", money(cents(decimal(total.total, 8, true)), valuation.currency));
+      // D9 (I5): entries kept in another currency are listed apart, never added to the base value.
+      for (const other of valuation?.others ?? [])
+        fact(
+          `Stock entries kept in ${other.currency} (not converted or included above)`,
+          `${money(other.total, other.currency)} in ${other.count} movement${other.count === 1 ? "" : "s"}`,
+        );
       const low = (await sources.inventory?.belowLowStockLevel(context, company)) ?? [];
       fact("Products below their low-stock level", String(low.length));
       for (const product of low.slice(0, 5)) {

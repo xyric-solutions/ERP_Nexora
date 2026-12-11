@@ -10,9 +10,12 @@ import {
 } from "./answers.js";
 
 /**
- * The follow-up context for the next question in a conversation. Only an answer
- * about exactly one record can be followed up ("And its status?"); the context is
- * then the run of answered questions before it, up to the context limit. Turns are
+ * The follow-up context for the next question in a conversation. An answer about
+ * exactly one record can be followed up ("And its status?"); the context is then
+ * the run of answered questions before it, up to the context limit, and the record.
+ * An answer listing several records can be followed up by position ("Show me the
+ * first one"); the context is then that question alone, with no record (so is an
+ * answer that found none, such as an empty filtered list). Turns are
  * in order; an unanswered turn (pending, failed) ends the run.
  */
 export function assistantFollowUpContext(
@@ -21,7 +24,9 @@ export function assistantFollowUpContext(
   const answered = (answer: AssistantAnswer | string | undefined): answer is AssistantAnswer & { status: "answered" } =>
     typeof answer === "object" && answer.status === "answered";
   const last = turns.at(-1)?.answer;
-  if (!answered(last) || last.evidence.length !== 1) return {};
+  if (!answered(last)) return {};
+  // A list (or a count of none) is followed up by position, never by "it".
+  if (last.evidence.length !== 1) return { prior_questions: [turns.at(-1)!.question] };
   const prior: string[] = [];
   for (let index = turns.length - 1; index >= 0 && prior.length < assistantContextLimit; index--) {
     if (!answered(turns[index]!.answer)) break;
@@ -110,8 +115,11 @@ export type PostAssistantMessageRequest = z.infer<typeof postAssistantMessageReq
 export const assistantActionDecisionSchema = z.strictObject({ version: z.number().int().positive() });
 export type AssistantActionDecision = z.infer<typeof assistantActionDecisionSchema>;
 
-/** Details one edit form may hold: every detail of a document with its full set of lines. */
-export const assistantActionFormFieldLimit = 160;
+/**
+ * Details one edit form may hold: every detail of a document with its full set of lines
+ * (a bank receipt asks 8 details on each of up to 20 lines since every form field is asked, F8).
+ */
+export const assistantActionFormFieldLimit = 240;
 /** A detail of a pending action: "phone", or a line's detail such as "lines.0.quantity". */
 const actionFieldKey = z
   .string()

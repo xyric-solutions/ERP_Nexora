@@ -13,6 +13,7 @@ import {
   type AssistantAnswer,
   type AssistantConversation,
   type AssistantEvidence,
+  type AssistantTable,
 } from "@nexora/contracts";
 import { cn } from "cn";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -156,6 +157,64 @@ function EvidenceList({ evidence, label }: { evidence: readonly AssistantEvidenc
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Grouped figures: the first column names the group, the others are numbers. */
+function TotalsTable({ table }: { table: AssistantTable }) {
+  return (
+    <div className="overflow-x-auto rounded-md border border-border bg-card">
+      <table className="w-full border-collapse text-xs">
+        <caption className="px-2.5 pt-2 pb-1 text-start font-semibold">{table.caption}</caption>
+        <thead>
+          <tr className="border-b border-border">
+            {table.columns.map((column, index) => (
+              <th
+                key={column}
+                scope="col"
+                className={`px-2.5 py-1 font-medium whitespace-nowrap text-muted-foreground ${index ? "text-end" : "text-start"}`}
+              >
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={rowIndex} className="border-t border-border first:border-t-0">
+              {row.map((cell, index) =>
+                index ? (
+                  <td key={index} className="px-2.5 py-1 text-end whitespace-pre-line tabular-nums">
+                    {cell}
+                  </td>
+                ) : (
+                  <th key={index} scope="row" className="px-2.5 py-1 text-start font-normal">
+                    {cell}
+                  </th>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+        {table.total ? (
+          <tfoot>
+            <tr className="border-t-2 border-border font-semibold">
+              {table.total.map((cell, index) =>
+                index ? (
+                  <td key={index} className="px-2.5 py-1 text-end whitespace-pre-line tabular-nums">
+                    {cell}
+                  </td>
+                ) : (
+                  <th key={index} scope="row" className="px-2.5 py-1 text-start">
+                    {cell}
+                  </th>
+                ),
+              )}
+            </tr>
+          </tfoot>
+        ) : null}
+      </table>
+    </div>
   );
 }
 
@@ -387,8 +446,8 @@ function ActionCard({
               collecting: "Collecting details",
               awaiting_confirmation: "Waiting for your confirmation",
               executing: "Saving",
-              completed: "Saved",
-              failed: "Not saved",
+              completed: "Done",
+              failed: "Not done",
               cancelled: "Cancelled",
               expired: "Expired",
             }[action.state]
@@ -415,8 +474,25 @@ function ActionCard({
             </tr>
           </thead>
           <tbody>
-            {action.summary.map((row) => (
-              <tr key={row.field} className="border-t border-border first:border-t-0">
+            {action.summary.flatMap((row, index, rows) => [
+              // A heading where a new part of the record starts (such as "Record" and the step's details).
+              ...(row.section && row.section !== rows[index - 1]?.section
+                ? [
+                    <tr key={`section-${index}`}>
+                      <th
+                        scope="colgroup"
+                        colSpan={updating ? 3 : 2}
+                        className="pt-2 pb-0.5 text-start text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                      >
+                        {row.section}
+                      </th>
+                    </tr>,
+                  ]
+                : []),
+              <tr
+                key={`${row.section ?? ""}:${row.field}:${index}`}
+                className="border-t border-border first:border-t-0"
+              >
                 <th scope="row" className="py-1 pe-3 text-start font-normal text-muted-foreground">
                   {row.field}
                 </th>
@@ -425,8 +501,8 @@ function ActionCard({
                   {updating ? <span className="sr-only">changes to </span> : null}
                   {row.value}
                 </td>
-              </tr>
-            ))}
+              </tr>,
+            ])}
           </tbody>
         </table>
       ) : null}
@@ -464,6 +540,16 @@ function ActionCard({
           ) : null}
         </div>
       ) : null}
+      {interactive && action.state === "completed" && action.offers?.length ? (
+        // The next steps on the saved record; each starts its own request with a summary to confirm.
+        <div role="group" aria-label="Next steps" className="flex flex-wrap gap-2">
+          {action.offers.map((offer) => (
+            <Button key={offer.value} size="sm" variant="outline" type="button" onClick={() => onAsk(offer.value)}>
+              {offer.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {interactive && open && !editing ? (
         <div className="flex flex-wrap gap-2">
           {action.state === "collecting"
@@ -483,6 +569,11 @@ function ActionCard({
           {action.state === "collecting" && action.skippable ? (
             <Button size="sm" variant="outline" type="button" disabled={!live} onClick={() => onAsk("Skip")}>
               Skip
+            </Button>
+          ) : null}
+          {action.state === "collecting" && action.skip_rest ? (
+            <Button size="sm" variant="outline" type="button" disabled={!live} onClick={() => onAsk("Skip the rest")}>
+              Skip the rest
             </Button>
           ) : null}
           {action.state === "awaiting_confirmation" ? (
@@ -563,6 +654,18 @@ function TurnView({
           ) : answer.status === "help" ? (
             <>
               <RichText text={answer.message} />
+              {answer.choices?.length ? (
+                // "Which payments do you mean?": each choice asks the question again with that meaning.
+                <ul aria-label="Choose one" className="m-0 flex list-none flex-wrap gap-2 p-0">
+                  {answer.choices.map((choice) => (
+                    <li key={choice.value}>
+                      <Button size="sm" variant="outline" type="button" onClick={() => onAsk(choice.value)}>
+                        {choice.label}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {answer.links.length ? (
                 <ul aria-label="Open in Nexora" className="m-0 flex list-none flex-wrap gap-2 p-0">
                   {answer.links.map((link) => (
@@ -611,6 +714,7 @@ function TurnView({
           ) : (
             <>
               {answer.summary ? <p className="m-0">{answer.summary}</p> : null}
+              {answer.table ? <TotalsTable table={answer.table} /> : null}
               {answer.evidence.length ? <EvidenceList evidence={answer.evidence} label="Source records" /> : null}
               {answer.has_more ? (
                 <p className="m-0 text-muted-foreground">
@@ -978,8 +1082,8 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
         aria-label="Nexora AI Assistant"
         className="relative isolate grid min-h-[530px] min-w-0 grid-cols-[minmax(196px,24%)_minmax(0,1fr)] grid-rows-[auto_1fr] overflow-clip rounded-2xl border border-border bg-background font-sans text-body leading-[1.55] text-foreground @max-[580px]:min-h-0 @max-[580px]:grid-cols-1 @max-[580px]:grid-rows-[auto_auto_1fr]"
       >
-        <header className="col-start-2 row-start-1 flex min-h-[76px] items-center justify-between gap-4 border-b border-border bg-card px-6 py-[13px] @max-[580px]:col-start-1 @max-[580px]:min-h-[67px] @max-[580px]:px-[15px]">
-          <div className="min-w-0 wrap-anywhere">
+        <header className="col-start-2 row-start-1 flex min-h-[76px] items-center justify-between gap-4 border-b border-border bg-card px-6 py-[13px] @max-[580px]:col-start-1 @max-[580px]:min-h-[67px] @max-[580px]:px-[15px] @max-[580px]:flex-col @max-[580px]:items-start @max-[580px]:gap-2">
+          <div className="min-w-0 max-w-full wrap-anywhere">
             <h1 className="m-0 text-xl leading-tight font-semibold">AI Assistant</h1>
             {editing === "rename" ? (
               <form className="mt-1 flex flex-wrap items-center gap-2" onSubmit={rename}>
@@ -1021,7 +1125,19 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 @max-[580px]:w-full @max-[580px]:justify-start">
+            {activeId && !editing ? (
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                className="gap-1.5"
+                onClick={() => openConversation(null)}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                New chat
+              </Button>
+            ) : null}
             {active && !readOnly && !editing ? (
               <>
                 <Button

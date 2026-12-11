@@ -11,6 +11,8 @@ export interface ActionResult {
   /** The saved record (evidence) or why saving failed, in words. */
   evidence?: { source: string; record_id: string; label: string; detail: string };
   message: string;
+  /** The next steps offered on the record (submit, approve, post…). */
+  offers?: { label: string; value: string }[];
 }
 
 export interface PendingAction {
@@ -68,6 +70,8 @@ export interface ActionChange {
   values?: FieldValues;
   asking?: string | null;
   result?: ActionResult | null;
+  /** A fresh reading of the record a step acts on (when an unfinished step is resumed, F9). */
+  target?: ActionTarget;
 }
 
 /** Pending assistant actions in PostgreSQL, always scoped to the owner (tenant, company and user). */
@@ -176,7 +180,8 @@ export class SourceAssistantActionRepository {
   /** Applies a change at the expected version; undefined when the action has moved on since. */
   update(owner: ConversationOwner, current: PendingAction, change: ActionChange): Promise<PendingAction | undefined> {
     return this.run(owner, async (client) => {
-      const fields = { values: change.values ?? current.values, ...(current.target ? { target: current.target } : {}) };
+      const target = change.target ?? current.target;
+      const fields = { values: change.values ?? current.values, ...(target ? { target } : {}) };
       const row = (
         await client.query<Row>(
           `update assistant_pending_action
@@ -215,6 +220,67 @@ export class SourceAssistantActionRepository {
             where ${owned} and id=$4 and version=$5 and state='awaiting_confirmation' and expires_at>=now()
             returning ${columns}`,
           [owner.tenantId, owner.companyId, owner.userId, id, version],
+        )
+      ).rows[0];
+      return row && pending(row);
+    });
+  }
+
+  /**
+   * The owner's requests about one record (F9): steps taken on it and the request that
+   * created it, newest first, in any conversation and any state.
+   */
+  onRecord(owner: ConversationOwner, recordId: string): Promise<PendingAction[]> {
+    return this.run(owner, async (client) => {
+      await this.expire(client, owner);
+      const rows = await client.query<Row>(
+        `select ${columns} from assistant_pending_action
+          where ${owned} and (target_id=$4 or result->'evidence'->>'record_id'=$4)
+          order by updated_at desc limit 20`,
+        [owner.tenantId, owner.companyId, owner.userId, recordId],
+      );
+      return rows.rows.map(pending);
+    });
+  }
+
+  /**
+   * Moves an unfinished request into this conversation, to carry on with it here (F9);
+   * anything the conversation left unfinished is cancelled. Undefined when the request
+   * has moved on since it was read.
+   */
+  adopt(
+    owner: ConversationOwner,
+    current: PendingAction,
+    conversationId: string,
+    target?: ActionTarget,
+  ): Promise<PendingAction | undefined> {
+    return this.run(owner, async (client) => {
+      await client.query(
+        `update assistant_pending_action set state='cancelled',version=version+1,updated_at=now()
+          where ${owned} and conversation_id=$4 and id<>$5 and state in ('collecting','awaiting_confirmation')`,
+        [owner.tenantId, owner.companyId, owner.userId, conversationId, current.id],
+      );
+      const fields = {
+        values: current.values,
+        ...((target ?? current.target) ? { target: target ?? current.target } : {}),
+      };
+      const row = (
+        await client.query<Row>(
+          `update assistant_pending_action
+              set conversation_id=$6,fields=$7,message_sequence=null,version=version+1,updated_at=now(),
+                  expires_at=now()+make_interval(mins => $8)
+            where ${owned} and id=$4 and version=$5 and state in ('collecting','awaiting_confirmation')
+            returning ${columns}`,
+          [
+            owner.tenantId,
+            owner.companyId,
+            owner.userId,
+            current.id,
+            current.version,
+            conversationId,
+            fields,
+            actionLifetimeMinutes,
+          ],
         )
       ).rows[0];
       return row && pending(row);

@@ -33,6 +33,10 @@ import {
 import type { Pool, PoolClient } from "pg";
 import type { ReferenceMasterContext } from "../master-data/source-repository.js";
 import { companyAuthoritySql as companyAuthority } from "../security/company-authority.js";
+import { groupedTotals, totalsFilters, type AssistantTotalsQuery } from "../shared/assistant-totals.js";
+
+/** How the assistant can group fuel entries (F4); never by driver, whose data stays private. */
+export type FuelTotalsGroup = "none" | "vehicle" | "month" | "document";
 
 /*
  * Fleet (meeting 16 Nov 2026): vehicles and their tools, drivers taken from HR employees,
@@ -791,6 +795,32 @@ export class SourceFleetRepository {
         scope,
         (row) => row.code,
       );
+    });
+  }
+
+  /**
+   * Fuel entries grouped for the Nexora assistant (F4): amount (in the base currency)
+   * and litres, by entry date. Read-only; drivers are never named.
+   */
+  assistantFuelTotals(context: FleetContext, query: AssistantTotalsQuery<FuelTotalsGroup>) {
+    return this.transaction(context, query.company_id, "fleet.fuel.read", false, async (client) => {
+      // The company's base currency is read under the user's company access.
+      await client.query("select set_config('nexora.user_id',$1,true)", [context.actor.userId]);
+      const values: unknown[] = [context.tenantId, query.company_id];
+      const where = totalsFilters(values, query, "f", "entry_date", null);
+      const [key, label, code, record] = {
+        none: ["'all'", "'All'", "null", "null"],
+        vehicle: ["f.vehicle_id", "v.registration_no||' · '||v.make_model", "v.registration_no", "f.vehicle_id"],
+        month: ["to_char(f.entry_date,'YYYY-MM')", "to_char(f.entry_date,'YYYY-MM')", "null", "null"],
+        document: ["f.id", "f.code", "f.code", "f.id"],
+      }[query.group_by];
+      const lines = `select ${key}::text as key,${label}::text as label,${code}::text as code,${record}::text as record_id,
+           f.id as doc,p.base_currency as currency,p.base_currency,f.amount,f.amount as base,f.litres as quantity
+        from fleet_fuel_entry f
+        join fleet_vehicle v on v.tenant_id=f.tenant_id and v.company_id=f.company_id and v.id=f.vehicle_id
+        left join company_currency_profile p on p.tenant_id=f.tenant_id and p.company_id=f.company_id and p.status='active'
+        where ${where}`;
+      return groupedTotals(client, lines, values, query.order, query.limit);
     });
   }
 

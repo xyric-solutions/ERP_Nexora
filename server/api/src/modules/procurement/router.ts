@@ -30,7 +30,7 @@ export type ProcurementRepository = Pick<
   | "supplierSummary"
   | "saveSupplier"
 > &
-  Partial<Pick<SourceProcurementRepository, "count">>;
+  Partial<Pick<SourceProcurementRepository, "count" | "countSuppliers" | "assistantTotals">>;
 const identity = z.string().trim().min(1).max(128);
 const companyQuery = z.strictObject({ company_id: identity });
 export function createProcurementRouter(

@@ -94,6 +94,8 @@ describe("Nexora assistant API", () => {
       { kind: "report", report: "financial-position" },
     ],
     ["Which budgets have exceeded their allocated amounts?", { kind: "report", report: "budget-spend" }],
+    ["Budget vs actual for finance", { kind: "report", report: "budget-spend" }],
+    ["Show actuals against budget", { kind: "report", report: "budget-spend" }],
     ["What is the total value of our fixed assets?", { kind: "report", report: "fixed-asset-value" }],
     ["How many employees are registered?", { kind: "registered-employees" }],
     ["What is the total inventory value?", { kind: "report", report: "inventory-value" }],
@@ -148,7 +150,7 @@ describe("Nexora assistant API", () => {
     const { ask } = testApi();
     expect((await ask("Can you list approved sales orders?")).body).toMatchObject({
       status: "answered",
-      summary: "2 matching sales orders in this company.",
+      summary: "2 matching sales orders in this company (status: approved), newest document date first.",
       evidence: [{ label: "SO-0329" }, { label: "SO-032" }],
     });
     expect((await ask("How many sales orders do we have?")).body.summary).toBe("2 sales orders in this company.");
@@ -193,7 +195,14 @@ describe("Nexora assistant API", () => {
       source: "bank-receipt",
       noun: "bank receipts",
     });
-    expect(parseAssistantQuestion("Show me all my goods receipts.")).toBeNull();
+    // Other documents cannot be listed by who created them: the answer covers the company and says so.
+    expect(parseAssistantQuestion("Show me all my goods receipts.")).toEqual({
+      kind: "directory",
+      action: "list",
+      source: "goods-receipt",
+      noun: "goods receipts",
+      ownNotListed: true,
+    });
   });
   it("uses a repository total for an unfiltered count and never guesses a filtered count", async () => {
     const { ask, list } = testApi();
@@ -212,7 +221,7 @@ describe("Nexora assistant API", () => {
     list.mockResolvedValue({ items: [order], total: 586 });
     expect((await ask("Count approved sales orders.")).body).toMatchObject({
       status: "answered",
-      summary: "586 matching sales orders in this company.",
+      summary: "586 matching sales orders in this company (status: approved).",
       has_more: true,
     });
     expect(list).toHaveBeenLastCalledWith(
@@ -222,7 +231,7 @@ describe("Nexora assistant API", () => {
     );
     list.mockResolvedValue({ items: [order], total: 107 });
     expect((await ask("How many sales invoices dated between 2026-01-01 and 2026-03-31?")).body).toMatchObject({
-      summary: "107 matching sales invoices in this company.",
+      summary: "107 matching sales invoices in this company (dated 2026-01-01 to 2026-03-31).",
     });
     expect(list).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -236,6 +245,18 @@ describe("Nexora assistant API", () => {
       expect.objectContaining({ state: "submitted" }),
       undefined,
     );
+    // A status sales orders never have is said so, with the ones they can have, never answered as zero (F5).
+    const calls = list.mock.calls.length;
+    expect((await ask("How many posted sales orders are there?")).body).toEqual({
+      status: "answered",
+      summary:
+        'Sales orders don\'t have the status "posted". They can be: draft, pending approval, approved, rejected, cancelled.',
+      evidence: [],
+      has_more: false,
+    });
+    expect(list.mock.calls.length).toBe(calls);
+    await ask("How many rejected sales orders are there?");
+    expect(list).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ state: "rejected" }), undefined);
   });
   it("uses the actual reference family to disambiguate common document names", () => {
     expect(parseAssistantQuestion("How much was payment PAY-012?")).toMatchObject({

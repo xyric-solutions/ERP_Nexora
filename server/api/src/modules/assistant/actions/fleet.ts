@@ -6,8 +6,6 @@ import {
   fleetLookupQuerySchema,
   fleetMaintenanceInputSchema,
   fleetVehicleInputSchema,
-  productLookupQuerySchema,
-  warehouseInputSchema,
 } from "@nexora/contracts";
 import type { z } from "zod";
 import {
@@ -30,7 +28,7 @@ import {
 } from "./fields.js";
 
 /**
- * Fleet records and warehouses (assistant plan, Phase 7, wave D). None of these has
+ * Fleet records (assistant plan, Phase 7, wave D; warehouses moved to inventory-masters.ts in Phase FL, D21). None of these has
  * an approval step: they are in use as soon as they are saved, and fuel and
  * maintenance entries cannot be edited afterwards, so the summary says so first.
  */
@@ -101,6 +99,7 @@ function measureField(
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const vehicleField = recordField("vehicle", "Vehicle", "Which vehicle? Type its registration number.", vehicles, {
   noun: "vehicle in use",
+  sends: "vehicle_id",
 });
 const money2 = fleetFuelEntryInputSchema.shape.rate;
 
@@ -109,6 +108,8 @@ const money2 = fleetFuelEntryInputSchema.shape.rate;
 export const vehicleCreate: ActionDefinition = {
   id: "fleet-vehicle.create",
   mode: "create",
+  // Phase FL (FL2): its steps (workshop, driver, tools) are offered once it is saved.
+  record: "fleet-vehicle",
   noun: "vehicle",
   label: "New vehicle",
   permissions: ["fleet.vehicle.create", "fleet.vehicle.read"],
@@ -155,7 +156,26 @@ export const vehicleCreate: ActionDefinition = {
       fleetVehicleInputSchema.shape.opening_odometer,
       "km",
     ),
+    textField(
+      "asset_number",
+      "Asset number",
+      "What is its fixed-asset number, if it has one? Skip if none.",
+      fleetVehicleInputSchema.shape.asset_number,
+      { hint: "Enter up to 40 characters." },
+    ),
+    textField("notes", "Notes", "Any notes? Skip if none.", fleetVehicleInputSchema.shape.notes, {
+      hint: "Enter up to 2,000 characters.",
+    }),
   ],
+  form: {
+    schema: fleetVehicleInputSchema,
+    set: {
+      company_id: "The company in use.",
+      status: "Active, as the screen starts it; a vehicle can be retired on the screen.",
+      expected_version: "Only for changes to an existing vehicle.",
+    },
+    later: { current_driver_id: "Phase FL: assigning a driver (a person, so the choice stays local)." },
+  },
   async execute(action, values, key) {
     const input = fleetVehicleInputSchema.parse({
       company_id: action.company,
@@ -165,6 +185,8 @@ export const vehicleCreate: ActionDefinition = {
       ownership: valueOf(values, "ownership"),
       fuel_type: valueOf(values, "fuel_type"),
       opening_odometer: valueOf(values, "opening_odometer"),
+      ...(values.asset_number ? { asset_number: values.asset_number.value } : {}),
+      ...(values.notes ? { notes: values.notes.value } : {}),
     });
     return (await action.sources.fleet!.saveVehicle(action.context, null, input, key, randomUUID())).record;
   },
@@ -178,7 +200,13 @@ export const vehicleCreate: ActionDefinition = {
         label: vehicle.code,
         detail: `${capital(vehicle.status)} · ${vehicle.registration_no} · ${vehicle.make_model}`,
       },
-      facts: { registration: vehicle.registration_no, odometer: vehicle.opening_odometer },
+      facts: {
+        registration: vehicle.registration_no,
+        odometer: vehicle.opening_odometer,
+        state: vehicle.status,
+        driver: vehicle.current_driver_id ?? "",
+        tools: String(vehicle.tool_count),
+      },
     };
   },
   expect: (values) => ({
@@ -194,6 +222,7 @@ export const vehicleCreate: ActionDefinition = {
 export const driverCreate: ActionDefinition = {
   id: "fleet-driver.create",
   mode: "create",
+  record: "fleet-driver",
   noun: "driver",
   label: "New driver",
   permissions: ["fleet.driver.create", "fleet.driver.read"],
@@ -237,7 +266,18 @@ export const driverCreate: ActionDefinition = {
       },
     },
     dateField("licence_expires_on", "Licence expires", "When does the licence expire?"),
+    textField("notes", "Notes", "Any notes? Skip if none.", fleetDriverInputSchema.shape.notes, {
+      hint: "Enter up to 1,000 characters.",
+    }),
   ],
+  form: {
+    schema: fleetDriverInputSchema,
+    set: {
+      company_id: "The company in use.",
+      status: "Active, as the screen starts it.",
+      expected_version: "Only for changes to an existing driver.",
+    },
+  },
   async execute(action, values, key) {
     const input = fleetDriverInputSchema.parse({
       company_id: action.company,
@@ -245,6 +285,7 @@ export const driverCreate: ActionDefinition = {
       licence_number: valueOf(values, "licence_number"),
       licence_class: valueOf(values, "licence_class"),
       licence_expires_on: valueOf(values, "licence_expires_on"),
+      ...(values.notes ? { notes: values.notes.value } : {}),
     });
     return (await action.sources.fleet!.saveDriver(action.context, null, input, key, randomUUID())).record;
   },
@@ -258,7 +299,7 @@ export const driverCreate: ActionDefinition = {
         label: driver.code,
         detail: `${capital(driver.status)} · ${driver.employee_name} · ${driver.licence_class}`,
       },
-      facts: { employee: driver.employee_id, licence: driver.licence_number },
+      facts: { employee: driver.employee_id, licence: driver.licence_number, state: driver.status },
     };
   },
   expect: (values) => ({ employee: valueOf(values, "employee_id")!, licence: valueOf(values, "licence_number")! }),
@@ -312,7 +353,15 @@ export const fuelCreate: ActionDefinition = {
         applies: (scope) => Boolean(scope.values.supplier_id),
       },
     ),
+    textField("notes", "Notes", "Any notes? Skip if none.", fleetFuelEntryInputSchema.shape.notes, {
+      hint: "Enter up to 1,000 characters.",
+    }),
   ],
+  form: {
+    schema: fleetFuelEntryInputSchema,
+    set: { company_id: "The company in use." },
+    later: { driver_id: "Phase FL: the driver who filled it (a person, so the choice stays local)." },
+  },
   totals: (values) => [{ field: "Amount", value: money(fuelAmount(values)) }],
   async execute(action, values, key) {
     const input = fleetFuelEntryInputSchema.parse({
@@ -324,6 +373,7 @@ export const fuelCreate: ActionDefinition = {
       rate: valueOf(values, "rate"),
       ...(values.supplier_id ? { supplier_id: values.supplier_id.value } : {}),
       ...(values.supplier_invoice_ref ? { supplier_invoice_ref: values.supplier_invoice_ref.value } : {}),
+      ...(values.notes ? { notes: values.notes.value } : {}),
     });
     return (await action.sources.fleet!.createFuel(action.context, input, key, randomUUID())).record;
   },
@@ -364,6 +414,14 @@ export const maintenanceCreate: ActionDefinition = {
   fields: [
     vehicleField,
     dateField("entry_date", "Date", "When was the work done?", { notFuture: true }),
+    measureField(
+      "odometer",
+      "Odometer",
+      "What did the odometer read when the work was done? Skip if not noted.",
+      fleetVehicleInputSchema.shape.opening_odometer,
+      "km",
+      { required: false },
+    ),
     textField(
       "work_description",
       "Work done",
@@ -407,6 +465,7 @@ export const maintenanceCreate: ActionDefinition = {
       ? "Enter the labour or parts cost; they can't both be zero."
       : undefined;
   },
+  form: { schema: fleetMaintenanceInputSchema, set: { company_id: "The company in use." } },
   totals: (values) => [{ field: "Total", value: money(maintenanceTotal(values)) }],
   async execute(action, values, key) {
     const external = valueOf(values, "is_external") === "true";
@@ -415,6 +474,7 @@ export const maintenanceCreate: ActionDefinition = {
       vehicle_id: valueOf(values, "vehicle")!,
       entry_date: valueOf(values, "entry_date")!,
       work_description: valueOf(values, "work_description")!,
+      ...(values.odometer ? { odometer: values.odometer.value } : {}),
       labour_amount: valueOf(values, "labour_amount") ?? "0",
       parts_amount: valueOf(values, "parts_amount") ?? "0",
       is_external: external,
@@ -440,81 +500,4 @@ export const maintenanceCreate: ActionDefinition = {
   notice: "Maintenance entries can't be edited after they are saved.",
 };
 
-// ——— Warehouses (contact details are personal data: never sent to Gemini) ———
-
-const warehouseShape = warehouseInputSchema.shape;
-
-export const warehouseCreate: ActionDefinition = {
-  id: "warehouse.create",
-  mode: "create",
-  noun: "warehouse",
-  label: "New warehouse",
-  permissions: ["inventory.bin.create", "inventory.bin.read"],
-  private: true,
-  available: (sources) => Boolean(sources.warehouses),
-  fields: [
-    textField("name", "Name", "What is the warehouse called?", warehouseShape.name, { required: true }),
-    recordField(
-      "location_id",
-      "Location",
-      "Which location is it at? Skip to set it later.",
-      async (action, search) =>
-        (
-          await action.sources.warehouses!.lookups(
-            action.context,
-            productLookupQuerySchema.parse({
-              company_id: action.company,
-              kind: "location",
-              surface: "warehouses",
-              search,
-              limit: 25,
-            }),
-          )
-        ).items.map((location) => ({
-          value: location.id,
-          code: location.code,
-          name: location.name,
-          label: `${location.code} · ${location.name}`,
-        })),
-      { noun: "location", required: false },
-    ),
-    textField("address", "Address", "What is its address? Skip if you'd rather not.", warehouseShape.address),
-    textField("contact_name", "Contact", "Who is the contact person there? Skip if none.", warehouseShape.contact_name),
-    textField("phone", "Phone", "What is its phone number? Skip if none.", warehouseShape.phone),
-  ],
-  async execute(action, values, key) {
-    const optional = (field: string) => (values[field] ? { [field]: values[field]!.value } : {});
-    const input = warehouseInputSchema.parse({
-      company_id: action.company,
-      name: valueOf(values, "name"),
-      ...optional("location_id"),
-      ...optional("address"),
-      ...optional("contact_name"),
-      ...optional("phone"),
-    });
-    return (await action.sources.warehouses!.saveWarehouse(action.context, null, input, key, randomUUID())).record;
-  },
-  async readBack(action, id): Promise<ReadBack> {
-    const warehouse = await action.sources.warehouses!.getWarehouse(action.context, action.company, id);
-    return {
-      name: warehouse.name,
-      evidence: {
-        source: "warehouse",
-        record_id: warehouse.id,
-        label: warehouse.code,
-        detail: `${capital(warehouse.status)} · ${warehouse.name}${warehouse.location_name ? ` · ${warehouse.location_name}` : ""}`,
-      },
-      facts: { name: warehouse.name, status: warehouse.status },
-    };
-  },
-  expect: (values) => ({ name: valueOf(values, "name")!, status: "active" }),
-  notice: "There is no approval step: the warehouse can receive stock as soon as it is saved.",
-};
-
-export const fleetActions: readonly ActionDefinition[] = [
-  vehicleCreate,
-  driverCreate,
-  fuelCreate,
-  maintenanceCreate,
-  warehouseCreate,
-];
+export const fleetActions: readonly ActionDefinition[] = [vehicleCreate, driverCreate, fuelCreate, maintenanceCreate];

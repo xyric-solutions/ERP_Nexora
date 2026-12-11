@@ -113,6 +113,8 @@ describe("manual journal from a conversation", () => {
         currency: "PKR",
         total: sum(saved!.lines.map((line) => line.debit ?? "0")),
         lines: saved!.lines,
+        events: [],
+        capabilities: { submit: true, update: true, delete_draft: true },
       })),
     };
     return { journals, sources: { journals } as unknown as ActionSources };
@@ -236,7 +238,12 @@ describe("expense from a conversation", () => {
     const { runtime, reply } = runtimeWith(sources);
     const started = action(await startAction(runtime, actionDefinition("expense.create")!, {}));
     expect(started.choices).toEqual([{ label: "Operating Bank (PKR)", value: "bank-1" }]);
-    const account = await reply("Operating Bank (PKR)", "today");
+    // F8: the value date is asked (optional) after the posting date.
+    expect(await reply("Operating Bank (PKR)", "today")).toMatchObject({
+      prompt: expect.stringMatching(/^What is the value date/),
+      skippable: true,
+    });
+    const account = await reply("skip");
     expect(account.choices?.map((choice) => choice.label)).toEqual(["6001 · Office rent", "6002 · Site costs"]);
     expect(payments.listNominalAccounts).toHaveBeenCalledWith(
       expect.anything(),
@@ -244,16 +251,29 @@ describe("expense from a conversation", () => {
     );
     expect((await reply("sales")).note).toMatch(/^I couldn't find an account matching "sales"\./);
     expect((await reply("skip")).note).toMatch(/^An account is needed here\./);
-    await reply("site", "PKR 12,500.50", "Cement delivery", "Cheque", "CHQ-1001");
+    // Each line's document reference and date are asked; "Skip the rest" leaves both empty.
+    expect(await reply("site", "PKR 12,500.50", "Cement delivery", "Cheque", "CHQ-1001")).toMatchObject({
+      prompt: expect.stringMatching(/^Expense line 1: Is there a document reference/),
+      skippable: true,
+      skip_rest: true,
+    });
+    expect((await reply("Skip the rest")).prompt).toBe("Add another expense line, or is that all?");
     const project = await reply("That's all");
     expect(project.prompt).toBe("That account needs a project. Which project is it for?");
     expect(project.choices).toEqual([{ label: "PRJ-001 · Lahore build", value: "prj-1" }]);
-    const review = await reply("PRJ-001");
+    // The location stays optional: the account doesn't need one.
+    expect(await reply("PRJ-001")).toMatchObject({
+      prompt: "Which location is it for? Skip if none.",
+      skippable: true,
+    });
+    const review = await reply("skip");
     expect(review.summary).toEqual([
       { field: "Bank account", value: "Operating Bank (PKR)" },
       { field: "Date", value: "2 Dec 2026" },
+      { field: "Value date", value: "Not set" },
       { field: "Expense line 1", value: "6002 · Site costs · 12,500.50 · Cement delivery" },
       { field: "Project", value: "PRJ-001 · Lahore build" },
+      { field: "Location", value: "None" },
       { field: "Total", value: "PKR 12,500.50" },
     ]);
     const done = await reply("yes");
@@ -275,6 +295,69 @@ describe("expense from a conversation", () => {
             nominal_account_id: "exp-site",
             narration: "Cement delivery",
             amount: "12500.50",
+            dimensions: {},
+          },
+        ],
+      },
+      expect.stringMatching(/^assistant-action-/),
+      expect.any(String),
+    );
+  });
+
+  it("asks every field of the bank payment form (U2): value date, header project and location, each line's document reference and date", async () => {
+    const { payments, sources } = paymentSources();
+    payments.workflowOptions.mockImplementation(async (_context: unknown, query: { kind: string }) => ({
+      items:
+        query.kind === "location"
+          ? [{ id: "loc-1", code: "LOC-001", name: "Head office", eligible: true }]
+          : [{ id: "prj-1", code: "PRJ-001", name: "Lahore build", eligible: true }],
+    }));
+    const { runtime, reply } = runtimeWith(sources);
+    await startAction(runtime, actionDefinition("bank-payment.create")!, {});
+    await reply("Operating Bank (PKR)", "today", "3 Dec 2026", "6001", "5,000", "December rent", "Bank transfer");
+    expect((await reply("TRF-778")).prompt).toMatch(/^Line 1: Is there a document reference/);
+    expect(await reply("INV-2026-114")).toMatchObject({
+      prompt: "Line 1: What is the date on this line's document? Skip to use the posting date.",
+      skippable: true,
+    });
+    await reply("1 Dec 2026", "That's all");
+    // The account needs no project, so the header project and location are optional questions.
+    const location = await reply("PRJ-001");
+    expect(location).toMatchObject({ prompt: "Which location is it for? Skip if none.", skippable: true });
+    expect(location.choices).toEqual([{ label: "LOC-001 · Head office", value: "loc-1" }]);
+    const review = await reply("LOC-001");
+    expect(review.summary).toEqual([
+      { field: "Bank account", value: "Operating Bank (PKR)" },
+      { field: "Date", value: "2 Dec 2026" },
+      { field: "Value date", value: "3 Dec 2026" },
+      {
+        field: "Line 1",
+        value: "6001 · Office rent · 5,000 · December rent · Document INV-2026-114 · Dated 1 Dec 2026",
+      },
+      { field: "Project", value: "PRJ-001 · Lahore build" },
+      { field: "Location", value: "LOC-001 · Head office" },
+      { field: "Total", value: "PKR 5,000" },
+    ]);
+    expect((await reply("yes")).state).toBe("completed");
+    expect(payments.create).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        company_id: company,
+        bank_account_id: "bank-1",
+        posting_date: "2026-12-02",
+        value_date: "2026-12-03",
+        project_id: "prj-1",
+        location_id: "loc-1",
+        lines: [
+          {
+            line_order: 1,
+            document_date: "2026-12-01",
+            document_reference: "INV-2026-114",
+            external_reference: "TRF-778",
+            payment_method: "bank_transfer",
+            nominal_account_id: "exp-rent",
+            narration: "December rent",
+            amount: "5000",
             dimensions: {},
           },
         ],
@@ -353,14 +436,22 @@ describe("sales invoice from a conversation", () => {
     const currency = await reply("CUS-001", "today");
     // The customer's usual currency comes first.
     expect(currency.choices?.map((choice) => choice.label)).toEqual(["PKR", "USD"]);
-    const price = await reply("PKR", "PRJ-001", "LOC-001", "skip", "PRD-001", "2");
+    // F8/S3: warehouse and reference (skipped here), then payment terms; skipped, the due date is asked.
+    expect((await reply("PKR", "PRJ-001", "LOC-001", "skip", "skip")).prompt).toMatch(/^Which payment terms?/);
+    expect((await reply("skip")).prompt).toBe("When is it due? Skip to use the customer's payment terms.");
+    const price = await reply("skip", "PRD-001", "2");
     expect(price.choices).toEqual([{ label: "1,500", value: "1500.00000000" }]);
-    const review = await reply("1,500", "TAX-001", "That's all");
+    // A line discount (skipped), the tax, then the document discount; taxed items need no untaxed reason.
+    expect((await reply("1,500", "skip", "TAX-001", "That's all")).prompt).toMatch(
+      /^Any discount on the whole document/,
+    );
+    expect((await reply("skip")).prompt).toBe("Any notes for the document? Skip if none.");
+    const review = await reply("skip");
     expect(review.summary).toContainEqual({ field: "Item 1", value: "LED panel · 2 × 1,500 · TAX-001 · GST (18%)" });
     expect(review.summary).toContainEqual({ field: "Total before tax", value: "PKR 3,000" });
     const done = await reply("go ahead");
     expect(done.message).toBe(
-      "Created sales invoice INV-001 for Lahore Traders (draft, PKR 3,540). Before it can go ahead: Choose a manual due date or review the customer's financial payment terms. Next step: review it in Sales and approve it when it is ready.",
+      "Created sales invoice INV-001 for Lahore Traders (draft, PKR 3,540). Before it can go ahead: Choose a manual due date or review the customer's financial payment terms. Next step: whoever created it confirms it in Sales when it is ready.",
     );
     expect(sales.save).toHaveBeenCalledWith(
       expect.anything(),

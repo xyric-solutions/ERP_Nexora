@@ -36,7 +36,8 @@ export type RecordField =
   | "description"
   | "reference"
   | "source_document"
-  | "balance";
+  | "balance"
+  | "sale_price";
 
 export type Entity = { names: readonly string[]; prefixes: readonly string[]; fields: readonly RecordField[] };
 const documentFields = [
@@ -88,8 +89,17 @@ const entities = {
   },
   customer: { names: ["customer"], prefixes: ["cus", "cust", "ar"], fields: [...masterFields, "currency"] },
   supplier: { names: ["supplier", "vendor"], prefixes: ["sup"], fields: [...masterFields, "risk"] },
-  product: { names: ["product", "item"], prefixes: ["prd"], fields: ["name", "status", "on_hand", "low_stock"] },
+  product: {
+    names: ["product", "item"],
+    prefixes: ["prd"],
+    fields: ["name", "status", "on_hand", "low_stock", "sale_price", "cost", "currency"],
+  },
   warehouse: { names: ["warehouse"], prefixes: ["wh"], fields: ["name", "status", "location"] },
+  "stock-transfer": {
+    names: ["stock transfer", "inventory transfer", "warehouse transfer"],
+    prefixes: ["st"],
+    fields: ["status", "date", "reference", "location", "quantity"],
+  },
   "stock-movement": { names: ["stock movement"], prefixes: ["stk"], fields: ["status", "date", "type"] },
   "bank-account": {
     names: ["bank account", "cash account"],
@@ -103,6 +113,21 @@ const entities = {
     fields: [...moneyFields, "bank_account", "payer"],
   },
   "bank-transfer": { names: ["bank transfer"], prefixes: ["bt"], fields: moneyFields },
+  "bank-revaluation": {
+    names: ["bank revaluation", "revaluation", "fx revaluation"],
+    prefixes: ["brv"],
+    fields: moneyFields,
+  },
+  "bank-reconciliation": {
+    names: ["bank reconciliation", "reconciliation", "bank rec"],
+    prefixes: [],
+    fields: ["status", "bank_account", "balance", "total", "date"],
+  },
+  "bank-statement-import": {
+    names: ["bank statement import", "statement import", "bank statement", "imported statement"],
+    prefixes: [],
+    fields: ["status", "bank_account", "total", "date"],
+  },
   employee: {
     names: ["employee", "staff member"],
     prefixes: ["emp"],
@@ -167,12 +192,88 @@ const entities = {
   },
   project: { names: ["reporting project", "project"], prefixes: ["prj"], fields: ["name", "status"] },
   location: { names: ["reporting location", "location", "city"], prefixes: ["loc", "cty"], fields: ["name", "status"] },
-  // Drafts are cited only by actions (an employee draft has no record page until approved).
-} as const satisfies Record<Exclude<AssistantEvidence["source"], "employee-draft">, Entity>;
+  // Drafts are cited only by actions (an employee draft has no record page until approved), and so
+  // are HR's masters and organisation units (Phase H, H4).
+} as const satisfies Record<Exclude<AssistantEvidence["source"], "employee-draft" | ActionOnlySource>, Entity>;
+type ActionOnlySource =
+  // S5: customer receipts are read by the assistant's own receipt questions.
+  | "customer-receipt"
+  // Phase A (A1): exchange rates and fiscal periods are read by the accounting questions.
+  | "exchange-rate"
+  | "fiscal-period"
+  // A3: recurring journal templates, read by the accounting questions and their actions.
+  | "recurring-journal"
+  | "account-category"
+  | "account-section"
+  // A5: Finance's offsets, revaluations and reversals, read by the operation questions.
+  | "subledger-operation"
+  // Phase FA (FA1): depreciation runs and asset categories, read by the asset questions.
+  | "asset-depreciation-run"
+  | "asset-category"
+  // Phase I: categories and units are cited by their actions.
+  | "product-category"
+  | "unit"
+  | "hr-designation"
+  | "hr-job-grade"
+  | "hr-job"
+  | "hr-cost-centre"
+  | "hr-work-location"
+  | "hr-organization-unit"
+  | "hr-requisition"
+  | "hr-job-opening"
+  | "hr-candidate"
+  | "hr-application"
+  | "hr-offer"
+  | "hr-attendance-correction"
+  | "hr-overtime"
+  | "hr-attendance-period"
+  | "hr-shift"
+  | "hr-shift-allocation"
+  | "hr-leave-request"
+  | "hr-leave-type"
+  | "hr-leave-balance"
+  | "hr-pay-component"
+  | "hr-salary-structure"
+  | "hr-payroll-adjustment"
+  | "hr-loan"
+  | "hr-payroll-run"
+  | "hr-payroll-journal"
+  | "hr-payroll-payment"
+  | "hr-payslip"
+  | "hr-onboarding"
+  | "hr-probation"
+  | "hr-resignation"
+  | "hr-termination"
+  | "hr-clearance";
 
 export type RecordSource = keyof typeof entities;
 /** Each record source with its names (the first is its display name), code prefixes and readable fields. */
 export const assistantEntities: Readonly<Record<RecordSource, Entity>> = entities;
+const documentTotals = [
+  "sales-order",
+  "sales-invoice",
+  "quotation",
+  "sales-delivery",
+  "sales-return",
+  "sales-credit",
+  "recurring-bill",
+  "purchase-order",
+  "purchase-request",
+  "purchase-quotation",
+  "goods-receipt",
+  "supplier-bill",
+  "supplier-payment",
+  "multi-supplier-payment",
+] as const satisfies readonly RecordSource[];
+/** The number fields each source's records can be ranked by ("top 5 products by price"). */
+export const rankFields: Readonly<Partial<Record<RecordSource, readonly RecordField[]>>> = {
+  product: ["sale_price", "cost", "on_hand"],
+  "bank-account": ["balance"],
+  ...Object.fromEntries(documentTotals.map((source) => [source, ["total"]])),
+};
+export function canRank(source: RecordSource, field: RecordField) {
+  return rankFields[source]?.includes(field) ?? false;
+}
 export type RecordQuestion = {
   kind: "record";
   source: RecordSource;
@@ -181,13 +282,33 @@ export type RecordQuestion = {
   additionalFields?: readonly RecordField[];
   followUp?: true;
 };
+/**
+ * Part of a list, by position in the order Nexora lists the records: `start` 1 is
+ * the first record, or with `fromEnd` the last; `count` records from there.
+ */
+export type ListPosition = { start: number; count: number; fromEnd?: true };
+export const listPositionLimit = 1000;
+export const listPositionCountLimit = 100;
 export type DirectoryQuestion = {
   kind: "directory";
   action: "list" | "count";
   source: RecordSource;
   noun: string;
   createdByActor?: true;
+  /** "My sales orders": the user's own documents were asked for, but only the company's can be listed. */
+  ownNotListed?: true;
   filter?: { field: RecordField; value: string } | { field: "date" | "created_date"; from: string; through: string };
+  /** Only these records of the list ("the first product", "the last 3 customers"). */
+  position?: ListPosition;
+  /** With a one-record position, only these fields of it ("and its stock?"). */
+  fields?: readonly RecordField[];
+  /**
+   * The list ranked by a number field, highest first (or lowest), before any
+   * position is taken from it: "top 5 products by price" is the first 5 by sale price.
+   */
+  rank?: { field: RecordField; lowest?: true };
+  /** The fields were asked about the record the previous answer showed. */
+  followUp?: true;
 };
 export type ComparisonQuestion = { kind: "comparison"; records: readonly [RecordQuestion, RecordQuestion] };
 /**
@@ -224,8 +345,12 @@ export type ReportQuestion =
     }
   | { kind: "report"; report: "sales-total"; period: ReportPeriod }
   /** Sales orders in a period, counted by creation date and by order date; `basis` is the one asked about. */
-  | { kind: "report"; report: "sales-orders"; basis: "created" | "dated"; period: ReportPeriod };
+  | { kind: "report"; report: "sales-orders"; basis: "created" | "dated"; period: ReportPeriod }
+  /** Receipts, payments, transfers and net movement per bank account for a period, with balances (U3). */
+  | { kind: "report"; report: "banking-summary"; period: ReportPeriod };
 export type ListQuestion = {
+  /** Balances as of this date instead of today (bank balances only). */
+  asOf?: string;
   kind:
     | "pending-purchases"
     | "overdue-invoices"
@@ -313,6 +438,18 @@ const fields: Readonly<Record<string, RecordField>> = {
   litres: "quantity",
   balance: "balance",
   "ledger balance": "balance",
+  price: "sale_price",
+  "unit price": "sale_price",
+  "per unit price": "sale_price",
+  "price per unit": "sale_price",
+  "sale price": "sale_price",
+  "sales price": "sale_price",
+  "selling price": "sale_price",
+  "list price": "sale_price",
+  "unit cost": "cost",
+  "cost per unit": "cost",
+  "cost price": "cost",
+  "purchase price": "cost",
 };
 const explicitDateSources: Readonly<Record<string, readonly RecordSource[]>> = {
   "order date": ["sales-order", "purchase-order", "manufacturing-order"],
@@ -386,7 +523,7 @@ const namedRecord = new RegExp(
   "u",
 );
 const followUp = new RegExp(
-  "^(?:(?:and )?(?:(?:what (?:is|are)|what's|what about) )?(?:its (" +
+  "^(?:(?:and )?(?:(?:what (?:is|are)|what's|what about) )?(?:(?:its|his|her|their) (" +
     fieldGroup +
     ")|the (" +
     fieldGroup +
@@ -401,7 +538,7 @@ export function normalizeIdentifier(value: string) {
   return value.trim().toLowerCase();
 }
 
-function normalize(question: string) {
+export function normalize(question: string) {
   return normalizeIdentifier(
     question
       .replace(/[?.!]\s*$/, "")
@@ -420,14 +557,8 @@ function recordQuestion(named: string | undefined, value: string, asked?: string
   const source = named && !(prefixed && sharedNames.get(named)?.includes(prefixed)) ? names.get(named) : prefixed;
   if (!source || !identifier || (prefixed && source !== prefixed)) return null;
   if (!asked) return { kind: "record", source, identifier, field: "record" };
-  const requestedNames = asked.split(/, ?(?:and )?| and /).map((name) => name.replace(/^the /, ""));
-  const requested: RecordField[] = [];
-  for (const name of requestedNames) {
-    const field = fields[name];
-    const validDateSources = explicitDateSources[name];
-    if (!field || !hasField(source, field) || (validDateSources && !validDateSources.includes(source))) return null;
-    if (!requested.includes(field)) requested.push(field);
-  }
+  const requested = requestedFields(source, asked);
+  if (!requested) return null;
   const [field, ...additionalFields] = requested;
   return {
     kind: "record",
@@ -436,6 +567,18 @@ function recordQuestion(named: string | undefined, value: string, asked?: string
     field: field!,
     ...(additionalFields.length ? { additionalFields } : {}),
   };
+}
+
+/** The fields a phrase such as "status and total" names, when the source has every one of them. */
+function requestedFields(source: RecordSource, asked: string): [RecordField, ...RecordField[]] | null {
+  const requested: RecordField[] = [];
+  for (const name of asked.split(/, ?(?:and )?| and /).map((part) => part.replace(/^the /, ""))) {
+    const field = fields[name];
+    const validDateSources = explicitDateSources[name];
+    if (!field || !hasField(source, field) || (validDateSources && !validDateSources.includes(source))) return null;
+    if (!requested.includes(field)) requested.push(field);
+  }
+  return requested.length ? (requested as [RecordField, ...RecordField[]]) : null;
 }
 
 export function hasField(source: RecordSource, field: RecordField) {
@@ -496,6 +639,9 @@ function paraphrase(question: string) {
 const bareFollowUp = new RegExp("^(?:and )?(?:what(?: is|'s| was)|who(?: is|'s| was)) the (" + fieldGroup + ")$");
 const timingFollowUp = /^(?:and )?when (?:is|was) it (due|created|updated)$/;
 const totalFollowUp = /^(?:and )?(?:how much (?:is|was) it|what does it come to)$/;
+// "Which department is he in?" about the person the previous answer showed.
+const pronounDepartment =
+  /^(?:and )?(?:which|what) department (?:is|does) (?:he|she|it|they|this employee|that employee|this person) (?:in|work in|works in|belong to|belongs to)$/;
 
 /** The field a follow-up asks about, when the question itself names no record. */
 function continuationField(text: string) {
@@ -506,7 +652,13 @@ function continuationField(text: string) {
   if (bare) return bare;
   const timing = timingFollowUp.exec(text)?.[1] as "due" | "created" | "updated" | undefined;
   if (timing) return { due: "due date", created: "created date", updated: "updated date" }[timing];
+  if (pronounDepartment.test(text)) return "department";
   return totalFollowUp.test(text) ? "total" : undefined;
+}
+
+/** The question asks for a field of "it", the one record the conversation is about ("And its status?"). */
+export function asksAboutOneRecord(question: string) {
+  return continuationField(normalize(question)) !== undefined;
 }
 
 // ── Wider phrasing (rule-based fallback) ─────────────────────────────────────
@@ -658,7 +810,7 @@ const filterFields = [
 ] as const satisfies readonly RecordField[];
 const directorySubject = "(" + pattern(directoryNames.keys()) + ")";
 const directoryState =
-  "(active|inactive|draft|submitted|approved|posted|cancelled|archived|completed|pending approval)";
+  "(active|inactive|draft|submitted|approved|rejected|posted|reversed|cancelled|archived|completed|pending approval)";
 const stateOnly = new RegExp("^" + directoryState + "$");
 const browse = new RegExp(
   "^(?:(how many|count|what is the number of|what's the number of)|(?:please )?(?:(?:can|could) you (?:please )?)?(?:list|show(?: me)?|find|which|what)) " +
@@ -749,11 +901,12 @@ export function parsePeriod(phrase: string): ReportPeriod | null {
   return year ? { kind: "range", from: `${year[1]}-01-01`, to: `${year[1]}-12-31` } : null;
 }
 
-const periodSuffix = new RegExp(
-  " ((?:(?:for|in|during|over|of|from) (?:the )?)?(?:(?:this|the current|current|last|the last|previous|the previous) (?:fiscal |financial |calendar )?(?:year|month|quarter)(?: to date)?|so far this (?:year|month)|(?:fiscal |financial )?(?:year|month|quarter) to date|ytd|mtd|qtd|fytd|between \\d{4}-\\d{2}-\\d{2} and \\d{4}-\\d{2}-\\d{2}|\\d{4}-\\d{2}-\\d{2} (?:to|through|until) \\d{4}-\\d{2}-\\d{2}|(?:" +
-    monthNames.join("|") +
-    ") \\d{4}|(?:fy|fiscal year|financial year) ?\\d{4}(?:[-/](?:\\d{2}|\\d{4}))?|\\d{4}))$",
-);
+/** A period phrase as `parsePeriod` reads it ("this month", "for last quarter", "in march 2026"). */
+export const periodPhrase =
+  "(?:(?:for|in|during|over|of|from) (?:the )?)?(?:(?:this|the current|current|last|the last|previous|the previous) (?:fiscal |financial |calendar )?(?:year|month|quarter)(?: to date)?|so far this (?:year|month)|(?:fiscal |financial )?(?:year|month|quarter) to date|ytd|mtd|qtd|fytd|between \\d{4}-\\d{2}-\\d{2} and \\d{4}-\\d{2}-\\d{2}|\\d{4}-\\d{2}-\\d{2} (?:to|through|until) \\d{4}-\\d{2}-\\d{2}|(?:" +
+  monthNames.join("|") +
+  ") \\d{4}|(?:fy|fiscal year|financial year) ?\\d{4}(?:[-/](?:\\d{2}|\\d{4}))?|\\d{4})";
+const periodSuffix = new RegExp(" (" + periodPhrase + ")$");
 
 const measures: readonly [RegExp, "revenue" | "expenses" | "profit" | "statement" | "sales"][] = [
   [
@@ -811,7 +964,7 @@ function reportQuestion(text: string): ReportQuestion | ListQuestion | null {
   if (/^(?:company'?s )?(?:current )?(?:financial position|balance sheet)(?: summary)?$/.test(topic))
     return { kind: "report", report: "financial-position", ...asOf };
   if (
-    /^(?:budgets? (?:have )?(?:exceeded|overrun|overspent) (?:their )?(?:approved |allocated )?(?:amounts?|allocations?)|over[- ]budget (?:plans|budgets)|overspent budgets?|budget (?:overspend|overruns?))$/.test(
+    /^(?:budgets? (?:have )?(?:exceeded|overrun|overspent) (?:their )?(?:approved |allocated )?(?:amounts?|allocations?)|over[- ]budget (?:plans|budgets)|overspent budgets?|budget (?:overspend|overruns?)|budget (?:vs\.?|versus|against|compared (?:to|with)) actuals?(?: (?:by account|for finance|in finance))?|actuals? (?:vs\.?|versus|against|compared (?:to|with)) budgets?)$/.test(
       topic,
     )
   )
@@ -830,12 +983,18 @@ function reportQuestion(text: string): ReportQuestion | ListQuestion | null {
   )
     return { kind: "report", report: "inventory-value", ...asOf };
   if (
-    !cutoff &&
     /^(?:(?:current )?(?:ledger )?balances? (?:of|for|in) (?:each|all|all our|our|the) bank accounts?|each bank account'?s (?:current )?(?:ledger )?balance)$/.test(
       topic,
     )
   )
-    return { kind: "account-balances" };
+    return { kind: "account-balances", ...asOf };
+  // "Total bank balance", "cash in all banks as of 2026-11-30": per currency, with a grand total (U1).
+  if (
+    /^(?:(?:current |total |overall |combined )?(?:bank|cash|bank and cash) balances?(?: (?:in|of|across) (?:all )?(?:our )?(?:bank )?accounts)?|total (?:cash|money) (?:in|at) (?:all )?(?:the |our )?banks?|(?:current |total )?cash position)$/.test(
+      topic,
+    )
+  )
+    return { kind: "bank-balances", ...asOf };
   if (
     !cutoff &&
     /^(?:how many (?:registered )?(?:employees|staff) (?:are (?:currently )?registered|do we (?:currently )?have|are there)|(?:how many|count|number of) registered employees|employees? headcount|employee count|staff count|registered employee count)$/.test(
@@ -869,15 +1028,19 @@ function directoryQuestion(text: string): DirectoryQuestion | null {
   const action = count ? "count" : "list";
   let suffix = trail?.replace(/ (?:do we (?:currently )?have|are there)$/, "");
   const ownSuffix = suffix !== undefined && /^(?:that )?i (?:created|entered|recorded)$/.test(suffix);
-  const own = owner === "my" || ownSuffix;
-  if (own && source !== "bank-receipt") return null;
+  // Named master records (products, customers, employees…) belong to the company, not
+  // to one user: "my products" are the company's products. Documents keep "my" as
+  // "the ones I created", which only bank receipts can answer; for other documents the
+  // answer covers the company and says so.
+  const companyWide = owner === "my" && !ownSuffix && hasField(source, "name");
+  const own = (owner === "my" && !companyWide) || ownSuffix;
   if (ownSuffix) suffix = undefined;
   const request = {
     kind: "directory",
     action,
     source,
     noun: source === "bank-receipt" ? "bank receipts" : noun!,
-    ...(own ? { createdByActor: true as const } : {}),
+    ...(own ? (source === "bank-receipt" ? { createdByActor: true as const } : { ownNotListed: true as const }) : {}),
   } as const;
   if (!suffix || directoryEnding.test(suffix))
     return !state || hasField(source, "status")
@@ -927,12 +1090,522 @@ function comparisonQuestion(text: string): ComparisonQuestion | null {
   return firstField && secondField ? { kind: "comparison", records: [firstField, secondField] } : null;
 }
 
+// ── Positions in a list ("the first product", "the last 3 customers") ────────
+// A position counts in the order Nexora lists the records. After a list answer, a
+// position without a record type ("the second one") refers to that list, keeping
+// its filter.
+
+const ordinalWords = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+export const countWords: Readonly<Record<string, number>> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twenty: 20,
+};
+/** Words that name no record type: the position refers to the previous list. */
+const genericNouns = new Set(["one", "ones", "record", "records", "entry", "entries", "result", "results"]);
+const positionRequest =
+  "^(?:(?:and|so|ok|okay|now|then),? )?(?:(?:can|could|would) you (?:please )?)?(?:please )?" +
+  "(?:(?:(?:show|give|get|open|display|find)(?: me)?|tell me about|what (?:is|was|about)|what's|which is|who is|how about) )?" +
+  "(?:the |our |my )?(?:very )?";
+const listTail = "(?: of them| (?:in|on|from|of) (?:the |that |this |your |my )?(?:list|results))?$";
+const singlePosition = new RegExp(
+  positionRequest +
+    "(" +
+    ordinalWords.join("|") +
+    "|last|next|previous|\\d{1,4}(?:st|nd|rd|th))(?: (?:" +
+    directoryState +
+    " )?(" +
+    namePattern +
+    "|one|record|entry|result))?" +
+    listTail,
+);
+const manyPosition = new RegExp(
+  positionRequest +
+    "(first|last) (\\d{1,4}|" +
+    Object.keys(countWords).join("|") +
+    ")(?: (?:" +
+    directoryState +
+    " )?(" +
+    pattern(directoryNames.keys()) +
+    "|ones|records|entries|results))?" +
+    listTail,
+);
+
+/** The list the previous question asked for, without any position or fields it picked from it. */
+function previousList(prior: readonly string[]) {
+  if (!prior.length) return null;
+  const previous = parseAssistantQuestion(prior.at(-1)!, prior.slice(0, -1));
+  if (previous?.kind !== "directory") return null;
+  const list: DirectoryQuestion = { ...previous, action: "list" };
+  delete list.position;
+  delete list.fields;
+  delete list.followUp;
+  return { list, position: previous.position };
+}
+
+function positionalQuestion(text: string, prior: readonly string[]): DirectoryQuestion | null {
+  const one = singlePosition.exec(text);
+  const many = one ? null : manyPosition.exec(text);
+  if (!one && !many) return null;
+  const word = (one ?? many)![1]!;
+  const amount = many?.[2];
+  const state = one ? one[2] : many![3];
+  const noun = one ? one[3] : many![4];
+  const previous = previousList(prior);
+  // "Item" names products, but after another list it means an entry of that list.
+  const generic = !noun || genericNouns.has(noun) || (previous !== null && (noun === "item" || noun === "items"));
+  const named = generic ? undefined : (names.get(noun!) ?? directoryNames.get(noun!));
+  if (!generic && !named) return null;
+  const list: DirectoryQuestion | undefined = named
+    ? previous?.list.source === named
+      ? previous.list
+      : { kind: "directory", action: "list", source: named, noun: plural(entities[named].names[0]) }
+    : previous?.list;
+  if (!list) return null;
+  const sameList = list === previous?.list;
+  let filter = list.filter;
+  if (state) {
+    if (!hasField(list.source, "status") || (filter && filter.field !== "status")) return null;
+    filter = { field: "status", value: state };
+  }
+  let position: ListPosition;
+  if (amount !== undefined) {
+    const count = countWords[amount] ?? Number(amount);
+    if (count < 1 || count > listPositionCountLimit) return null;
+    position = { start: 1, count, ...(word === "last" ? { fromEnd: true as const } : {}) };
+  } else if (word === "next" || word === "previous") {
+    // A step from the one record the previous answer picked, in the same list.
+    const from = sameList && !state ? previous?.position : undefined;
+    if (!from || from.count !== 1) return null;
+    const step = (word === "next" ? 1 : -1) * (from.fromEnd ? -1 : 1);
+    const start = from.start + step;
+    if (start < 1 || start > listPositionLimit) return null;
+    position = { start, count: 1, ...(from.fromEnd ? { fromEnd: true as const } : {}) };
+  } else if (word === "last") {
+    position = { start: 1, count: 1, fromEnd: true };
+  } else {
+    const ordinal = ordinalWords.indexOf(word);
+    const start = ordinal >= 0 ? ordinal + 1 : Number.parseInt(word, 10);
+    if (!(start >= 1 && start <= listPositionLimit)) return null;
+    position = { start, count: 1 };
+  }
+  return { ...list, action: "list", ...(filter ? { filter } : {}), position };
+}
+
+// ── Rankings ("top 5 products by price", "the cheapest item") ────────────────
+// A ranking reads the whole list, orders it by a number field and takes the top
+// (or bottom) records. Without a count, a singular noun asks for one record.
+
+const rankDefaultCount = 10;
+const rankLead =
+  "^(?:(?:can|could|would) you (?:please )?)?(?:please )?" +
+  "(?:(?:show|list|give|get|find|display|tell)(?: me)? |what (?:is|are) |what's |which (?:is|are) |which |what )?" +
+  "(?:the |our |my )?";
+const rankCount = "(\\d{1,3}|" + Object.keys(countWords).join("|") + ")";
+const rankNoun = "(" + pattern([...names.keys(), ...directoryNames.keys()]) + ")";
+const rankState = "(?:" + directoryState + " )?";
+const rankCurrency = "(?: (?:in|priced in) ([a-z]{3}))?$";
+const highWords = "highest|top|biggest|largest|greatest|most|maximum";
+const lowWords = "lowest|bottom|smallest|least|minimum";
+/** "Top 5 products by price", "bottom 3 sales orders by total", "top products by lowest cost". */
+const rankedBy = new RegExp(
+  rankLead +
+    "(?:(top|bottom|highest|lowest) )?(?:" +
+    rankCount +
+    " )?" +
+    rankState +
+    rankNoun +
+    " (?:by|on|in terms of|ranked by|sorted by|based on) (?:their |the |its )?(?:(highest|lowest) )?(" +
+    fieldPattern +
+    ")" +
+    rankCurrency,
+);
+/** "Which product has the highest price", "the 5 items with the lowest stock". */
+const rankedWith = new RegExp(
+  rankLead +
+    "(?:" +
+    rankCount +
+    " )?" +
+    rankState +
+    rankNoun +
+    " (?:with|having|that (?:has|have)|has|have|had) the (" +
+    highWords +
+    "|" +
+    lowWords +
+    ") (" +
+    fieldPattern +
+    ")" +
+    rankCurrency,
+);
+/** "The 5 most expensive products", "cheapest item". */
+const rankedPrice = new RegExp(
+  rankLead +
+    "(?:top )?(?:" +
+    rankCount +
+    " )?(most expensive|priciest|costliest|highest[- ]priced|cheapest|least expensive|lowest[- ]priced)(?: " +
+    rankCount +
+    ")? " +
+    rankState +
+    rankNoun +
+    rankCurrency,
+);
+
+function rankedQuestion(question: string): DirectoryQuestion | null {
+  // "Our most expensive product right now" ranks what is recorded today, as every ranking does.
+  const text = question.replace(/(?:,? (?:right now|currently|at the moment|now|today|please))+$/, "");
+  let count: string | undefined, state: string | undefined, noun: string, field: RecordField | undefined;
+  let lowest: boolean, currency: string | undefined;
+  const by = rankedBy.exec(text);
+  const withMatch = by ? null : rankedWith.exec(text);
+  const priced = by || withMatch ? null : rankedPrice.exec(text);
+  if (by) {
+    const [, word, amount, byState, byNoun, direction, asked, byCurrency] = by;
+    // A list "by price" with no top, bottom or count is not a ranking request.
+    if (!word && !amount && !direction) return null;
+    [count, state, noun, field, currency] = [amount, byState, byNoun!, fields[asked!], byCurrency];
+    lowest = direction ? direction === "lowest" : word === "bottom" || word === "lowest";
+  } else if (withMatch) {
+    const [, amount, withState, withNoun, direction, asked, withCurrency] = withMatch;
+    [count, state, noun, field, currency] = [amount, withState, withNoun!, fields[asked!], withCurrency];
+    lowest = new RegExp("^(?:" + lowWords + ")$").test(direction!);
+  } else if (priced) {
+    const [, before, adjective, after, pricedState, pricedNoun, pricedCurrency] = priced;
+    if (before && after) return null;
+    [count, state, noun, field, currency] = [before ?? after, pricedState, pricedNoun!, "sale_price", pricedCurrency];
+    lowest = /cheapest|least|lowest/.test(adjective!);
+  } else return null;
+  const singular = names.has(noun) && !directoryNames.has(noun);
+  const source = names.get(noun) ?? directoryNames.get(noun);
+  if (!source || !field || !canRank(source, field)) return null;
+  const amount = count === undefined ? (singular ? 1 : rankDefaultCount) : (countWords[count] ?? Number(count));
+  if (amount < 1 || amount > listPositionCountLimit) return null;
+  if (state && currency) return null;
+  if (state && !hasField(source, "status")) return null;
+  if (currency && !hasField(source, "currency")) return null;
+  const filter = state
+    ? { field: "status" as const, value: state }
+    : currency
+      ? { field: "currency" as const, value: currency }
+      : undefined;
+  return {
+    kind: "directory",
+    action: "list",
+    source,
+    noun: plural(entities[source].names[0]),
+    ...(filter ? { filter } : {}),
+    rank: { field, ...(lowest ? { lowest: true as const } : {}) },
+    position: { start: 1, count: amount },
+  };
+}
+
+// ── Grouped totals (F4: "bank payments by account this month", "top 10 bank receipts") ──
+// Each part of the question is read and removed in turn (period, grouping, ranking,
+// status, what is totalled); what is left may only be filler words, so a question
+// with anything else in it (a name, a code, a condition) is never answered as a total.
+
+export const aggregateSources = [
+  "bank-payment",
+  "bank-receipt",
+  "bank-transfer",
+  "sales",
+  "purchase-bill",
+  "purchase-order",
+  "fleet-fuel",
+] as const;
+export type AggregateSource = (typeof aggregateSources)[number];
+export const aggregateGroups = [
+  "none",
+  "bank_account",
+  "nominal_account",
+  "method",
+  "payer",
+  "from_account",
+  "to_account",
+  "account_pair",
+  "customer",
+  "supplier",
+  "vehicle",
+  "month",
+  "document",
+  // Phase S (S4): sales by product (each posted line's share of its document).
+  "product",
+] as const;
+export type AggregateGroup = (typeof aggregateGroups)[number];
+/**
+ * Which documents are totalled: `default` is each source's settled state (posted bank
+ * documents, approved purchase documents, posted sales, every fuel entry).
+ */
+export const aggregateStates = ["default", "posted", "approved", "pending", "draft", "unposted", "all"] as const;
+export type AggregateState = (typeof aggregateStates)[number];
+export const aggregateGroupsOf: Readonly<Record<AggregateSource, readonly AggregateGroup[]>> = {
+  "bank-payment": ["none", "bank_account", "nominal_account", "method", "month", "document"],
+  "bank-receipt": ["none", "bank_account", "nominal_account", "method", "payer", "month", "document"],
+  "bank-transfer": ["none", "from_account", "to_account", "account_pair", "month", "document"],
+  sales: ["none", "customer", "product", "month", "document"],
+  "purchase-bill": ["none", "supplier", "product", "month", "document"],
+  "purchase-order": ["none", "supplier", "product", "month", "document"],
+  "fleet-fuel": ["none", "vehicle", "month", "document"],
+};
+export const aggregateStatesOf: Readonly<Record<AggregateSource, readonly AggregateState[]>> = {
+  "bank-payment": aggregateStates,
+  "bank-receipt": aggregateStates,
+  "bank-transfer": aggregateStates,
+  sales: ["default", "posted"],
+  "purchase-bill": ["default", "approved", "pending", "draft", "all"],
+  "purchase-order": ["default", "approved", "pending", "draft", "all"],
+  "fleet-fuel": ["default"],
+};
+export type AggregateQuestion = {
+  kind: "aggregate";
+  source: AggregateSource;
+  /** As asked: a grouping the source does not have is answered with the ones it has. */
+  group_by: AggregateGroup;
+  /** Without one, every date. */
+  period?: ReportPeriod;
+  state: AggregateState;
+  /** The top (or bottom) groups by base amount; without it every group, largest first (months in order). */
+  rank?: { count: number; lowest?: true };
+  /** The figure asked for: amounts (always shown), how many, or litres of fuel. */
+  measure: "amount" | "count" | "quantity";
+};
+
+const otherPayments =
+  /\b(?:supplier|vendor|purchase|customer|salary|salaries|payroll|employee|staff|loan|tax) payments?\b/;
+const otherReceipts = /\b(?:goods|customer|purchase|stock|grn) receipts?\b/;
+const otherTransfers = /\b(?:stock|inventory|warehouse|asset|employee|staff|budget) transfers?\b/;
+const otherSales = /\bsales (?:orders?|returns?|quotations?|quotes?|deliver(?:y|ies)|credit notes?|tax(?:es)?)\b/;
+
+/** What is totalled, and the words that named it (removed before the filler check). */
+function aggregateSourceOf(text: string): [AggregateSource, RegExp] | null {
+  const sources: [AggregateSource, RegExp, RegExp?][] = [
+    [
+      "fleet-fuel",
+      /\b(?:fleet )?fuel(?: entries| entry| costs?| expenses?| spend(?:ing)?| consumption| usage| bills?)?\b/,
+    ],
+    [
+      "bank-transfer",
+      /\b(?:(?:bank|inter-?account|internal|account) )?transfers?(?: between (?:our |the )?(?:bank )?accounts)?\b/,
+      otherTransfers,
+    ],
+    [
+      "bank-receipt",
+      /\b(?:bank )?receipts?\b|\bmoney (?:received|in)\b|\b(?:receive|received|collect|collected)\b/,
+      otherReceipts,
+    ],
+    ["bank-payment", /\b(?:bank )?payments?\b|\bmoney (?:paid|out)\b|\b(?:pay|paid)\b/, otherPayments],
+    ["purchase-order", /\bpurchase orders?\b/],
+    ["purchase-bill", /\b(?:purchases|purchase bills?|(?:supplier|vendor) bills?|(?<!recurring )bills)\b/],
+    ["sales", /\b(?:sales(?: invoices)?|sold)\b/, otherSales],
+  ];
+  for (const [source, words, other] of sources)
+    if (words.test(text)) return other?.test(text) ? null : [source, new RegExp(words.source, "g")];
+  return null;
+}
+
+const groupWords: readonly [RegExp, AggregateGroup | "account"][] = [
+  [
+    /\b(?:by |per )?(?:account pairs?|(?:from|source) and (?:to|destination) accounts?|from (?:which )?account to (?:which )?account)\b/,
+    "account_pair",
+  ],
+  [/\b(?:by|per|for each|each) (?:destination|receiving|target|to) (?:bank )?accounts?\b/, "to_account"],
+  [/\b(?:by|per|for each|each) (?:source|sending|from) (?:bank )?accounts?\b/, "from_account"],
+  [
+    /\b(?:by|per|for each|each) (?:nominal|expense|ledger|gl|income|general ledger) (?:accounts?|heads?|codes?)\b|\b(?:nominal|expense|ledger|gl|head)[- ]?wise\b|\bby (?:expense )?(?:heads?|categor(?:y|ies))\b/,
+    "nominal_account",
+  ],
+  [/\b(?:by|per|for each|each) (?:bank )?accounts?\b|\b(?:bank )?account[- ]?wise\b|\baccount by account\b/, "account"],
+  [/\b(?:by|per) (?:payment |receipt |transfer )?(?:methods?|modes?)\b|\b(?:method|mode)[- ]?wise\b/, "method"],
+  [/\b(?:by|per|for each|each) payers?\b|\bpayer[- ]?wise\b/, "payer"],
+  [/\b(?:by|per|for each|each) customers?\b|\bcustomer[- ]?wise\b/, "customer"],
+  [/\b(?:by|per|for each|each) (?:suppliers?|vendors?)\b|\b(?:supplier|vendor)[- ]?wise\b/, "supplier"],
+  [/\b(?:by|per|for each|each) vehicles?\b|\bvehicle[- ]?wise\b/, "vehicle"],
+  [/\b(?:by|per|for each|each) (?:products?|items?)\b|\b(?:product|item)[- ]?wise\b/, "product"],
+  [/\b(?:by|per|for each|each) months?\b|\bmonth[- ]?wise\b|\bmonthly\b|\bmonth by month\b/, "month"],
+];
+/** "Top 5 customers by sales": the ranked noun is the grouping. */
+const rankedGroups: Readonly<Record<string, AggregateGroup | "account">> = {
+  customers: "customer",
+  customer: "customer",
+  suppliers: "supplier",
+  supplier: "supplier",
+  vendors: "supplier",
+  vendor: "supplier",
+  vehicles: "vehicle",
+  vehicle: "vehicle",
+  products: "product",
+  product: "product",
+  payers: "payer",
+  payer: "payer",
+  accounts: "account",
+  account: "account",
+  "bank accounts": "account",
+  "bank account": "account",
+  months: "month",
+  month: "month",
+};
+const rankNumber = "(\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twenty)";
+const rankWords = "(top|largest|biggest|major|highest|greatest|bottom|smallest|lowest|least)";
+const rankPattern = new RegExp(
+  "\\b(?:the )?(?:" +
+    rankNumber +
+    " )?" +
+    rankWords +
+    "(?: " +
+    rankNumber +
+    ")?(?: (bank accounts?|accounts?|customers?|suppliers?|vendors?|vehicles?|products?|payers?|months?)(?: by)?)?\\b",
+);
+const stateWords: readonly [RegExp, AggregateState][] = [
+  [/\b(?:including drafts|of any status|any status|in any state|all statuses|every status)\b/, "all"],
+  [/\b(?:not yet posted|unposted|not posted)\b/, "unposted"],
+  [
+    /\b(?:pending(?: approval)?|awaiting approval|waiting for approval|submitted|unapproved|not yet approved)\b/,
+    "pending",
+  ],
+  [/\bdrafts?\b/, "draft"],
+  [/\bposted\b/, "posted"],
+  [/\bapproved\b/, "approved"],
+];
+const totalWords =
+  /\b(?:totals?|totalled|sum(?:med)?|how much|amount|value|breakdown|broken down|split|grouped|summary|summari[sz]e)\b/;
+const countWords2 = /\b(?:how many|count|number of)\b/;
+const quantityWords = /\b(?:litres?|liters?|consumption|quantity|volume)\b/;
+const fillerWords = new Set(
+  (
+    "a all also and any are as at be been breakdown broken by can could count did display do does down " +
+    "each entries entry figure figures for from get give grouped has have how i in is it its list made " +
+    "make many me much my number of on our please report see show so split spent spend sum summary " +
+    "summarise summarize tell that the their them there these this those to total totalled totals up " +
+    "value values want was we were what which with would you your amount amounts documents nexora company " +
+    "far date wise per overall altogether combined grand money"
+  ).split(" "),
+);
+
+/** "Bank payments by account this month", "top 10 bank receipts", "fuel by vehicle last month". */
+export function aggregateQuestion(question: string): AggregateQuestion | null {
+  let text = question
+    .replace(/[,;:]/g, " ")
+    .replace(/'s\b/g, "")
+    .replace(/^(?:(?:can|could|would) you |please )+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // A code or a quoted name points at records, not totals.
+  if (/"|\b[a-z]{2,5}[-/]\d/.test(text)) return null;
+  const found = aggregateSourceOf(text);
+  if (!found) return null;
+  const [source, sourceWords] = found;
+  let period: ReportPeriod | undefined;
+  const periodMatch = new RegExp("\\b(" + periodPhrase + ")\\b").exec(text);
+  if (periodMatch) {
+    const parsed = parsePeriod(periodMatch[1]!);
+    if (!parsed) return null;
+    period = parsed;
+    text = text.replace(periodMatch[0], " ");
+  }
+  let group: AggregateGroup | "account" | undefined;
+  for (const [pattern, value] of groupWords) {
+    const match = pattern.exec(text);
+    if (match) {
+      group = value;
+      text = text.replace(match[0], " ");
+      break;
+    }
+  }
+  let rank: AggregateQuestion["rank"];
+  const ranked = rankPattern.exec(text);
+  if (ranked) {
+    const [, before, word, after, noun] = ranked;
+    if (before && after) return null;
+    const count = before ?? after;
+    // "The top customer" is one; "the top customers" are ten.
+    const single = noun !== undefined && !noun.endsWith("s");
+    // "Top customer by sales" with no period keeps its own answer, which also names ties.
+    if (single && count === undefined && source === "sales" && !period) return null;
+    const amount = count === undefined ? (single ? 1 : 10) : (countWords[count] ?? Number(count));
+    if (amount < 1 || amount > listPositionCountLimit) return null;
+    rank = { count: amount, ...(/bottom|smallest|lowest|least/.test(word!) ? { lowest: true as const } : {}) };
+    if (noun) {
+      if (group) return null;
+      group = rankedGroups[noun]!;
+    }
+    text = text.replace(ranked[0], " ");
+  }
+  let state: AggregateState = "default";
+  for (const [pattern, value] of stateWords) {
+    const match = pattern.exec(text);
+    if (match) {
+      state = value;
+      text = text.replace(match[0], " ");
+      break;
+    }
+  }
+  const measure = quantityWords.test(text) ? "quantity" : countWords2.test(text) ? "count" : "amount";
+  const asksTotal = totalWords.test(text) || measure !== "amount";
+  // Something must say this is about totals: a grouping, a ranking, a period or a total word.
+  if (!group && !rank && !period && !asksTotal) return null;
+  // "How many bank payments are pending": a plain count stays a directory question.
+  if (measure === "count" && !group && !rank && !period) return null;
+  text = text
+    .replace(sourceWords, " ")
+    .replace(/\b(?:how many|how much|number of|litres?|liters?|consumption|quantity|volume|month[- ]wise)\b/g, " ");
+  const leftover = text.split(/[\s-]+/).filter((word) => word && !fillerWords.has(word));
+  if (leftover.length) return null;
+  const resolved: AggregateGroup =
+    group === "account"
+      ? source === "bank-transfer"
+        ? "from_account"
+        : "bank_account"
+      : group === "customer" && source === "bank-receipt"
+        ? "payer"
+        : (group ?? (rank ? "document" : "none"));
+  return {
+    kind: "aggregate",
+    source,
+    group_by: resolved,
+    ...(period ? { period } : {}),
+    state,
+    ...(rank ? { rank } : {}),
+    measure,
+  };
+}
+
+/** "Banking summary this month", "consolidated bank report for last quarter", "payments and receipts by account". */
+const bankingSummaryPattern = new RegExp(
+  "^(?:(?:show|give|get|prepare|run|create|generate)(?: me)? |what(?: is|'s) )?(?:the |our |a )?(?:(?:consolidated|overall|full|complete|monthly) )?" +
+    "(?:(?:banking|bank|cash) (?:summary|report|overview|activity(?: report)?|movement(?: report)?|position report)|consolidated (?:banking |bank )?report|" +
+    "(?:bank )?(?:payments|receipts) and (?:bank )?(?:payments|receipts)(?: and transfers)? (?:by|per) (?:bank )?account|cash ?flow summary)" +
+    "(?: (" +
+    periodPhrase +
+    "))?$",
+);
+export function bankingSummaryQuestion(text: string): ReportQuestion | null {
+  const match = bankingSummaryPattern.exec(text.replace(/[,;:]/g, " ").replace(/\s+/g, " ").trim());
+  if (!match) return null;
+  const period = match[1] ? parsePeriod(match[1]) : ({ kind: "relative", unit: "month", offset: 0 } as const);
+  return period ? { kind: "report", report: "banking-summary", period } : null;
+}
+
 export function parseAssistantQuestion(
   question: string,
   prior: readonly string[] = [],
-): RecordQuestion | DirectoryQuestion | ComparisonQuestion | ListQuestion | ReportQuestion | SearchQuestion | null {
+):
+  | RecordQuestion
+  | DirectoryQuestion
+  | ComparisonQuestion
+  | ListQuestion
+  | ReportQuestion
+  | SearchQuestion
+  | AggregateQuestion
+  | null {
   const text = normalize(question);
-  const report = reportQuestion(text);
+  const report = reportQuestion(text) ?? bankingSummaryQuestion(text);
   if (report) return report;
   if (
     /^(?:how many customers (?:do we (?:currently )?have|are there)|(?:what is|what's) (?:our |the )?(?:current |total )?customer count|count (?:all )?(?:our )?customers)$/.test(
@@ -987,7 +1660,14 @@ export function parseAssistantQuestion(
 
   const requested = continuationField(text);
   if (!requested) {
-    const structured = directoryQuestion(text) ?? comparisonQuestion(text) ?? explicitRecord(text) ?? paraphrase(text);
+    const structured =
+      aggregateQuestion(text) ??
+      rankedQuestion(text) ??
+      positionalQuestion(text, prior) ??
+      directoryQuestion(text) ??
+      comparisonQuestion(text) ??
+      explicitRecord(text) ??
+      paraphrase(text);
     if (structured) return structured;
     const identifier = exactSearch.exec(text)?.[1]?.trim();
     if (identifier) return { kind: "search", identifier };
@@ -996,8 +1676,8 @@ export function parseAssistantQuestion(
     return isSingleRequest(text) ? (employeesByUnit(text) ?? recordByWiderPhrasing(text) ?? topicIntent(text)) : null;
   }
   const continuations = [requested];
-  for (const prompt of prior.slice().reverse()) {
-    const previous = normalize(prompt);
+  for (let index = prior.length - 1; index >= 0; index--) {
+    const previous = normalize(prior[index]!);
     const target = explicitRecord(previous) ?? paraphrase(previous);
     if (target) {
       const source = entities[target.source].names[0];
@@ -1005,6 +1685,14 @@ export function parseAssistantQuestion(
       if (!continuations.every((field) => recordQuestion(source, identifier, field))) return null;
       const followUp = recordQuestion(source, identifier, requested);
       return followUp && { ...followUp, followUp: true };
+    }
+    // "Show me the first product", then "and its stock?": the same one record of the list.
+    const picked = rankedQuestion(previous) ?? positionalQuestion(previous, prior.slice(0, index));
+    if (picked) {
+      const asked = requestedFields(picked.source, requested);
+      if (picked.position?.count !== 1 || !asked || !continuations.every((f) => requestedFields(picked.source, f)))
+        return null;
+      return { ...picked, fields: asked, followUp: true };
     }
     const previousField = continuationField(previous);
     if (!previousField) break;

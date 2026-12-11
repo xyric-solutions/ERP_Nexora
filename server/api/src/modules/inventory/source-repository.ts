@@ -260,18 +260,31 @@ export class SourceInventoryRepository {
       return result.rows[0]!.n;
     });
   }
-  belowLowStockLevel(context: InventoryContext, company: string) {
+  /**
+   * Active, stock-tracked goods below their low-stock level. Assistant-only options: `outOfStock`
+   * lists the products with nothing on hand instead (whatever their level); every row carries
+   * `total_count`, how many products match in all, so a page of 21 is never read as the whole.
+   */
+  belowLowStockLevel(context: InventoryContext, company: string, options: { outOfStock?: boolean } = {}) {
     return this.transaction(context, company, false, async (client) => {
       return (
-        await client.query<{ id: string; code: string; name: string; on_hand: string; level: string; unit: string | null }>(
+        await client.query<{
+          id: string;
+          code: string;
+          name: string;
+          on_hand: string;
+          level: string;
+          unit: string | null;
+          total_count: number;
+        }>(
           `select p.id,p.code,p.name,on_hand.quantity::text on_hand,p.details->>'low_stock_level' as level,
-            p.details->>'unit' as unit
+            p.details->>'unit' as unit,count(*) over()::int as total_count
           from inventory_product p
           -- A tracked product that has never had a stock entry has zero on hand, not unknown.
           cross join lateral(select coalesce(${onHandQuantity},0) quantity) on_hand
           where p.tenant_id=$1 and p.company_id=$2 and p.status='active' and p.type='goods'
             and p.details->>'track_inventory'='true'
-            and on_hand.quantity<(p.details->>'low_stock_level')::numeric
+            and ${options.outOfStock ? "on_hand.quantity<=0" : "on_hand.quantity<(p.details->>'low_stock_level')::numeric"}
           order by p.code,p.id limit $3`,
           [context.tenantId, company, assistantEvidenceLimit + 1],
         )

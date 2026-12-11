@@ -84,6 +84,22 @@ test.describe("Nexora assistant", () => {
     expect(posted).toEqual([]);
   });
 
+  test("picks records from a list by position and follows them up", async ({ page }) => {
+    const all = await ask(page, "Show me all my products");
+    await expect(all).toContainText(/\d+ products in this company, by code/);
+    const first = await ask(page, "Show me the first product");
+    await expect(first).toContainText(/The first of \d+ products/);
+    await expect(first.getByRole("link")).toHaveCount(1);
+    const code = (await first.getByRole("link").locator("strong").textContent())!.trim();
+    await expect(await ask(page, "What is its stock?")).toContainText(code);
+    const next = await ask(page, "And the next one?");
+    await expect(next).toContainText(/The second of \d+ products/);
+    await expect(next).not.toContainText(code);
+    // After a list, "it" is several records: the assistant asks which one.
+    await ask(page, "Show me all my customers");
+    await expect(await ask(page, "What is its email?")).toContainText("Show me the first one");
+  });
+
   test("totals sales and revenue for a period, including one with nothing posted yet", async ({ page }) => {
     const thisMonth = await ask(page, "What is the total sales revenue this month?");
     await expect(thisMonth).toContainText(/total sales PKR [\d.]+/);

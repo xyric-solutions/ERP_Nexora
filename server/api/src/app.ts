@@ -8,7 +8,9 @@ import type { AssistantAi } from "./modules/assistant/records.js";
 import type { SourceAssistantActionRepository } from "./modules/assistant/actions/store.js";
 import type { SourceCompanyClock } from "./modules/shared/company-clock.js";
 import { BudgetReporting } from "./modules/budget/reporting.js";
+import { BudgetService } from "./modules/budget/service.js";
 import { SubledgerReports } from "./modules/finance/subledger/reports.js";
+import { ConnectedReports } from "./modules/finance/subledger/connected-reports.js";
 import { createManufacturingRouter, type ManufacturingRepository } from "./modules/manufacturing/router.js";
 import { createFleetRouter, type FleetRepository } from "./modules/fleet/router.js";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -156,6 +158,9 @@ export interface AppDependencies {
     | "deleteOrganizationUnit"
     | "listEmployees"
     | "getDashboard"
+    | "assistantHeadcount"
+    | "assistantMovers"
+    | "assistantPayrollTotals"
     | "getFinancePayrollDashboard"
     | "getPositionsOrganization"
     | "listManpowerRequisitions"
@@ -570,6 +575,9 @@ export function createApp(dependencies: AppDependencies): Express {
           payments: dependencies.bankingPaymentRepository,
           receipts: dependencies.bankingReceiptRepository,
           bankTransfers: dependencies.bankingTransferRepository,
+          bankRevaluations: dependencies.bankingRevaluationRepository,
+          bankReconciliations: dependencies.bankingReconciliationRepository,
+          bankStatements: dependencies.bankingStatementRepository,
           subledger: dependencies.subledgerRepository,
           stock: dependencies.stockRepository,
           people: dependencies.hrRepository,
@@ -580,11 +588,18 @@ export function createApp(dependencies: AppDependencies): Express {
           budget: dependencies.budgetRepository,
           budgetReports: dependencies.budgetRepository && new BudgetReporting(dependencies.budgetRepository),
           financeReports: dependencies.subledgerRepository && new SubledgerReports(dependencies.subledgerRepository),
+          // Phase MD: the live Reports pages, run as the pages run them (assistant-only wiring).
+          connectedReports: dependencies.subledgerRepository && new ConnectedReports(dependencies.subledgerRepository),
+          calendars: dependencies.fiscalCalendarRepository,
+          currencies: dependencies.financeCurrencyRepository,
           tax: dependencies.taxRepository,
           journals: dependencies.financeJournalRepository,
           nominals: dependencies.financeNominalRepository,
           masters: dependencies.referenceMasterRepository,
           clock: dependencies.companyClock,
+          // Phase MD: read-only Security and the user's companies (assistant-only wiring).
+          security: dependencies.securityRepository,
+          companies: dependencies.sessionCompanies,
           ai: dependencies.assistantAi,
         },
         authentication: dependencies.authService,
@@ -603,13 +618,34 @@ export function createApp(dependencies: AppDependencies): Express {
             receipts: dependencies.bankingReceiptRepository,
             purchases: dependencies.procurementRepository,
             sales: dependencies.salesRepository,
+            // Phase S (S2): posting a sales document through Finance and Stock.
+            subledger: dependencies.subledgerRepository,
+            stock: dependencies.stockRepository,
             journals: dependencies.financeJournalRepository,
             assets: dependencies.fixedAssetsService,
             people: dependencies.hrRepository,
+            clock: dependencies.companyClock,
             tax: dependencies.taxRepository,
             masters: dependencies.referenceMasterRepository,
             fleet: dependencies.fleetRepository,
             warehouses: dependencies.inventoryRepository,
+            // Phase M (M2): BOMs, production plans and manufacturing orders.
+            manufacturing: dependencies.manufacturingRepository,
+            transfers: dependencies.bankingTransferRepository,
+            revaluations: dependencies.bankingRevaluationRepository,
+            reconciliations: dependencies.bankingReconciliationRepository,
+            adjustments: dependencies.bankingReconciliationAdjustmentRepository,
+            statements: dependencies.bankingStatementRepository,
+            bankAccounts: dependencies.bankingRepository,
+            // Phase A (A4): the chart of accounts, currencies and exchange rates.
+            nominals: dependencies.financeNominalRepository,
+            hierarchy: dependencies.financeHierarchyRepository,
+            currencies: dependencies.financeCurrencyRepository,
+            // Phase A (A6): fiscal periods soft-closed, locked or reopened.
+            calendars: dependencies.fiscalCalendarRepository,
+            periods: dependencies.financePeriodRepository,
+            // Phase BU (BU2): budget versions submitted, approved or rejected through Budget's own service.
+            budget: dependencies.budgetRepository && new BudgetService(dependencies.budgetRepository),
           },
         },
       }),

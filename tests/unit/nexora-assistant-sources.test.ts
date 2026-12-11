@@ -141,7 +141,12 @@ describe("purchase order from an approved source", () => {
           ? {
               id,
               code: "PO-001",
+              kind: "order",
               state: "draft",
+              created_by: "user-1",
+              events: [],
+              request_approver_id: "approver-1",
+              approver_id: "approver-1",
               source_id: "purchase-prq",
               source_code: "PRQ-005",
               supplier_name: "Northgate Packaging",
@@ -191,7 +196,11 @@ describe("purchase order from an approved source", () => {
       "SUP-001 · Northgate Packaging",
       "SUP-003 · Lahore Solar",
     ]);
-    const done = await reply("SUP-001", "today", "confirm");
+    // F8: expected date, reference and notes follow the date; "Skip the rest" leaves all three empty.
+    const optional = await reply("SUP-001", "today");
+    expect(optional).toMatchObject({ prompt: expect.stringMatching(/^When do you expect delivery/), skip_rest: true });
+    expect((await reply("Skip the rest")).state).toBe("awaiting_confirmation");
+    const done = await reply("confirm");
     expect(done.message).toMatch(
       /^Created purchase order PO-001 to Northgate Packaging from PRQ-005 \(draft, PKR 15,000\)\./,
     );
@@ -217,7 +226,7 @@ describe("purchase order from an approved source", () => {
     expect(action(await startAction(runtime, actionDefinition("purchase-order.create")!, {})).prompt).toMatch(
       /approved purchase request or RFQ/,
     );
-    await reply("RFQ-002", "today", "yes");
+    await reply("RFQ-002", "today", "Skip the rest", "yes");
     expect(purchases.save.mock.calls[0]![2]).toMatchObject({ source_id: "purchase-rfq", supplier_id: "sup-3" });
   });
 });
@@ -285,7 +294,8 @@ describe("fixed asset from a posted amount", () => {
     ]);
     const cost = await reply("cat-vehicles", "SUP-001", "Delivery van");
     expect(cost.choices).toEqual([{ label: "350,000", value: "350000.00000000" }]);
-    const tooMuch = await reply("400000", "Used", "2 Dec 2026", "skip");
+    // Location and the optional details (description, brand, model…) skipped together.
+    const tooMuch = await reply("400000", "Used", "2 Dec 2026", "Skip the rest");
     expect(tooMuch.note).toMatch(/^The cost is more than the 350,000 still available on BP-2026-00000321\./);
     const early = await reply("change cost", "350,000");
     expect(early.note).toMatch(/^The date can't be before 3 Dec 2026, when BP-2026-00000321 was posted\./);
@@ -348,7 +358,8 @@ describe("employee draft", () => {
     };
     const { runtime, reply } = runtimeWith({ people } as unknown as ActionSources);
     await startAction(runtime, actionDefinition("employee.create")!, {});
-    const location = await reply("Ali", "Raza", "1 Jan 2027", "skip", "skip");
+    // F8: middle and preferred names are asked too (skipped here).
+    const location = await reply("Ali", "skip", "Raza", "skip", "1 Jan 2027", "skip", "skip");
     expect(location.choices?.map((choice) => choice.label)).toEqual(["LCN-001 · Head Office", "LCN-002 · Plant"]);
     const project = await reply("LCN-001");
     expect(project.choices?.map((choice) => choice.label)).toEqual(["PRJ-001 · Lahore Branch"]);

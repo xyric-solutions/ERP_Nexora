@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  procurementLookupQuerySchema,
-  purchaseLineSchema,
-  purchaseQuerySchema,
-  savePurchaseInputSchema,
-} from "@nexora/contracts";
+import { purchaseLineSchema, purchaseQuerySchema, savePurchaseInputSchema } from "@nexora/contracts";
 import {
   amountField,
   choiceField,
@@ -22,6 +17,23 @@ import {
   type ReadBack,
   type RecordChoice,
 } from "./fields.js";
+import {
+  purchaseAnswerTotals,
+  purchaseBudgetPeriodField,
+  purchaseChargeFields,
+  purchaseChargesInput,
+  purchaseDimensionsField,
+  purchaseDiscountProblem,
+  purchaseDocumentDiscountField,
+  purchaseLineDiscountField,
+  purchaseLineNominalField,
+  purchaseLinesInput,
+  purchaseLineTaxField,
+  purchaseNet,
+  purchaseProductField,
+  purchaseUnitField,
+} from "./purchase-forms.js";
+import { purchaseAllowed, purchaseSelfApproval } from "./purchase-steps.js";
 
 /** Purchase requests saved as drafts through the procurement repository (assistant plan, Phase 7, wave B). */
 const estimate = (values: FieldValues) =>
@@ -44,6 +56,13 @@ export const purchaseRequestCreate: ActionDefinition = {
       })),
     ),
     dateField("due_date", "Needed by", "When is it needed by? Skip if there is no date.", { required: false }),
+    textField(
+      "reference",
+      "Reference",
+      "Is there an external reference for it? Skip if none.",
+      savePurchaseInputSchema.shape.reference,
+      { hint: "Enter a reference of up to 128 characters." },
+    ),
     {
       key: "lines",
       label: "Items",
@@ -57,28 +76,12 @@ export const purchaseRequestCreate: ActionDefinition = {
         max: 20,
         describe: (line) =>
           `${line.product?.meta?.name ?? line.description?.display} · ${line.quantity?.display} ${
-            line.product?.meta?.uom ?? line.uom?.display ?? ""
-          } × ${line.price?.display}`,
+            line.unit?.display ?? line.product?.meta?.uom ?? line.uom?.display ?? ""
+          } × ${line.price?.display}${line.discount ? ` less ${line.discount.display}` : ""}${
+            line.tax ? ` · ${line.tax.display}` : ""
+          }`,
         fields: [
-          recordField(
-            "product",
-            "Product",
-            "Which product? Type its code or name, or skip for an item that is not in the catalogue.",
-            async (action, search) =>
-              (
-                await action.sources.purchases!.products(
-                  action.context,
-                  procurementLookupQuerySchema.parse({ company_id: action.company, search, limit: 25 }),
-                )
-              ).items.map((item) => ({
-                value: item.id,
-                code: item.code,
-                name: item.name,
-                label: `${item.code} · ${item.name}`,
-                meta: { name: item.name, uom: item.uom },
-              })),
-            { noun: "product", required: false },
-          ),
+          purchaseProductField(),
           textField("description", "Description", "Describe the item.", purchaseLineSchema.shape.description, {
             required: true,
             applies: noProduct,
@@ -87,16 +90,27 @@ export const purchaseRequestCreate: ActionDefinition = {
             required: true,
             applies: noProduct,
           }),
+          purchaseUnitField,
           amountField("quantity", "Quantity", "How many?", purchaseLineSchema.shape.quantity),
-          amountField(
-            "price",
-            "Estimated unit price",
-            "What is the estimated unit price?",
-            purchaseLineSchema.shape.unit_price,
-          ),
+          {
+            ...amountField(
+              "price",
+              "Estimated unit price",
+              "What is the estimated unit price?",
+              purchaseLineSchema.shape.unit_price,
+            ),
+            sends: "unit_price",
+          },
+          purchaseLineDiscountField,
+          purchaseLineTaxField,
+          purchaseLineNominalField,
         ],
       },
     },
+    purchaseDocumentDiscountField,
+    ...purchaseChargeFields,
+    purchaseDimensionsField,
+    purchaseBudgetPeriodField,
     textField(
       "notes",
       "Reason",
@@ -104,10 +118,56 @@ export const purchaseRequestCreate: ActionDefinition = {
       savePurchaseInputSchema.shape.notes,
     ),
   ],
-  totals: (values) => [
-    { field: "Estimated total", value: `${valueOf(values, "currency") ?? ""} ${money(estimate(values))}`.trim() },
-  ],
+  form: {
+    schema: savePurchaseInputSchema,
+    set: {
+      company_id: "The company in use.",
+      expected_version: "Only for changes to an existing document.",
+      "lines.id": "Given by the module to each new line.",
+      "lines.item_code": "Filled by the module from the chosen product.",
+      "lines.product_name": "Filled by the module from the chosen product.",
+      "lines.unit_snapshot": "Computed by the module from the line's unit.",
+      "lines.tax_snapshot": "Computed by the module from the line's tax definition.",
+      "lines.allocated_discount_amount": "Computed by the module from the document discount.",
+      "additional_charges.tax_snapshot": "Computed by the module from the charge's tax definition.",
+      invited_supplier_ids: "RFQs only.",
+      bill_date: "Supplier bills only.",
+      payment_term: "Supplier bills only.",
+      allocations: "Supplier payments only.",
+      payment_details: "Supplier payments only.",
+      kind: "A purchase request.",
+      supplier_id: "Requests name no supplier: it is chosen on the RFQ or order, as on the screen.",
+      source_id: "Requests don't start from another document.",
+      "lines.source_line_id": "As above.",
+      "lines.tax_percent": "The chosen tax's rate, as the screen fills it; 0 when no tax is chosen.",
+      "lines.dimensions": "Asked once for the whole request (budget dimensions) and applied to every line.",
+      "lines.budget_period_id": "Asked once for the whole request (spend period) and applied to every line.",
+      "additional_charges.id": "Given by the assistant to the one charge the chat adds (more on the Purchases screen).",
+      "additional_charges.source_charge_id": "Requests don't start from another document.",
+      "additional_charges.tax_percent": "The chosen tax's rate; 0 when no tax is chosen.",
+      "additional_charges.dimensions": "The request's budget dimensions, as for its lines.",
+      "additional_charges.budget_period_id": "The request's spend period, as for its lines.",
+      approver_id: "Chosen when it is submitted (the submit step asks who should approve it).",
+    },
+    later: {
+      "lines.create_fixed_asset": "Phase FA: registering the item as a fixed asset.",
+      "lines.asset_category_id": "Phase FA: as above.",
+      "lines.asset_registration": "Phase FA: as above.",
+    },
+  },
+  totals: (values) => {
+    const totals = purchaseAnswerTotals(values);
+    const currency = valueOf(values, "currency") ?? "";
+    return [
+      { field: "Estimated total", value: `${currency} ${money(totals?.total ?? estimate(values))}`.trim() },
+      ...(totals && Number(totals.tax) > 0
+        ? [{ field: "Of which tax", value: `${currency} ${money(totals.tax)}`.trim() }]
+        : []),
+    ];
+  },
+  problem: (values) => purchaseDiscountProblem(values),
   async execute(action, values, key) {
+    const charges = purchaseChargesInput(values);
     const input = savePurchaseInputSchema.parse({
       company_id: action.company,
       kind: "request",
@@ -115,14 +175,10 @@ export const purchaseRequestCreate: ActionDefinition = {
       currency: valueOf(values, "currency"),
       ...(values.due_date ? { due_date: values.due_date.value } : {}),
       ...(values.notes ? { notes: values.notes.value } : {}),
-      lines: linesOf(values, "lines").map((line) => ({
-        ...(line.product ? { product_id: line.product.value } : {}),
-        description: line.product?.meta?.name ?? line.description!.value,
-        uom: line.product?.meta?.uom ?? line.uom!.value,
-        quantity: line.quantity!.value,
-        unit_price: line.price!.value,
-        tax_percent: "0",
-      })),
+      ...(values.reference ? { reference: values.reference.value } : {}),
+      ...(values.discount_amount ? { discount_amount: values.discount_amount.value } : {}),
+      ...(charges ? { additional_charges: charges } : {}),
+      lines: purchaseLinesInput(values),
     });
     return (await action.sources.purchases!.save(action.context, null, input, key, randomUUID())).record;
   },
@@ -137,12 +193,22 @@ export const purchaseRequestCreate: ActionDefinition = {
         label: record.code,
         detail: `${record.state === "draft" ? "Draft" : record.state} · ${record.lines.length} item${record.lines.length === 1 ? "" : "s"} · ${amount}`,
       },
-      facts: { lines: String(record.lines.length), total: record.total_amount, state: record.state },
+      facts: {
+        lines: String(record.lines.length),
+        // Before tax: the tax on each line depends on how Purchases spreads a document discount.
+        net: purchaseNet(record),
+        state: record.state,
+        allowed: purchaseAllowed(record, action, await purchaseSelfApproval(action)).join(","),
+      },
     };
   },
-  expect: (values) => ({ lines: String(linesOf(values, "lines").length), total: estimate(values), state: "draft" }),
+  expect: (values) => ({
+    lines: String(linesOf(values, "lines").length),
+    net: purchaseAnswerTotals(values)?.net ?? estimate(values),
+    state: "draft",
+  }),
   nextStep:
-    "Next step: open it in Purchases, choose an approver and submit it for approval. Once approved, it can become an RFQ or a purchase order.",
+    "Next step: submit it for approval (I ask who should approve it). Once approved, it can become an RFQ or a purchase order.",
 };
 
 // ——— Purchase orders (wave C): only from an approved purchase request or RFQ ———
@@ -201,7 +267,7 @@ export const purchaseOrderCreate: ActionDefinition = {
       "From",
       "Which approved purchase request or RFQ is it for? Type its code.",
       (action, search) => orderSources(action, search),
-      { noun: "approved request or RFQ" },
+      { noun: "approved request or RFQ", sends: "source_id" },
     ),
     recordField(
       "supplier_id",
@@ -234,7 +300,43 @@ export const purchaseOrderCreate: ActionDefinition = {
       },
     ),
     dateField("document_date", "Date", "What is the order date?"),
+    dateField("due_date", "Expected by", "When do you expect delivery? Skip if there is no date.", {
+      required: false,
+    }),
+    textField(
+      "reference",
+      "Reference",
+      "Is there an external reference for it? Skip if none.",
+      savePurchaseInputSchema.shape.reference,
+      { hint: "Enter a reference of up to 128 characters." },
+    ),
+    textField("notes", "Notes", "Any notes or business purpose? Skip if none.", savePurchaseInputSchema.shape.notes),
   ],
+  form: {
+    schema: savePurchaseInputSchema,
+    set: {
+      company_id: "The company in use.",
+      expected_version: "Only for changes to an existing document.",
+      "lines.id": "Given by the module to each new line.",
+      "lines.item_code": "Filled by the module from the chosen product.",
+      "lines.product_name": "Filled by the module from the chosen product.",
+      "lines.unit_snapshot": "Computed by the module from the line's unit.",
+      "lines.tax_snapshot": "Computed by the module from the line's tax definition.",
+      "lines.allocated_discount_amount": "Computed by the module from the document discount.",
+      "additional_charges.tax_snapshot": "Computed by the module from the charge's tax definition.",
+      invited_supplier_ids: "RFQs only.",
+      bill_date: "Supplier bills only.",
+      payment_term: "Supplier bills only.",
+      allocations: "Supplier payments only.",
+      payment_details: "Supplier payments only.",
+      kind: "A purchase order.",
+      lines: "Copied from the approved request or RFQ, as the order screen does; the module checks every line again.",
+      additional_charges: "Copied from the source, as above.",
+      discount_amount: "Copied from the source, as above.",
+      currency: "The source's currency, as above.",
+      approver_id: "The source request's approver, as the order screen does.",
+    },
+  },
   async execute(action, values, key) {
     const source: Source = await action.sources.purchases!.get(action.context, action.company, values.source!.value);
     // The order copies the approved source as the purchase order screen does; the module checks every line again.
@@ -246,6 +348,9 @@ export const purchaseOrderCreate: ActionDefinition = {
       approver_id: source.request_approver_id ?? source.approver_id ?? null,
       currency: source.currency,
       document_date: values.document_date!.value,
+      ...(values.due_date ? { due_date: values.due_date.value } : {}),
+      ...(values.reference ? { reference: values.reference.value } : {}),
+      ...(values.notes ? { notes: values.notes.value } : {}),
       ...(source.discount_amount ? { discount_amount: source.discount_amount } : {}),
       ...(source.additional_charges?.length
         ? {
@@ -271,10 +376,14 @@ export const purchaseOrderCreate: ActionDefinition = {
         label: record.code,
         detail: `${record.state === "draft" ? "Draft" : record.state} · ${record.supplier_name ?? ""} · ${amount}`,
       },
-      facts: { source: record.source_id ?? "", state: record.state },
+      facts: {
+        source: record.source_id ?? "",
+        state: record.state,
+        allowed: purchaseAllowed(record, action, await purchaseSelfApproval(action)).join(","),
+      },
     };
   },
   expect: (values) => ({ source: values.source!.value, state: "draft" }),
   nextStep:
-    "Next step: open it in Purchases and submit it for approval. It goes to the request's approver; you can't approve your own order without self-approval rights.",
+    "Next step: submit it for approval. It goes to the request's approver; you can't approve your own order without self-approval rights.",
 };

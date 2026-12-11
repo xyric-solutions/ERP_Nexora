@@ -54,6 +54,12 @@ import {
   validateBankApprover,
 } from "../workflow-context.js";
 import { BankingApiError, type BankingActorContext } from "../source-repository.js";
+import {
+  bankTransferTotals,
+  type BankTotals,
+  type BankTotalsQuery,
+  type BankTransferGroup,
+} from "../assistant-totals.js";
 
 interface TransferHeaderRow {
   id: string;
@@ -1499,6 +1505,18 @@ export class SourceBankTransferRepository {
     );
     for (const row of rows.rows) map.set(row.id, row);
     return map;
+  }
+
+  /**
+   * Assistant only (plan Phase F4): bank transfers grouped and totalled (what left each
+   * source account), in document and base currency. Read-only, behind the list's checks.
+   */
+  async assistantTotals(context: BankingActorContext, query: BankTotalsQuery<BankTransferGroup>): Promise<BankTotals> {
+    this.claim(context, "banking.transfer.read");
+    return this.tx(context, false, async (client) => {
+      await this.scoped(client, context, "banking.transfer.read", query.company_id);
+      return bankTransferTotals(client, context.tenantId, query);
+    });
   }
 
   async list(context: BankingActorContext, query: BankTransferDirectoryQuery): Promise<BankTransferDirectory> {

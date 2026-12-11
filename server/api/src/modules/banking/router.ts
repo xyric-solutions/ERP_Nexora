@@ -72,7 +72,8 @@ export type BankingRepository = Pick<
   | "submitAccount"
   | "decideAccount"
   | "changeStatus"
->;
+> &
+  Partial<Pick<SourceBankingRepository, "assistantBalanceTotals">>;
 
 export type BankingPaymentRepository = Pick<
   SourceBankPaymentRepository,
@@ -89,7 +90,7 @@ export type BankingPaymentRepository = Pick<
   | "reverse"
   | "reassign"
 > &
-  Partial<Pick<SourceBankPaymentRepository, "count">>;
+  Partial<Pick<SourceBankPaymentRepository, "count" | "assistantTotals">>;
 
 export type BankingReceiptRepository = Pick<
   SourceBankReceiptRepository,
@@ -106,7 +107,7 @@ export type BankingReceiptRepository = Pick<
   | "reverse"
   | "reassign"
 > &
-  Partial<Pick<SourceBankReceiptRepository, "count">>;
+  Partial<Pick<SourceBankReceiptRepository, "count" | "assistantTotals">>;
 export type { BankingTransferRepository } from "./transfers/service.js";
 
 export interface BankingRouterDependencies {

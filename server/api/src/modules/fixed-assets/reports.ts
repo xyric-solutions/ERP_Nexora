@@ -3,9 +3,48 @@ import type { BankingActorContext } from "../banking/source-repository.js";
 import { SourceAssetRepository } from "./source-repository.js";
 import { refundBalanceQuery, refundOutstandingExpression } from "./refunds.js";
 import { companyAuthoritySql } from "../security/company-authority.js";
+import {
+  assistantApprovers,
+  assistantDue,
+  assistantEvent,
+  assistantRegister,
+  assistantRun,
+  type AssistantDueKind,
+  type AssistantRegisterGroup,
+} from "./assistant-reads.js";
 
 export class AssetReportService {
   constructor(readonly repository: SourceAssetRepository) {}
+  /** Assistant only (Phase FA, read-only): the in-service register per currency, optionally grouped. */
+  assistantRegister(
+    context: BankingActorContext,
+    company: string,
+    options: { group?: AssistantRegisterGroup | undefined; category_id?: string | undefined; limit?: number } = {},
+  ) {
+    return assistantRegister(this.repository, context, company, options);
+  }
+  /** Assistant only (Phase FA, read-only): assets due for verification, warranty end, depreciation or in maintenance. */
+  assistantDue(context: BankingActorContext, company: string, kind: AssistantDueKind, limit?: number) {
+    return assistantDue(this.repository, context, company, kind, limit);
+  }
+  /** Assistant only (Phase FA, read-only): who else may approve what the user named made (names only). */
+  assistantApprovers(
+    context: BankingActorContext,
+    company: string,
+    except: string,
+    limit?: number,
+    permission?: string,
+  ) {
+    return assistantApprovers(this.repository, context, company, except, limit, permission);
+  }
+  /** Assistant only (Phase FA, read-only): one asset event by its code (FAE-011). */
+  assistantEvent(context: BankingActorContext, company: string, code: string) {
+    return assistantEvent(this.repository, context, company, code);
+  }
+  /** Assistant only (Phase FA, read-only): one depreciation run by its code (DEP-140). */
+  assistantRun(context: BankingActorContext, company: string, code: string) {
+    return assistantRun(this.repository, context, company, code);
+  }
   registerValue(context: BankingActorContext, company: string) {
     return this.repository.transaction(context, company, "report", false, async (client) => {
       const permitted = await client.query(companyAuthoritySql, [

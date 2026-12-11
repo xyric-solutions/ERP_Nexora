@@ -14,8 +14,47 @@ import {
   type CalendarContext,
 } from "../../master-data/fiscal-calendars/transaction.js";
 import { loadFiscalCalendar, loadFiscalCalendarDetail } from "../../master-data/fiscal-calendars/source-repository.js";
+/** What would stop a period being soft-closed or locked: the same checks `change` makes (assistant plan, A6). */
+export interface PeriodCloseBlockers {
+  unbalanced_journals: number;
+  /** Draft journals dated in the period (their entry numbers, the oldest first). */
+  draft_journals: string[];
+  /** Bank payments and receipts submitted or approved, not yet posted, dated in the period. */
+  bank_payments: string[];
+  bank_receipts: string[];
+  /** Accounting events from other modules not yet posted or rejected for the period. */
+  pending_events: number;
+}
 export class SourceFinancePeriodRepository {
   constructor(private readonly pool: Pool) {}
+  /**
+   * Assistant (Phase A, A6), read-only: what would block closing a period, read with the same
+   * conditions `change` refuses a close on, so the chat can say it before asking for confirmation.
+   * Undefined when the period isn't the company's.
+   */
+  assistantCloseBlockers(ctx: CalendarContext, company: string, periodId: string) {
+    return calendarTransaction(this.pool, ctx, async (c): Promise<PeriodCloseBlockers | undefined> => {
+      await requireCalendarPermission(c, ctx, company, "platform.accounting_period.read");
+      const period = (
+        await c.query<{ period_start: string; period_end: string }>(
+          "select period_start::text,period_end::text from financial_period where tenant_id=$1 and company_id=$2 and id=$3",
+          [ctx.tenantId, company, periodId],
+        )
+      ).rows[0];
+      if (!period) return undefined;
+      return (
+        await c.query<PeriodCloseBlockers>(
+          `select
+       (select count(*)::int from(select j.id from journal_entry j left join journal_line l on l.tenant_id=j.tenant_id and l.journal_id=j.id where j.tenant_id=$1 and j.company_id=$2 and j.period_id=$3 and j.status in ('posted','reversed') group by j.id having count(l.id)=0 or sum(l.base_debit-l.base_credit)<>0) u) unbalanced_journals,
+       (select coalesce(array_agg(entry_number order by posting_date,entry_number),'{}') from journal_entry where tenant_id=$1 and company_id=$2 and status='draft' and posting_date between $4::date and $5::date) draft_journals,
+       (select coalesce(array_agg(reference order by posting_date,reference),'{}') from bank_payment where tenant_id=$1 and company_id=$2 and state in ('submitted','approved') and posting_date between $4::date and $5::date) bank_payments,
+       (select coalesce(array_agg(reference order by posting_date,reference),'{}') from bank_receipt where tenant_id=$1 and company_id=$2 and state in ('submitted','approved') and posting_date between $4::date and $5::date) bank_receipts,
+       (select count(*)::int from accounting_event where tenant_id=$1 and state not in ('posted','rejected') and (payload->'resolved'->>'period_id'=$3 or (payload->>'company_id'=$2 and payload->>'posting_date' between $4::text and $5::text))) pending_events`,
+          [ctx.tenantId, company, periodId, period.period_start, period.period_end],
+        )
+      ).rows[0];
+    });
+  }
   change(ctx: CalendarContext, calendarId: string, input: ChangeFiscalPeriods, key: string, correlation: string) {
     input = changeFiscalPeriodsSchema.parse(input);
     return calendarTransaction(

@@ -872,6 +872,23 @@ export class SourceManufacturingRepository {
       : [];
     return manufacturingOrderSchema.parse({ ...result.rows[0].record, events });
   }
+  /**
+   * Assistant only, read-only: manufacturing orders counted and their quantities totalled per state
+   * and unit, so "how many orders and what total quantity" is computed here, never from a page of them.
+   */
+  assistantOrderTotals(context: ManufacturingContext, company: string) {
+    return this.transaction(context, company, readPermission.orders, false, async (client) => {
+      return (
+        await client.query<{ state: string; unit: string; orders: number; quantity: string }>(
+          `select x.state,x.unit,count(*)::int as orders,trim_scale(sum(x.quantity))::text as quantity
+           from manufacturing_order x where x.tenant_id=$1 and x.company_id=$2
+           group by x.state,x.unit order by x.state,x.unit`,
+          [context.tenantId, company],
+        )
+      ).rows;
+    });
+  }
+
   orders(context: ManufacturingContext, query: ManufacturingDirectoryQuery) {
     return this.transaction(context, query.company_id, readPermission.orders, false, async (client) => {
       const scope = { tenant: context.tenantId, entity: "order", ...query, cursor: undefined },

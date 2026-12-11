@@ -38,11 +38,13 @@ import {
   continueAction,
   editAction,
   editForm,
+  resumeRecord,
   startAction,
   type ActionRuntime,
 } from "./actions/engine.js";
 import type { SourceAssistantActionRepository } from "./actions/store.js";
-import { answerAssistantQuestion, type AssistantSources } from "./service.js";
+import { answerAssistantQuestion, recogniseRequest, type AssistantSources } from "./service.js";
+import { aboutPeople } from "./privacy.js";
 
 const conversationId = z.uuid();
 const notFound = () => new HttpError(404, "ASSISTANT_CONVERSATION_NOT_FOUND", "The conversation was not found.");
@@ -59,7 +61,7 @@ export function createAssistantRouter(
           sources: ActionSources;
           store: Pick<
             SourceAssistantActionRepository,
-            "open" | "get" | "create" | "update" | "claim" | "attachMessage"
+            "open" | "get" | "create" | "update" | "claim" | "attachMessage" | "onRecord" | "adopt"
           >;
         }
       | undefined;
@@ -176,12 +178,10 @@ export function createAssistantRouter(
     // An unfinished action takes the message as its next answer; otherwise it is a question.
     const pending = runtime && (await dependencies.actions!.store.open(scope, id));
     const definition = pending ? actionDefinition(pending.action) : undefined;
-    let reply: AssistantAnswer;
-    if (runtime && pending && definition) reply = await continueAction(runtime, definition, pending, question);
-    else
-      reply = await answer(
+    const ask = (text: string) =>
+      answer(
         context,
-        { company_id: company, question, ...prior },
+        { company_id: company, question: text, ...prior },
         runtime
           ? {
               actions: {
@@ -190,14 +190,27 @@ export function createAssistantRouter(
                   // Gemini reads values out of the request only for definitions without personal data.
                   const stated =
                     request ??
-                    (chosen.private ? undefined : await dependencies.sources.ai?.extract?.(chosen, text)) ??
+                    (chosen.private || aboutPeople(text)
+                      ? undefined
+                      : await dependencies.sources.ai?.extract?.(chosen, text)) ??
                     {};
                   return startAction(runtime, chosen, stated);
                 },
+                resume: (record, identifier) => resumeRecord(runtime, record, identifier),
               },
             }
           : {},
       );
+    let reply: AssistantAnswer;
+    // A new request typed while one is pending is offered as a switch; agreeing answers it here.
+    if (runtime && pending && definition)
+      reply = await continueAction(
+        { ...runtime, switching: { recognise: recogniseRequest, answer: ask } },
+        definition,
+        pending,
+        question,
+      );
+    else reply = await ask(question);
     let turn;
     try {
       turn = await repository.append(scope, id, question, reply);

@@ -151,12 +151,15 @@ describe("tax definition", () => {
     const { runtime, reply } = runtimeWith(sources);
     await startAction(runtime, actionDefinition("tax-definition.create")!, { fields: { name: "GST 17% on services" } });
     expect((await reply("GST", "117")).note).toMatch(/^Enter a rate from 0 to 100/);
-    const uses = await reply("17 %");
+    // F8: the additional rate (skipped) follows the rate.
+    expect((await reply("17 %")).prompt).toMatch(/^Is there an additional rate/);
+    const uses = await reply("skip");
     expect(uses.choices?.map((choice) => choice.label)).not.toContain(expect.stringMatching(/payroll/i));
     const accounts = await reply("Tax charged on sales (output tax)");
     // Output tax is owed, so only liability accounts are offered.
     expect(accounts.choices?.map((choice) => choice.label)).toEqual(["1201 · Sales tax payable"]);
-    const review = await reply("1201", "today", "skip");
+    // Description and print label skipped.
+    const review = await reply("1201", "today", "skip", "skip");
     expect(review.prompt).toMatch(/^There is no approval step: the tax is active as soon as it is saved/);
     expect(await reply("yes")).toMatchObject({
       state: "completed",
@@ -226,7 +229,8 @@ describe("fleet entries", () => {
     // A supplier's phone number is never shown.
     const supplier = await reply("45,600 km", "40 litres", "285.50");
     expect(supplier.choices).toEqual([{ label: "SUP-001 · City Motors", value: "sup-1" }]);
-    const review = await reply("skip");
+    // Supplier and notes skipped.
+    const review = await reply("skip", "skip");
     expect(review.prompt).toMatch(/^Fuel entries can't be edited after they are saved\./);
     expect(review.summary).toContainEqual({ field: "Amount", value: "11,420" });
     expect(await reply("confirm")).toMatchObject({
@@ -252,7 +256,8 @@ describe("fleet entries", () => {
     const { fleet, sources } = fleetSources();
     const { runtime, reply } = runtimeWith(sources);
     await startAction(runtime, actionDefinition("fleet-maintenance.create")!, { fields: { vehicle: "LEA-1234" } });
-    const cost = await reply("today", "Oil change", "In-house");
+    // F8: the odometer at the time of the work is asked (skipped here).
+    const cost = await reply("today", "skip", "Oil change", "In-house");
     expect(cost.prompt).toBe("What was the labour cost? Skip if none.");
     const zero = await reply("skip", "skip");
     expect(zero.note).toMatch(/^Enter the labour or parts cost; they can't both be zero\./);

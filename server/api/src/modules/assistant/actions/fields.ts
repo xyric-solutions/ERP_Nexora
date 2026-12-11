@@ -1,4 +1,5 @@
 import type { AssistantEvidence } from "@nexora/contracts";
+import type { BudgetService } from "../../budget/service.js";
 import type { z } from "zod";
 import type { AppDependencies } from "../../../app.js";
 import type { BankingActorContext } from "../../banking/source-repository.js";
@@ -13,6 +14,31 @@ import type { BankingActorContext } from "../../banking/source-repository.js";
 type Dependency<K extends keyof AppDependencies> = NonNullable<AppDependencies[K]>;
 
 export interface ActionSources {
+  /** Phase B: bank accounts (governed: draft → submit → approve; deactivate → close). */
+  bankAccounts?:
+    | Pick<
+        Dependency<"bankingRepository">,
+        | "listAccounts"
+        | "getAccount"
+        | "listLedgerAccounts"
+        | "createAccount"
+        | "updateAccount"
+        | "submitAccount"
+        | "decideAccount"
+        | "changeStatus"
+      >
+    | undefined;
+  /** Phase B (U6): bank reconciliations, their adjustments and statement imports. */
+  reconciliations?:
+    | Pick<
+        Dependency<"bankingReconciliationRepository">,
+        "setup" | "list" | "get" | "create" | "setManualSelection" | "submit" | "decide"
+      >
+    | undefined;
+  adjustments?:
+    | Pick<Dependency<"bankingReconciliationAdjustmentRepository">, "get" | "create" | "submit" | "decide" | "post">
+    | undefined;
+  statements?: Pick<Dependency<"bankingStatementRepository">, "list" | "get" | "finalize"> | undefined;
   customers?:
     | Pick<
         Dependency<"subledgerRepository">,
@@ -20,31 +46,152 @@ export interface ActionSources {
       >
     | undefined;
   suppliers?: Pick<Dependency<"procurementRepository">, "saveSupplier" | "supplierSummary" | "suppliers"> | undefined;
-  products?: Pick<Dependency<"inventoryRepository">, "save" | "get" | "list" | "lookups" | "options"> | undefined;
+  products?:
+    | (Pick<Dependency<"inventoryRepository">, "save" | "get" | "list" | "lookups" | "options"> &
+        /** Phase P (P4): the units a product can be bought in, for a purchase line. */
+        Partial<
+          Pick<
+            Dependency<"inventoryRepository">,
+            /** Phase I (I1): categories and units of measure; products counted per category. */
+            "units" | "categories" | "count"
+          >
+        >)
+    | undefined;
   payments?:
     | Pick<
         Dependency<"bankingPaymentRepository">,
-        "create" | "get" | "options" | "listNominalAccounts" | "workflowOptions"
+        | "create"
+        | "get"
+        | "options"
+        | "listNominalAccounts"
+        | "workflowOptions"
+        | "list"
+        | "update"
+        | "submit"
+        | "decide"
+        | "post"
+        | "reverse"
       >
     | undefined;
   receipts?:
     | Pick<
         Dependency<"bankingReceiptRepository">,
-        "create" | "get" | "options" | "listNominalAccounts" | "workflowOptions"
+        | "create"
+        | "get"
+        | "options"
+        | "listNominalAccounts"
+        | "workflowOptions"
+        | "list"
+        | "update"
+        | "submit"
+        | "decide"
+        | "post"
+        | "reverse"
       >
     | undefined;
   purchases?:
-    | Pick<Dependency<"procurementRepository">, "save" | "get" | "options" | "products" | "list" | "suppliers">
-    | undefined;
-  assets?: Pick<Dependency<"fixedAssetsService">, "repository" | "lifecycle" | "detail"> | undefined;
-  people?:
-    Pick<Dependency<"hrRepository">, "createEmployeeDraft" | "getEmployeeDraft" | "listOrganizationUnits"> | undefined;
-  sales?: Pick<Dependency<"salesRepository">, "save" | "get" | "lookups"> | undefined;
-  journals?: Pick<Dependency<"financeJournalRepository">, "create" | "get" | "options"> | undefined;
-  tax?: Pick<Dependency<"taxRepository">, "save" | "get" | "options"> | undefined;
-  masters?: Pick<Dependency<"referenceMasterRepository">, "create" | "get"> | undefined;
-  fleet?:
     | Pick<
+        Dependency<"procurementRepository">,
+        "save" | "get" | "options" | "products" | "list" | "suppliers" | "action" | "approvers" | "flow"
+      >
+    | undefined;
+  assets?:
+    | (Pick<Dependency<"fixedAssetsService">, "repository" | "lifecycle" | "detail"> &
+        /** Phase FA: who may approve (FA2), depreciation runs (FA4). */
+        Partial<Pick<Dependency<"fixedAssetsService">, "reports" | "depreciation" | "workspace">>)
+    | undefined;
+  /** Phase BU: budget versions submitted and decided (BU2), generated (BU3); transfers and closures (BU4). */
+  budget?:
+    | (Pick<BudgetService, "records" | "governance" | "forecasting"> & Partial<Pick<BudgetService, "reporting">>)
+    | undefined;
+  /** Phase H: HR and Payroll, through HR's own repository (every record private: never sent to Gemini). */
+  people?: Dependency<"hrRepository"> | undefined;
+  /** H6: the company's time zone, for times typed in the chat (an interview at 10:30). */
+  clock?: Pick<Dependency<"companyClock">, "read"> | undefined;
+  sales?:
+    | (Pick<Dependency<"salesRepository">, "save" | "get" | "lookups" | "derive"> &
+        /** Phase S: the commercial steps (S1), lists and posting preparation (S2). */
+        Partial<
+          Pick<
+            Dependency<"salesRepository">,
+            "action" | "list" | "overview" | "prepareAccounting" | "prepareStock" | "productUnits"
+          >
+        >)
+    | undefined;
+  journals?:
+    | (Pick<Dependency<"financeJournalRepository">, "create" | "get" | "options"> &
+        /** Phase A (A2): find a journal, change or delete its draft, its steps, and who may post it. */
+        Partial<
+          Pick<
+            Dependency<"financeJournalRepository">,
+            | "list"
+            | "postingEligibility"
+            | "update"
+            | "deleteDraft"
+            | "submit"
+            | "decide"
+            | "reverse"
+            | "assistantApprovers"
+            /** A3: recurring journal templates. */
+            | "listRecurring"
+            | "createRecurring"
+            | "updateRecurring"
+            | "changeRecurringStatus"
+            | "listOccurrences"
+          >
+        >)
+    | undefined;
+  /** Phase S (S2): Finance's receivable operations and Stock's movements, posted from a sales document. */
+  subledger?:
+    | (Pick<Dependency<"subledgerRepository">, "workspace" | "action"> &
+        /** S5: customer receipts (settlements), with the assistant's read-only views of them. */
+        Partial<
+          Pick<
+            Dependency<"subledgerRepository">,
+            | "create"
+            | "assistantReceiptOptions"
+            | "assistantCustomerReceipts"
+            | "assistantApprovers"
+            | "assistantInvoiceCustomer"
+            /** Phase P (P3): a supplier bill or payment prepared for posting. */
+            | "preparePurchase"
+            /** Phase P (P6): what the company still owes a supplier it deactivates. */
+            | "assistantSupplierAccount"
+            /** Phase A (A5): offsets, revaluations and reversals, the credits an offset applies, open balances. */
+            | "assistantOperations"
+            | "assistantCustomerCredits"
+            | "ageingTotals"
+          >
+        >)
+    | undefined;
+  stock?:
+    | (Pick<Dependency<"stockRepository">, "get" | "action"> &
+        /** Phase P (P3): a goods receipt received into Stock (its warehouse, its stock receipt). */
+        Partial<
+          Pick<
+            Dependency<"stockRepository">,
+            | "create"
+            | "lookups"
+            | "assistantOperationForSource"
+            /** Phase I: what a warehouse or product holds, and stock operations by kind. */
+            | "workspace"
+            /** I4: stock movements by code, state, kind, product or warehouse (an assistant-only read). */
+            | "assistantOperations"
+          >
+        >)
+    | undefined;
+  tax?:
+    | (Pick<Dependency<"taxRepository">, "save" | "get" | "options"> &
+        /** P3: withholding definitions for a supplier payment prepared for posting; A4: status changes. */
+        Partial<Pick<Dependency<"taxRepository">, "list" | "status">>)
+    | undefined;
+  masters?:
+    | (Pick<Dependency<"referenceMasterRepository">, "create" | "get"> &
+        /** Phase A (A2): projects and locations for a journal line's dimensions; Phase MD: renamed and (de)activated. */
+        Partial<Pick<Dependency<"referenceMasterRepository">, "list" | "update" | "status">>)
+    | undefined;
+  fleet?:
+    | (Pick<
         Dependency<"fleetRepository">,
         | "lookups"
         | "saveVehicle"
@@ -55,9 +202,92 @@ export interface ActionSources {
         | "getFuel"
         | "createMaintenance"
         | "getMaintenance"
+      > &
+        /** Phase FL (FL2): finding a vehicle or driver to change, and the tools kept in a vehicle. */
+        Partial<Pick<Dependency<"fleetRepository">, "vehicles" | "drivers" | "tools" | "saveTool">>)
+    | undefined;
+  /** Phase M (M2): bills of materials, production plans and manufacturing orders. */
+  manufacturing?:
+    | Pick<
+        Dependency<"manufacturingRepository">,
+        | "lookups"
+        | "productUnits"
+        | "boms"
+        | "getBom"
+        | "bomByProduct"
+        | "saveBom"
+        | "plans"
+        | "getPlan"
+        | "savePlan"
+        | "convertPlan"
+        | "materialBalance"
+        | "orders"
+        | "getOrder"
+        | "saveOrder"
+        | "action"
       >
     | undefined;
-  warehouses?: Pick<Dependency<"inventoryRepository">, "saveWarehouse" | "getWarehouse" | "lookups"> | undefined;
+  warehouses?:
+    | (Pick<Dependency<"inventoryRepository">, "saveWarehouse" | "getWarehouse" | "lookups"> &
+        /** Phase I (I2): warehouses found by code or name, to change or deactivate one. */
+        Partial<
+          Pick<
+            Dependency<"inventoryRepository">,
+            | "warehouses"
+            /** I3: stock transfers (ST-) between warehouses. */
+            | "transfers"
+            | "getTransfer"
+            | "saveTransfer"
+          >
+        >)
+    | undefined;
+  /** Phase A (A4): nominal accounts of the chart, changed by a Super Admin. */
+  nominals?:
+    | Pick<Dependency<"financeNominalRepository">, "list" | "get" | "options" | "create" | "update" | "changeStatus">
+    | undefined;
+  /** A4: the chart's categories and sections, and who may approve them. */
+  hierarchy?:
+    | (Pick<Dependency<"financeHierarchyRepository">, "list" | "change"> &
+        Partial<Pick<Dependency<"financeHierarchyRepository">, "assistantApprovers">>)
+    | undefined;
+  /** A4: the company's currencies and exchange rates. */
+  currencies?:
+    | Pick<
+        Dependency<"financeCurrencyRepository">,
+        | "listCompanyCurrencies"
+        | "listCompanyCurrencyRates"
+        | "createCompanyCurrencyRate"
+        | "correctCompanyCurrencyRate"
+        | "changeCompanyCurrencyRateStatus"
+        | "changeCompanyCurrencyStatus"
+      >
+    | undefined;
+  /** A6: the company's fiscal years and their periods, soft-closed, locked or reopened. */
+  calendars?: Pick<Dependency<"fiscalCalendarRepository">, "list" | "detail"> | undefined;
+  periods?: Dependency<"financePeriodRepository"> | undefined;
+  /** Phase B: bank transfers (U4) and revaluations (U5), through their own banking repositories. */
+  transfers?:
+    | Pick<
+        Dependency<"bankingTransferRepository">,
+        "list" | "get" | "options" | "workflowOptions" | "create" | "update" | "submit" | "decide" | "post" | "reverse"
+      >
+    | undefined;
+  revaluations?:
+    | Pick<
+        Dependency<"bankingRevaluationRepository">,
+        | "list"
+        | "get"
+        | "getPolicy"
+        | "preview"
+        | "approverOptions"
+        | "create"
+        | "update"
+        | "submit"
+        | "decide"
+        | "post"
+        | "reverse"
+      >
+    | undefined;
 }
 
 export interface ActionContext {
@@ -94,6 +324,15 @@ export interface ActionField {
   label: string;
   prompt: string;
   required: boolean;
+  /**
+   * The create schema key the answer fills, when it isn't the field's own key: dotted for
+   * nested keys ("profile.contact_name"), and relative to the line inside line items.
+   */
+  sends?: string;
+  /** Other schema keys the same answer fills (a "use" choice setting module, treatment and trigger). */
+  alsoSends?: readonly string[];
+  /** The answer names the record the new one is saved under (sent in the path, so no schema key). */
+  under?: true;
   /** The user's answer as a value, or the reason it cannot be accepted. */
   parse(text: string, action: ActionContext, scope: FieldScope): Promise<Parsed>;
   /** Answers offered as buttons. */
@@ -119,7 +358,7 @@ export interface ActionField {
   };
 }
 
-/** The record an update changes, read before anything is asked. */
+/** The record an update or step changes, read before anything is asked. */
 export interface ActionTarget {
   id: string;
   code: string;
@@ -128,35 +367,145 @@ export interface ActionTarget {
   /** The current values of the fields that can be changed, for the before → after summary. */
   values: FieldValues;
   record: unknown;
+  /** Steps: the record's state now (draft, submitted…), checked against the step's `from`. */
+  state?: string;
+  /** Steps: what the record is, shown above the step's own details in the summary. */
+  facts?: { field: string; value: string }[];
+}
+
+/** A next step offered once a record is saved or moved on. */
+export interface ActionOffer {
+  label: string;
+  /** The chat message that starts it, such as "submit bank payment BP-2026-00000012". */
+  value: string;
 }
 
 export interface ReadBack {
   evidence: AssistantEvidence;
   /** The record's name or, for documents, what it is (shown in the completion message). */
   name: string;
-  /** Saved values compared with what the user confirmed (see ActionDefinition.expect). */
+  /**
+   * Saved values compared with what the user confirmed (see ActionDefinition.expect).
+   * `state` also decides which next steps are offered.
+   */
   facts?: Record<string, string>;
   /** Anything the saved record still needs, said after saving (for example, readiness warnings). */
   note?: string;
 }
 
+/**
+ * - create: a new record, every field asked in turn.
+ * - update: chosen fields of an existing record (masters).
+ * - step: a lifecycle step on an existing record (submit, approve, post…), asking only
+ *   what the step needs (an approver, a reason) before its own confirmation.
+ */
+export type ActionMode = "create" | "update" | "step";
+
+/**
+ * Plan F8: how a create definition covers the module's create schema (the one its screen
+ * saves through). Each schema key is asked by a field (`sends`, else its key) or listed
+ * here; a unit test fails on any key that is neither.
+ */
+export interface FormCoverage {
+  schema: z.ZodType;
+  /** For a schema with several shapes (a discriminated union): the discriminator value of the one saved. */
+  variant?: string;
+  /** Keys filled without asking, each with how: the company in use, the line's position, copied from the source… */
+  set: Readonly<Record<string, string>>;
+  /** Keys not asked yet, each naming the plan phase that adds them; listed in the coverage report. */
+  later?: Readonly<Record<string, string>>;
+}
+
 export interface ActionDefinition {
   id: string;
-  mode: "create" | "update";
+  mode: ActionMode;
   noun: string;
   label: string;
   permissions: readonly string[];
   fields: readonly ActionField[];
+  /** Creates: the module's create schema and what is filled without asking (F8). */
+  form?: FormCoverage;
   available(sources: ActionSources): boolean;
+  /**
+   * The kind of record it creates or acts on (such as "bank-payment"); steps for the
+   * same kind are offered once it is saved or moved on.
+   */
+  record?: string;
+  /**
+   * Steps that make a record of another kind (assigning a salary to an employee): the kind
+   * whose next steps are offered once it is done. By default, `record`.
+   */
+  follows?: string;
+  /**
+   * A step whose answers are never filled in from the record or from the last time it was taken
+   * (each production movement has its own quantity and date): every question is asked.
+   */
+  fresh?: boolean;
+  /**
+   * Said with the first question, without stopping the request: something a later step will
+   * need that is missing now (for example, no salary structure yet when an employee is added).
+   */
+  caution?(action: ActionContext): Promise<string | undefined>;
+  /**
+   * Steps: hidden answers known from the record before anything is asked (keys starting with
+   * "_", never shown or sent), such as an employee's joining date for "joining date" answers.
+   */
+  given?(target: ActionTarget, action: ActionContext): FieldValues;
+  /**
+   * Steps: how the record's state reads after its reference when it is continued (F9), such
+   * as "is placed; the hire request is next". By default "is a placed employee".
+   */
+  stateLabel?(state: string): string | undefined;
+  /** Steps: the states the record must be in. */
+  from?: readonly string[];
+  /** Steps: the words that ask for it, the first used in offers ("submit", "activate"). */
+  verbs?: readonly string[];
+  /** Steps: how the outcome reads, such as "Submitted" or "Posted". */
+  done?: string;
+  /** Steps: the step said of the record when it can't be taken ("send it to the workshop"); by default "<verb> it". */
+  doing?: string;
+  /** Steps: a reference shown in examples ("BP-2026-00000012"). */
+  example?: string;
+  /**
+   * Steps: whether to offer it after the record reached a state in `from`, given its
+   * read-back facts (for example, approve only when the user is the assigned approver).
+   */
+  offer?(facts: Record<string, string>, action: ActionContext): boolean;
+  /** Steps: never offered as a button (a reversal); said in words when a record is continued (F9). */
+  manual?: boolean;
+  /** Manual steps: how to ask for it, in a sentence, when the default ("To reverse it, ask …") reads badly. */
+  /** Given the record and the user too (Phase S, additive): an empty hint leaves the step out (a cancel the record already blocks). */
+  manualHint?(code: string, target?: ActionTarget, action?: ActionContext): string;
+  /** Manual steps said together: the steps whose hint this one's covers (they add nothing of their own). */
+  hintCovers?: readonly string[];
   /**
    * Checked after permission, before any question: an answer explaining what is
    * missing first (for example, no approved purchase request to order from).
    */
   prepare?(action: ActionContext): Promise<{ status: "help"; message: string; links: never[] } | undefined>;
-  /** Updates: the record named by a code or exact name, or undefined when none or several match. */
+  /**
+   * Steps and updates: checked once the record is loaded (and a step's state is right), before any
+   * question: why it can't be done (no assignment that can move, a request pending, not a draft).
+   */
+  ready?(action: ActionContext, target: ActionTarget): Promise<string | undefined>;
+  /** Updates and steps: the record named by a code or exact name, or undefined when none or several match. */
   load?(action: ActionContext, identifier: string): Promise<ActionTarget | undefined>;
+  /** Steps: said with a refusal from the module (such as who the assigned approver is). */
+  refused?(target: ActionTarget): string | undefined;
   /** Why the answers cannot be saved as they are (for example, an unbalanced journal). */
-  problem?(values: FieldValues): string | undefined;
+  problem?(values: FieldValues, target?: ActionTarget): string | undefined;
+  /**
+   * Summary rows the module works out from the answers, read when the summary is shown
+   * (a reconciliation's opening balance and expected difference); `problem` is shown like a broken rule.
+   */
+  preview?(
+    action: ActionContext,
+    values: FieldValues,
+  ): Promise<{ rows?: { field: string; value: string }[]; problem?: string }>;
+  /** Steps and updates: said when the record named isn't found (instead of "no record with the reference …"). */
+  missing?(identifier: string): string;
+  /** Steps: said when no record is named, given the step's first verb (a payroll month: "Tell me which month …"). */
+  unnamed?(verb: string): string;
   /** Extra summary rows, such as a document's total. */
   totals?(values: FieldValues): { field: string; value: string }[];
   /** Saves through the module's own method; `key` makes a retry or double confirm return the same record. */
@@ -249,7 +598,14 @@ export function recordField(
   label: string,
   prompt: string,
   find: (action: ActionContext, search: string, scope: FieldScope) => Promise<RecordChoice[]>,
-  options: { required?: boolean; applies?: ActionField["applies"]; noun?: string; offer?: number } = {},
+  options: {
+    required?: boolean;
+    applies?: ActionField["applies"];
+    noun?: string;
+    offer?: number;
+    skipped?: string;
+    sends?: string;
+  } = {},
 ): ActionField {
   const noun = options.noun ?? label.toLowerCase();
   return {
@@ -258,6 +614,8 @@ export function recordField(
     prompt,
     required: options.required ?? true,
     ...(options.applies ? { applies: options.applies } : {}),
+    ...(options.skipped ? { skipped: options.skipped } : {}),
+    ...(options.sends ? { sends: options.sends } : {}),
     input: "record",
     open: true,
     async choices(action, scope) {
@@ -330,7 +688,7 @@ export function dateField(
   key: string,
   label: string,
   prompt: string,
-  options: { required?: boolean; applies?: ActionField["applies"]; notFuture?: boolean } = {},
+  options: { required?: boolean; applies?: ActionField["applies"]; notFuture?: boolean; skipped?: string } = {},
 ): ActionField {
   return {
     key,
@@ -338,6 +696,7 @@ export function dateField(
     prompt,
     required: options.required ?? true,
     ...(options.applies ? { applies: options.applies } : {}),
+    ...(options.skipped ? { skipped: options.skipped } : {}),
     input: "date",
     async choices() {
       return [

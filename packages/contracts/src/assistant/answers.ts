@@ -4,6 +4,8 @@ export const assistantQuestionLimit = 1200;
 export const assistantEvidenceLimit = 20;
 export const assistantContextLimit = 8;
 export const assistantSuggestionLimit = 4;
+/** Rows an action's summary can show (a document's header, every line and its totals). */
+export const assistantActionSummaryLimit = 80;
 /** The question was understood but no matching record exists or is visible to the user. */
 export const assistantUnavailableMessage =
   "I couldn't find this information in your Nexora database. Please verify the details or check whether the relevant record has been created.";
@@ -25,6 +27,8 @@ export const assistantSourceSchema = z.enum([
   "sales-return",
   "sales-credit",
   "recurring-bill",
+  // Phase S (S5): customer receipts (Finance settlements of customer invoices), cited by the assistant.
+  "customer-receipt",
   "purchase-order",
   "purchase-request",
   "purchase-quotation",
@@ -37,15 +41,71 @@ export const assistantSourceSchema = z.enum([
   "product",
   "warehouse",
   "stock-movement",
+  // Phase I: product categories, units of measure and stock transfers (ST-), cited by the assistant.
+  "product-category",
+  "unit",
+  "stock-transfer",
   "bank-account",
   "bank-payment",
   "bank-receipt",
   "bank-transfer",
+  "bank-revaluation",
+  "bank-reconciliation",
+  "bank-statement-import",
   "employee",
   "employee-draft",
+  // Phase H (H4): HR's masters and organisation units, cited by the assistant's actions.
+  "hr-designation",
+  "hr-job-grade",
+  "hr-job",
+  "hr-cost-centre",
+  "hr-work-location",
+  "hr-organization-unit",
+  // H6: recruitment records.
+  "hr-requisition",
+  "hr-job-opening",
+  "hr-candidate",
+  "hr-application",
+  "hr-offer",
+  // H7: attendance.
+  "hr-attendance-correction",
+  "hr-overtime",
+  "hr-attendance-period",
+  "hr-shift",
+  "hr-shift-allocation",
+  // H8: leave.
+  "hr-leave-request",
+  "hr-leave-type",
+  "hr-leave-balance",
+  // H9: payroll.
+  "hr-pay-component",
+  "hr-salary-structure",
+  "hr-payroll-adjustment",
+  "hr-loan",
+  "hr-payroll-run",
+  "hr-payroll-journal",
+  "hr-payroll-payment",
+  "hr-payslip",
+  // H10: employee lifecycle cases.
+  "hr-onboarding",
+  "hr-probation",
+  "hr-resignation",
+  "hr-termination",
+  "hr-clearance",
   "manufacturing-order",
   "production-plan",
   "bill-of-materials",
+  "exchange-rate",
+  "fiscal-period",
+  // Phase A (A3): recurring journal templates.
+  "recurring-journal",
+  // Phase A (A4): the chart of accounts' categories and sections.
+  "account-category",
+  "account-section",
+  "subledger-operation",
+  // Phase FA: depreciation runs and asset categories.
+  "asset-depreciation-run",
+  "asset-category",
   "fleet-vehicle",
   "fleet-driver",
   "fleet-fuel",
@@ -126,28 +186,62 @@ export const assistantActionSchema = z.strictObject({
     .optional(),
   /** The question can be skipped (an optional field). */
   skippable: z.boolean().optional(),
+  /** More optional questions follow: "Skip the rest" leaves them all empty, up to the next required one. */
+  skip_rest: z.boolean().optional(),
   summary: z
     .array(
       z.strictObject({
         field: z.string().trim().min(1).max(120),
         value: z.string().max(500),
         before: z.string().max(500).optional(),
+        /** The part of the record the row belongs to (such as "Line 2" or "Record"), for grouping. */
+        section: z.string().trim().min(1).max(80).optional(),
       }),
     )
-    .max(40)
+    .max(assistantActionSummaryLimit)
     .optional(),
   /** The saved record, read back from the database. */
   result: assistantEvidenceSchema.optional(),
   /** The outcome in words: saved, failed (with the real reason), cancelled or expired. */
   message: z.string().trim().min(1).max(600).optional(),
+  /**
+   * After a record is saved or moved on (submitted, approved…): the next steps the user
+   * may take on it. Choosing one sends `value` as the next chat message, which starts
+   * that step with its own summary and confirmation.
+   */
+  offers: z
+    .array(z.strictObject({ label: z.string().trim().min(1).max(80), value: z.string().trim().min(1).max(200) }))
+    .max(6)
+    .optional(),
 });
 export type AssistantAction = z.infer<typeof assistantActionSchema>;
+
+/** Rows a grouped-totals table can show. */
+export const assistantTableLimit = 50;
+const tableCell = z.string().trim().max(200);
+export const assistantTableSchema = z
+  .strictObject({
+    caption: z.string().trim().min(1).max(200),
+    columns: z.array(z.string().trim().min(1).max(60)).min(2).max(6),
+    rows: z.array(z.array(tableCell).min(2).max(6)).min(1).max(assistantTableLimit),
+    /** The totals row. */
+    total: z.array(tableCell).min(2).max(6).optional(),
+  })
+  .refine(
+    (table) =>
+      table.rows.every((row) => row.length === table.columns.length) &&
+      (!table.total || table.total.length === table.columns.length),
+    { message: "Every row has one cell per column." },
+  );
+export type AssistantTable = z.infer<typeof assistantTableSchema>;
 
 export const assistantAnswerSchema = z.discriminatedUnion("status", [
   z
     .strictObject({
       status: z.literal("answered"),
       summary: z.string().trim().min(1).optional(),
+      /** Grouped figures ("payments by bank account"), one row per group, with an optional total row. */
+      table: assistantTableSchema.optional(),
       /** The records behind the answer; none only for a computed total that is zero (then the summary says so). */
       evidence: z.array(assistantEvidenceSchema).max(assistantEvidenceLimit),
       has_more: z.boolean(),
@@ -179,6 +273,15 @@ export const assistantAnswerSchema = z.discriminatedUnion("status", [
     links: z.array(assistantHelpLinkSchema).max(assistantHelpLinkLimit),
     /** Set when the assistant could do this task itself once asked to (for example "create customer"). */
     offer_action: z.string().trim().min(1).max(80).optional(),
+    /**
+     * Which record was meant (F6): each choice is the question asked again with that meaning.
+     * Or the next steps on a record being continued (F9), which may be only one.
+     */
+    choices: z
+      .array(z.strictObject({ label: z.string().trim().min(1).max(80), value: question }))
+      .min(1)
+      .max(assistantSuggestionLimit)
+      .optional(),
   }),
   /**
    * Recommendations drawn only from the company's own figures. Every number in the

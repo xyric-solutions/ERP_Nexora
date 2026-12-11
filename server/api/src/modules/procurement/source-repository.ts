@@ -55,6 +55,7 @@ import {
 } from "@nexora/contracts";
 import type { Pool, PoolClient } from "pg";
 import type { ReferenceMasterContext } from "../master-data/source-repository.js";
+import { groupedTotals, totalsFilters, type AssistantTotalsQuery } from "../shared/assistant-totals.js";
 import { writeApprovalOverrideEvent } from "../security/approval-override-writer.js";
 import {
   documentTotal,
@@ -70,6 +71,9 @@ import {
 } from "@nexora/contracts";
 
 export type ProcurementContext = ReferenceMasterContext;
+/** How the assistant can group purchase orders and bills (F4), and their states. */
+export type PurchaseTotalsGroup = "none" | "supplier" | "month" | "document" | "product";
+export type PurchaseTotalsState = "draft" | "submitted" | "approved" | "rejected" | "cancelled";
 
 /** The purchase directory filter, shared by the list and its count. Uses `d` and `s` from `documentJoins`. */
 function purchaseFilter(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
@@ -242,8 +246,27 @@ export class SourceProcurementRepository {
       return { items: rows.rows };
     });
   }
-  /** With `exactIdentifier` (lower case), only documents whose code equals it, ignoring case. */
-  async list(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
+  /**
+   * With `exactIdentifier` (lower case), only documents whose code equals it, ignoring case.
+   * With `ordered`, one page newest document date first, `offset` rows in (for readers such as
+   * the assistant that need a meaningful order); `query.cursor` is then ignored and no cursor is returned.
+   */
+  async list(
+    context: ProcurementContext,
+    query: PurchaseQuery,
+    exactIdentifier?: string,
+    ordered?: { offset: number },
+  ) {
+    if (ordered)
+      return this.transaction(context, query.company_id, "procurement.document.read", false, async (client) => {
+        const { filter, values } = purchaseFilter(context, query, exactIdentifier);
+        const result = await client.query(
+          `select ${documentProjection} ${documentJoins}
+         where ${filter} order by d.document_date desc,d.created_at desc,d.id limit $${values.length + 1} offset $${values.length + 2}`,
+          [...values, query.limit, ordered.offset],
+        );
+        return { items: result.rows.map((row) => purchaseDocumentSchema.parse(row)), next_cursor: undefined };
+      });
     return this.transaction(context, query.company_id, "procurement.document.read", false, async (client) => {
       const cursor = this.cursor(query.cursor, { tenant: context.tenantId, ...query, cursor: undefined });
       const { filter, values } = purchaseFilter(context, query, exactIdentifier);
@@ -548,23 +571,41 @@ export class SourceProcurementRepository {
       });
     });
   }
-  /** With `exactIdentifier` (lower case), only suppliers whose code or name equals it, ignoring case. */
-  suppliers(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string) {
+  /**
+   * With `exactIdentifier` (lower case), only suppliers whose code or name equals it, ignoring case.
+   * With `ordered`, one page by code, `offset` rows in (for readers such as the assistant that need a
+   * meaningful order); `query.cursor` is then ignored and no cursor is returned.
+   */
+  suppliers(context: ProcurementContext, query: PurchaseQuery, exactIdentifier?: string, ordered?: { offset: number }) {
     return this.transaction(context, query.company_id, "procurement.vendor.read", false, async (client) => {
-      const cursor = this.cursor(query.cursor, { tenant: context.tenantId, ...query, cursor: undefined });
+      const cursor = ordered
+        ? null
+        : this.cursor(query.cursor, { tenant: context.tenantId, ...query, cursor: undefined });
       const result = await client.query(
         `select id,company_id,code,name,tax_id,email,phone,address,profile,status,risk_status,row_version as version from procurement_supplier
        where tenant_id=$1 and company_id=$2 and (name ilike $3 escape '\\' or code ilike $3 escape '\\') and ($4::text is null or id>$4)
-         and ($6::text is null or lower(code)=$6 or lower(name)=$6) order by id limit $5`,
+         and ($6::text is null or lower(code)=$6 or lower(name)=$6)
+         ${ordered ? "order by code,id limit $5 offset $7" : "order by id limit $5"}`,
         [
           context.tenantId,
           query.company_id,
           `%${query.search.replace(/[\\%_]/g, "\\$&")}%`,
           cursor,
-          query.limit + 1,
+          ordered ? query.limit : query.limit + 1,
           exactIdentifier ?? null,
+          ...(ordered ? [ordered.offset] : []),
         ],
       );
+      if (ordered)
+        return {
+          items: result.rows.map((row) =>
+            supplierSchema.parse({
+              ...row,
+              profile: this.readProfile(row.profile, context.tenantId, query.company_id, row.id),
+            }),
+          ),
+          next_cursor: undefined,
+        };
       const items = result.rows.slice(0, query.limit).map((row) =>
         supplierSchema.parse({
           ...row,
@@ -578,6 +619,62 @@ export class SourceProcurementRepository {
             ? this.continuation(items.at(-1)!.id, { tenant: context.tenantId, ...query, cursor: undefined })
             : null,
       };
+    });
+  }
+  /**
+   * Purchase orders or supplier bills grouped for the Nexora assistant (F4), by document
+   * date. Purchase documents store no exchange rate, so a base amount is given only for
+   * documents already in the base currency. Read-only.
+   */
+  assistantTotals(
+    context: ProcurementContext,
+    query: AssistantTotalsQuery<PurchaseTotalsGroup, PurchaseTotalsState> & { kind: "order" | "bill" },
+  ) {
+    return this.transaction(context, query.company_id, "procurement.document.read", false, (client) => {
+      const values: unknown[] = [context.tenantId, query.company_id];
+      const where = totalsFilters(values, query, "d", "document_date");
+      values.push(query.kind);
+      const [key, label, code, record] = {
+        none: ["'all'", "'All'", "null", "null"],
+        supplier: ["d.supplier_id", "coalesce(s.name,'No supplier')", "s.code", "d.supplier_id"],
+        month: ["to_char(d.document_date,'YYYY-MM')", "to_char(d.document_date,'YYYY-MM')", "null", "null"],
+        document: ["d.id", "d.code", "d.code", "d.id"],
+        // Phase P (P5, assistant only): each line's share of its document's total, by product or item.
+        product: [
+          "coalesce(nullif(l->>'product_id',''),'item:'||lower(l->>'description'))",
+          "coalesce(nullif(l->>'product_name',''),l->>'description')",
+          "nullif(l->>'item_code','')",
+          "nullif(l->>'product_id','')",
+        ],
+      }[query.group_by];
+      const byLine = query.group_by === "product";
+      // A line's value with its own discount and tax; the document total (with its discount and
+      // charges) is shared out in that proportion, so the lines add up to the document exactly.
+      const weight = `greatest((l->>'quantity')::numeric*(l->>'unit_price')::numeric-coalesce((l->>'discount_amount')::numeric,0),0)
+           *(1+coalesce((l->>'tax_percent')::numeric,0)/100)`;
+      const amount = byLine
+        ? `coalesce(d.total_amount*${weight}/nullif(sum(${weight}) over(partition by d.id),0),0)`
+        : "d.total_amount";
+      const lines = `select ${key}::text as key,${label}::text as label,${code}::text as code,${record}::text as record_id,
+           d.id as doc,d.currency,p.base_currency,${amount} as amount,
+           case when d.currency=p.base_currency then ${amount} end as base,null::numeric as quantity
+        from procurement_document d
+        ${byLine ? "cross join lateral jsonb_array_elements(d.lines) l" : ""}
+        left join procurement_supplier s on s.tenant_id=d.tenant_id and s.company_id=d.company_id and s.id=d.supplier_id
+        left join company_currency_profile p on p.tenant_id=d.tenant_id and p.company_id=d.company_id and p.status='active'
+        where ${where} and d.kind=$${values.length}`;
+      return groupedTotals(client, lines, values, query.order, query.limit);
+    });
+  }
+  /** How many suppliers match the directory search; the cursor and limit are ignored. */
+  countSuppliers(context: ProcurementContext, query: PurchaseQuery) {
+    return this.transaction(context, query.company_id, "procurement.vendor.read", false, async (client) => {
+      const result = await client.query<{ n: number }>(
+        `select count(*)::int n from procurement_supplier
+          where tenant_id=$1 and company_id=$2 and (name ilike $3 escape '\\' or code ilike $3 escape '\\')`,
+        [context.tenantId, query.company_id, `%${query.search.replace(/[\\%_]/g, "\\$&")}%`],
+      );
+      return result.rows[0]!.n;
     });
   }
   supplierSummary(context: ProcurementContext, company: string, id: string) {

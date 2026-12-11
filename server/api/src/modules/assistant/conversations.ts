@@ -15,6 +15,7 @@ import {
   type UpdateAssistantConversationRequest,
 } from "@nexora/contracts";
 import type { Pool, PoolClient } from "pg";
+import { isGreeting } from "./guards.js";
 
 /** Who is asking: every conversation query is scoped to this tenant, company and user. */
 export interface ConversationOwner {
@@ -55,9 +56,41 @@ function message(row: MessageRow): AssistantMessage {
     : { role: "assistant", sequence: row.sequence, answer: assistantAnswerSchema.parse(payload.answer), created_at };
 }
 
-/** A conversation's name, from its first question: whitespace collapsed, cut to the title limit. */
-export function titleFromQuestion(question: string) {
-  const text = question.replace(/\s+/g, " ").trim();
+/**
+ * The module a question is about, to start a conversation's name with (test report 2026-12-10, issue 14):
+ * "Purchases · Which supplier bills are due for payment?". The first topic that matches wins.
+ */
+const titleTopics: readonly [string, RegExp][] = [
+  ["Purchases", /\b(?:purchase|suppliers?|vendors?|payables?|bills?|rfqs?|goods receipts?)\b|\b(?:PO|PR|GRN|BILL)-\d/i],
+  ["Banking", /\b(?:banks?|cash|bank payments?|bank receipts?|transfers?|reconcil\w*|treasury)\b|\b(?:BP|BR|BT)-\d/i],
+  [
+    "Sales",
+    /\b(?:sales?|customers?|invoices?|quotations?|receivables?|deliver(?:y|ies)|credit notes?)\b|\b(?:SO|INV|QTN|CUS)-\d/i,
+  ],
+  ["Inventory", /\b(?:stock|inventory|products?|items?|warehouses?|reorder)\b|\bPRD-\d/i],
+  [
+    "Accounting",
+    /\b(?:journals?|ledger|trial balance|balance sheet|profit and loss|accounts?|fiscal|tax(?:es)?)\b|\bMJ-\d/i,
+  ],
+  ["Fixed assets", /\b(?:fixed assets?|assets?|depreciation)\b|\bFA-\d/i],
+  ["Budget", /\bbudgets?\b|\bBGT-\d/i],
+  ["Fleet", /\b(?:vehicles?|fleet|fuel|drivers?)\b|\bVEH-\d/i],
+  ["Manufacturing", /\b(?:manufacturing|production|boms?|bill of materials)\b|\b(?:MO|PP|BOM)-\d/i],
+  ["HR", /\b(?:employees?|staff|payroll|salar(?:y|ies)|leave|attendance|hr|hiring|recruit\w*)\b|\bEMP-\d/i],
+  ["Administration", /\b(?:users?|roles?|permissions?|access|security)\b/i],
+  ["Dashboard", /\b(?:dashboard|kpis?|overview|key metrics)\b/i],
+];
+
+/**
+ * A conversation's name, from its first real question: its module topic, then the question with
+ * whitespace collapsed, cut to the title limit. A greeting ("Hello, what can you do?") names nothing,
+ * so the next question names the conversation instead.
+ */
+export function titleFromQuestion(question: string): string | null {
+  const asked = question.replace(/\s+/g, " ").trim();
+  if (!asked || isGreeting(asked)) return null;
+  const topic = titleTopics.find(([, pattern]) => pattern.test(asked))?.[0];
+  const text = topic ? `${topic} · ${asked}` : asked;
   return text.length > assistantConversationTitleLimit
     ? text.slice(0, assistantConversationTitleLimit - 1).trimEnd() + "…"
     : text;

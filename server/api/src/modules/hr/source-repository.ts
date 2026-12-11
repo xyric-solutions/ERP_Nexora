@@ -973,6 +973,8 @@ export class SourceHrRepository {
     context: HrActorContext,
     query: HrEmployeeDirectoryQuery,
     scope?: "registered",
+    /** Rows to skip in the directory's order, for readers that page past the first `limit` rows (the assistant). */
+    offset?: number,
   ): Promise<HrEmployeeDirectory & { total?: number }> {
     return this.read(context, "hr.employee.read", async (client) => {
       await this.requireCompanyAccess(client, context, query.company_id);
@@ -1020,7 +1022,8 @@ export class SourceHrRepository {
         offerFilters.push(`lower(${unit}.name) = lower($${parameter})`);
       }
       const salaryParameter = values.push(context.actor.permissions.includes("hr.payroll.salary.read"));
-      values.push(query.limit);
+      const limitParameter = values.push(query.limit);
+      const offsetParameter = offset ? values.push(offset) : undefined;
       const directory = `select employee.id, employee.employee_number,
                 concat_ws(' ', employee.first_name, nullif(employee.middle_name, ''), employee.last_name) as display_name,
                 employee.work_email, employee.status, employee.joined_on,
@@ -1067,7 +1070,7 @@ export class SourceHrRepository {
             : directory}
          ) directory
           order by sort_last, sort_first, employee_number, id
-          limit $${values.length}`,
+          limit $${limitParameter}${offsetParameter ? ` offset $${offsetParameter}::int` : ""}`,
         values,
       );
       return {
@@ -1168,6 +1171,194 @@ export class SourceHrRepository {
           { key: "movements", label: "Movement approvals", count: metrics.pending_movements, page_id: "employee-approvals", tone: metrics.pending_movements ? "attention" : "neutral" },
           { key: "configuration", label: "Master configuration gaps", count: metrics.master_configuration_gaps, page_id: "work-locations", tone: metrics.master_configuration_gaps ? "attention" : "neutral" },
         ],
+      };
+    });
+  }
+
+  /**
+   * Assistant hook (Phase H, read-only): the company's current people grouped by one
+   * dimension. Same people as the directory: a current assignment and not removed. HR's
+   * "Project" is the branch unit and its "Location" the division above it (D13).
+   */
+  async assistantHeadcount(
+    context: HrActorContext,
+    query: {
+      company_id: string;
+      group_by: "department" | "branch" | "division" | "work_location" | "designation" | "cost_center" | "status";
+    },
+  ): Promise<{ total: number; groups: { name: string; count: number }[] }> {
+    return this.read(context, "hr.employee.read", async (client) => {
+      await this.requireCompanyAccess(client, context, query.company_id);
+      const label = {
+        department: "department.name",
+        branch: "branch.name",
+        division: "division.name",
+        work_location: "work_location.name",
+        designation: "designation.name",
+        cost_center: "cost_center.name",
+        status: "person.status",
+      }[query.group_by];
+      const result = await client.query<{ name: string | null; count: number }>(
+        `with person as (
+           select distinct on (employee.id) employee.id,employee.status,assignment.department_id,assignment.branch_id,
+                  assignment.work_location_id,assignment.designation_id,assignment.cost_center_id
+             from employee
+             join employee_assignment assignment on assignment.tenant_id=employee.tenant_id and assignment.employee_id=employee.id
+            where employee.tenant_id=$1 and assignment.company_id=$2 and employee.status<>'inactive'
+              and assignment.assignment_status in ('active','legacy_compatibility')
+              and assignment.effective_from<=current_date
+              and (assignment.effective_to is null or assignment.effective_to>=current_date)
+            order by employee.id,assignment.effective_from desc
+         )
+         select ${label} as name,count(*)::int as count
+           from person
+           left join organization_unit department on department.tenant_id=$1 and department.id=person.department_id
+           left join organization_unit branch on branch.tenant_id=$1 and branch.id=person.branch_id
+           left join organization_unit division on division.tenant_id=$1 and division.id=branch.parent_id and division.type='division'
+           left join hr_master_record work_location on work_location.tenant_id=$1 and work_location.id=person.work_location_id
+           left join hr_master_record designation on designation.tenant_id=$1 and designation.id=person.designation_id
+           left join hr_master_record cost_center on cost_center.tenant_id=$1 and cost_center.id=person.cost_center_id
+          group by 1
+          order by 2 desc,1`,
+        [context.tenantId, query.company_id],
+      );
+      return {
+        total: result.rows.reduce((sum, row) => sum + row.count, 0),
+        groups: result.rows.map((row) => ({ name: row.name ?? "", count: row.count })),
+      };
+    });
+  }
+
+  /**
+   * Assistant hook (Phase H, H9, read-only): a month's payroll as calculated, totalled by the
+   * cost centre each result was costed to. The current run only; never while impersonating.
+   */
+  async assistantPayrollTotals(
+    context: HrActorContext,
+    query: { company_id: string; month: string },
+  ): Promise<{
+    period: { state: string; run_number: number; currency_code: string } | null;
+    groups: {
+      code: string;
+      name: string;
+      count: number;
+      gross: string;
+      deductions: string;
+      net: string;
+      employer_contributions: string;
+    }[];
+  }> {
+    if (context.impersonationRequestId || (context.realActorId && context.realActorId !== context.actor.userId))
+      throw new HrApiError(403, "PERMISSION_DENIED", "Payroll totals are not read while impersonating.");
+    if (!context.actor.permissions.includes("hr.payroll.period.read"))
+      throw new HrApiError(403, "PERMISSION_DENIED", "The required Payroll permission is missing.");
+    return this.read(context, "hr.payroll.result.read", async (client) => {
+      await this.requireCompanyAccess(client, context, query.company_id);
+      const period = (
+        await client.query<{ state: string; run_number: number; currency_code: string }>(
+          `select p.state,p.run_number,pol.currency_code from hr_payroll_period p join hr_payroll_policy pol on pol.tenant_id=p.tenant_id and pol.company_id=p.company_id and pol.id=p.policy_id where p.tenant_id=$1 and p.company_id=$2 and p.month=$3::date`,
+          [context.tenantId, query.company_id, query.month],
+        )
+      ).rows[0];
+      if (!period || !Number(period.run_number)) return { period: period ? { ...period, run_number: Number(period.run_number) } : null, groups: [] };
+      const result = await client.query<{
+        code: string;
+        name: string;
+        count: number;
+        gross: string;
+        deductions: string;
+        net: string;
+        employer_contributions: string;
+      }>(
+        `select coalesce(centre.code,'') as code,coalesce(centre.name,'') as name,count(*)::int as count,
+                coalesce(sum(result.gross),0)::text as gross,coalesce(sum(result.deductions),0)::text as deductions,
+                coalesce(sum(result.net),0)::text as net,coalesce(sum(result.employer_contributions),0)::text as employer_contributions
+           from hr_payroll_period period
+           join hr_payroll_result result on result.tenant_id=period.tenant_id and result.company_id=period.company_id
+                 and result.period_id=period.id and result.run_number=period.run_number
+           left join hr_master_record centre on centre.tenant_id=result.tenant_id and centre.id=result.cost_center_id
+          where period.tenant_id=$1 and period.company_id=$2 and period.month=$3::date
+          group by 1,2
+          order by sum(result.gross) desc,2`,
+        [context.tenantId, query.company_id, query.month],
+      );
+      return { period: { ...period, run_number: Number(period.run_number) }, groups: result.rows };
+    });
+  }
+
+  /**
+   * Assistant hook (Phase H, read-only): who joined, or who left, in a date window. Joiners
+   * by their joining date; leavers by an ended employment (a resignation or termination case)
+   * or a status change to resigned or terminated.
+   */
+  async assistantMovers(
+    context: HrActorContext,
+    query: { company_id: string; kind: "joiners" | "leavers"; from: string; to: string; limit: number },
+  ): Promise<{
+    total: number;
+    items: {
+      employee_id: string;
+      employee_number: string;
+      display_name: string;
+      status: string;
+      on: string;
+      department: string | null;
+    }[];
+  }> {
+    return this.read(context, "hr.employee.read", async (client) => {
+      await this.requireCompanyAccess(client, context, query.company_id);
+      const inCompany = `exists (select 1 from employee_assignment placed where placed.tenant_id=$1 and placed.employee_id=employee.id
+                           and placed.company_id=$2 and placed.assignment_status in ('active','ended','legacy_compatibility'))`;
+      const moved =
+        query.kind === "joiners"
+          ? `select employee.id as employee_id,employee.joined_on as on_date from employee
+              where employee.tenant_id=$1 and employee.status not in ('draft','pending_approval','inactive')
+                and employee.joined_on between $3::date and $4::date and ${inCompany}`
+          : `select relationship.employee_id,relationship.effective_to as on_date from hr_employment_relationship relationship
+              where relationship.tenant_id=$1 and relationship.legal_employer_id=$2 and relationship.status='ended'
+                and relationship.effective_to between $3::date and $4::date
+             union all
+             select history.employee_id,history.effective_on from employee_status_history history
+               join employee on employee.tenant_id=history.tenant_id and employee.id=history.employee_id
+              where history.tenant_id=$1 and history.to_status in ('resigned','terminated')
+                and history.effective_on between $3::date and $4::date and ${inCompany}`;
+      const result = await client.query<{
+        employee_id: string;
+        employee_number: string;
+        display_name: string;
+        status: string;
+        on_date: string | Date;
+        department: string | null;
+        total: number;
+      }>(
+        `with moved as (${moved}),
+         person as (select distinct on (employee_id) employee_id,on_date from moved order by employee_id,on_date desc)
+         select employee.id as employee_id,employee.employee_number,
+                concat_ws(' ',employee.first_name,nullif(employee.middle_name,''),employee.last_name) as display_name,
+                employee.status,person.on_date,department.name as department,count(*) over()::int as total
+           from person
+           join employee on employee.tenant_id=$1 and employee.id=person.employee_id
+           left join lateral (
+             select assignment.department_id from employee_assignment assignment
+              where assignment.tenant_id=$1 and assignment.employee_id=employee.id and assignment.company_id=$2
+                and assignment.assignment_status in ('active','ended','legacy_compatibility')
+              order by assignment.effective_from desc limit 1
+           ) placement on true
+           left join organization_unit department on department.tenant_id=$1 and department.id=placement.department_id
+          order by person.on_date desc,employee.employee_number
+          limit $5`,
+        [context.tenantId, query.company_id, query.from, query.to, query.limit],
+      );
+      return {
+        total: result.rows[0]?.total ?? 0,
+        items: result.rows.map((row) => ({
+          employee_id: row.employee_id,
+          employee_number: row.employee_number,
+          display_name: row.display_name,
+          status: row.status,
+          department: row.department,
+          on: dateOnly(row.on_date),
+        })),
       };
     });
   }

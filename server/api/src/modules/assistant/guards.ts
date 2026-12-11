@@ -1,5 +1,4 @@
 import {
-  assistantGreetingMessage,
   assistantLanguageUnsupportedMessage,
   assistantNotUnderstoodMessage,
   assistantOutOfScopeMessage,
@@ -44,6 +43,27 @@ export function usesRomanUrdu(question: string) {
  */
 const guidanceQuestion =
   /^(?:how (?:do|can|could|should|would|to) |where (?:do|can|could|would|is|are|should) |why (?:can't|cannot|can not|won't|is|does|do|did|was|am) |what (?:do|should|must) (?:i|we) |what is nexora|what can you |is there a way |what happens (?:if|when) )|\bshould (?:i|we)\b|\b(?:advice|advise|recommend(?:ation)?s?|suggest(?:ion)?s?|tips|strateg(?:y|ies)|improve|reduce|increase|grow|boost|cut (?:costs?|spending)|worried|worry)\b/;
+/**
+ * How to use Nexora rather than what its figures are: "how do I move stock between warehouses", "where can I
+ * see the value of our inventory". Narrower than `asksForGuidance`, which also reads "where is PRD-001 stored".
+ */
+const howToQuestion =
+  /^(?:how (?:do|can|could|should|would) (?:i|we|you)|how to|where (?:can|could|do|should|would) (?:i|we) (?:see|find|view|check|look|go|compare|enter|record|add|create|log|set|change|make|get|run))\b/i;
+/**
+ * General know-how that names nothing of the company's own (Step 7): "what are good interview questions for a
+ * sales manager?". A people word keeps such a question away from Gemini, so it is judged out of scope here.
+ */
+export function generalKnowledge(question: string) {
+  const text = question.trim();
+  return (
+    /^(?:what (?:are|is) (?:some |the )?(?:good|best|great|common|typical|top)\b|(?:give|suggest) (?:me )?(?:some |a few )?(?:good |best )?(?:tips|ideas|examples)\b)/i.test(
+      text,
+    ) && !/\b(?:our|my|we|us|company|nexora|[A-Z]{2,4}-\d{2,})\b/i.test(text)
+  );
+}
+export function asksHowTo(question: string) {
+  return howToQuestion.test(question.trim());
+}
 export function asksForGuidance(question: string) {
   return guidanceQuestion.test(question.trim().toLowerCase());
 }
@@ -55,7 +75,27 @@ export const languageUnsupported: AssistantAnswer = {
 
 export const outOfScope: AssistantAnswer = { status: "out_of_scope", message: assistantOutOfScopeMessage };
 
-export const greeting: AssistantAnswer = { status: "help", message: assistantGreetingMessage, links: [] };
+// ——— Greetings (test report 2026-12-10, issue 11) ———
+
+const greetingWord = String.raw`(?:hi|hello|hey|hiya|hullo|greetings|salaam|salam|assalam[ -]?o?[ -]?alaikum|aoa|good (?:morning|afternoon|evening|day))(?: there| nexora| assistant)?`;
+const capability = String.raw`(?:(?:so |and )?(?:what|how) (?:can|could|do) you (?:do|help(?: me)?(?: with)?)(?: for me| here)?|what (?:are|is) you(?:r)? (?:able to do|capabilities|features)|what do you do|who are you|what can i ask(?: you)?|how can you help(?: me)?|help me|help)`;
+const greetingPattern = new RegExp(String.raw`^(?:${greetingWord}(?:[,!.]? ${capability})?|${capability})[!.?]*$`, "i");
+
+export const capabilitiesMessage = [
+  "Hello! I'm the Nexora assistant. I answer from your company's live Nexora records, so every figure comes from posted entries. I can:",
+  "• Give totals and counts: cash and bank balances, sales, purchases, receivables and payables, inventory value, payroll, fixed assets, budgets, fleet fuel and manufacturing orders.",
+  "• List what needs attention: overdue customer invoices, supplier bills due for payment, items out of stock or below their reorder level, and purchase orders waiting for approval.",
+  "• Rank and compare: the customers who owe the most, top customers by sales, the vehicles that use the most fuel.",
+  "• Prepare records for you to check and confirm: customers, suppliers, products, bank payments, journals, purchase orders, fixed assets, budgets, vehicles, manufacturing orders and employees (always as drafts first).",
+  "• Explain how to do something in Nexora and open the right page.",
+  'Try "What is the cash position today?" or "Which supplier bills are due for payment?".',
+].join("\n");
+
+/** "Hello", "Hi, what can you do?", "What can you do?": answered with what the assistant can do, without Gemini. */
+export const isGreeting = (question: string) => greetingPattern.test(question.trim().replace(/\s+/g, " "));
+
+/** A greeting read by Gemini gets the same short list of what the assistant can do as one read by the rules. */
+export const greeting: AssistantAnswer = { status: "help", message: capabilitiesMessage, links: [] };
 
 /**
  * Suggested questions, by topic, that the rule-based parser answers as written.

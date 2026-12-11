@@ -18,7 +18,14 @@ export type FinanceJournalRepository = Pick<
   | "changeRecurringStatus"
   | "listOccurrences"
 > &
-  Partial<Pick<SourceFinanceJournalRepository, "count">>;
+  // Assistant only: counts (A1) and who may post a journal its preparer can't (Phase A, A2).
+  Partial<
+    Pick<
+      SourceFinanceJournalRepository,
+      // assistantJournalTotals: assistant only (test report 2026-12-10), journals counted and debits totalled.
+      "count" | "assistantApprovers" | "assistantJournalTotals"
+    >
+  >;
 
 export class FinanceJournalService {
   constructor(private readonly repository: FinanceJournalRepository) {}

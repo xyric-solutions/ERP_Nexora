@@ -53,6 +53,21 @@ import {
 } from "@nexora/contracts";
 import type { BankingActorContext } from "../../banking/source-repository.js";
 import { companyAuthoritySql } from "../../security/company-authority.js";
+import {
+  customerCredits,
+  customerReceipts,
+  customerStatement,
+  invoiceCustomer,
+  itemDocuments,
+  payableItemDocuments,
+  receiptApprovers,
+  receiptBanks,
+  subledgerOperations,
+  supplierParties,
+  supplierStatement,
+  type CustomerReceiptFilter,
+  type SubledgerOperationFilter,
+} from "./assistant-reads.js";
 import { hasAssetJournalReferences } from "../../fixed-assets/sources.js";
 import { procurementDigest, writeProcurementEvidence } from "../../procurement/audit-writer.js";
 import type { SupplierProfileCrypto } from "../../procurement/supplier-profile-crypto.js";
@@ -857,6 +872,267 @@ export class SourceSubledgerRepository {
         }),
       };
     });
+  }
+
+  /**
+   * Assistant only, read-only: open balances per customer or supplier as of a date, one row per
+   * party and currency, largest base-currency carrying value first (the same balances as
+   * `ageingTotals`). `parties` is how many party/currency rows hold an open balance in all.
+   */
+  async assistantPartyBalances(
+    context: BankingActorContext,
+    company: string,
+    side: "receivable" | "payable",
+    asOf: string,
+    limit = 10,
+  ) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
+      const rows = await client.query<{
+        party_id: string;
+        party_code: string;
+        party_name: string;
+        currency: string;
+        decimal_places: number;
+        items: number;
+        outstanding: string;
+        carrying: string;
+        overdue: string;
+        parties: number;
+      }>(
+        `${itemBalancesSql}, per_party as (
+           select b.party_id,b.currency,b.decimal_places,count(*)::int as items,sum(b.outstanding) as outstanding,
+             sum(b.carrying) as carrying,sum(b.age_1_30+b.age_31_60+b.age_61_90+b.age_over_90) as overdue
+           from item_balances b where b.outstanding<>0 group by b.party_id,b.currency,b.decimal_places
+         )
+         select r.party_id,d.code as party_code,d.name as party_name,r.currency,r.decimal_places,r.items,
+           r.outstanding::text,r.carrying::text,r.overdue::text,count(*) over()::int as parties
+         from per_party r
+         join finance_party_directory d on (d.tenant_id,d.company_id,d.id)=($1,$2,r.party_id)
+         order by abs(r.carrying) desc,d.code,r.currency limit $7`,
+        [...itemBalanceParameters(context.tenantId, { company_id: company, as_of: asOf, side }), limit],
+      );
+      return {
+        asOf,
+        baseCurrency: base.code,
+        parties: rows.rows[0]?.parties ?? 0,
+        rows: rows.rows.map((row) => ({
+          party_id: row.party_id,
+          party_code: row.party_code,
+          party_name: row.party_name,
+          currency: row.currency,
+          items: row.items,
+          outstanding: decimalText(dbMinor(row.outstanding, row.decimal_places), row.decimal_places),
+          overdue: decimalText(dbMinor(row.overdue, row.decimal_places), row.decimal_places),
+          carrying: decimalText(dbMinor(row.carrying, base.decimalPlaces), base.decimalPlaces),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Assistant only, read-only: open invoices (receivable or payable) as of a date with their
+   * due dates, earliest due first, optionally only those due on or before `dueBy`. Also returns
+   * how many there are in all and their total per currency, so a list of 20 never stands in for
+   * the whole.
+   */
+  async assistantOpenItems(
+    context: BankingActorContext,
+    company: string,
+    side: "receivable" | "payable",
+    asOf: string,
+    options: { dueBy?: string | undefined; overdue?: boolean; limit?: number } = {},
+  ) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const parameters = [
+        ...itemBalanceParameters(context.tenantId, { company_id: company, as_of: asOf, side }),
+        options.dueBy ?? null,
+      ];
+      // `overdue`: only invoices with an instalment past due, each counted at its overdue part.
+      const overdueAmount = "(b.age_1_30+b.age_31_60+b.age_61_90+b.age_over_90)";
+      const amount = options.overdue ? overdueAmount : "b.outstanding";
+      const open = `from item_balances b where b.kind='invoice' and b.outstanding>0
+        and ($7::date is null or b.due_date<=$7::date)${options.overdue ? ` and ${overdueAmount}>0` : ""}`;
+      const totals = await client.query<{
+        currency: string;
+        decimal_places: number;
+        items: number;
+        outstanding: string;
+      }>(
+        `${itemBalancesSql} select b.currency,b.decimal_places,count(*)::int as items,sum(${amount})::text as outstanding
+         ${open} group by b.currency,b.decimal_places order by b.currency`,
+        parameters,
+      );
+      const rows = await client.query<{
+        id: string;
+        code: string;
+        document_id: string | null;
+        document_code: string | null;
+        party_code: string;
+        party_name: string;
+        currency: string;
+        decimal_places: number;
+        due_date: string | null;
+        outstanding: string;
+      }>(
+        `${itemBalancesSql} select b.id,b.code,coalesce(s.id,pd.id) as document_id,coalesce(s.code,pd.code) as document_code,
+           d.code as party_code,b.party_name,b.currency,b.decimal_places,b.due_date::text as due_date,${amount}::text as outstanding
+         ${open.replace(
+           "from item_balances b",
+           `from item_balances b
+           join finance_party_directory d on (d.tenant_id,d.company_id,d.id)=(b.tenant_id,b.company_id,b.party_id)
+           left join sales_document s on (s.tenant_id,s.company_id,s.id)=(b.tenant_id,b.company_id,b.sales_document_id)
+           left join procurement_document pd on (pd.tenant_id,pd.company_id,pd.id)=(b.tenant_id,b.company_id,b.source_document_id)`,
+         )}
+         order by b.due_date nulls last,b.code limit $8`,
+        [...parameters, options.limit ?? 20],
+      );
+      return {
+        asOf,
+        totals: totals.rows.map((row) => ({
+          currency: row.currency,
+          items: row.items,
+          outstanding: decimalText(dbMinor(row.outstanding, row.decimal_places), row.decimal_places),
+        })),
+        rows: rows.rows.map((row) => ({
+          id: row.id,
+          document_id: row.document_id,
+          code: row.document_code ?? row.code,
+          party_code: row.party_code,
+          party_name: row.party_name,
+          currency: row.currency,
+          due_date: row.due_date,
+          outstanding: decimalText(dbMinor(row.outstanding, row.decimal_places), row.decimal_places),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Assistant (Phase S, S5), read-only: what a customer receipt can be made from: the active
+   * bank accounts and, for a customer, their open receivable items as of the receipt date
+   * (the same balances the settlement checks), each with the Sales document it came from.
+   */
+  async assistantReceiptOptions(context: BankingActorContext, company: string, party: string | null, asOf: string) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const banks = await receiptBanks(client, context.tenantId, company);
+      if (!party) return { banks, items: [] };
+      const items = await this.items(
+        client,
+        context.tenantId,
+        { company_id: company, as_of: asOf, side: "receivable", party_id: party },
+        { openOnly: true, limit: 200 },
+      );
+      const documents = await itemDocuments(
+        client,
+        context.tenantId,
+        company,
+        items.map((item) => item.id),
+      );
+      return { banks, items: items.map((item) => ({ ...item, document_code: documents.get(item.id) ?? null })) };
+    });
+  }
+
+  /** Assistant (S5), read-only: customer receipts (receivable settlements) by code, customer, period or state. */
+  async assistantCustomerReceipts(context: BankingActorContext, company: string, filter: CustomerReceiptFilter) {
+    return this.transaction(context, company, "finance.subledger.read", false, (client) =>
+      customerReceipts(client, context.tenantId, company, filter),
+    );
+  }
+
+  /** Assistant (S5), read-only: open customer credit notes and advances, not yet applied to an invoice. */
+  async assistantCustomerCredits(context: BankingActorContext, company: string, party: string | null, limit = 25) {
+    return this.transaction(context, company, "finance.subledger.read", false, (client) =>
+      customerCredits(client, context.tenantId, company, party, limit),
+    );
+  }
+
+  /** Assistant (S5), read-only: the customer an invoice (INV-… or ARI-…) is owed by; undefined unless exactly one. */
+  async assistantInvoiceCustomer(context: BankingActorContext, company: string, code: string) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const rows = await invoiceCustomer(client, context.tenantId, company, code);
+      return rows.length === 1 ? rows[0] : undefined;
+    });
+  }
+
+  /**
+   * Assistant (S6), read-only: a customer's statement, the balance before `from` and every
+   * movement to `to` (at most `limit` lines, the oldest first).
+   */
+  async assistantCustomerStatement(
+    context: BankingActorContext,
+    company: string,
+    party: string,
+    from: string,
+    to: string,
+    limit = 2000,
+  ) {
+    return this.transaction(context, company, "finance.subledger.read", false, (client) =>
+      customerStatement(client, context.tenantId, company, party, from, to, limit),
+    );
+  }
+
+  /**
+   * Assistant (Phase P, P5), read-only: a Purchases supplier's account in Finance: its payable
+   * parties and their open items as of `asOf` (bills, advances), each with the Purchases document
+   * it came from. Balances and ageing come from `workspace` for each party.
+   */
+  async assistantSupplierAccount(context: BankingActorContext, company: string, supplier: string, asOf: string) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const parties = await supplierParties(client, context.tenantId, company, supplier);
+      const items = (
+        await Promise.all(
+          parties.map((party) =>
+            this.items(
+              client,
+              context.tenantId,
+              { company_id: company, as_of: asOf, side: "payable", party_id: party },
+              { openOnly: true, limit: 200 },
+            ),
+          ),
+        )
+      ).flat();
+      const documents = await payableItemDocuments(
+        client,
+        context.tenantId,
+        company,
+        items.map((item) => item.id),
+      );
+      return { parties, items: items.map((item) => ({ ...item, document_code: documents.get(item.id) ?? null })) };
+    });
+  }
+
+  /** Assistant (P5), read-only: a supplier's statement from `from` to `to` (at most `limit` lines, oldest first). */
+  async assistantSupplierStatement(
+    context: BankingActorContext,
+    company: string,
+    supplier: string,
+    from: string,
+    to: string,
+    limit = 2000,
+  ) {
+    return this.transaction(context, company, "finance.subledger.read", false, async (client) => {
+      const parties = await supplierParties(client, context.tenantId, company, supplier);
+      if (!parties.length) return { opening: [], lines: [], total: 0 };
+      return supplierStatement(client, context.tenantId, company, parties, from, to, limit);
+    });
+  }
+
+  /**
+   * Assistant (Phase A, A5), read-only: Finance's subledger operations (offsets, revaluations,
+   * reversals and the rest) by code, type or state, each with its party, allocations and reversal.
+   */
+  async assistantOperations(context: BankingActorContext, company: string, filter: SubledgerOperationFilter) {
+    return this.transaction(context, company, "finance.subledger.read", false, (client) =>
+      subledgerOperations(client, context.tenantId, company, filter),
+    );
+  }
+
+  /** Assistant (S5), read-only: who may approve an operation made by `maker` (Finance's maker-checker rule). */
+  async assistantApprovers(context: BankingActorContext, company: string, maker: string) {
+    return this.transaction(context, company, "finance.subledger.read", false, (client) =>
+      receiptApprovers(client, context.tenantId, company, maker),
+    );
   }
 
   async workspace(context: BankingActorContext, query: SubledgerQuery): Promise<SubledgerWorkspace> {

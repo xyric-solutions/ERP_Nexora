@@ -40,7 +40,9 @@ export type ManufacturingRepository = Pick<
   | "requirements"
   | "productUnits"
   | "materialBalance"
->;
+> &
+  // Assistant only (test report 2026-12-10): orders counted and quantities totalled.
+  Partial<Pick<SourceManufacturingRepository, "assistantOrderTotals">>;
 const identity = z.string().trim().min(1).max(128),
   companyQuery = z.strictObject({ company_id: identity });
 

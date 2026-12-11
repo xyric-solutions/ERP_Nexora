@@ -35,12 +35,17 @@ import { loadSalesSource, loadSalesDocument, salesDocumentSelect } from "./recor
 import { changeSalesState } from "./actions.js";
 import { deriveSalesDraft } from "./derive.js";
 import { salesNavigation } from "./overview.js";
+import { openInvoices, openOrders, recurringBills } from "./assistant-reads.js";
 import { SourceStockRepository } from "../inventory/stock-repository.js";
 import { productUnitChoices } from "../inventory/units-repository.js";
 import { SourceSubledgerRepository } from "../finance/subledger/source-repository.js";
 import { itemBalancesSql } from "../finance/subledger/queries.js";
 import { companyAuthoritySql } from "../security/company-authority.js";
 import { companyClock } from "../shared/company-clock.js";
+import { groupedTotals, type AssistantTotalsQuery } from "../shared/assistant-totals.js";
+
+/** How the assistant can group posted sales (F4). */
+export type SalesTotalsGroup = "none" | "customer" | "month" | "document" | "product";
 
 /** Sales owns commercial sources; Inventory/Finance retain all posting effects. */
 export class SourceSalesRepository {
@@ -346,6 +351,84 @@ export class SourceSalesRepository {
             [context.tenantId, company, from, to, assistantEvidenceLimit + 1],
           )
         ).rows,
+    );
+  }
+  /**
+   * Posted sales grouped for the Nexora assistant (F4): customer invoices less credit
+   * notes, gross, by operation date, excluding reversed postings, in each document
+   * currency and in the base currency stored on the posting. Read-only.
+   */
+  assistantTotals(context: ReferenceMasterContext, query: AssistantTotalsQuery<SalesTotalsGroup>) {
+    return this.withReceivablesRead(context, query.company_id, (client) => {
+      const values: unknown[] = [context.tenantId, query.company_id];
+      const where = ["i.tenant_id=$1", "i.company_id=$2", "i.side='receivable'", "o.state='posted'"];
+      if (query.from) {
+        values.push(query.from);
+        where.push(`o.operation_date>=$${values.length}::date`);
+      }
+      // A reversal posted by the end of the period takes the sale out of it.
+      const until = query.to ? (values.push(query.to), `$${values.length}::date`) : null;
+      if (until) where.push(`o.operation_date<=${until}`);
+      const [key, label, code, record] = {
+        none: ["'all'", "'All'", "null", "null"],
+        customer: ["i.party_id", "c.name", "c.code", "i.party_id"],
+        month: ["to_char(o.operation_date,'YYYY-MM')", "to_char(o.operation_date,'YYYY-MM')", "null", "null"],
+        document: ["d.id", "d.code", "d.code", "d.id"],
+        // Phase S (S4, assistant only): each line's share of its posted document, by product.
+        product: [
+          "coalesce(l.product_id,'charge:'||l.description)",
+          "coalesce(l.product_snapshot->>'name',l.description)",
+          "l.product_snapshot->>'code'",
+          "l.product_id",
+        ],
+      }[query.group_by];
+      const byLine = query.group_by === "product";
+      const share = (column: string) =>
+        byLine ? `coalesce(l.total_amount*${column}/nullif(d.total_amount,0),0)` : column;
+      const lines = `select ${key}::text as key,${label}::text as label,${code}::text as code,${record}::text as record_id,
+           d.id as doc,i.currency,i.base_currency,${share("i.original_amount")} as amount,
+           ${byLine ? "l.total_amount*i.original_base/nullif(d.total_amount,0)" : "i.original_base"} as base,
+           null::numeric as quantity
+        from finance_subledger_item i
+        join sales_document d on(d.tenant_id,d.company_id,d.id)=(i.tenant_id,i.company_id,i.sales_document_id)
+        ${byLine ? "join sales_document_line l on(l.tenant_id,l.company_id,l.document_id)=(d.tenant_id,d.company_id,d.id) and l.active" : ""}
+        join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
+        join finance_party_directory c on(c.tenant_id,c.company_id,c.id)=(i.tenant_id,i.company_id,i.party_id) and c.kind='customer'
+        where ${where.join(" and ")}
+          and ((d.kind='invoice' and i.kind='invoice') or (d.kind='credit' and i.kind='credit_note'))
+          and not exists(select 1 from finance_subledger_operation reversal
+            where reversal.tenant_id=i.tenant_id and reversal.company_id=i.company_id
+              and reversal.type='reversal' and reversal.state='posted'
+              ${until ? `and reversal.operation_date<=${until}` : ""}
+              and reversal.payload->>'operation_id'=o.id)`;
+      return groupedTotals(client, lines, values, query.order, query.limit);
+    });
+  }
+
+  /**
+   * Phase S (S4), assistant only and read-only: what the Sales screen shows a user with
+   * sales.document.read. Invoices with an amount still owed (no Finance permission needed,
+   * as on the screen), approved orders with something left to deliver or invoice, and
+   * recurring bills with the periods already invoiced.
+   */
+  assistantOpenInvoices(context: ReferenceMasterContext, company: string, limit = 25, dueBefore?: string) {
+    return this.transaction(context, company, "sales.document.read", false, (client) =>
+      openInvoices(client, context.tenantId, company, Math.min(Math.max(limit, 1), 100), dueBefore),
+    );
+  }
+  assistantOpenOrders(
+    context: ReferenceMasterContext,
+    company: string,
+    want: "any" | "deliver" | "invoice" = "any",
+    limit = 25,
+  ) {
+    return this.transaction(context, company, "sales.document.read", false, (client) =>
+      openOrders(client, context.tenantId, company, want, Math.min(Math.max(limit, 1), 100)),
+    );
+  }
+  assistantRecurringBills(context: ReferenceMasterContext, company: string, limit = 100) {
+    return this.transaction(context, company, "sales.document.read", false, (client) =>
+      recurringBills(client, context.tenantId, company, Math.min(Math.max(limit, 1), 200)),
     );
   }
   lookups(context: ReferenceMasterContext, raw: SalesLookupQuery) {

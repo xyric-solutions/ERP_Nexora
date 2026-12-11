@@ -31,6 +31,8 @@ const createOperations: { entity: string; schema: keyof typeof contracts }[] = [
   { entity: "fleet vehicle", schema: "fleetVehicleInputSchema" },
   { entity: "fleet driver", schema: "fleetDriverInputSchema" },
   { entity: "fleet fuel entry", schema: "fleetFuelEntryInputSchema" },
+  { entity: "fleet maintenance entry", schema: "fleetMaintenanceInputSchema" },
+  { entity: "vehicle tool", schema: "fleetToolInputSchema" },
   { entity: "bill of materials", schema: "bomInputSchema" },
   { entity: "manufacturing order", schema: "manufacturingOrderInputSchema" },
 ];

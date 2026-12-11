@@ -1,5 +1,10 @@
 # Remaining UI migration checklist
 
+## 2026-12-11 - Assistant chat header (test report fixes)
+
+- An open conversation's header now offers New chat. Below 580 px the header stacks, with its title above its buttons. Table headings in answers no longer wrap.
+- Chrome verified it at 1440 px and 390 px in `tmp/assistant-audit/pdf-issues/browser.mjs`. No stylesheet was added. The theme audit reports no exceptions.
+
 ## 2026-12-03 - Assistant conversations can be deleted from the history list
 
 - Each conversation in the assistant's History list now has a delete button. On a mouse it appears when the row is pointed at or has the keyboard; on touch screens (`pointer-coarse`) it is always shown. It is not offered while impersonating, or on the open conversation while an answer is pending.

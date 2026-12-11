@@ -1,7 +1,9 @@
 import { decimal, decimalText, type AssistantEvidence } from "@nexora/contracts";
 import type { BankingActorContext } from "../banking/source-repository.js";
+import { fiscalReports } from "./fiscal-years.js";
 import type { ReportPeriod, ReportQuestion } from "./question.js";
-import { companyToday, status, type AssistantSources } from "./records.js";
+import { companyToday, money, status, type AssistantSources } from "./records.js";
+import { dashboardSampleNote, grouped, groupedAmount } from "./live-figures.js";
 
 function cite(
   source: AssistantEvidence["source"],
@@ -49,8 +51,27 @@ export async function readAssistantReport(
     }
     case "inventory-value": {
       const report = await sources.stock?.valuationSummary?.(context, company, intent.asOf);
-      const total = report?.rows[0];
-      if (!report || !total) return;
+      if (!report) return;
+      const total = report.rows[0];
+      // D9 (I5): stock entries kept in another currency are said separately, never added to the base total.
+      const others = report.others ?? [];
+      const apart = others.length
+        ? ` Stock entries kept in another currency (posted while the company's base currency was different) are not converted or included: ${others
+            .map(
+              (other) =>
+                `${money(other.total, other.currency)} in ${other.count} movement${other.count === 1 ? "" : "s"}`,
+            )
+            .join("; ")}.`
+        : "";
+      if (!total)
+        return others.length
+          ? {
+              evidence: [],
+              hasMore: false,
+              total: true,
+              summary: `No stock is valued in ${report.currency} as of ${report.asOf}.${apart}`,
+            }
+          : undefined;
       return {
         evidence: report.rows.map((row) =>
           cite(
@@ -60,10 +81,31 @@ export async function readAssistantReport(
           ),
         ),
         hasMore: total.count > limit,
-        summary: `Total inventory value as of ${report.asOf}: ${report.currency} ${total.total}, from posted stock entries across all warehouses.`,
+        summary: `Total inventory value as of ${report.asOf}: ${report.currency} ${groupedAmount(total.total)}, from posted stock entries across all warehouses${report.products === undefined ? "" : `, covering ${grouped(report.products)} product${report.products === 1 ? "" : "s"} with stock on hand (${grouped(report.quantity ?? "0")} units in all)`}.${apart} ${dashboardSampleNote}`,
       };
     }
     case "fixed-asset-value": {
+      // D8 (Phase FA): only assets in service, totalled per currency; assets not in service yet are said apart.
+      const register = await sources.assetReports?.assistantRegister?.(context, company, { limit });
+      if (register) {
+        if (!register.currencies.length) return;
+        const totals = register.currencies.map(
+          (row) =>
+            `${row.currency} ${row.net_book_value} on ${row.count} asset${row.count === 1 ? "" : "s"} (cost ${row.currency} ${row.cost}, accumulated depreciation ${row.currency} ${row.accumulated_depreciation}${/^0*(?:\.0*)?$/.test(row.impairment) ? "" : `, impairment ${row.currency} ${row.impairment}`})`,
+        );
+        const pending = register.pending.reduce((count, row) => count + row.count, 0);
+        return {
+          evidence: register.top.map((row) =>
+            cite(
+              "asset",
+              { id: row.id, code: row.code },
+              `${row.name} · Acquisition cost: ${row.currency} ${row.cost} · Net book value: ${row.currency} ${row.net_book_value}`,
+            ),
+          ),
+          hasMore: register.currencies.reduce((count, row) => count + row.count, 0) > register.top.length,
+          summary: `The net book value of fixed assets in service is ${totals.join("; ")}.${pending ? ` ${pending} asset${pending === 1 ? " isn't" : "s aren't"} in service yet (draft, submitted or approved) and ${pending === 1 ? "isn't" : "aren't"} counted.` : ""} Returned and disposed assets are excluded.`,
+        };
+      }
       const rows = (await sources.assetReports?.registerValue(context, company)) ?? [];
       const total = rows[0];
       if (!total) return;
@@ -112,7 +154,7 @@ export async function readAssistantReport(
           .slice(0, 3)
           .map((row) => {
             const allocated = decimalText(decimal(row.budget, 8, true) + decimal(row.transfers, 8, true), 8);
-            return `${row.account_code} ${row.account_name}, period ending ${row.period_end}: ${report.currency} ${row.actual} posted against ${report.currency} ${allocated} allocated`;
+            return `${row.account_code} ${row.account_name}, period ending ${row.period_end}: ${money(row.actual, report.currency)} posted against ${money(allocated, report.currency)} allocated`;
           })
           .join(" · ");
         exceeded.push(
@@ -135,7 +177,7 @@ export async function readAssistantReport(
       const reports = sources.financeReports;
       if (!reports?.run) return;
       const window = await resolvePeriod(
-        reports,
+        fiscalReports(sources),
         context,
         company,
         intent.period,
@@ -193,7 +235,7 @@ export async function readAssistantReport(
       const reports = sources.financeReports;
       if (!sources.sales?.salesTotal || !reports?.fiscalYearContaining) return;
       const window = await resolvePeriod(
-        reports,
+        fiscalReports(sources),
         context,
         company,
         intent.period,
@@ -261,7 +303,7 @@ export async function salesOrdersInPeriod(
 ) {
   if (!sources.sales?.ordersInPeriod) return;
   const window = await resolvePeriod(
-    sources.financeReports,
+    fiscalReports(sources),
     context,
     company,
     period,

@@ -27,7 +27,8 @@ scope and intent:
   - directory-list or directory-count: list or count records of one source, optionally filtered by one field (filter_field and filter_value, e.g. status approved, customer "Summit Foods", department Sales) or by a date range (filter_field "date" or "created_date" with date_from and date_to).
   - comparison: two records of one source compared on one field (identifier, second_identifier, field).
   - report: one of the reports. profit-loss and sales-total need period; financial-position, budget-spend, fixed-asset-value and inventory-value may take as_of.
-  - topic: one of the topics.
+  - aggregate: totals of documents, optionally grouped, for a period ("bank payments by account this month", "account-wise receipts", "top 10 bank payments", "sales by customer", "fuel by vehicle", "purchases by supplier this quarter", "total bank receipts last month"). aggregate_source, group_by (none for one total; document with rank_count for the largest documents), aggregate_state when the user names a status, period, rank_count and rank_order for top or bottom N. "Account", "each account" or "account-wise" alone is bank_account (from_account for transfers); nominal_account only when they say expense, nominal, ledger, GL account or expense head.
+  - topic: one of the topics. bank-balances (total and per-currency cash in banks) and account-balances take as_of when a date is given.
 - help: how to use Nexora: where something is, how to do a task, what a module or field is for, why something is not allowed, and questions about Nexora itself, Xyric or what the assistant can do. help_query is the question as a short search phrase.
 - advice: the user asks what they should do or how to improve something in their business (cash flow, collections, payables, stock, costs, sales). advice_topic. A question asking for facts ("have we gone over budget?", "which invoices are overdue?") is data, not advice.
 - action: the user wants the assistant to create, change, submit, approve, post or delete something. action_type is a short phrase such as "create customer".
@@ -42,6 +43,8 @@ Rules:
 - Earlier questions only help resolve words like "it" or "that order".
 - period is exactly one of: "this month", "last month", "this quarter", "last quarter", "this year", "last year", "this fiscal year", "last fiscal year", "YYYY-MM-DD to YYYY-MM-DD", a month and year such as "march 2026", "fy2025" (the fiscal year starting in 2025) or a year such as "2026". Use today's date to turn ranges like "the last 3 months" into "YYYY-MM-DD to YYYY-MM-DD".
 - Status values are words such as draft, submitted, approved, posted, cancelled, active, inactive.
+- position, position_count and from_end go only with directory-list, when the user picks records by their place in a list ("the first product", "the last 3 customers", or "the second one" right after a list): position 1 is the first record (with from_end true, the last); position_count is how many, left out for one. Keep the earlier list's source and filter.
+- rank_field and rank_order go only with directory-list, when the user wants records ranked by a number ("top 5 products by price", "the cheapest item", "which product has the most stock", "largest sales orders"): rank_field is one of the source's "ranked by" fields, rank_order "highest" or "lowest", and rank_count how many records: the number asked for ("3 priciest products" is 3), 1 when the user asks about a single record ("which item sells for the most", "our most expensive product"), 10 when they ask for several without a number. A ranking always sets rank_count. Price, unit price, selling price and per unit price are sale_price.
 
 ${catalogueDescription()}`;
 

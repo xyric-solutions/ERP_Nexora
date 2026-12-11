@@ -6,6 +6,12 @@
   bankPaymentStateSchema,
   bankReceiptStateSchema,
   bankTransferDirectoryQuerySchema,
+  bankRevaluationDirectoryQuerySchema,
+  bankReconciliationDirectoryQuerySchema,
+  bankReconciliationStateSchema,
+  bankStatementImportDirectoryQuerySchema,
+  bankStatementImportStateSchema,
+  bankAccountStateSchema,
   budgetQuerySchema,
   customerMasterQuerySchema,
   financeNominalDirectoryQuerySchema,
@@ -32,6 +38,7 @@ import type { BankingActorContext } from "../banking/source-repository.js";
 import type { AssetReportService } from "../fixed-assets/reports.js";
 import type { BudgetReporting } from "../budget/reporting.js";
 import type { SubledgerReports } from "../finance/subledger/reports.js";
+import type { ConnectedReports } from "../finance/subledger/connected-reports.js";
 import type { SourceCompanyClock } from "../shared/company-clock.js";
 import type { Understanding } from "./intents/catalogue.js";
 import type { AdvicePack } from "./insights/packs.js";
@@ -48,40 +55,196 @@ import {
 
 export interface AssistantSources {
   sales?:
-    | Pick<
+    | (Pick<
         NonNullable<AppDependencies["salesRepository"]>,
         "list" | "overdueInvoices" | "ordersInPeriod" | "unpaidInvoices" | "topCustomerSales" | "salesTotal"
-      >
+      > &
+        Partial<
+          Pick<
+            NonNullable<AppDependencies["salesRepository"]>,
+            // Phase S (S4): sales questions (overview notices, open invoices and orders, recurring bills).
+            "assistantTotals" | "overview" | "assistantOpenInvoices" | "assistantOpenOrders" | "assistantRecurringBills"
+          >
+        >)
     | undefined;
-  purchases?: Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers" | "count"> | undefined;
+  purchases?:
+    | (Pick<NonNullable<AppDependencies["procurementRepository"]>, "list" | "suppliers" | "count"> &
+        Partial<
+          Pick<
+            NonNullable<AppDependencies["procurementRepository"]>,
+            // P5: one document and its flow (received, billed, paid; pending approval for me).
+            "countSuppliers" | "assistantTotals" | "get" | "flow"
+          >
+        >)
+    | undefined;
   inventory?:
-    | Pick<NonNullable<AppDependencies["inventoryRepository"]>, "list" | "warehouses" | "belowLowStockLevel" | "count">
+    | (Pick<
+        NonNullable<AppDependencies["inventoryRepository"]>,
+        "list" | "warehouses" | "belowLowStockLevel" | "count"
+      > &
+        /** Phase I (I3): stock transfers between warehouses. */
+        Partial<Pick<NonNullable<AppDependencies["inventoryRepository"]>, "transfers">>)
     | undefined;
-  stock?: Pick<NonNullable<AppDependencies["stockRepository"]>, "workspace" | "valuationSummary"> | undefined;
-  banking?: Pick<NonNullable<AppDependencies["bankingRepository"]>, "listAccounts"> | undefined;
-  payments?: Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "list" | "count"> | undefined;
-  receipts?: Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list" | "count"> | undefined;
-  bankTransfers?: Pick<NonNullable<AppDependencies["bankingTransferRepository"]>, "list"> | undefined;
-  people?: Pick<NonNullable<AppDependencies["hrRepository"]>, "listEmployees"> | undefined;
+  stock?:
+    | (Pick<NonNullable<AppDependencies["stockRepository"]>, "workspace" | "valuationSummary"> &
+        /** Phase I (I4): stock movements by state, product or warehouse (an assistant-only read). */
+        Partial<Pick<NonNullable<AppDependencies["stockRepository"]>, "assistantOperations">>)
+    | undefined;
+  banking?:
+    | (Pick<NonNullable<AppDependencies["bankingRepository"]>, "listAccounts"> &
+        Partial<Pick<NonNullable<AppDependencies["bankingRepository"]>, "assistantBalanceTotals">>)
+    | undefined;
+  payments?:
+    | (Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "list" | "count"> &
+        Partial<Pick<NonNullable<AppDependencies["bankingPaymentRepository"]>, "assistantTotals">>)
+    | undefined;
+  receipts?:
+    | (Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "list" | "count"> &
+        Partial<Pick<NonNullable<AppDependencies["bankingReceiptRepository"]>, "assistantTotals">>)
+    | undefined;
+  bankTransfers?:
+    | (Pick<NonNullable<AppDependencies["bankingTransferRepository"]>, "list"> &
+        Partial<Pick<NonNullable<AppDependencies["bankingTransferRepository"]>, "assistantTotals">>)
+    | undefined;
+  /** Phase B (U5): bank revaluations, read through their own repository. */
+  bankRevaluations?: Pick<NonNullable<AppDependencies["bankingRevaluationRepository"]>, "list"> | undefined;
+  /** Phase B (U6): bank reconciliations and statement imports, read through their own repositories. */
+  bankReconciliations?:
+    Pick<NonNullable<AppDependencies["bankingReconciliationRepository"]>, "list" | "get" | "setup"> | undefined;
+  bankStatements?: Pick<NonNullable<AppDependencies["bankingStatementRepository"]>, "list" | "get"> | undefined;
+  /** Phase H: HR reads; all optional beyond the directory, so a source without them simply answers less. */
+  people?:
+    | (Pick<NonNullable<AppDependencies["hrRepository"]>, "listEmployees"> &
+        Partial<
+          Pick<
+            NonNullable<AppDependencies["hrRepository"]>,
+            | "getDashboard"
+            | "assistantHeadcount"
+            | "assistantMovers"
+            | "listEmployeeDrafts"
+            | "listEmployeeHireRequests"
+            // H7: who is absent, late or on leave on a day.
+            | "listDailyAttendance"
+            // H8: leave balances and leave requests waiting for a decision.
+            | "listLeaveBalances"
+            | "listLeaveRequests"
+            // H9: a month's payroll run, totals by cost centre, payslips and loans.
+            | "getPayrollRunWorkspace"
+            | "assistantPayrollTotals"
+            | "getPayslipWorkspace"
+            | "getPayslipDetail"
+            | "getPayrollWorkspace"
+            // H10: open onboarding, probation reviews and exits.
+            | "getLifecycleCaseWorkspace"
+            // H11: read-only self-service, performance and learning answers.
+            | "getSelfService"
+            | "getPerformanceWorkspace"
+            | "getLearning"
+          >
+        >)
+    | undefined;
   subledger?:
     | (Pick<NonNullable<AppDependencies["subledgerRepository"]>, "customerMasters"> &
-        Partial<Pick<NonNullable<AppDependencies["subledgerRepository"]>, "ageingTotals">>)
+        Partial<
+          Pick<
+            NonNullable<AppDependencies["subledgerRepository"]>,
+            // S5: customer receipts and credits not yet applied; S6: one customer's balance, ageing and statement.
+            | "ageingTotals"
+            | "assistantCustomerReceipts"
+            | "assistantCustomerCredits"
+            | "workspace"
+            | "assistantReceiptOptions"
+            | "assistantCustomerStatement"
+            // P5: one supplier's payables account and statement.
+            | "assistantSupplierAccount"
+            | "assistantSupplierStatement"
+            // Phase A (A5): offsets, revaluations and reversals.
+            | "assistantOperations"
+            // Test report 2026-12-10: who owes (or is owed) the most, and open bills with due dates.
+            | "assistantPartyBalances"
+            | "assistantOpenItems"
+          >
+        >)
     | undefined;
   manufacturing?:
-    Pick<NonNullable<AppDependencies["manufacturingRepository"]>, "orders" | "plans" | "boms"> | undefined;
+    | (Pick<NonNullable<AppDependencies["manufacturingRepository"]>, "orders" | "plans" | "boms"> &
+        /** Phase M (M1): a product's BOM, one order's progress, requirements and material balance. */
+        Partial<
+          Pick<
+            NonNullable<AppDependencies["manufacturingRepository"]>,
+            | "lookups"
+            | "getBom"
+            | "bomByProduct"
+            | "getOrder"
+            | "requirements"
+            | "materialBalance"
+            // Test report 2026-12-10: orders counted and their quantities totalled.
+            | "assistantOrderTotals"
+          >
+        >)
+    | undefined;
   fleet?:
-    Pick<NonNullable<AppDependencies["fleetRepository"]>, "vehicles" | "drivers" | "fuel" | "maintenance"> | undefined;
-  assets?: Pick<NonNullable<AppDependencies["fixedAssetsService"]>, "workspace"> | undefined;
-  assetReports?: Pick<AssetReportService, "registerValue"> | undefined;
-  budgetReports?: Pick<BudgetReporting, "spendAgainstAllocations"> | undefined;
+    | (Pick<NonNullable<AppDependencies["fleetRepository"]>, "vehicles" | "drivers" | "fuel" | "maintenance"> &
+        /** Phase FL (FL1): fuel efficiency (D18) and the tools kept in each vehicle. */
+        Partial<
+          Pick<NonNullable<AppDependencies["fleetRepository"]>, "assistantFuelTotals" | "fuelEfficiency" | "tools">
+        >)
+    | undefined;
+  // Phase FA (FA1): one asset's detail (valuation, schedule, events) and the options naming its assignment.
+  assets?:
+    | (Pick<NonNullable<AppDependencies["fixedAssetsService"]>, "workspace"> &
+        Partial<Pick<NonNullable<AppDependencies["fixedAssetsService"]>, "detail" | "repository">>)
+    | undefined;
+  // P6: the dashboard's refunds still owed by suppliers for returned assets. FA1: the in-service register and due lists.
+  assetReports?:
+    | (Pick<AssetReportService, "registerValue"> &
+        Partial<Pick<AssetReportService, "dashboard" | "assistantRegister" | "assistantDue">>)
+    | undefined;
+  /** BU1: budget against actual, with commitments and availability (D16). */
+  budgetReports?:
+    (Pick<BudgetReporting, "spendAgainstAllocations"> & Partial<Pick<BudgetReporting, "report">>) | undefined;
   financeReports?: Pick<SubledgerReports, "financialPosition" | "run" | "fiscalYearContaining"> | undefined;
-  budget?: Pick<NonNullable<AppDependencies["budgetRepository"]>, "directory"> | undefined;
+  /** Phase MD: the live Reports pages that read the API, run exactly as the pages run them. */
+  connectedReports?: Pick<ConnectedReports, "run"> | undefined;
+  /** Phase A (A1): the company's fiscal calendars and their periods (D17, "is December open"). */
+  calendars?: Pick<NonNullable<AppDependencies["fiscalCalendarRepository"]>, "list" | "detail"> | undefined;
+  /** Phase A (A1): the company's currencies and exchange rates. */
+  currencies?:
+    | Pick<
+        NonNullable<AppDependencies["financeCurrencyRepository"]>,
+        "listCompanyCurrencies" | "listCompanyCurrencyRates"
+      >
+    | undefined;
+  /** BU1: a version's lines and the company's budget options (calendars, periods, approvers). */
+  budget?:
+    | (Pick<NonNullable<AppDependencies["budgetRepository"]>, "directory"> &
+        Partial<Pick<NonNullable<AppDependencies["budgetRepository"]>, "detail" | "options">>)
+    | undefined;
   tax?: Pick<NonNullable<AppDependencies["taxRepository"]>, "list"> | undefined;
-  journals?: Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list" | "count"> | undefined;
+  journals?:
+    | (Pick<NonNullable<AppDependencies["financeJournalRepository"]>, "list" | "count"> &
+        /** Phase A (A3): recurring journal templates and the drafts they made. */
+        Partial<
+          Pick<
+            NonNullable<AppDependencies["financeJournalRepository"]>,
+            // Test report 2026-12-10: journals counted and their debits totalled.
+            "listRecurring" | "listOccurrences" | "assistantJournalTotals"
+          >
+        >)
+    | undefined;
   nominals?: Pick<NonNullable<AppDependencies["financeNominalRepository"]>, "list"> | undefined;
   masters?: Pick<NonNullable<AppDependencies["referenceMasterRepository"]>, "list"> | undefined;
   /** The company's calendar (its own time zone); without it dates are UTC. */
   clock?: Pick<SourceCompanyClock, "read"> | undefined;
+  /** Phase MD (5b-2): Security, read-only: roles, users and their roles, pending requests, the audit. */
+  security?:
+    | Pick<
+        NonNullable<AppDependencies["securityRepository"]>,
+        "listRoles" | "listUsers" | "getUser" | "listApprovals" | "listAudit"
+      >
+    | undefined;
+  /** Phase MD: the companies the signed-in user can work in. */
+  companies?: Pick<NonNullable<AppDependencies["sessionCompanies"]>, "listAccessibleCompanies"> | undefined;
   /** Gemini reading of questions the rule-based grammar does not cover; without it they are not understood. */
   ai?: AssistantAi | undefined;
   /**
@@ -93,6 +256,8 @@ export interface AssistantSources {
 
 export interface AssistantActions {
   start(question: string, definitionId: string, request?: ActionRequest): Promise<AssistantAnswer>;
+  /** Carries on with a record from its real state (F9): "continue BP-2026-00000012". */
+  resume?(record: string, identifier: string): Promise<AssistantAnswer>;
 }
 
 export interface AssistantAi {
@@ -123,14 +288,25 @@ type Lookup = {
   exact?: string;
 };
 type Page = { cursor?: string; offset?: number };
-type Directory<T> = { items: T[]; total?: number; next_cursor?: string | null };
+/** `next_cursor`: null at the end of a cursor list; undefined for lists paged by offset. */
+type Directory<T> = { items: T[]; total?: number; next_cursor?: string | null | undefined };
 type Identity = { id: string; company_id?: string };
 type Facts = Partial<Record<RecordField, string | null>>;
-type FoundRecord = { id: string; code: string; identifiers: readonly (string | null | undefined)[]; facts: Facts };
+/** A number a record can be ranked by, with its currency (`money`) or unit. */
+type Measure = { value: number; unit: string | null; money?: true };
+type Measures = Partial<Record<RecordField, Measure>>;
+type FoundRecord = {
+  id: string;
+  code: string;
+  identifiers: readonly (string | null | undefined)[];
+  facts: Facts;
+  measures: Measures;
+};
 type RecordPage = { records: FoundRecord[]; complete: boolean; next?: Page; total?: number };
 type DirectoryFilter = NonNullable<DirectoryQuestion["filter"]>;
 /** Turns a directory filter into list-query parameters, when the list can apply it in SQL. */
-type ListFilter = (filter: DirectoryFilter) => Record<string, string> | undefined;
+/** A filter the list applies in SQL; `states` are every status its records can have, when known. */
+type ListFilter = ((filter: DirectoryFilter) => Record<string, string> | undefined) & { states?: readonly string[] };
 type RecordReader = {
   page: (
     sources: AssistantSources,
@@ -141,6 +317,8 @@ type RecordReader = {
   filter?: ListFilter | undefined;
   /** The list matches `Lookup.exact` in SQL, so a record lookup needs one small query. */
   exact?: boolean | undefined;
+  /** How the list is sorted, in words ("by code"), when its order means something to the user. */
+  order?: string | undefined;
   /** The exact number of records the lookup matches, ignoring paging; undefined when it cannot be counted. */
   count?:
     | ((sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number | undefined>)
@@ -149,7 +327,7 @@ type RecordReader = {
 
 /** A status filter the list applies in SQL through `key`, for the states it knows. */
 function stateParameter(key: string, states: readonly string[]): ListFilter {
-  return (filter) => {
+  const apply: ListFilter = (filter) => {
     if (filter.field !== "status" || !("value" in filter)) return undefined;
     const value = filter.value.replaceAll(" ", "_");
     // "Pending approval" is shown for both stored names.
@@ -157,6 +335,8 @@ function stateParameter(key: string, states: readonly string[]): ListFilter {
     const state = (pending.includes(value) ? pending : [value]).find((candidate) => states.includes(candidate));
     return state ? { [key]: state } : undefined;
   };
+  // The record's real states, so an impossible status is answered as such, never as zero (F5).
+  return Object.assign(apply, { states });
 }
 
 /** Date filters the list applies in SQL, as [from, to] parameter names for each date field. */
@@ -174,8 +354,10 @@ function valueParameter(field: RecordField, key: string): ListFilter {
 }
 
 function listFilters(...filters: ListFilter[]): ListFilter {
-  return (filter) =>
+  const apply: ListFilter = (filter) =>
     filters.reduce<Record<string, string> | undefined>((found, next) => found ?? next(filter), undefined);
+  const states = filters.find((filter) => filter.states)?.states;
+  return states ? Object.assign(apply, { states }) : apply;
 }
 
 /** A copy of an object without the given keys (for strict query schemas). */
@@ -208,6 +390,8 @@ export function quantity(value: string, unit: string | null) {
   return unit ? value + " " + unit : value;
 }
 
+const amountOf = (value: string, currency: string): Measure => ({ value: Number(value), unit: currency, money: true });
+
 function read<T extends Identity>(
   load: (
     sources: AssistantSources,
@@ -222,7 +406,10 @@ function read<T extends Identity>(
     exact?: true;
     include?: (row: T) => boolean;
     filter?: ListFilter;
+    order?: string;
     count?: (sources: AssistantSources, actor: BankingActorContext, lookup: Lookup) => Promise<number> | undefined;
+    /** The numbers each record can be ranked by (see rankFields). */
+    measures?: (row: T) => Measures;
   } = {},
 ): RecordReader {
   const page: RecordReader["page"] = async (sources, actor, lookup, page) => {
@@ -246,7 +433,13 @@ function read<T extends Identity>(
       .filter((row) => !options.include || options.include(row))
       .map((row) => {
         const keys = identifiers(row);
-        return { id: row.id, code: keys[0], identifiers: keys, facts: facts(row) };
+        return {
+          id: row.id,
+          code: keys[0],
+          identifiers: keys,
+          facts: facts(row),
+          measures: options.measures?.(row) ?? {},
+        };
       });
     return {
       records,
@@ -260,6 +453,7 @@ function read<T extends Identity>(
     page,
     filter: options.filter,
     exact: options.exact,
+    order: options.order,
     count: count && (async (sources, actor, lookup) => count(sources, actor, listQuery(lookup, {}))),
   };
 }
@@ -295,14 +489,18 @@ function sale(kind: SalesKind, title: string) {
     {
       offset: true,
       exact: true,
+      order: "newest document date first",
       filter: listFilters(stateParameter("state", salesStateSchema.options), documentDates),
+      measures: (r) => ({ total: amountOf(r.total_amount, r.currency) }),
     },
   );
 }
 
 function purchase(kind: PurchaseKind, title: string) {
   return read(
-    (s, a, q, exact) => s.purchases?.list(a, purchaseQuerySchema.parse({ ...q, kind }), exact),
+    // One ordered page at a time (newest first), so a position in the list means something.
+    (s, a, { offset, ...q }, exact) =>
+      s.purchases?.list(a, purchaseQuerySchema.parse({ ...q, kind }), exact, { offset: offset ?? 0 }),
     (r) => [r.code],
     (r) => ({
       record: title,
@@ -318,9 +516,12 @@ function purchase(kind: PurchaseKind, title: string) {
       source_document: fact("Source document reference", r.source_code),
     }),
     {
+      offset: true,
       exact: true,
+      order: "newest document date first",
       filter: listFilters(stateParameter("state", purchaseStateSchema.options), documentDates),
       count: (s, a, q) => s.purchases?.count?.(a, purchaseQuerySchema.parse({ ...q, kind })),
+      measures: (r) => ({ total: amountOf(r.total_amount, r.currency) }),
     },
   );
 }
@@ -390,10 +591,16 @@ const readers = {
       phone: fact("Phone", r.phone),
       currency: fact("Default currency", r.default_currency),
     }),
-    { offset: true, exact: true, filter: stateParameter("status", ["active", "inactive"]) },
+    {
+      offset: true,
+      exact: true,
+      order: "by code, newest first",
+      filter: stateParameter("status", ["active", "inactive"]),
+    },
   ),
   supplier: read(
-    (s, a, q, exact) => s.purchases?.suppliers(a, purchaseQuerySchema.parse(q), exact),
+    (s, a, { offset, ...q }, exact) =>
+      s.purchases?.suppliers(a, purchaseQuerySchema.parse(q), exact, { offset: offset ?? 0 }),
     (r) => [r.code, r.name],
     (r) => ({
       record: r.name,
@@ -403,7 +610,12 @@ const readers = {
       phone: fact("Phone", r.phone),
       risk: fact("Risk status", status(r.risk_status)),
     }),
-    { exact: true },
+    {
+      offset: true,
+      exact: true,
+      order: "by code",
+      count: (s, a, q) => s.purchases?.countSuppliers?.(a, purchaseQuerySchema.parse(q)),
+    },
   ),
   product: read(
     (s, a, q, exact) => s.inventory?.list(a, productQuerySchema.parse(q), exact),
@@ -412,16 +624,31 @@ const readers = {
       record: r.name,
       name: fact("Name", r.name),
       status: fact("Status", status(r.status)),
+      // A tracked product with no posted stock entries has nothing on hand.
       on_hand: fact(
         "On hand",
-        r.track_inventory && r.on_hand_quantity !== null ? quantity(r.on_hand_quantity, r.unit) : null,
+        !r.track_inventory
+          ? null
+          : r.on_hand_quantity !== null
+            ? quantity(r.on_hand_quantity, r.unit)
+            : quantity("0", r.unit) + " (no stock posted yet)",
       ),
       low_stock: fact("Low stock level", r.track_inventory ? quantity(r.low_stock_level, r.unit) : null),
+      sale_price: fact("Sale price", money(r.sale_price, r.currency)),
+      cost: fact("Cost", money(r.cost, r.currency)),
+      currency: fact("Currency", r.currency),
     }),
     {
       exact: true,
+      order: "by code",
       filter: stateParameter("status", ["active", "inactive"]),
       count: (s, a, q) => s.inventory?.count?.(a, productQuerySchema.parse(q)),
+      measures: (r) => ({
+        sale_price: amountOf(r.sale_price, r.currency),
+        cost: amountOf(r.cost, r.currency),
+        // Only tracked products have stock; one with no posted entries has none on hand.
+        ...(r.track_inventory ? { on_hand: { value: Number(r.on_hand_quantity ?? 0), unit: r.unit } } : {}),
+      }),
     },
   ),
   warehouse: read(
@@ -433,6 +660,27 @@ const readers = {
       status: fact("Status", status(r.status)),
       location: fact("Location", r.location_name),
     }),
+    { order: "by code" },
+  ),
+  // Phase I (I3): a transfer's state is its Stock movement's (draft until it is sent to Stock).
+  "stock-transfer": read(
+    (s, a, q) => s.inventory?.transfers?.(a, inventoryDirectoryQuerySchema.omit({ status: true }).parse(q)),
+    (r) => [r.code, r.reference],
+    (r) => ({
+      record: `${r.from_warehouse_name} to ${r.to_warehouse_name}`,
+      status: fact("Status", status(r.state)),
+      date: fact("Transfer date", r.transfer_date),
+      reference: fact("Reference", r.reference),
+      location: fact("From → to", `${r.from_warehouse_name} → ${r.to_warehouse_name}`),
+      quantity: fact(
+        "Products",
+        r.lines
+          .map((line) => `${line.product_code} ${line.product_name} × ${quantity(line.quantity, line.unit)}`)
+          .join("; "),
+      ),
+    }),
+    // The list can't filter by state in SQL: a status is matched on each transfer as it is read.
+    { order: "by code" },
   ),
   "stock-movement": read(
     async (s, a, q) => {
@@ -461,6 +709,10 @@ const readers = {
       balance: fact("Ledger balance", money(r.ledger_balance, r.currency)),
       currency: fact("Currency", r.currency),
     }),
+    {
+      measures: (r) => ({ balance: amountOf(r.ledger_balance, r.currency) }),
+      filter: listFilters(stateParameter("state", bankAccountStateSchema.options)),
+    },
   ),
   "bank-payment": read(
     (s, a, q, exact) => s.payments?.list(a, bankPaymentDirectoryQuerySchema.parse(q), exact),
@@ -504,10 +756,57 @@ const readers = {
       date: fact("Posting date", r.posting_date),
     }),
   ),
+  "bank-revaluation": read(
+    (s, a, q) => s.bankRevaluations?.list(a, bankRevaluationDirectoryQuerySchema.parse(q)),
+    (r) => [r.voucher_number, r.external_reference],
+    (r) => ({
+      record: `Bank revaluation of ${r.currency} balances`,
+      status: fact("Status", status(r.state)),
+      total: fact(
+        "Unrealized gain or loss",
+        r.direction === "none"
+          ? "None"
+          : `${r.direction === "gain" ? "Gain" : "Loss"} ${money(r.gain_loss_amount.replace(/^-/, ""), r.base_currency)}`,
+      ),
+      currency: fact("Currency", `${r.currency} at ${r.closing_rate} ${r.base_currency}`),
+      date: fact("Revaluation date", r.revaluation_date),
+    }),
+  ),
+  "bank-reconciliation": read(
+    (s, a, q) => s.bankReconciliations?.list(a, bankReconciliationDirectoryQuerySchema.parse(q)),
+    (r) => [r.statement_reference, r.bank_account_name],
+    (r) => ({
+      record: `Bank reconciliation of ${r.bank_account_name}`,
+      status: fact("Status", status(r.state)),
+      bank_account: fact("Bank account", r.bank_account_name),
+      balance: fact("Closing statement balance", money(r.balances.closing_statement_balance, r.balances.currency)),
+      total: fact("Difference", money(r.balances.difference, r.balances.currency)),
+      date: fact("Statement date", r.statement_date),
+    }),
+    { filter: listFilters(stateParameter("state", bankReconciliationStateSchema.options)) },
+  ),
+  "bank-statement-import": read(
+    (s, a, q) => s.bankStatements?.list(a, bankStatementImportDirectoryQuerySchema.parse(q)),
+    (r) => [r.statement_reference, r.original_filename, r.bank_account_name],
+    (r) => ({
+      record: `Bank statement import for ${r.bank_account_name}`,
+      status: fact("Status", status(r.state)),
+      bank_account: fact("Bank account", r.bank_account_name),
+      total: fact(
+        "Lines",
+        `${r.counts.total} (${r.counts.finalized} finalized, ${r.counts.error} with errors, ${r.counts.excluded} excluded)`,
+      ),
+      date: fact(
+        "Statement dates",
+        r.statement_date_from && r.statement_date_to ? `${r.statement_date_from} to ${r.statement_date_to}` : null,
+      ),
+    }),
+    { filter: listFilters(stateParameter("state", bankStatementImportStateSchema.options)) },
+  ),
   employee: read(
-    // Registered employees (with a current company assignment) come with an exact total.
-    async (s, a, q) => {
-      const directory = await s.people?.listEmployees(a, hrEmployeeDirectoryQuerySchema.parse(q), "registered");
+    // Registered employees (with a current company assignment) come with an exact total, a page at a time.
+    async (s, a, { offset, ...q }) => {
+      const directory = await s.people?.listEmployees(a, hrEmployeeDirectoryQuerySchema.parse(q), "registered", offset);
       return directory && { ...directory, next_cursor: null };
     },
     (r) => [r.employee_number, r.display_name],
@@ -521,6 +820,8 @@ const readers = {
       branch: fact("Branch", r.branch),
     }),
     {
+      offset: true,
+      order: "by surname",
       filter: listFilters(
         stateParameter("status", hrEmployeeStatusSchema.options),
         valueParameter("department", "department"),
@@ -693,6 +994,11 @@ const catalogFacts: readonly RecordField[] = [
   "total",
   "type",
 ];
+/** A ranked field in words, where its name is not already plain ("by sale price"). */
+const rankLabels: Partial<Record<RecordField, string>> = {
+  on_hand: "stock on hand",
+  balance: "ledger balance",
+};
 const summarizeRecord = (record: FoundRecord) =>
   [record.facts.record, ...catalogFacts.map((field) => record.facts[field])].filter(Boolean).join(" · ");
 
@@ -718,16 +1024,15 @@ async function scan(
 ) {
   const records = new Map<string, FoundRecord>();
   let page: Page = {};
+  // The list's total, as the first page reports it (later pages may report none).
+  let total: number | undefined;
   for (let index = 0; index < pages; index++) {
     const result = await readers[source].page(sources, actor, lookup, page);
     if (!result) return undefined;
+    if (!index) total = result.total;
     for (const record of result.records) records.set(record.id, record);
     if (result.complete || !result.next || stopAfter(records, result) || index === pages - 1)
-      return {
-        records: Array.from(records.values()),
-        complete: result.complete,
-        total: index ? undefined : result.total,
-      };
+      return { records: Array.from(records.values()), complete: result.complete, total };
     page = result.next;
   }
 }
@@ -809,9 +1114,13 @@ export async function readAssistantDirectory(
   const reader = readers[source];
   // Filters the list can apply in SQL are pushed down, so totals stay exact at any volume.
   const pushed = filter && !related ? reader.filter?.(filter) : undefined;
+  // A status these records never have ("posted" sales orders) is said so, never counted as zero.
+  const states = reader.filter?.states;
+  if (filter && "value" in filter && filter.field === "status" && !pushed && states) return { impossible: states };
   if (pushed) lookup.query = pushed;
   const filteredInSql = !filter || related || pushed !== undefined;
-  const counted = action === "count" && filteredInSql ? await reader.count?.(sources, actor, lookup) : undefined;
+  // Lists are counted too, so an answer can say how many there are in all.
+  const counted = filteredInSql ? await reader.count?.(sources, actor, lookup) : undefined;
   const matches = (row: FoundRecord) => {
     if (filteredInSql) return true;
     const fact = row.facts[filter.field];
@@ -821,6 +1130,9 @@ export async function readAssistantDirectory(
     const expected = filter.field === "status" && filter.value === "submitted" ? "pending approval" : filter.value;
     return value === expected;
   };
+  const { position, rank } = intent;
+  // A position from the start reads only up to it; one from the end, or a ranking, reads the whole list.
+  const needed = rank || position?.fromEnd ? Infinity : position ? position.start - 1 + position.count : limit;
   // A count that is known exactly needs only the first page for evidence; otherwise
   // the scan reads on until it is complete (bounded by directoryPages).
   const result = await scan(
@@ -831,15 +1143,69 @@ export async function readAssistantDirectory(
     (records, page) =>
       action === "count"
         ? filteredInSql && (counted !== undefined || page.total !== undefined)
-        : [...records.values()].filter(matches).length > limit,
+        : [...records.values()].filter(matches).length > needed,
     directoryPages,
   );
   if (!result) return undefined;
-  const records = result.records.filter(matches);
-  const count = counted ?? (filteredInSql ? result.total : undefined) ?? (result.complete ? records.length : undefined);
+  let records = result.records.filter(matches);
+  let count = counted ?? (filteredInSql ? result.total : undefined) ?? (result.complete ? records.length : undefined);
   if (action === "count" && count === undefined) return undefined;
+  let order = reader.order;
+  let ranking: { label: string; lowest: boolean; left: number } | undefined;
+  if (rank) {
+    // A ranking needs every record: one that was not read could be the top one.
+    if (!result.complete) return undefined;
+    const ranked = records.filter((row) => row.measures[rank.field] !== undefined);
+    const label = rankLabels[rank.field] ?? rank.field.replaceAll("_", " ");
+    // Amounts in different currencies cannot be compared without converting them.
+    const currencies = [
+      ...new Set(ranked.flatMap((row) => (row.measures[rank.field]!.money ? [row.measures[rank.field]!.unit!] : []))),
+    ].sort();
+    if (currencies.length > 1) return { currencies, label };
+    const value = (row: FoundRecord) => row.measures[rank.field]!.value;
+    // A stable sort: equal values keep the order Nexora lists them in.
+    ranked.sort((a, b) => (rank.lowest ? value(a) - value(b) : value(b) - value(a)));
+    ranking = { label, lowest: rank.lowest === true, left: records.length - ranked.length };
+    records = ranked;
+    count = ranked.length;
+    order = `by ${label}, ${rank.lowest ? "lowest" : "highest"} first`;
+  }
+  if (position) {
+    // Counting from the end needs the end of the list.
+    const total = position.fromEnd ? (result.complete ? records.length : undefined) : count;
+    if (position.fromEnd && total === undefined) return undefined;
+    const end = position.fromEnd ? total! - position.start + 1 : position.start - 1 + position.count;
+    const begin = Math.max(0, position.fromEnd ? end - position.count : position.start - 1);
+    const picked = records.slice(begin, Math.max(begin, end));
+    // Past the end of a list that was not read to the end: nothing can be said.
+    if (!picked.length && !result.complete) return undefined;
+    const asked = intent.fields;
+    return {
+      count: total,
+      order,
+      ...(ranking ? { ranking } : {}),
+      hasMore: picked.length > limit,
+      /** The 1-based place of the first record shown, counted from the start of the list. */
+      first: begin + 1,
+      records: picked.slice(0, limit).map((row) => {
+        const values = asked?.map((field) => row.facts[field]);
+        const detail = values
+          ? values.every(Boolean)
+            ? values.join(" · ")
+            : ""
+          : picked.length === 1
+            ? describeRecord(row)
+            : // A ranked row shows the value it was ranked by.
+              rank && !catalogFacts.includes(rank.field)
+              ? [row.facts.record, row.facts[rank.field]].filter(Boolean).join(" · ")
+              : summarizeRecord(row);
+        return { id: row.id, code: row.code, detail };
+      }),
+    };
+  }
   return {
     count,
+    order,
     hasMore: !result.complete || records.length > limit || (count !== undefined && count > limit),
     records: records.slice(0, limit).map((row) => {
       const detail =

@@ -29,6 +29,7 @@ import { resolveCompanyBaseCurrency, CompanyCurrencyAuthorityError } from "../cu
 import { SourceFinancePostingRepository } from "../posting/source-repository.js";
 import { resolveFinancePostingPeriod, FinancePostingService } from "../posting/service.js";
 import { FinancePostingError, createFinanceTransactionClient } from "../posting/types.js";
+import { receiptApprovers } from "../subledger/assistant-reads.js";
 
 export interface FinanceJournalActorContext {
   tenantId: string;
@@ -679,6 +680,49 @@ export class SourceFinanceJournalRepository {
         items: result.rows.slice(0, query.limit),
         next_cursor: nextCursor(offset, result.rows.length, query.limit),
       };
+    });
+  }
+
+  /**
+   * Assistant only (Phase A, A2): active users of the company, other than `except`, who hold
+   * finance.journal.approve there — named when a journal's preparer can't post it. A hint for the
+   * chat's answer; `decide` still checks the approver.
+   */
+  async assistantApprovers(context: FinanceJournalActorContext, company: string, except: string) {
+    requirePermission(context, "finance.journal.read");
+    return this.transaction(context, async (client) => {
+      await this.scoped(client, context, company, "finance.journal.read");
+      return receiptApprovers(client, context.tenantId, company, except, 20, "finance.journal.approve");
+    });
+  }
+
+  /**
+   * Assistant only, read-only: every journal the directory lists (manual journals and ledger entries),
+   * counted and its debits totalled per status and currency, so a total is never read from one page.
+   */
+  async assistantJournalTotals(context: FinanceJournalActorContext, query: JournalDirectoryQuery) {
+    requirePermission(context, "finance.journal.read");
+    return this.transaction(context, async (client) => {
+      await this.scoped(client, context, query.company_id, "finance.journal.read");
+      const { values, manual, ledger } = journalFilters(context.tenantId, query);
+      return (
+        await client.query<{ state: string; currency: string; journals: number; debits: string }>(
+          `select state,currency,count(*)::int as journals,sum(total)::text as debits from (
+            select journal.state,journal.base_currency as currency,
+                   coalesce((select sum(line.debit) from manual_journal_line line where line.tenant_id=journal.tenant_id and line.journal_id=journal.id),0) as total
+              from manual_journal journal where ${manual.join(" and ")}
+            union all
+            select entry.status,profile.base_currency,
+                   coalesce((select sum(line.base_debit) from journal_line line where line.tenant_id=entry.tenant_id and line.journal_id=entry.id),0)
+              from journal_entry entry join accounting_event event on event.tenant_id=entry.tenant_id
+               and entry.source_type='accounting_event' and event.id=entry.source_id
+              join company_currency_profile profile on profile.tenant_id=entry.tenant_id
+               and profile.company_id=entry.company_id and profile.status='active'
+             where ${ledger.join(" and ")}
+          ) directory group by state,currency order by state,currency`,
+          values,
+        )
+      ).rows;
     });
   }
 
