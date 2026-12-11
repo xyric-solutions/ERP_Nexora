@@ -1332,6 +1332,7 @@ export function PurchaseDocumentForm({
           options={options}
           manualAmounts={manualAmounts}
           disabled={!canSave || busy}
+          reserved={record?.state === "approved"}
           onCardsChange={changeVendorCards}
           onAllocationsChange={(allocations) => change({ allocations })}
           onEntryChange={(supplier, patch) => {

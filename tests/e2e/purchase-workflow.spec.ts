@@ -163,8 +163,15 @@ test.describe("Persisted unified Purchase workflow", () => {
     await actor(page, baseURL, "maker");
   }
   async function submit(page: Page) {
-    await page.getByRole("button", { name: "Submit for Approval", exact: true }).click();
-    await expect(page.getByText("submitted", { exact: true })).toBeVisible();
+    const submitButton = page.getByRole("button", { name: "Submit for Approval", exact: true });
+    const submitted = page.getByText("submitted", { exact: true });
+    // The form refuses to save, without sending anything, until its approved sources load.
+    const stillLoading = page.getByText("Wait for the approved source allocations to finish loading.", { exact: true });
+    await submitButton.click();
+    await expect(async () => {
+      if (await stillLoading.isVisible()) await submitButton.click();
+      await expect(submitted).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
   }
   async function requestToOrder(page: Page, baseURL: string, vendor: "A" | "B") {
     await page.goto("/#/purchases/add-requisition");
@@ -174,7 +181,6 @@ test.describe("Persisted unified Purchase workflow", () => {
     await page.getByLabel("Line 1 description", { exact: true }).fill(`Synthetic product ${vendor}`);
     await page.getByLabel("Line 1 item code", { exact: true }).fill(`ITEM-${vendor}`);
     await page.getByLabel("Line 1 quantity", { exact: true }).fill("10");
-    await page.getByLabel("Line 1 unit price", { exact: true }).fill("10.00");
     await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     await expect(page).toHaveURL(/add-requisition\/purchase-/);
     await page.reload();
@@ -196,6 +202,8 @@ test.describe("Persisted unified Purchase workflow", () => {
     await expect(page.getByLabel("Supplier *", { exact: true }).locator("option:checked")).toHaveText(
       `SUP-00${vendor === "A" ? 1 : 2} · Synthetic vendor ${vendor}`,
     );
+    // Requisitions and RFQs are unpriced; the price is set on the order.
+    await page.getByLabel("Line 1 unit price", { exact: true }).fill("10.00");
     await submit(page);
     await approve(page, baseURL);
     const code = vendor === "A" ? "PO-001" : "PO-002";
@@ -412,7 +420,6 @@ test.describe("Persisted unified Purchase workflow", () => {
       await expect(page.getByLabel("Line 1 product", { exact: true })).toContainText(
         `${product.code} · Guided purchase valve`,
       );
-      await page.getByLabel("Line 1 unit price", { exact: true }).fill("10.00");
       for (const stage of ["request", "rfq", "order", "receipt", "bill"]) {
         await expect(page.getByRole("heading", { name: "Purchase workflow", exact: true })).toBeVisible();
         const progress = page.getByRole("region", { name: "Purchase workflow progress", exact: true });
@@ -427,6 +434,7 @@ test.describe("Persisted unified Purchase workflow", () => {
           await expect(page.getByLabel("Supplier *", { exact: true }).locator("option:checked")).toHaveText(
             "SUP-001 · Synthetic vendor A",
           );
+          await page.getByLabel("Line 1 unit price", { exact: true }).fill("10.00");
         }
         if (stage === "bill") {
           await page.getByLabel("Supplier invoice reference *", { exact: true }).fill("GUIDED-SYNTHETIC-INVOICE");
@@ -666,6 +674,16 @@ test.describe("Persisted unified Purchase workflow", () => {
         await expect(page.getByLabel("Payment currency", { exact: true })).toHaveAttribute("readonly", "");
         await expect(page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/)).toHaveValue("1");
         await expect(page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/)).toBeDisabled();
+        // An approved voucher's own reservation is not an over-allocation.
+        await expect(page.getByText("Allocation exceeds the outstanding balance.", { exact: true })).toHaveCount(0);
+        const vendorToggle = page.getByRole("button", { name: /^Vendor 1 .*Synthetic vendor A$/ });
+        const vendorBills = page.getByRole("region", { name: /^Outstanding bills for .*Synthetic vendor A$/ });
+        await expect(vendorBills).toBeVisible();
+        await vendorToggle.click();
+        await expect(vendorBills).toBeHidden();
+        await vendorToggle.click();
+        await expect(vendorBills).toBeVisible();
+        await expect(page.getByLabel("Allocate BILL-001", { exact: true })).toHaveValue("30.00");
         expect(
           (await new AxeBuilder({ page }).include('form[aria-label="Multi-vendor Payment form"]').analyze()).violations,
         ).toEqual([]);

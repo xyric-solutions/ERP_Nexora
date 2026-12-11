@@ -11442,3 +11442,22 @@ Remaining / resume point:
   not changed here.
 - Still pending: e2e `purchase-workflow.spec.ts` and a browser check of the
   vendor sections at 1440/768/390px light/dark.
+
+### Multi-vendor payment Phase 3 completed (2026-12-11)
+
+- e2e `purchase-workflow.spec.ts`: 15/15 pass on disposable PostgreSQL,
+  including axe and overflow checks at 1440/768/390px light/dark. Stale steps
+  were corrected (requisitions are unpriced since 5844fc0; submit waits for
+  approved sources). Evidence: `tmp/purchase-workflow-evidence/payment-*.png`.
+- Defects found in the browser and fixed: collapsed vendor sections stayed
+  visible and mailing addresses showed twice (no Tailwind preflight, so a
+  display utility outranks `hidden`); the vendor toggle used the native button
+  style (dark contrast failure); the vendor name was squashed on mobile; the
+  toggle lacked a heading; an approved voucher reported its own reservation as
+  an over-allocation.
+- 56 focused unit tests, scoped ESLint, the theme audit and `build:web` pass.
+- The e2e API proxy can occasionally fail with "Route is already handled" when
+  a page navigates mid-request; a rerun passes.
+- Remaining: stale migration-count expectations for other modules
+  (`postgres-migrations`, `banking-readiness`, `hr-readiness`); deploy the API
+  before the web build.

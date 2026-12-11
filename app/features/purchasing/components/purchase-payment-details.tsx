@@ -124,7 +124,7 @@ export function PurchasePaymentDetailsForm({
         >
           {approver}
           {supplier}
-          <div hidden={vendorSections} className="grid min-w-0 gap-4 sm:col-span-2">
+          <div className={`min-w-0 gap-4 sm:col-span-2 ${vendorSections ? "hidden" : "grid"}`}>
             {addresses.map((entry) => {
               const vendor = suppliers.find((item) => item.id === entry.supplier_id);
               const name =

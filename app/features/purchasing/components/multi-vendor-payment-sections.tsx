@@ -57,6 +57,8 @@ export interface MultiVendorPaymentSectionsProps {
   options: ProcurementOptions;
   manualAmounts: ReadonlySet<string>;
   disabled: boolean;
+  /** Approval reserved these allocations, so bill balances already include this voucher. */
+  reserved: boolean;
   onCardsChange: (cards: VendorCard[], removedSupplier?: string) => void;
   onAllocationsChange: (allocations: Allocation[]) => void;
   onEntryChange: (supplier: string, patch: Partial<PurchasePaymentEntry>) => void;
@@ -187,6 +189,7 @@ function VendorPaymentCard({
   options,
   manualAmounts,
   disabled,
+  reserved,
   cards,
   card,
   position,
@@ -300,22 +303,24 @@ function VendorPaymentCard({
       className="min-w-0 overflow-hidden rounded-lg border border-border bg-card"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => onOpenChange(!open)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronDown
-            aria-hidden="true"
-            className={`size-4 shrink-0 transition-transform ${open ? "" : "-rotate-90"}`}
-          />
-          <span className="min-w-0">
-            <span className="block text-xs text-muted-foreground">Vendor {position}</span>
-            <span className="block truncate text-sm font-semibold">{title}</span>
-          </span>
-        </button>
+        <h3 className="m-0 min-w-0 grow basis-full font-normal sm:basis-0">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => onOpenChange(!open)}
+            className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 shrink-0 transition-transform ${open ? "" : "-rotate-90"}`}
+            />
+            <span className="min-w-0">
+              <span className="block text-xs text-muted-foreground">Vendor {position}</span>
+              <span className="block truncate text-sm font-semibold">{title}</span>
+            </span>
+          </button>
+        </h3>
         <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums">
           <div>
             <dt className="text-muted-foreground">Bills</dt>
@@ -351,7 +356,12 @@ function VendorPaymentCard({
           </Button>
         ) : null}
       </div>
-      <div id={bodyId} hidden={!open} className="grid min-w-0 gap-4 border-t border-border p-4">
+      {/* Without Tailwind preflight a display utility outranks the hidden attribute. */}
+      <div
+        id={bodyId}
+        hidden={!open}
+        className={`min-w-0 gap-4 border-t border-border p-4 ${open ? "grid" : "hidden"}`}
+      >
         <fieldset disabled={disabled} className="m-0 grid min-w-0 gap-3 border-0 p-0 md:grid-cols-2 xl:grid-cols-4">
           <div className="grid min-w-0 gap-1.5 md:col-span-2">
             <span className="text-label leading-tight font-medium">Vendor {position} *</span>
@@ -591,7 +601,7 @@ function VendorPaymentCard({
                         "Bill date",
                         "Due date",
                         "Bill amount",
-                        "Previously paid",
+                        reserved ? "Paid or reserved" : "Previously paid",
                         "Outstanding",
                         "Discount",
                         "Current allocation",
@@ -605,7 +615,7 @@ function VendorPaymentCard({
                   <tbody>
                     {vendorBills.map((bill) => {
                       const allocation = allocations.find((item) => item.bill_id === bill.id);
-                      const problem = allocation ? allocationError(allocation, bill) : "";
+                      const problem = allocation && !reserved ? allocationError(allocation, bill) : "";
                       return (
                         <tr
                           key={bill.id}
