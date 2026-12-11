@@ -1,4 +1,5 @@
 "use client";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AssetCategory,
@@ -175,6 +176,8 @@ function CompanyAssets({
     [reviewEvent, setReviewEvent] = useState<AssetEvent | null>(null),
     [reviewRun, setReviewRun] = useState<AssetDepreciationRun | null>(null),
     [editing, setEditing] = useState(false),
+    [linkSource, setLinkSource] = useState(""),
+    [linkSupplier, setLinkSupplier] = useState(""),
     [report, setReport] = useState<string>("Fixed Assets Register"),
     [assignmentFilter, setAssignmentFilter] = useState(""),
     [from, setFrom] = useState(""),
@@ -182,7 +185,7 @@ function CompanyAssets({
     [sort, setSort] = useState("code");
   const selectedDetail = loadedDetail?.asset.id === selected ? loadedDetail : null;
   const purchaseSourceMismatch =
-    !!purchaseBillId && !!selectedDetail && selectedDetail.source.purchase_document_id !== purchaseBillId;
+    !!purchaseBillId && !!selectedDetail && selectedDetail.source?.purchase_document_id !== purchaseBillId;
   const detail = purchaseSourceMismatch ? null : selectedDetail;
   const token = useRef(0),
     type = lifecyclePages[page],
@@ -330,6 +333,17 @@ function CompanyAssets({
     dp = options?.decimal_places ?? 2,
     rows = workspace?.assets.items ?? [],
     asset = detail?.asset,
+    // A draft recorded before it was paid for is linked to its posted payment when it is submitted.
+    linkSources =
+      asset && !asset.source_line_id
+        ? sources.items.filter(
+            (row) =>
+              row.account_id === asset.category.asset_account_id &&
+              Number(row.available) >= Number(asset.cost) &&
+              row.date <= asset.in_service_date,
+          )
+        : [],
+    linkChosen = linkSources.find((row) => row.line_id === linkSource),
     assetChoices = asset && !rows.some((row) => row.id === asset.id) ? [asset, ...rows] : rows;
   async function moreSources() {
     if (sources.next_offset === null) return;
@@ -351,9 +365,17 @@ function CompanyAssets({
       () =>
         api.actOnFixedAsset(
           asset.id,
-          { company_id: company, expected_version: asset.version, action, reason },
+          {
+            company_id: company,
+            expected_version: asset.version,
+            action,
+            reason,
+            ...(action === "submit" && linkChosen
+              ? { source_line_id: linkChosen.line_id, ...(linkSupplier ? { supplier_id: linkSupplier } : {}) }
+              : {}),
+          },
           csrfToken(),
-          `asset:${asset.id}:${asset.version}:${action}`,
+          `asset:${asset.id}:${asset.version}:${action}${linkChosen ? `:${linkChosen.line_id}` : ""}`,
         ),
       "Asset lifecycle updated.",
     );
@@ -612,9 +634,7 @@ function CompanyAssets({
     <div className="min-w-0 space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-muted-foreground">
-            Base currency: {options?.base_currency}
-          </p>
+          <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
           <h1 className="text-page leading-tight font-semibold">{title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Posted acquisition evidence, asset responsibility, and governed lifecycle accounting.
@@ -977,7 +997,7 @@ function CompanyAssets({
                 onSelect={setSelected}
                 onDirtyChange={onDirtyChange}
                 onSave={async (input, key) => {
-                  if (purchaseBillId && detail?.source.purchase_document_id !== purchaseBillId)
+                  if (purchaseBillId && detail?.source?.purchase_document_id !== purchaseBillId)
                     throw new Error("Select an asset acquired from the original Purchase Bill.");
                   const result = await perform(
                     () => api.createFixedAssetEvent(input, csrfToken(), key),
@@ -1206,7 +1226,10 @@ function CompanyAssets({
                   description={`${asset.status.replaceAll("_", " ")} · ${asset.category_name}`}
                 >
                   {[
-                    ["Acquisition", `${detail.source.reference} · ${detail.source.date}`],
+                    [
+                      "Acquisition",
+                      detail.source ? `${detail.source.reference} · ${detail.source.date}` : "Not paid for yet",
+                    ],
                     ["Acquisition cost", moneyLabel(asset.cost, dp)],
                     ["Accumulated depreciation", moneyLabel(asset.accumulated_depreciation, dp)],
                     ["Impairment", moneyLabel(asset.impairment, dp)],
@@ -1228,8 +1251,8 @@ function CompanyAssets({
                     [
                       "Supplier",
                       options.suppliers.find((row) => row.id === asset.supplier_id)?.name ??
-                        detail.source.supplier_name ??
-                        "Original supplier",
+                        detail.source?.supplier_name ??
+                        (detail.source ? "Original supplier" : "Not recorded"),
                     ],
                     [
                       "Custodian",
@@ -1257,20 +1280,23 @@ function CompanyAssets({
                     </div>
                   ))}
                   <div className="col-span-full flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        onNavigate(
-                          detail.source.source_type === "bank_payment" ? "banking" : "purchases",
-                          detail.source.source_type === "bank_payment" ? "transaction-detail" : "add-purchase-bill",
-                          detail.source.source_type === "bank_payment"
-                            ? detail.source.source_id
-                            : (detail.source.purchase_document_id ?? undefined),
-                        )
-                      }
-                    >
-                      Open original acquisition
-                    </Button>
+                    {detail.source && (
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          const source = detail.source!;
+                          onNavigate(
+                            source.source_type === "bank_payment" ? "banking" : "purchases",
+                            source.source_type === "bank_payment" ? "transaction-detail" : "add-purchase-bill",
+                            source.source_type === "bank_payment"
+                              ? source.source_id
+                              : (source.purchase_document_id ?? undefined),
+                          );
+                        }}
+                      >
+                        Open original acquisition
+                      </Button>
+                    )}
                     {can("edit") && ["draft", "active", "fully_depreciated"].includes(asset.status) && (
                       <Button variant="outline" onClick={() => setEditing(true)}>
                         Edit physical details
@@ -1287,10 +1313,48 @@ function CompanyAssets({
                   </div>
                   {["draft", "submitted", "approved"].includes(asset.status) && (
                     <>
+                      {asset.status === "draft" && can("create") && !asset.source_line_id && (
+                        <div className="col-span-full grid gap-3 sm:grid-cols-2">
+                          <label className="grid gap-1 text-sm">
+                            <span>Posted payment or bill (needed to submit)</span>
+                            <NativeSelect value={linkSource} onChange={(event) => setLinkSource(event.target.value)}>
+                              <option value="">
+                                {linkSources.length
+                                  ? "Choose the posted payment or bill"
+                                  : "None posted to this category yet"}
+                              </option>
+                              {linkSources.map((row) => (
+                                <option key={row.line_id} value={row.line_id}>
+                                  {`${row.reference} · ${row.date} · ${moneyLabel(row.available, dp)} available`}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          </label>
+                          {linkSource && !linkChosen?.supplier_id && !asset.supplier_id && (
+                            <label className="grid gap-1 text-sm">
+                              <span>Supplier</span>
+                              <NativeSelect
+                                value={linkSupplier}
+                                onChange={(event) => setLinkSupplier(event.target.value)}
+                              >
+                                <option value="">Choose the supplier</option>
+                                {options.suppliers.map((row) => (
+                                  <option key={row.id} value={row.id}>
+                                    {`${row.code} · ${row.name}`}
+                                  </option>
+                                ))}
+                              </NativeSelect>
+                            </label>
+                          )}
+                        </div>
+                      )}
                       {actionReason}
                       <div className="col-span-full flex gap-2">
                         {asset.status === "draft" && can("create") && (
-                          <Button disabled={busy || reason.trim().length < 3} onClick={() => assetAction("submit")}>
+                          <Button
+                            disabled={busy || reason.trim().length < 3 || (!asset.source_line_id && !linkChosen)}
+                            onClick={() => assetAction("submit")}
+                          >
                             Submit asset
                           </Button>
                         )}

@@ -376,7 +376,11 @@ describe("new budget versions and plans (BU3)", () => {
 
   it("creates an empty plan for a fiscal year", async () => {
     const fake = fakes();
-    const { done } = await run(fake, "budget-plan.create", { fields: { name: "Capex Budget" } }, ["FY2026-27", "skip"]);
+    const { done } = await run(fake, "budget-plan.create", { fields: { name: "Capex Budget" } }, [
+      "FY2026-27",
+      "skip",
+      "skip",
+    ]);
     expect(fake.records.createPlan.mock.calls[0]![1]).toMatchObject({
       name: "Capex Budget",
       fiscal_calendar_id: "cal-26",

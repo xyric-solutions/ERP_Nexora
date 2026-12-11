@@ -642,23 +642,15 @@ export class SourceAssetRepository {
     ]);
     const category = await this.category(client, context.tenantId, input.company_id, input.category_id);
     if (!category.active) reject("The category is inactive.");
-    const source = await this.source(client, context.tenantId, input.company_id, input.source_line_id, true),
+    // Without a posted source it is a draft not paid for yet: the payment is linked when it is submitted.
+    const source = input.source_line_id
+        ? await this.source(client, context.tenantId, input.company_id, input.source_line_id, true)
+        : null,
       base = await resolveCompanyBaseCurrency(client, context.tenantId, input.company_id);
-    if (source.account_id !== category.asset_account_id)
-      reject("The posted acquisition account does not match the selected category.");
-    const supplier = source.supplier_id ?? input.supplier_id ?? null;
-    if (source.supplier_id && input.supplier_id && source.supplier_id !== input.supplier_id)
-      reject("The supplier must match the original Purchase invoice.");
-    if (
-      !supplier ||
-      !(
-        await client.query(
-          "select 1 from procurement_supplier where tenant_id=$1 and company_id=$2 and id=$3 and status='active'",
-          [context.tenantId, input.company_id, supplier],
-        )
-      ).rowCount
-    )
-      reject("Select the original active company supplier.");
+    const supplier = source
+      ? await this.sourceSupplier(client, context.tenantId, input.company_id, category, source, input.supplier_id)
+      : (input.supplier_id ?? null);
+    if (!source && supplier) await this.activeSupplier(client, context.tenantId, input.company_id, supplier);
     let total = 0n;
     const items: FixedAsset[] = [];
     for (const unit of input.units) {
@@ -669,7 +661,7 @@ export class SourceAssetRepository {
       total += cost;
       if (cost <= 0n || residual > cost || cost < minor(category.capitalization_threshold, base.decimalPlaces))
         reject("Cost must be positive, meet the category threshold, and cover residual value.");
-      if (unit.in_service_date < source.date || unit.depreciation_start < unit.in_service_date)
+      if ((source && unit.in_service_date < source.date) || unit.depreciation_start < unit.in_service_date)
         reject("In-service and depreciation dates must follow the acquisition.");
       this.validateUnitPolicy(category, unit);
       if (unit.method === "reducing_balance" && unit.annual_rate_percent <= 0)
@@ -694,8 +686,8 @@ export class SourceAssetRepository {
           category.id,
           JSON.stringify(category),
           supplier,
-          source.line_id,
-          source.date,
+          source?.line_id ?? null,
+          source?.date ?? unit.in_service_date,
           base.code,
           base.decimalPlaces,
           money(cost, base.decimalPlaces),
@@ -710,21 +702,83 @@ export class SourceAssetRepository {
           context.actor.userId,
         ],
       );
-      await client.query(
-        "insert into fixed_asset_acquisition(tenant_id,company_id,id,asset_id,source_line_id,amount) values($1,$2,$3,$4,$5,$6)",
-        [context.tenantId, input.company_id, randomUUID(), id, source.line_id, money(cost, base.decimalPlaces)],
-      );
+      if (source)
+        await client.query(
+          "insert into fixed_asset_acquisition(tenant_id,company_id,id,asset_id,source_line_id,amount) values($1,$2,$3,$4,$5,$6)",
+          [context.tenantId, input.company_id, randomUUID(), id, source.line_id, money(cost, base.decimalPlaces)],
+        );
       const asset = await this.asset(client, context.tenantId, input.company_id, id);
       await attachStagedDocuments(client, context, input.company_id, id, category, unit.details, purchaseDocument);
       await this.audit(client, context, input.company_id, id, "created", input.reason, null, { asset, source });
       items.push(asset);
     }
-    if (total > minor(source.available, base.decimalPlaces))
+    if (source && total > minor(source.available, base.decimalPlaces))
       reject(
         "The individual asset costs exceed the remaining posted acquisition amount.",
         "ASSET_SOURCE_OVERALLOCATED",
       );
     return { items };
+  }
+  private async activeSupplier(client: PoolClient, tenant: string, company: string, supplier: string | null) {
+    if (
+      !supplier ||
+      !(
+        await client.query(
+          "select 1 from procurement_supplier where tenant_id=$1 and company_id=$2 and id=$3 and status='active'",
+          [tenant, company, supplier],
+        )
+      ).rowCount
+    )
+      reject("Select the original active company supplier.");
+  }
+  /** The supplier of a posted source used for an asset of this category, checked against it. */
+  private async sourceSupplier(
+    client: PoolClient,
+    tenant: string,
+    company: string,
+    category: AssetCategory,
+    source: AssetSource,
+    chosen: string | undefined,
+  ) {
+    if (source.account_id !== category.asset_account_id)
+      reject("The posted acquisition account does not match the selected category.");
+    if (source.supplier_id && chosen && source.supplier_id !== chosen)
+      reject("The supplier must match the original Purchase invoice.");
+    const supplier = source.supplier_id ?? chosen ?? null;
+    await this.activeSupplier(client, tenant, company, supplier);
+    return supplier;
+  }
+  /** Links the posted payment or bill to a draft recorded before it was paid for, as it is submitted. */
+  private async link(client: PoolClient, context: BankingActorContext, before: FixedAsset, input: AssetAction) {
+    if (!input.source_line_id)
+      reject(
+        "This draft isn't paid for yet. Record and post its payment or supplier bill to the asset account, then choose it when submitting.",
+        "ASSET_SOURCE_REQUIRED",
+      );
+    const { tenantId } = context;
+    await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+      `assets:${tenantId}:${input.company_id}`,
+    ]);
+    const source = await this.source(client, tenantId, input.company_id, input.source_line_id, true);
+    const supplier = await this.sourceSupplier(
+      client,
+      tenantId,
+      input.company_id,
+      before.category,
+      source,
+      before.supplier_id ?? input.supplier_id,
+    );
+    if (minor(before.cost, before.decimal_places) > minor(source.available, before.decimal_places))
+      reject("The asset's cost exceeds the remaining posted acquisition amount.", "ASSET_SOURCE_OVERALLOCATED");
+    if (before.in_service_date < source.date)
+      reject(
+        `The in-service date can't be before ${source.date}, when the payment was posted. Change it on the draft first.`,
+      );
+    await client.query(
+      "insert into fixed_asset_acquisition(tenant_id,company_id,id,asset_id,source_line_id,amount) values($1,$2,$3,$4,$5,$6)",
+      [tenantId, input.company_id, randomUUID(), before.id, source.line_id, before.cost],
+    );
+    return { line: source.line_id, date: source.date, supplier };
   }
   async update(context: BankingActorContext, id: string, raw: AssetUpdate, key: string) {
     const input = assetUpdateSchema.parse(raw);
@@ -837,8 +891,13 @@ export class SourceAssetRepository {
           if (before.status !== required) reject("This action is unavailable in the asset lifecycle state.");
           if (["approve", "reject", "activate"].includes(input.action) && before.created_by === context.actor.userId)
             reject("An independent checker must approve and activate this asset.", "ASSET_SELF_APPROVAL_DENIED", 403);
-          const source = await this.source(client, context.tenantId, input.company_id, before.source_line_id);
-          if (source.account_id !== before.category.asset_account_id) reject("The acquisition mapping changed.");
+          if (before.source_line_id) {
+            if (input.source_line_id && input.source_line_id !== before.source_line_id)
+              reject("This asset already has its posted acquisition.");
+            const source = await this.source(client, context.tenantId, input.company_id, before.source_line_id);
+            if (source.account_id !== before.category.asset_account_id) reject("The acquisition mapping changed.");
+          }
+          const linked = before.source_line_id ? null : await this.link(client, context, before, input);
           if (input.action === "activate") {
             const now = (await client.query<{ today: string }>("select current_date::text as today")).rows[0]!.today;
             if (before.in_service_date > now) reject("The asset cannot be activated before its in-service date.");
@@ -851,8 +910,20 @@ export class SourceAssetRepository {
             );
           }
           await client.query(
-            `update fixed_asset_record set status=$4,approved_by=case when $5='approve' then $6 when $5='reject' then null else approved_by end,version=version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3`,
-            [context.tenantId, input.company_id, id, target, input.action, context.actor.userId],
+            `update fixed_asset_record set status=$4,approved_by=case when $5='approve' then $6 when $5='reject' then null else approved_by end,
+             source_line_id=coalesce($7,source_line_id),acquisition_date=coalesce($8::date,acquisition_date),last_financial_date=coalesce($8::date,last_financial_date),supplier_id=coalesce($9,supplier_id),
+             version=version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3`,
+            [
+              context.tenantId,
+              input.company_id,
+              id,
+              target,
+              input.action,
+              context.actor.userId,
+              linked?.line ?? null,
+              linked?.date ?? null,
+              linked?.supplier ?? null,
+            ],
           );
           const result = await this.asset(client, context.tenantId, input.company_id, id);
           await this.audit(client, context, input.company_id, id, input.action, input.reason, before, result);

@@ -9,6 +9,7 @@ import {
   type BankAccountDetail,
 } from "@nexora/contracts";
 import { z } from "zod";
+import { isCoaSuperAdministrator } from "../../finance/coa-master-authority.js";
 import {
   amountField,
   choiceField,
@@ -50,12 +51,42 @@ const typeNames: Record<string, string> = { current: "Current", deposit: "Deposi
 const typeField = choiceField("account_type", "Type", "What type of account is it?", async () =>
   bankAccountTypeSchema.options.map((type) => ({ label: typeNames[type]!, value: type })),
 );
+/**
+ * Remaining issues, R2: every bank account needs a ledger account of its own, and one already linked can't be
+ * used again. Finance makes the ledger and its bank account together (its Cash & Bank section); that account keeps
+ * a name and a currency. `undefined` when this user or company can't.
+ */
+const newLedger = "new";
+const newLedgerLabel = "New ledger account (made with it)";
+const onNewLedger = (scope: { values: FieldValues }) => scope.values.ledger_account?.value === newLedger;
+async function ledgerSection(action: ActionContext) {
+  const { context, sources } = action;
+  const needed = [
+    "finance.nominal.read",
+    "finance.nominal.create",
+    "finance.nominal.status",
+    "banking.bank_account.status",
+  ];
+  if (
+    !sources.nominals ||
+    !isCoaSuperAdministrator(context) ||
+    !needed.every((permission) => context.actor.permissions.includes(permission))
+  )
+    return undefined;
+  const options = await sources.nominals.options(context, action.company);
+  const section = options.sections.find((entry) => entry.section_role === "cash_and_bank" && entry.creation_enabled);
+  return section && { section, options };
+}
+
 const ledgerField = recordField(
   "ledger_account",
   "Ledger account",
-  "Which ledger (bank or cash) account does it post to?",
-  async (action, search) =>
-    (
+  "Which ledger account does it post to? I can make a new one for it, named after the account.",
+  async (action, search) => [
+    ...((await ledgerSection(action)) && (!search || /^new\b|^create\b|^make\b/i.test(search))
+      ? [{ value: newLedger, code: newLedger, name: newLedgerLabel, label: newLedgerLabel }]
+      : []),
+    ...(
       await accounts(action).listLedgerAccounts(action.context, {
         company_id: action.company,
         ...(search ? { search } : {}),
@@ -68,11 +99,15 @@ const ledgerField = recordField(
       label: `${account.code} · ${account.name}${account.currency ? ` (${account.currency})` : ""}`,
       ...(account.currency ? { meta: { currency: account.currency } } : {}),
     })),
+  ],
   { noun: "eligible ledger account", sends: "ledger_account_id" },
 );
 const optional = (field: ActionField, skipped: string): ActionField => ({ ...field, required: false, skipped });
+/** Asked only for an account on an existing ledger: one made with its ledger keeps just its name and currency. */
+const detailed = (field: ActionField): ActionField => ({ ...field, applies: (scope) => !onNewLedger(scope) });
+const hasDetails = ["bank_name", "account_number", "iban", "swift_bic", "branch", "account_type", "overdraft_limit"];
 
-const createFields: readonly ActionField[] = [
+const accountFields: readonly ActionField[] = [
   textField("account_name", "Name", "What is the account called in Nexora?", shape.account_name, {
     required: true,
     hint: "Enter a name of up to 160 characters.",
@@ -115,7 +150,10 @@ const createFields: readonly ActionField[] = [
         /^[a-z]{3}$/i.test(text) ? [{ label: text.toUpperCase(), value: text.toUpperCase() }] : [],
     ),
   },
-  ledgerField,
+  {
+    ...ledgerField,
+    usual: async (action) => ((await ledgerSection(action)) ? newLedgerLabel : undefined),
+  },
   {
     ...amountField(
       "overdraft_limit",
@@ -129,6 +167,55 @@ const createFields: readonly ActionField[] = [
     skipped: "None",
   },
 ];
+
+/** Remaining issues, R2: the ledger is settled first (it decides what else is asked), and a stated opening balance is kept in sight. */
+const createFields: readonly ActionField[] = [
+  ...[
+    "account_name",
+    "ledger_account",
+    "account_type",
+    "bank_name",
+    "branch",
+    "account_number",
+    "iban",
+    "swift_bic",
+    "currency",
+    "overdraft_limit",
+  ].map((key) => {
+    const field = accountFields.find((entry) => entry.key === key)!;
+    return hasDetails.includes(key) ? detailed(field) : field;
+  }),
+  {
+    ...amountField(
+      "opening_balance",
+      "Opening balance",
+      "Is there an opening balance? Skip if none.",
+      z.string().regex(/^\d{1,15}(?:\.\d{1,8})?$/),
+      { required: false },
+    ),
+    skipped: "None",
+  },
+];
+
+/** What is said on the summary, before confirming, about an opening balance and details that can't be kept (R2). */
+async function accountPreview(_action: ActionContext, values: FieldValues) {
+  const rows: { field: string; value: string }[] = [];
+  if (onNewLedger({ values })) {
+    const lost = accountFields.filter((field) => hasDetails.includes(field.key) && values[field.key]);
+    if (lost.length)
+      rows.push({
+        field: "Can't be kept",
+        value: `${lost.map((field) => `${field.label} (${values[field.key]!.display})`).join(", ")}: an account made with its ledger keeps only its name and currency.`,
+      });
+  }
+  const opening = values.opening_balance;
+  if (opening && Number(opening.value) > 0)
+    rows.push({
+      field: "About the opening balance",
+      value: `${opening.display} is not saved with the account, because Nexora's bank balances come only from posted entries. After saving, post an opening journal for it (ask "create a journal").`,
+    });
+  return { rows };
+}
 
 /** The draft as entered, for create; a change sends only what was answered. */
 function accountInput(values: FieldValues) {
@@ -184,17 +271,71 @@ const bankAccountCreate: ActionDefinition = {
     schema: createBankAccountRequestSchema,
     set: {
       company_id: "The company in use.",
-      opening_balance:
-        "Always 0: Banking keeps it zero until Finance posting is available; post an opening entry instead.",
     },
   },
-  notice: "It is saved as a draft: it can be used only after it is submitted and approved by someone else.",
+  notice:
+    "On a new ledger account it is active straight away; on an existing one it is saved as a draft that someone else approves.",
+  async prepare(action) {
+    if (await ledgerSection(action)) return undefined;
+    const { items } = await accounts(action).listLedgerAccounts(action.context, {
+      company_id: action.company,
+      limit: 1,
+    });
+    return items.length
+      ? undefined
+      : {
+          status: "help",
+          message:
+            "A bank account needs a ledger account of its own, and every one in this company already has a bank account. A Super Admin can make a new one (with its bank account) here in the chat, or in Finance › Chart of Accounts under the Cash & Bank section.",
+          links: [],
+        };
+  },
+  preview: accountPreview,
   async execute(action, values, key) {
+    if (onNewLedger({ values })) {
+      const found = await ledgerSection(action);
+      if (!found)
+        throw Object.assign(new Error("Finance can't make a new Cash & Bank ledger account for you now."), {
+          status: 409,
+        });
+      const made = await action.sources.nominals!.create(
+        action.context,
+        {
+          company_id: action.company,
+          category_id: found.section.category_id!,
+          section_id: found.section.id,
+          name: valueOf(values, "account_name")!,
+          currency: valueOf(values, "currency")!,
+        },
+        key,
+        randomUUID(),
+      );
+      const nominal = await action.sources.nominals!.get(action.context, made.id);
+      // Saved already: a refused activation is seen in its status, never as "not saved".
+      if ((nominal.state ?? nominal.account_status) !== "active")
+        await action.sources
+          .nominals!.changeStatus(
+            action.context,
+            made.id,
+            {
+              action: "activate",
+              expected_version: nominal.version ?? 1,
+              reason: "Created and activated through the Nexora assistant.",
+            },
+            `${key}-activate`,
+            randomUUID(),
+          )
+          .catch(() => undefined);
+      return { id: nominal.bank_account_id! };
+    }
     const input = createBankAccountRequestSchema.parse({ company_id: action.company, ...accountInput(values) });
     return accounts(action).createAccount(action.context, input, key, randomUUID());
   },
   readBack: accountReadBack,
-  expect: (values) => ({ name: valueOf(values, "account_name") ?? "", state: "draft" }),
+  expect: (values) => ({
+    name: valueOf(values, "account_name") ?? "",
+    ...(onNewLedger({ values }) ? {} : { state: "draft" }),
+  }),
 };
 
 /** The account named by its reference or exact name (any state); undefined when none or several match. */
@@ -250,7 +391,7 @@ const bankAccountUpdate: ActionDefinition = {
   permissions: ["banking.bank_account.update", "banking.bank_account.read"],
   private: true,
   available: (sources) => Boolean(sources.bankAccounts),
-  fields: createFields.filter((field) =>
+  fields: accountFields.filter((field) =>
     ["account_name", "account_type", "bank_name", "branch", "swift_bic", "overdraft_limit"].includes(field.key),
   ),
   async load(action, identifier) {

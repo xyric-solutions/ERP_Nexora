@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { budgetGenerateSchema, budgetPlanInputSchema, budgetQuerySchema, type BudgetVersion } from "@nexora/contracts";
+import {
+  budgetGenerateSchema,
+  budgetPlanInputSchema,
+  budgetQuerySchema,
+  budgetVersionInputSchema,
+  type BudgetVersion,
+} from "@nexora/contracts";
 import { z } from "zod";
 import { budgetReadBack, budgetStateNames } from "./budget-steps.js";
+import { readDetails } from "./details.js";
 import type { ActionRequest } from "./engine.js";
 import {
+  amountField,
   choiceField,
   companyToday,
   money,
@@ -263,6 +271,14 @@ export const budgetVersionGenerate: ActionDefinition = {
 
 // ——— a new budget plan ———
 
+/** The fiscal year today is in. */
+async function calendarNow(action: ActionContext) {
+  const today = await companyToday(action);
+  const { calendars } = await budget(action).records.options(action.context, query(action, { limit: 1 }));
+  const now = calendars.find((calendar) => calendar.start <= today && calendar.end >= today);
+  return now && yearLabel(now);
+}
+
 const calendarField = choiceField("fiscal_calendar_id", "Fiscal year", "Which fiscal year is it for?", async (action) =>
   (await budget(action).records.options(action.context, query(action, { limit: 1 }))).calendars.map((calendar) => ({
     value: calendar.id,
@@ -270,11 +286,73 @@ const calendarField = choiceField("fiscal_calendar_id", "Fiscal year", "Which fi
   })),
 );
 
+/** The accounts a budget line may be on: posting accounts, expenses first in mind. */
+async function budgetAccounts(action: ActionContext, search: string) {
+  const { accounts } = await budget(action).records.options(action.context, query(action, { search, limit: 100 }));
+  const wanted = search.trim().toLowerCase();
+  return accounts
+    .filter((account) => account.type === "expense" && !account.required_dimensions.length)
+    .filter((account) => !wanted || `${account.code} ${account.name}`.toLowerCase().includes(wanted));
+}
+
+const planAmount: ActionField = {
+  ...amountField(
+    "amount",
+    "Amount for the year",
+    "What is the total amount for the year? Skip to enter the allocations later.",
+    z.string().regex(/^\d{1,12}(\.\d{1,2})?$/),
+    { required: false },
+  ),
+  skipped: "Entered later in Budget & Planning",
+};
+const planAccount: ActionField = {
+  ...recordField(
+    "account_id",
+    "Account",
+    "Which expense account is the amount for? Type its code or name.",
+    async (action, search) =>
+      (await budgetAccounts(action, search)).map((account) => ({
+        value: account.id,
+        code: account.code,
+        name: account.name,
+        label: `${account.code} · ${account.name}`,
+      })),
+    { noun: "expense account", applies: (scope) => Boolean(scope.values.amount) },
+  ),
+  // One amount with no account: the company's general expense account, shown to be changed.
+  usual: async (action) => {
+    // Searched one by one: the list comes a page at a time.
+    for (const name of ["general expense", "miscellaneous expense", "other expense", "sundry", ""]) {
+      const [account] = await budgetAccounts(action, name);
+      if (account) return `${account.code} · ${account.name}`;
+    }
+    return undefined;
+  },
+};
+
+/** The year's amount spread over its months, the last one taking what doesn't divide. */
+function monthly(total: string, periods: readonly { id: string }[]) {
+  const [whole = "0", fraction = ""] = total.split(".");
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
+  const share = cents / BigInt(periods.length);
+  return periods
+    .map((period, index) => ({
+      period_id: period.id,
+      value: index === periods.length - 1 ? cents - share * BigInt(periods.length - 1) : share,
+    }))
+    .filter((entry) => entry.value > 0n)
+    .map((entry) => ({
+      period_id: entry.period_id,
+      amount: `${entry.value / 100n}.${String(entry.value % 100n).padStart(2, "0")}`,
+    }));
+}
+
 async function planReadBack(action: ActionContext, id: string): Promise<ReadBack | undefined> {
-  const [{ plans }, { calendars }] = await Promise.all([
+  const [{ plans, versions }, { calendars }] = await Promise.all([
     budget(action).records.directory(action.context, query(action)),
     budget(action).records.options(action.context, query(action, { limit: 1 })),
   ]);
+  const version = versions.find((row) => row.plan_id === id);
   const plan = plans.find((row) => row.id === id);
   if (!plan) return undefined;
   const calendar = calendars.find((row) => row.id === plan.fiscal_calendar_id);
@@ -284,10 +362,12 @@ async function planReadBack(action: ActionContext, id: string): Promise<ReadBack
       source: "budget-version",
       record_id: plan.id,
       label: plan.code,
-      detail: `${plan.name} · ${calendar ? yearLabel(calendar) : "Budget plan"} · no version yet`,
+      detail: `${plan.name} · ${calendar ? yearLabel(calendar) : "Budget plan"} · ${version ? `${version.currency} ${money(version.total)} (${version.state})` : "no version yet"}`,
     },
-    facts: { name: plan.name, state: "plan" },
-    note: `${plan.code} has no version yet: its allocations by account and month are entered in Budget & Planning › Budget Entry, or imported from a spreadsheet there.`,
+    facts: { name: plan.name, state: "plan", total: version?.total ?? "" },
+    note: version
+      ? `Its first version is a ${version.state} of ${version.currency} ${money(version.total)}, spread evenly over the year's months; change the allocations in Budget & Planning › Budget Entry, or ask "submit ${plan.code}" to send it for approval.`
+      : `${plan.code} has no version yet: its allocations by account and month are entered in Budget & Planning › Budget Entry, or imported from a spreadsheet there.`,
   };
 }
 
@@ -307,13 +387,19 @@ export const budgetPlanCreate: ActionDefinition = {
       z.string().trim().min(2).max(200),
       { required: true, hint: "Give it a name of 2 to 200 characters." },
     ),
-    calendarField,
+    { ...calendarField, usual: async (action) => calendarNow(action) },
+    planAmount,
+    planAccount,
     textField("reason", "Reason", "Why is it created? Skip if no reason.", reasonText, {
       skipped: "Created through the Nexora assistant",
       hint: "Give a reason of 3 to 2,000 characters.",
     }),
   ],
-  form: { schema: budgetPlanInputSchema, set: { company_id: "The company in use." } },
+  form: {
+    // The amount and its account make the plan's first version, saved right after the plan.
+    schema: budgetPlanInputSchema.extend({ amount: z.string().optional(), account_id: z.string().optional() }),
+    set: { company_id: "The company in use." },
+  },
   async execute(action, values, key) {
     const plan = await budget(action).records.createPlan(
       action.context,
@@ -326,11 +412,33 @@ export const budgetPlanCreate: ActionDefinition = {
       key,
       randomUUID(),
     );
+    const total = valueOf(values, "amount");
+    if (total) {
+      const { periods } = await budget(action).records.options(action.context, query(action, { limit: 1 }));
+      const months = periods
+        .filter((period) => period.fiscal_calendar_id === plan.fiscal_calendar_id)
+        .sort((a, b) => a.start.localeCompare(b.start));
+      if (!months.length)
+        throw new Error(`${plan.code} was saved, but its fiscal year has no periods yet, so its amount could not be.`);
+      await budget(action).records.createVersion(
+        action.context,
+        budgetVersionInputSchema.parse({
+          company_id: action.company,
+          plan_id: plan.id,
+          name: plan.name,
+          lines: [{ account_id: values.account_id!.value, allocations: monthly(total, months) }],
+          reason: valueOf(values, "reason")?.trim() || "Created through the Nexora assistant.",
+        }),
+        `${key}-version`,
+        randomUUID(),
+      );
+    }
     return { id: plan.id };
   },
   readBack: planReadBack,
-  expect: (values) => ({ name: values.name!.value }),
-  notice: "The plan is created empty: its first version's allocations are entered in Budget & Planning.",
+  expect: (values) => ({ name: values.name!.value, ...(values.amount ? { total: values.amount.value } : {}) }),
+  notice:
+    "It is saved as a draft: nothing is controlled by it until a version is submitted and approved. An amount is spread evenly over the year's months; without one, the allocations are entered in Budget & Planning.",
   nextStep:
     "Next step: enter its allocations in Budget & Planning › Budget Entry (or import a spreadsheet there), then ask to submit it.",
 };
@@ -401,12 +509,21 @@ export function matchBudgetVersionRequest(
   match = planRequest.exec(text);
   if (match) {
     const fields: Record<string, string> = {};
-    if (match[2]) fields.name = match[2];
+    const read = match[2] ? readDetails(budgetPlanCreate, match[2]) : undefined;
+    // "named X with amount PKR 100,000": the amount is its own detail, never part of the name.
+    if (read) Object.assign(fields, read.fields.name ? read.fields : { name: match[2] });
     if (match[1] && /^\d{4}/.test(match[1])) {
       const year = Number(match[1].slice(0, 4));
       fields.fiscal_calendar_id = `FY${year}-${String((year + 1) % 100).padStart(2, "0")}`;
     }
-    return { definition: budgetPlanCreate, request: { fields } };
+    return {
+      definition: budgetPlanCreate,
+      request: {
+        fields,
+        ...(fields.amount ? { quick: true } : {}),
+        ...(read?.unused.length ? { unused: read.unused } : {}),
+      },
+    };
   }
   return undefined;
 }

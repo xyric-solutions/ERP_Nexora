@@ -1,3 +1,4 @@
+import { resolveCompanyBaseCurrency } from "../finance/currencies/company-authority.js";
 import { allocateHrCode, allocateNewHrCode, isHrCodeKind, previewHrCode, retireHrCode } from "./record-codes.js";
 import type { HrRecordCodePreview, HrRecordCodePreviewQuery } from "@nexora/contracts";
 import {
@@ -3407,7 +3408,7 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
       if (query.search) {
         const parameter = values.push(`%${query.search.replace(/[\\%_]/g, "\\$&")}%`);
         filters.push(
-          `(employee.employee_number ilike $${parameter} escape '\\' or concat_ws(' ', employee.first_name, employee.middle_name, employee.last_name) ilike $${parameter} escape '\\')`,
+          `(employee.employee_number ilike $${parameter} escape '\\' or concat_ws(' ', employee.first_name, nullif(employee.middle_name,''), employee.last_name) ilike $${parameter} escape '\\')`,
         );
       }
       values.push(query.limit);
@@ -3422,7 +3423,7 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
         status: "draft" | "pending_approval";
       }>(
         `select employee.id,employee.employee_number,
-                concat_ws(' ',employee.first_name,employee.middle_name,employee.last_name) as display_name,
+                concat_ws(' ',employee.first_name,nullif(employee.middle_name,''),employee.last_name) as display_name,
                 employee.work_email,employee.joined_on,scope.company_id,employee.created_at,employee.status
            from hr_employee_draft_scope scope
            join employee on employee.tenant_id=scope.tenant_id and employee.id=scope.employee_id
@@ -3466,6 +3467,25 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
       if (!project.rowCount)
         throw new HrApiError(409, "HR_EMPLOYEE_PROJECT_INVALID", "Select an active project under the chosen location.");
     }
+  }
+
+  /** The salary proposed when the employee was added (never what Payroll pays); undefined when none. */
+  async assistantProposedSalary(
+    context: HrActorContext,
+    companyId: string,
+    employeeId: string,
+  ): Promise<{ amount: string; currency_code: string } | undefined> {
+    return this.read(context, "hr.payroll.salary.read", async (client) => {
+      const result = await client.query<{ amount: string; currency_code: string }>(
+        `select amount::text,currency_code from hr_employee_proposed_salary proposed
+          where tenant_id=$1 and company_id=$2 and employee_id=$3
+            and exists (select 1 from security_user_company_access access
+                         where access.tenant_id=proposed.tenant_id and access.user_id=$4
+                           and access.company_id=proposed.company_id and access.revoked_at is null)`,
+        [context.tenantId, companyId, employeeId, context.actor.userId],
+      );
+      return result.rows[0];
+    });
   }
 
   async getEmployeeDraft(context: HrActorContext, employeeId: string): Promise<HrEmployeeDraftDetail> {
@@ -3611,6 +3631,18 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
          values ($1,$2,$3,$4,$5,$6)`,
         [context.tenantId, employeeId, input.company_id, context.actor.userId, input.location_id ?? null, input.project_id ?? null],
       );
+      if (input.proposed_salary) {
+        if (!context.actor.permissions.includes("hr.payroll.salary.manage"))
+          throw new HrApiError(403, "PERMISSION_DENIED", "Recording a proposed salary needs Payroll salary access.");
+        const currency =
+          input.proposed_salary.currency_code ??
+          (await resolveCompanyBaseCurrency(client, context.tenantId, input.company_id, false)).code;
+        await client.query(
+          `insert into hr_employee_proposed_salary (tenant_id,employee_id,company_id,amount,currency_code,created_by)
+           values ($1,$2,$3,$4,$5,$6)`,
+          [context.tenantId, employeeId, input.company_id, input.proposed_salary.amount, currency, context.actor.userId],
+        );
+      }
       const auditEventId = await this.appendPlatformAudit(client, context, correlationId, "hr.employee.create", {
         entityId: employeeId,
         before: null,
@@ -3626,6 +3658,8 @@ await client.query("update hr_job_opening set state=$3,state_reason=$4,updated_a
           work_email: input.work_email ?? "",
           phone: input.phone ?? "",
           status: "draft",
+          // That one was proposed, not how much: pay is read only with Payroll's own permission.
+          ...(input.proposed_salary ? { proposed_salary: "recorded" } : {}),
         },
       });
       await this.recordEmployeeProfileVersion(

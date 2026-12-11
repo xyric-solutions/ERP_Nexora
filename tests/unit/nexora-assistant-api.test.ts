@@ -141,7 +141,7 @@ describe("Nexora assistant API", () => {
             prior_record: { source: "sales-order", record_id: order.id },
           })
       ).body.evidence[0].detail,
-    ).toBe("Total: PKR 12600.25");
+    ).toBe("Total: PKR 12,600.25");
     expect((await ask("Where do things stand with sales order SO-032 as of last year?")).body).toMatchObject(
       notUnderstood,
     );
@@ -155,11 +155,11 @@ describe("Nexora assistant API", () => {
     });
     expect((await ask("How many sales orders do we have?")).body.summary).toBe("2 sales orders in this company.");
     expect((await ask("What are the status and total of SO-032?")).body.evidence[0].detail).toBe(
-      "Status: Approved · Total: PKR 12600.25",
+      "Status: Approved · Total: PKR 12,600.25",
     );
     expect((await ask("Compare SO-032 and SO-0329 by total and status.")).body.evidence).toMatchObject([
-      { record_id: order.id, detail: "Total: PKR 12600.25 · Status: Approved" },
-      { record_id: "partial", detail: "Total: PKR 12600.25 · Status: Approved" },
+      { record_id: order.id, detail: "Total: PKR 12,600.25 · Status: Approved" },
+      { record_id: "partial", detail: "Total: PKR 12,600.25 · Status: Approved" },
     ]);
     expect(parseAssistantQuestion("Could you look up supplier Étoile Works?")).toMatchObject({
       kind: "record",
@@ -282,7 +282,7 @@ describe("Nexora assistant API", () => {
           prior_record: { source: "sales-order", record_id },
         });
     expect((await lookup(["Show SO-032", "And its status?"])).body.evidence).toEqual([
-      { source: "sales-order", record_id: order.id, label: order.code, detail: "Total: PKR 12600.25" },
+      { source: "sales-order", record_id: order.id, label: order.code, detail: "Total: PKR 12,600.25" },
     ]);
     expect((await lookup(["Show SO-032", "Which invoices are overdue?"])).body).toMatchObject(notUnderstood);
     expect((await lookup(["Show SO-032", "And its department?"])).body).toMatchObject(notUnderstood);
@@ -307,7 +307,7 @@ describe("Nexora assistant API", () => {
     );
     const followUp = await ask("And what is its total?", "Show SO-032");
     expect(followUp.body.evidence).toEqual([
-      { source: "sales-order", record_id: order.id, label: order.code, detail: "Total: PKR 12600.25" },
+      { source: "sales-order", record_id: order.id, label: order.code, detail: "Total: PKR 12,600.25" },
     ]);
   });
 

@@ -128,7 +128,11 @@ function sourceField(target: DerivedKind): ActionField {
     ...base,
     async parse(text, action, scope) {
       const picked = await base.parse(text, action, scope);
-      if ("error" in picked) return picked;
+      // Named by its code but not found here: most often it is still a draft.
+      if ("error" in picked)
+        return /^I couldn't find/.test(picked.error) && /^[A-Z]{2,5}-\d+$/i.test(text.trim())
+          ? { error: `${picked.error} If it is still a draft, have it approved first.` }
+          : picked;
       const code = picked.meta?.code ?? picked.display;
       try {
         const { record } = await action.sources.sales!.get(action.context, action.company, picked.value);

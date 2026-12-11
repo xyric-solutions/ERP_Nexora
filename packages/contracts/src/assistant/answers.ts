@@ -54,6 +54,8 @@ export const assistantSourceSchema = z.enum([
   "bank-statement-import",
   "employee",
   "employee-draft",
+  // A user, or the request for one (report of 2026-12-11, R10).
+  "user",
   // Phase H (H4): HR's masters and organisation units, cited by the assistant's actions.
   "hr-designation",
   "hr-job-grade",

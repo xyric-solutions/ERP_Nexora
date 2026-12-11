@@ -226,6 +226,8 @@ export class SourceBankingRepository {
           "ledger.is_header=false",
           "ledger.manual_posting_allowed=true",
           "ledger.reconciliation_required=true",
+          // A ledger holds one bank account: one already linked is never offered (it can only be refused).
+          "not exists(select 1 from bank_account linked where linked.tenant_id=ledger.tenant_id and linked.company_id=ledger.company_id and linked.account_id=ledger.id)",
         ];
         if (query.search) {
           const parameter = values.push(`%${escapeSearch(query.search)}%`);

@@ -8,6 +8,7 @@ import {
   type FixedAsset,
 } from "@nexora/contracts";
 import { z } from "zod";
+import { postedLines } from "./assets.js";
 import {
   amountField,
   choiceField,
@@ -15,6 +16,7 @@ import {
   dateField,
   money,
   readableDate,
+  recordField,
   sameAmount,
   textField,
   valueOf,
@@ -224,7 +226,22 @@ function assetStep(
       return undefined;
     },
     // The maker, hidden: whoever submits it, only a user other than its maker may approve it.
-    given: (target) => ({ _maker: { value: (target.record as FixedAsset).created_by, display: "" } }),
+    given: (target) => {
+      const asset = target.record as FixedAsset;
+      return {
+        _maker: { value: asset.created_by, display: "" },
+        // R3: a draft recorded before it was paid for: its posted payment is asked for now.
+        ...(step === "submit" && !asset.source_line_id
+          ? {
+              _unpaid: {
+                value: asset.category.asset_account_id,
+                display: asset.cost,
+                ...(asset.supplier_id ? { meta: { supplier: asset.supplier_id } } : {}),
+              },
+            }
+          : {}),
+      };
+    },
     async preview(action, values) {
       if (step !== "submit") return {};
       const names = await assetApproverNames(action, valueOf(values, "_maker") ?? action.context.actor.userId);
@@ -248,6 +265,8 @@ function assetStep(
           company_id: action.company,
           expected_version: asset.version,
           action: step,
+          ...(values.source_line_id ? { source_line_id: values.source_line_id.value } : {}),
+          ...(values.supplier_id ? { supplier_id: values.supplier_id.value } : {}),
           reason: reason && reason.length >= 3 ? reason : defaultReason[step],
         }),
         key,
@@ -265,7 +284,38 @@ export const assetStepActions: readonly ActionDefinition[] = [
     done: "Submitted",
     verbs: ["submit", "send"],
     from: ["draft"],
-    fields: [],
+    fields: [
+      recordField(
+        "source_line_id",
+        "Posted payment",
+        "It isn't linked to a payment yet. Which posted bank payment or supplier bill paid for it? Type its reference. If it isn't posted yet, cancel this, post the payment to the asset account first, then submit the asset.",
+        async (action, search, scope) =>
+          (await postedLines(action, search, scope.values._unpaid?.value)).filter(
+            (line) => Number(line.meta?.available) >= Number(scope.values._unpaid?.display ?? 0),
+          ),
+        { noun: "posted amount", applies: (scope) => Boolean(scope.values._unpaid) },
+      ),
+      recordField(
+        "supplier_id",
+        "Supplier",
+        "Which supplier was it bought from?",
+        async (action, search) => {
+          const { suppliers } = await assets(action).repository.options(action.context, action.company);
+          const wanted = search.toLowerCase();
+          return suppliers
+            .filter((supplier) => !wanted || `${supplier.code} ${supplier.name}`.toLowerCase().includes(wanted))
+            .map((supplier) => ({ ...supplier, value: supplier.id, label: `${supplier.code} · ${supplier.name}` }));
+        },
+        {
+          noun: "supplier",
+          applies: (scope) =>
+            Boolean(scope.values._unpaid) &&
+            !scope.values._unpaid?.meta?.supplier &&
+            Boolean(scope.values.source_line_id) &&
+            !scope.values.source_line_id?.meta?.supplier,
+        },
+      ),
+    ],
     notice:
       "Submitting sends it for approval; its details can't be changed while it waits. A user with Fixed Assets approval other than you then approves it or returns it to draft.",
   }),

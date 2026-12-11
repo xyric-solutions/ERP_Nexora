@@ -1,5 +1,12 @@
 # Remaining UI migration checklist
 
+## 2026-12-11 - Prototype tags on the role dashboards, preferred supplier on purchase requests
+
+- Every panel and KPI tile on the role dashboards (CEO included) now carries a "Prototype" tag from the new shared `app/shared/ui/prototype-tag.tsx`. The dashboards' figures are still sample data; connecting them to live figures remains to be done.
+- The purchase request form has an optional Preferred supplier field, and the asset detail panels handle a draft asset with no payment yet.
+- The assistant offers New chat on an empty chat too, and its time-out message says that confirming again never saves twice.
+- Chrome verified the CEO dashboard, the purchase request form and the chat at 1440 px, and the chat at 390 px (`tmp/assistant-audit/pdf-issues/browser3.mjs`). Dark mode was not checked for this batch. No stylesheet was added or retired. The theme audit reports no exceptions.
+
 ## 2026-12-11 - Assistant chat header (test report fixes)
 
 - An open conversation's header now offers New chat. Below 580 px the header stacks, with its title above its buttons. Table headings in answers no longer wrap.

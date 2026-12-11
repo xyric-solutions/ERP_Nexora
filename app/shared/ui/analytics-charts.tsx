@@ -1,6 +1,7 @@
 "use client";
 
 import { Table as NativeTable } from "@/components/ui/table";
+import { PrototypeTag } from "./prototype-tag";
 /**
  * Dependency-free SVG chart kit for the isolated Nexora UI/UX prototype.
  *
@@ -1190,6 +1191,10 @@ export function ChartPanel({
     >
       <div className="nx-role-panel__head">
         <div>
+          {/* Every chart here is drawn from mock fixtures (see the top of this file). */}
+          <div className="mb-1.5">
+            <PrototypeTag />
+          </div>
           <span>{eyebrow}</span>
           <h2>{title}</h2>
           <p>{subtitle}</p>

@@ -8,6 +8,7 @@ import {
   type AssistantActionFormField,
   type AssistantAnswer,
 } from "@nexora/contracts";
+import { z } from "zod";
 import type { ConversationOwner } from "../conversations.js";
 import { actionDefinitions } from "./definitions.js";
 import { matchResumeRequest } from "./requests.js";
@@ -22,6 +23,7 @@ import {
   type FieldScope,
   type FieldValue,
   type FieldValues,
+  type Parsed,
 } from "./fields.js";
 import { actionLifetimeMinutes, type PendingAction, type SourceAssistantActionRepository } from "./store.js";
 
@@ -30,7 +32,8 @@ export interface ActionRuntime {
   action: ActionContext;
   owner: ConversationOwner;
   conversationId: string;
-  store: Pick<SourceAssistantActionRepository, "create" | "update" | "claim" | "get" | "onRecord" | "adopt">;
+  store: Pick<SourceAssistantActionRepository, "create" | "update" | "claim" | "get" | "onRecord" | "adopt"> &
+    Partial<Pick<SourceAssistantActionRepository, "recentlyCompleted">>;
   /**
    * A new request typed while this one waits for an answer (Phase B): `recognise` says what
    * the text would do ("start a bank reconciliation"), or nothing when it is not a request;
@@ -46,6 +49,12 @@ export interface ActionRuntime {
 export interface ActionRequest {
   identifier?: string | undefined;
   fields?: Record<string, string> | undefined;
+  /** Words of the request that fit no detail, said back so nothing is dropped silently. */
+  unused?: string[] | undefined;
+  /** The details were given in one long request: ask only what is still needed (quick mode). */
+  quick?: boolean | undefined;
+  /** The request also asked for the saved record to be confirmed. */
+  confirm?: boolean | undefined;
 }
 
 /** Choosing which detail to change (updates), before a field is asked for. */
@@ -106,6 +115,90 @@ function moreOptional(definition: ActionDefinition, question: Question, values: 
   const after = { ...values, [question.key]: null };
   const next = questionFor(definition, nextQuestion(definition, after) ?? null, after);
   return Boolean(next && !next.more && !next.field.required);
+}
+
+/**
+ * Quick mode (test report 2026-12-10, issue 12): the request stated its details in one go, or the user
+ * said "skip the rest". What is left over is not asked one by one: optional details stay empty and the
+ * usual answer is filled in where there is one, all shown on the summary to be checked or edited.
+ */
+const quickMode = "_quick";
+const quick = (values: FieldValues) => Boolean(values[quickMode]);
+/** "…, and confirm it": the request also wants the saved record confirmed. */
+const confirmMode = "_confirm";
+const byDefault = (value: FieldValue): FieldValue => ({ ...value, meta: { ...value.meta, defaulted: "1" } });
+/** Dates of the record itself: today unless said otherwise. */
+const todayKeys = new Set([
+  "document_date",
+  "posting_date",
+  "date",
+  "order_date",
+  "journal_date",
+  "entry_date",
+  "bill_date",
+  "start_date",
+]);
+
+/** The usual answer to a required question, or nothing when only the user can say. */
+async function usualAnswer(runtime: ActionRuntime, question: Question): Promise<FieldValue | undefined> {
+  const { field, scope } = question;
+  if (field.key === "start_date" && !scope.values.document_date) return undefined;
+  const choices =
+    field.choices && field.input !== "date" ? await field.choices(runtime.action, scope).catch(() => []) : [];
+  const account = scope.values.bank_account_id?.display ?? "";
+  const usual = await field.usual?.(runtime.action, scope);
+  const text =
+    usual ??
+    (field.input === "date"
+      ? todayKeys.has(field.key)
+        ? "today"
+        : undefined
+      : field.key === "status"
+        ? choices.find((choice) => /^active$/i.test(choice.label))?.label
+        : field.key === "currency" || field.key === "default_currency"
+          ? choices[0]?.label
+          : field.key === "method"
+            ? choices.find((choice) => (/\bcash\b/i.test(account) ? /^cash$/i : /^bank transfer$/i).test(choice.label))
+                ?.label
+            : field.key === "mode"
+              ? choices.find((choice) => /^internal/i.test(choice.label))?.label
+              : // The product's own price, or the only thing it could be.
+                choices.length === 1
+                ? choices[0]!.label
+                : undefined);
+  if (!text) return undefined;
+  const parsed = await field.parse(text, runtime.action, scope);
+  return "error" in parsed ? undefined : byDefault(parsed);
+}
+
+/** The answers with everything quick mode needn't ask filled in; `ask` are questions it must still ask. */
+async function settled(
+  runtime: ActionRuntime,
+  definition: ActionDefinition,
+  values: FieldValues,
+  ask: ReadonlySet<string> = new Set(),
+): Promise<FieldValues> {
+  if (!quick(values) || definition.mode !== "create") return values;
+  const next = { ...values };
+  for (let step = 0; step < 400; step++) {
+    const key = nextQuestion(definition, next);
+    const question = questionFor(definition, key ?? null, next);
+    if (!key || !question || ask.has(key)) return next;
+    if (next[confirmMode] && definition.toConfirm?.includes(key)) return next;
+    if (question.more) {
+      next[key] = { value: "done", display: "done" };
+      continue;
+    }
+    const answer = question.field.required ? await usualAnswer(runtime, question) : null;
+    if (answer === undefined) return next;
+    next[key] = answer;
+    if (question.line) {
+      const { group, index } = question.line;
+      const count = Math.max(lineCount(next, group.key), index + 1);
+      next[`${group.key}.n`] = { value: String(count), display: String(count) };
+    }
+  }
+  return next;
 }
 
 /** The next question a new record (or a step) still needs answered, or undefined when it is complete. */
@@ -170,10 +263,21 @@ function questionFor(definition: ActionDefinition, asking: string | null, values
 /** The summary rows of a new record: each detail, each line, then any totals. */
 function createSummary(definition: ActionDefinition, values: FieldValues) {
   const rows: { field: string; value: string }[] = [];
+  /** Answers filled in for the user, and details left empty (quick mode), each said in one row. */
+  const defaults: string[] = [];
+  const blank: string[] = [];
   for (const field of definition.fields) {
     if (!applies(field, { values })) continue;
+    if (values[field.key]?.meta?.defaulted) defaults.push(`${field.label}: ${values[field.key]!.display}`);
     if (field.lines) {
       const lines = field.lines;
+      linesOf(values, field.key).forEach((line, index, all) => {
+        for (const sub of lines.fields)
+          if (line[sub.key]?.meta?.defaulted)
+            defaults.push(
+              `${all.length > 1 ? `${capital(lines.noun)} ${index + 1} ` : ""}${sub.label}: ${line[sub.key]!.display}`,
+            );
+      });
       linesOf(values, field.key).forEach((line, index) =>
         rows.push({
           field: `${capital(lines.noun)} ${index + 1}`,
@@ -185,13 +289,31 @@ function createSummary(definition: ActionDefinition, values: FieldValues) {
               .join(" · "),
         }),
       );
-    } else
+    } else if (
+      quick(values) &&
+      values[field.key] === null &&
+      (!field.skipped || /^(?:none|not specified|not set)$/i.test(field.skipped))
+    )
+      blank.push(field.label);
+    else
       rows.push({
         field: field.label,
         value: values[field.key]?.display ?? (values[field.key] === null && field.skipped ? field.skipped : "—"),
       });
   }
-  return [...rows, ...(definition.totals?.(values) ?? [])];
+  return [
+    ...rows,
+    ...(definition.totals?.(values) ?? []),
+    ...(defaults.length ? [{ field: "Filled in for you", value: shorten(defaults.join(" · "), 500) }] : []),
+    ...(blank.length
+      ? [
+          {
+            field: "Left blank",
+            value: `${blank.slice(0, 8).join(", ")}${blank.length > 8 ? ` and ${blank.length - 8} more` : ""} (add any with Edit)`,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** A step's summary: what the record is, then the step's own details. */
@@ -264,7 +386,11 @@ export async function describe(
           ],
         });
       const choices = question.field.choices
-        ? (await question.field.choices(runtime.action, question.scope)).slice(0, 12)
+        ? (await question.field.choices(runtime.action, question.scope))
+            .filter((choice) => choice.value.length <= 200)
+            .slice(0, 12)
+            // A button holds 120 characters: a longer label (many invoices) is cut short, never an error.
+            .map((choice) => ({ ...choice, label: shorten(choice.label, 120) }))
         : undefined;
       return assistantActionSchema.parse({
         ...base,
@@ -287,6 +413,8 @@ export async function describe(
           problem: reason(error),
         })));
       const problem = definition.problem?.(pending.values, pending.target) ?? previewed?.problem;
+      const repeated = await alreadySaved(definition, runtime, pending);
+      const said = [note, problem, repeated].filter(Boolean).join(" ");
       const shown =
         definition.mode === "create"
           ? createSummary(definition, pending.values)
@@ -306,7 +434,7 @@ export async function describe(
         ...base,
         summary,
         // A rule the answers break is shown like a rejected answer; nothing is saved until it is fixed.
-        ...(problem ? { note: note ? `${note} ${problem}` : problem } : {}),
+        ...(said ? { note: shorten(said, 600) } : {}),
         prompt: problem
           ? definition.mode === "step" && !definition.fields.length
             ? `It can't be done until that is fixed: cancel this, then ask again.`
@@ -323,7 +451,11 @@ export async function describe(
     case "executing":
       return assistantActionSchema.parse({
         ...base,
-        message: definition.mode === "step" ? "Sending it to Nexora…" : `Saving the ${definition.noun}…`,
+        message: interrupted(pending)
+          ? unknownOutcome(definition)
+          : definition.mode === "step"
+            ? "Sending it to Nexora…"
+            : `Saving the ${definition.noun}…`,
       });
     case "completed":
     case "failed":
@@ -354,6 +486,37 @@ export async function describe(
       });
   }
 }
+
+/** Said when a save was cut off and nobody can know whether it finished: never "nothing was saved". */
+const unknownOutcome = (definition: ActionDefinition) =>
+  definition.mode === "step"
+    ? `Nexora was interrupted and didn't report back, so this step may or may not have gone through. Check the record before asking again.`
+    : `Nexora was interrupted while saving the ${definition.noun}, so it may or may not have been saved. Look it up before asking again.`;
+
+/** A saved request of the last day with exactly these details, so a repeat is never saved unnoticed (V1). */
+async function alreadySaved(definition: ActionDefinition, runtime: ActionRuntime, pending: PendingAction) {
+  if (definition.mode !== "create" || !runtime.store.recentlyCompleted) return undefined;
+  const details = (values: FieldValues) =>
+    JSON.stringify(
+      Object.entries(sent(values))
+        .map(([key, value]) => [key, value?.value])
+        .sort(([a], [b]) => (a! < b! ? -1 : 1)),
+    );
+  // A courtesy check: if it can't be read, the request is shown as usual.
+  const earlier = await runtime.store
+    .recentlyCompleted(runtime.owner, definition.id)
+    .then((found) => found.find(({ values }) => details(values) === details(pending.values)))
+    .catch(() => undefined);
+  const saved = earlier?.result?.evidence?.label;
+  return saved
+    ? `You already created ${saved} with exactly these details in the last 24 hours. Confirm only if you want a second one.`
+    : undefined;
+}
+
+/** Milliseconds after which a save that never reported back is treated as interrupted. */
+const interruptedAfter = 120_000;
+const interrupted = (pending: PendingAction) =>
+  pending.state === "executing" && Date.now() - Date.parse(pending.updatedAt) > interruptedAfter;
 
 const answerOf = async (
   definition: ActionDefinition,
@@ -599,6 +762,25 @@ export async function resumeRecord(
   );
 }
 
+/**
+ * A new record's name ends where a purpose phrase starts (remaining issues, R6): "TEST-QA3 Account for daily
+ * operations" is named "TEST-QA3 Account". A capitalised phrase ("Fund for Education") is part of the name. The
+ * purpose goes to the record's notes when it has any, else it is said back.
+ */
+function plainName(definition: ActionDefinition, fields: Record<string, string>) {
+  const key = ["name", "account_name"].find((entry) => fields[entry] !== undefined);
+  const match = key && /^(.*\S)\s+(?:for|to|using|with|in order to)\s+([a-z].*)$/.exec(fields[key]!.trim());
+  if (!key || !match || match[1]!.length < 2) return { fields };
+  const rest = fields[key]!.trim().slice(match[1]!.length).trim();
+  const note = ["notes", "description", "details", "reason"].find((entry) =>
+    definition.fields.some((field) => field.key === entry),
+  );
+  const named = { ...fields, [key]: match[1]! };
+  return note && !fields[note]
+    ? { fields: { ...named, [note]: rest.replace(/^./, (letter) => letter.toUpperCase()) } }
+    : { fields: named, ...(note ? {} : { rest }) };
+}
+
 /** Starts an action from the user's request: refuses without permission, then asks for what is missing. */
 export async function startAction(
   runtime: ActionRuntime,
@@ -632,7 +814,13 @@ export async function startAction(
   if (definition.mode === "step" && target && definition.given)
     Object.assign(values, definition.given(target, runtime.action));
   let note: string | undefined;
-  for (const [key, text] of Object.entries(request.fields ?? {})) {
+  /** Values stated but not accepted: asked for, not left empty. */
+  const rejected = new Set<string>();
+  let accepted = 0;
+  const given =
+    definition.mode === "create" ? plainName(definition, request.fields ?? {}) : { fields: request.fields ?? {} };
+  const unused = [...(request.unused ?? []), ...("rest" in given && given.rest ? [given.rest] : [])];
+  for (const [key, text] of Object.entries(given.fields)) {
     // A line's detail stated in the request ("lines.0.amount" from "transfer 1,000 from A to B").
     const inLine = /^([a-z_]+)\.(\d+)\.([a-z_]+)$/.exec(key);
     if (inLine) {
@@ -642,25 +830,50 @@ export async function startAction(
       if (!group?.lines || !sub || !text.trim() || index > lineCount(values, group.key)) continue;
       const scope = { values, line: { index, values: linesOf(values, group.key)[index] ?? {} } };
       if (!applies(sub, scope)) continue;
-      const parsed = await sub.parse(text, runtime.action, scope);
+      const parsed = await read(sub, text, runtime.action, scope);
       if ("error" in parsed) {
         note ??= `${sub.label}: ${parsed.error}`;
+        rejected.add(key);
+        // The line exists all the same: its other details are kept.
+        if (lineCount(values, group.key) <= index)
+          values[`${group.key}.n`] = { value: String(index + 1), display: String(index + 1) };
         continue;
       }
       values[key] = parsed;
+      accepted += 1;
       if (lineCount(values, group.key) <= index)
         values[`${group.key}.n`] = { value: String(index + 1), display: String(index + 1) };
       continue;
     }
     const field = definition.fields.find((entry) => entry.key === key && !entry.lines);
-    if (!field || !text.trim() || !applies(field, { values })) continue;
-    const parsed = await field.parse(text, runtime.action, { values });
+    if (!field || !text.trim()) continue;
+    if (!applies(field, { values })) {
+      // Said, never dropped silently: a detail this kind of record doesn't take.
+      if (definition.mode === "create") unused.push(`${field.label.toLowerCase()} ${text.trim()}`);
+      continue;
+    }
+    const parsed = await read(field, text, runtime.action, { values });
     // A value that does not validate is asked for again, saying why.
-    if (!("error" in parsed)) values[key] = parsed;
-    else note ??= `${field.label}: ${parsed.error}`;
+    if (!("error" in parsed)) {
+      values[key] = parsed;
+      accepted += 1;
+    } else {
+      note ??= `${field.label}: ${parsed.error}`;
+      rejected.add(key);
+    }
   }
   if (definition.mode === "step" && target && !definition.fresh)
     Object.assign(values, await seeded(runtime, definition, target, values));
+  // Details given in one go: only what is still needed is asked (issue 12).
+  if (definition.mode === "create" && request.quick && accepted >= 2) {
+    values[quickMode] = { value: "1", display: "" };
+    if (request.confirm) values[confirmMode] = { value: "1", display: "" };
+    Object.assign(values, await settled(runtime, definition, values, rejected));
+  }
+  if (unused.length) {
+    const left = `Not used: ${unused.join("; ")}.`;
+    note = shorten(note ? `${note} ${left}` : left, 600);
+  }
   note ??= await definition.caution?.(runtime.action);
   const next = nextQuestion(definition, values);
   const asks = definition.mode !== "update";
@@ -715,7 +928,8 @@ export async function continueAction(
     );
   };
   /** Saves new values and moves to the next question, or to the summary when nothing is missing. */
-  const advance = (values: FieldValues, note?: string) => {
+  const advance = async (answers: FieldValues, note?: string) => {
+    const values = await settled(runtime, definition, answers);
     const next = nextQuestion(definition, values);
     return save(
       next ? { values, asking: next, state: "collecting" } : { values, asking: null, state: "awaiting_confirmation" },
@@ -723,6 +937,8 @@ export async function continueAction(
     );
   };
   if (cancelling.test(reply)) return save({ state: "cancelled", asking: null });
+  if (interrupted(pending))
+    return save({ state: "failed", asking: null, result: { message: unknownOutcome(definition) } });
   if (pending.state === "executing") return answerOf(definition, runtime, pending);
   // "Continue BP-…" about the record this request is on is not an answer: show where it stopped (F9).
   const resumed = pending.target ? matchResumeRequest(reply) : undefined;
@@ -857,7 +1073,11 @@ export async function continueAction(
   let values: FieldValues;
   if (answeredNo && !("error" in answeredNo)) values = { ...pending.values, [question.key]: answeredNo };
   else if (skipRest.test(reply.trim()) && !question.field.required && definition.mode === "create")
-    values = skipOptional(definition, { ...pending.values, [question.key]: null });
+    values = skipOptional(definition, {
+      ...pending.values,
+      [question.key]: null,
+      [quickMode]: { value: "1", display: "" },
+    });
   else if (skip.test(reply) && !question.field.required) values = { ...pending.values, [question.key]: null };
   // Step 7: "confirm" typed at an optional note ("Any approval note? Skip if none.") means go on, not a note
   // saying "confirm". The summary still waits for its own confirmation, so nothing is saved by it.
@@ -867,11 +1087,24 @@ export async function continueAction(
   else if (
     (skipWord.test(reply.trim()) || skipRest.test(reply.trim())) &&
     question.field.required &&
-    !question.field.choices
-  )
+    (!question.field.choices || (skipRest.test(reply.trim()) && definition.mode === "create"))
+  ) {
+    // "Skip the rest" at a needed detail: fill in what can be, and ask only what can't.
+    if (skipRest.test(reply.trim()) && definition.mode === "create") {
+      const rest = await settled(runtime, definition, {
+        ...pending.values,
+        [quickMode]: { value: "1", display: "" },
+      });
+      const next = nextQuestion(definition, rest);
+      return advance(
+        rest,
+        next === question.key ? `${question.field.label} is needed, so it can't be skipped.` : undefined,
+      );
+    }
     return save({}, `${question.field.label} is needed, so it can't be skipped.`);
-  else {
-    const parsed = await question.field.parse(
+  } else {
+    const parsed = await read(
+      question.field,
       await byNumber(question.field, reply, runtime.action, question.scope),
       runtime.action,
       question.scope,
@@ -901,11 +1134,66 @@ async function byNumber(field: ActionField, reply: string, action: ActionContext
 }
 
 /** A failure the user can act on: module errors carry a safe message; anything else is described generally. */
-function reason(error: unknown) {
+function reason(error: unknown, definition?: ActionDefinition, id?: string) {
   if (error && typeof error === "object" && "status" in error && error instanceof Error && error.message)
     return error.message;
-  return "an unexpected error occurred. Nothing was saved; please try again.";
+  // A detail the module's own rules refuse is said by name, never as "unexpected" (remaining issues, R1).
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    const key = issue?.path.findLast((part) => typeof part === "string") as string | undefined;
+    const label = definition?.fields
+      .flatMap((field) => [field, ...(field.lines?.fields ?? [])])
+      .find((field) => field.key === key || field.sends === key)?.label;
+    if (issue)
+      return `${label ?? key ?? "a detail"}: ${issue.message}. Nothing was saved; change that detail and try again.`;
+  }
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "23505")
+    return "a record with the same details already exists (such as the same name, number or account). Nothing was saved; change the repeated detail and try again.";
+  if (code === "23503") return "one of the chosen records is no longer available. Nothing was saved; choose it again.";
+  if (code === "23514" || code === "22003")
+    return "one of the values is outside what Nexora allows for this record. Nothing was saved; check the amounts and dates.";
+  return `an unexpected error occurred. Nothing was saved. It is safe to ask again: a retry never saves twice.${
+    id ? ` (Error reference ${id.slice(0, 8)}, for your administrator.)` : ""
+  }`;
 }
+
+/** The real cause goes to the server log, under the reference the user is shown; no answers are logged. */
+function logFailure(definition: ActionDefinition, id: string, error: unknown) {
+  if (process.env.NODE_ENV === "test" || (error && typeof error === "object" && "status" in error)) return;
+  console.error(
+    JSON.stringify({
+      level: "error",
+      event: "assistant.action_failed",
+      action: definition.id,
+      reference: id.slice(0, 8),
+      error:
+        error instanceof z.ZodError
+          ? error.issues.map(({ path, message, code }) => ({ path, message, code }))
+          : String(error instanceof Error ? error.stack : error),
+    }),
+  );
+}
+
+/**
+ * Money as people type it ("PKR 1,500", "Rs 2,000 each", "1 500.50"): when an answer is refused as
+ * typed, it is read again as the plain number, in every module (remaining issues, R1).
+ */
+const typedMoney =
+  /^(?:[a-z]{3}|rs\.?|₨|\$|€|£)?\s*(\d[\d,\s]*(?:\.\d+)?)\s*(?:\/-|[a-z]{3}|rs\.?|rupees|dollars)?(?:\s*(?:each|per \w+|a unit))?$/i;
+async function read(field: ActionField, text: string, action: ActionContext, scope: FieldScope): Promise<Parsed> {
+  const parsed = await field.parse(text, action, scope);
+  if (!("error" in parsed) || field.input === "choice" || field.input === "record" || field.input === "date")
+    return parsed;
+  const plain = typedMoney.exec(text.trim())?.[1]?.replace(/[,\s]/g, "");
+  if (!plain || plain === text.trim()) return parsed;
+  const again = await field.parse(plain, action, scope);
+  return "error" in again ? parsed : again;
+}
+
+/** The answers as the module gets them: quick mode's own mark is never sent to it. */
+const sent = (values: FieldValues): FieldValues =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => key !== quickMode && key !== confirmMode));
 
 const numeric = /^-?\d+(?:\.\d+)?$/;
 /** Whether the saved record shows what the user confirmed. */
@@ -947,13 +1235,15 @@ export async function confirmAction(
   const noun = definition.noun;
   let result;
   let state: "completed" | "failed";
+  let savedId: string | undefined;
   try {
     const saved = await definition.execute(
       runtime.action,
-      claimed.values,
+      sent(claimed.values),
       `assistant-action-${claimed.id}`,
       claimed.target,
     );
+    savedId = saved.id;
     const back = await definition.readBack(runtime.action, saved.id);
     const name = claimed.values.name?.value ?? claimed.target?.name;
     const expected = definition.expect?.(claimed.values, claimed.target) ?? (name ? { name } : {});
@@ -977,7 +1267,7 @@ export async function confirmAction(
         evidence: back.evidence,
         message: [
           // A step that makes another kind of record says that record ("Drafted salary SLA-001 for …").
-          `${done} ${definition.follows ? "" : `${noun} `}${back.evidence.label}${back.name ? ` ${back.name}` : ""}.`,
+          `${done} ${definition.follows ? "" : `${noun} `}${back.evidence.label}${back.name && back.name !== back.evidence.label ? ` ${back.name}` : ""}.`,
           back.note && back.note.length > 240 ? `${back.note.slice(0, 239)}…` : back.note,
           offers.length ? undefined : definition.nextStep,
         ]
@@ -989,11 +1279,15 @@ export async function confirmAction(
     }
   } catch (error) {
     state = "failed";
+    logFailure(definition, claimed.id, error);
     const explained = claimed.target ? definition.refused?.(claimed.target) : undefined;
     result = {
-      message: (definition.mode === "step"
-        ? `Nexora did not ${lower(definition.label)} ${claimed.target?.code ?? `the ${noun}`}: ${reason(error)}${explained ? ` ${explained}` : ""}`
-        : `Nexora did not save the ${noun}: ${reason(error)}`
+      // It was saved and only looking at it again failed: saying "not saved" would invite a second one (V1).
+      message: (savedId !== undefined
+        ? `The ${noun} was sent to Nexora and accepted, but could not be read back. Look it up before trying again, so it isn't made twice.`
+        : definition.mode === "step"
+          ? `Nexora did not ${lower(definition.label)} ${claimed.target?.code ?? `the ${noun}`}: ${reason(error, definition, claimed.id)}${explained ? ` ${explained}` : ""}`
+          : `Nexora did not save the ${noun}: ${reason(error, definition, claimed.id)}`
       ).slice(0, 600),
     };
   }
@@ -1148,7 +1442,7 @@ export async function editAction(
       continue;
     }
     // On an update an empty answer clears the value, as it does in chat.
-    const parsed = await field.parse(text, runtime.action, scope);
+    const parsed = await read(field, text, runtime.action, scope);
     if ("error" in parsed) {
       errors.push({ field: key, message: parsed.error || `Check the ${field.label.toLowerCase()}.` });
       continue;
@@ -1175,7 +1469,7 @@ export async function editAction(
       ? { values, asking: null, state: "awaiting_confirmation" }
       : { values, asking: choosingField, state: "collecting" };
   else {
-    const kept = withoutInapplicable(definition, values);
+    const kept = await settled(runtime, definition, withoutInapplicable(definition, values));
     const next = nextQuestion(definition, kept);
     change = next
       ? { values: kept, asking: next, state: "collecting" }

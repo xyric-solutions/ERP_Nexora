@@ -89,10 +89,28 @@ const titleTopics: readonly [string, RegExp][] = [
 export function titleFromQuestion(question: string): string | null {
   const asked = question.replace(/\s+/g, " ").trim();
   if (!asked || isGreeting(asked)) return null;
-  const topic = titleTopics.find(([, pattern]) => pattern.test(asked))?.[0];
-  const text = topic ? `${topic} · ${asked}` : asked;
+  const topicOf = (text: string) => titleTopics.find(([, pattern]) => pattern.test(text))?.[0];
+  // "Create a product named X with sale price …" is about products: the words before the name come first.
+  const topic = topicOf(asked.replace(/\b(?:named|called|with|for)\b.*$/i, "")) ?? topicOf(asked);
+  // What it is about, without the words of asking ("Can you please show me the …") or the detail after it.
+  const about =
+    asked
+      .replace(/^(?:hello|hi|hey)[,.! ]+/i, "")
+      .replace(/^(?:(?:please|kindly|can you|could you|would you|i want to|i need to|i would like to)[, ]+)+/i, "")
+      .replace(
+        /^(?:(?:show|give|tell|get|find)(?: me| us)?|what(?:'s| is| are)) (?:the |our |all the |all our )?(?=\S)/i,
+        "",
+      )
+      .replace(/^(create (?:an? )?.+? (?:named|called) .+?)(?: with | for | using |, ).*$/i, "$1")
+      .replace(/[.!]+$/, "")
+      .trim() || asked;
+  const named = about.charAt(0).toUpperCase() + about.slice(1);
+  const text = topic ? `${topic} · ${named}` : named;
   return text.length > assistantConversationTitleLimit
-    ? text.slice(0, assistantConversationTitleLimit - 1).trimEnd() + "…"
+    ? text
+        .slice(0, assistantConversationTitleLimit - 1)
+        .replace(/\s+\S*$/, "")
+        .trimEnd() + "…"
     : text;
 }
 

@@ -622,13 +622,13 @@ export class SourceProcurementRepository {
     });
   }
   /**
-   * Purchase orders or supplier bills grouped for the Nexora assistant (F4), by document
+   * Purchase requests, purchase orders or supplier bills grouped for the Nexora assistant (F4), by document
    * date. Purchase documents store no exchange rate, so a base amount is given only for
    * documents already in the base currency. Read-only.
    */
   assistantTotals(
     context: ProcurementContext,
-    query: AssistantTotalsQuery<PurchaseTotalsGroup, PurchaseTotalsState> & { kind: "order" | "bill" },
+    query: AssistantTotalsQuery<PurchaseTotalsGroup, PurchaseTotalsState> & { kind: "request" | "order" | "bill" },
   ) {
     return this.transaction(context, query.company_id, "procurement.document.read", false, (client) => {
       const values: unknown[] = [context.tenantId, query.company_id];
@@ -1546,7 +1546,8 @@ export class SourceProcurementRepository {
           terms.lines.some((line) => scaled(line.allocated_discount_amount ?? "0", 2) > 0n))
       )
         fail("Receipt and bill adjustments must match the approved order.", "PURCHASE_ADJUSTMENT_MISMATCH");
-      if (source.supplier_id && source.supplier_id !== terms.supplier_id)
+      // A request only names the supplier it would prefer; an RFQ or order from it may go elsewhere.
+      if (source.kind !== "request" && source.supplier_id && source.supplier_id !== terms.supplier_id)
         fail("The supplier must match the source document.");
       if (source.kind === "rfq" && terms.supplier_id && !source.invited_supplier_ids.includes(terms.supplier_id))
         fail("Select a supplier invited to this Request for Quotation.");

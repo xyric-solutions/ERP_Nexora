@@ -1231,7 +1231,7 @@ describe("payroll questions (H9)", () => {
   it("says where a month's payroll has got to, with its totals", async () => {
     const fake = fakePayroll();
     expect((await ask(fake, "payroll status for November 2026")).summary).toBe(
-      'Payroll for November 2026 isn\'t open yet. It can be opened now: ask "open payroll for November 2026".',
+      'Payroll for November 2026 isn\'t open yet, so there is no payroll total to show. It can be opened now: ask "open payroll for November 2026".',
     );
     await run(maker(fake), "open payroll for November 2026", ["skip"]);
     await run(maker(fake), "calculate payroll for November 2026", ["skip"]);

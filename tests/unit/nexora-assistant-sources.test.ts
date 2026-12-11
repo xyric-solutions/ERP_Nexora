@@ -363,7 +363,7 @@ describe("employee draft", () => {
     expect(location.choices?.map((choice) => choice.label)).toEqual(["LCN-001 · Head Office", "LCN-002 · Plant"]);
     const project = await reply("LCN-001");
     expect(project.choices?.map((choice) => choice.label)).toEqual(["PRJ-001 · Lahore Branch"]);
-    const done = await reply("PRJ-001", "confirm");
+    const done = await reply("PRJ-001", "skip", "confirm");
     expect(done).toMatchObject({ state: "completed", result: { source: "employee-draft", label: "EMP-252" } });
     expect(people.createEmployeeDraft).toHaveBeenCalledWith(
       expect.anything(),

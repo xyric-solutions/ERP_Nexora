@@ -7,6 +7,10 @@
 export const dashboardSampleNote =
   "This is the live figure from posted records. The tiles on the role dashboards (such as the CEO Executive Command Centre) still show prototype sample figures, so they won't match it.";
 
+/** Said when asked why a dashboard and the chat disagree. */
+export const dashboardDifference =
+  'The role dashboards (such as the CEO Executive Command Centre) still show prototype sample figures, so their tiles don\'t change with your records. The figures I give are read live from posted records in this company, so they are the ones to rely on. Ask "summarise the dashboard" for the live cash, receivables, payables, inventory and sales.';
+
 /** "1,234" with grouped thousands; a decimal string keeps its fraction only when it isn't zero. */
 export function grouped(value: number | string) {
   const [whole = "0", fraction = ""] = String(value).replace(/^-/, "").split(".");

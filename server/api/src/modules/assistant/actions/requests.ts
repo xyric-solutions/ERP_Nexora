@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { GeminiClient } from "../gemini/client.js";
 import { fence } from "../gemini/understand.js";
 import { actionDefinition, type ActionDefinition } from "./definitions.js";
+import { readDetails } from "./details.js";
 import type { ActionRequest } from "./engine.js";
 import { matchMasterRequest } from "./hr-masters.js";
 import { matchCustomerStatusRequest } from "./customer-status.js";
@@ -215,7 +216,7 @@ export function definitionForActionType(actionType: string | undefined): ActionD
 const quoted = `["“']?(.+?)["”']?`;
 const lead = `^(?:please |can you |could you |i want to |i need to |i'd like to |let'?s )?`;
 const createRequest = new RegExp(
-  `${lead}(?:create|add|make|set up|register|record|raise|enter|draft|prepare|book|issue) (?:a |an )?(?:new )?(${nounPattern})(?: draft)?(?: (?:called|named) ${quoted}| for ${quoted}| from ${quoted})?[.!?]?$`,
+  `${lead}(?:create|add|make|set up|register|record|raise|enter|draft|prepare|book|issue) (?:a |an )?(?:new |draft )*(${nounPattern})(?: draft)?(?: (?:called|named) ${quoted}| for ${quoted}| from ${quoted})?[.!?]?$`,
   "i",
 );
 /**
@@ -246,6 +247,62 @@ const employeeRequest = new RegExp(
   `${lead}(?:(?:add|create|register|enter|set up|make) (?:a |an |the )?(?:new )?(?:employee|staff member|hire|joiner)s?\\b|(?:hire|onboard)\\b)`,
   "i",
 );
+/** What a request to add an employee states ("named Ali Raza with salary PKR 50,000"): read here, never by Gemini. */
+function employeeDetails(text: string): ActionRequest {
+  const written =
+    /\b(?:employee|staff member|hire|joiner)(?: draft)?\s*[:,-]?\s+(?:(?:called|named|name is)\s+)(.+)$/i.exec(
+      text,
+    )?.[1];
+  if (!written) return {};
+  const { fields, unused } = readDetails(actionDefinition("employee.create")!, written);
+  const [name, ...rest] = unused;
+  const words = name
+    ?.replace(/^["“']|["”']$/g, "")
+    .trim()
+    .split(/\s+/);
+  // Only a plain name: anything longer is asked for field by field.
+  if (!words || words.length > 4) return {};
+  const named: Record<string, string> =
+    words.length === 1
+      ? { first_name: words[0]! }
+      : {
+          first_name: words[0]!,
+          ...(words.length > 2 ? { middle_name: words.slice(1, -1).join(" ") } : {}),
+          last_name: words.at(-1)!,
+        };
+  return {
+    fields: { ...named, ...fields },
+    ...(words.length > 1 && Object.keys(fields).length ? { quick: true } : {}),
+    ...(rest.length ? { unused: rest } : {}),
+  };
+}
+/** A request to add a user: who they are is personal data, and giving access is never guessed at by Gemini. */
+const userRequest = new RegExp(
+  `${lead}(?:(?:add|create|register|set up|make|invite) (?:a |an |the |another )?(?:new )?(?:system )?(?:users?|user accounts?|logins?)\\b)`,
+  "i",
+);
+function userDetails(text: string): ActionRequest {
+  const name =
+    /\b(?:called|named|name is|name:?)\s+["“']?(.+?)["”']?(?=,|\.\s|\.?$|\s+(?:with|as|and|having|email|username|who|for)\b)/i
+      .exec(text)?.[1]
+      ?.trim();
+  const email = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/.exec(text)?.[0];
+  const username = /\busername\s+(?:is\s+|of\s+)?([a-z0-9][a-z0-9._-]{2,})/i.exec(text)?.[1]?.toLowerCase();
+  // "with the Finance Manager role", "as role Auditor"; "the existing role" names none.
+  const role = (/\b(?:with|in|and|as) (?:the |a |an )?((?:(?!\b(?:with|and|as|in)\b)[^,.@]){2,60}?) role\b/i.exec(
+    text,
+  ) ?? /\brole (?:of |is )?(.{2,60}?)(?=,|\.|$)/i.exec(text))?.[1]?.trim();
+  return {
+    fields: {
+      ...(name ? { display_name: name } : {}),
+      ...(email ? { email } : {}),
+      ...(username ? { username } : {}),
+      ...(role ? { role } : {}),
+    },
+    // The username is suggested from the name, shown to be checked or changed before confirming.
+    quick: true,
+  };
+}
 /** Any request to add a driver ("Add Ali Raza as a driver"): licence details are personal data too. */
 const driverRequest = new RegExp(
   `${lead}(?:(?:add|create|register|set up|make) (?:a |an |the )?(?:new )?drivers?\\b|(?:add|make|register|set up)\\b.* as (?:a |the )?(?:new )?driver\\b)`,
@@ -887,11 +944,65 @@ function splitDetails(definition: ActionDefinition, value: string) {
   };
 }
 
+/** "Create a … <record>" with anything written after it; the details are read by readDetails. */
+const detailedRequest = new RegExp(
+  `${lead}(?:create|add|make|set up|register|record|raise|enter|draft|prepare|book|issue) (?:a |an )?(?:new |draft )*(${nounPattern})(?![\\w-])(?: draft)?\\s*[:,-]?\\s+(?:(?:called|named)\\s+)?(.{4,})$`,
+  "i",
+);
+
+/** A long "create …" sentence with its values read out of it; undefined when it states none. */
+function detailedCreate(text: string): { definition: ActionDefinition; request: ActionRequest } | undefined {
+  const match = detailedRequest.exec(text);
+  if (!match || /\?$/.test(text)) return undefined;
+  const base = baseOf(match[1]!);
+  // "Receipt for sales invoice INV-703" is money from a customer against that invoice.
+  const invoice = base === "bank-receipt" ? /\b(INV-\d+)\b/i.exec(match[2]!) : null;
+  const definition = actionDefinition(invoice ? "customer-receipt.create" : `${base}.create`);
+  if (!definition) return undefined;
+  const { fields, unused, confirm } = readDetails(
+    definition,
+    invoice
+      ? match[2]!
+          .replace(/^(?:for|against|of) (?:the )?(?:sales )?(?:invoice )?INV-\d+\s*,?/i, "")
+          .replace(/\bcustomer (?:CUS-\d+)\b\s*,?/i, "")
+      : match[2]!,
+  );
+  if (invoice) Object.assign(fields, { customer_id: invoice[1]!.toUpperCase() });
+  if (Object.keys(fields).length < 2) return undefined;
+  return {
+    definition,
+    request: { fields, quick: true, ...(confirm ? { confirm } : {}), ...(unused.length ? { unused } : {}) },
+  };
+}
+
+/** A "create …" sentence that stated two or more values: only what is still needed is asked (issue 12). */
+const quickly = (found: { definition: ActionDefinition; request?: ActionRequest } | undefined, text: string) =>
+  found && stated(found.request) >= 2 && detailedRequest.test(text.trim().replace(/\s+/g, " "))
+    ? { ...found, request: { ...found.request, quick: true } }
+    : found;
+
+/** How many separate values a request already carries. */
+const stated = (request: ActionRequest | undefined) => Object.keys(request?.fields ?? {}).length;
+
 export function matchActionRequest(
   question: string,
 ): { definition: ActionDefinition; request?: ActionRequest } | undefined {
+  const plain = matchPlainRequest(question);
+  // The older patterns read one or two values; a long sentence with more keeps them all (issue 10).
+  if (plain && plain.definition.mode !== "create") return plain;
+  const detailed = detailedCreate(question.trim().replace(/\s+/g, " "));
+  if (!detailed) return quickly(plain, question);
+  if (!plain || (plain.definition.id === detailed.definition.id && stated(detailed.request) > stated(plain.request)))
+    return detailed;
+  return quickly(plain, question);
+}
+
+function matchPlainRequest(question: string): { definition: ActionDefinition; request?: ActionRequest } | undefined {
   const text = question.trim().replace(/\s+/g, " ");
-  if (employeeRequest.test(text)) return { definition: actionDefinition("employee.create")!, request: {} };
+  if (employeeRequest.test(text))
+    return { definition: actionDefinition("employee.create")!, request: employeeDetails(text) };
+  if (userRequest.test(text) && !/\b(?:customers?|employees?|suppliers?|vendors?)\b/i.test(text))
+    return { definition: actionDefinition("user.create")!, request: userDetails(text) };
   if (driverRequest.test(text)) return { definition: actionDefinition("fleet-driver.create")!, request: {} };
   if (toFixedAssets.test(text)) return { definition: actionDefinition("asset.create")!, request: {} };
   // "Apply SCN-004 to INV-011", "create a customer offset", "revalue USD receivables" (Phase A, A5), before
@@ -1394,7 +1505,7 @@ const targetWords: readonly (readonly [RegExp, (source: DocumentKind) => Documen
   [/^(?:sales )?order$/, (source) => (documentNames[source].module === "Sales" ? "sales-order" : "purchase-order")],
   [/^(?:purchase order|po)$/, () => "purchase-order"],
   [/^(?:sales )?invoice$/, (source) => (documentNames[source].module === "Sales" ? "sales-invoice" : "supplier-bill")],
-  [/^(?:delivery|delivery note|dispatch note|dispatch)$/, () => "sales-delivery"],
+  [/^(?:sales )?(?:delivery|delivery note|dispatch note|dispatch)$/, () => "sales-delivery"],
   [/^(?:credit note|credit memo|credit)$/, () => "sales-credit"],
   [/^(?:sales )?return$/, (source) => (documentNames[source].module === "Sales" ? "sales-return" : undefined)],
   [/^(?:rfq|request for quotation)$/, () => "purchase-quotation"],
@@ -1404,11 +1515,11 @@ const targetWords: readonly (readonly [RegExp, (source: DocumentKind) => Documen
   [/^(?:(?:supplier |vendor |purchase )?bill|purchase invoice)$/, () => "supplier-bill"],
   [/^(?:supplier |vendor )?payment$/, () => "supplier-payment"],
 ];
-const deriveWords = String.raw`(?:sales |purchase |supplier |vendor |goods |delivery |credit |dispatch )?(?:order|invoice|delivery|note|memo|credit|return|rfq|request for quotation|receipt(?: note)?|grn|bill|payment|po)`;
+const deriveWords = String.raw`(?:sales |purchase |supplier |vendor |goods |delivery |credit |dispatch ){0,2}(?:order|invoice|delivery|note|memo|credit|return|rfq|request for quotation|receipt(?: note)?|grn|bill|payment|po)`;
 const deriveRequests: readonly RegExp[] = [
   // "Create a sales order from QTN-001", "make an invoice against SO-001"
   new RegExp(
-    String.raw`${lead}(?:create|make|raise|prepare|generate|draft|issue|open) (?:a |an |the )?(${deriveWords}) (?:from|for|against|based on|out of|off) (?:the )?(?:([a-z]+(?: [a-z]+)?) )?(?:no\.? |number |#)?${reference}[.!?]?$`,
+    String.raw`${lead}(?:create|make|raise|prepare|generate|draft|issue|open) (?:a |an |the )?(${deriveWords}) (?:from|for|against|based on|out of|off) (?:the )?(?:([a-z]+(?: [a-z]+)?) )?(?:no\.? |number |#)?${reference}(?:[.!?]?$|[\s,.;:]+(.+)$)`,
     "i",
   ),
   // "Convert QTN-001 into an order", "turn quotation QTN-001 to a sales order"
@@ -1459,7 +1570,8 @@ export function matchDeriveRequest(
   if (matchCustomerReceiptRequest(text)) return undefined;
   let wanted: string | undefined, noun: string | undefined, code: string | undefined;
   const [made, converted, verbed] = deriveRequests.map((pattern) => pattern.exec(text));
-  if (made) [, wanted, noun, code] = made;
+  let written: string | undefined;
+  if (made) [, wanted, noun, code, written] = made;
   else if (converted) [, noun, code, wanted] = converted;
   else if (verbed) {
     wanted = verbTargets[verbed[1]!.toLowerCase()];
@@ -1469,6 +1581,8 @@ export function matchDeriveRequest(
       return undefined;
   }
   if (!wanted || !code) return undefined;
+  // "Create a receipt for sales invoice INV-703, customer …, 10000 PKR into …" is money from the customer.
+  if (written && /^receipt$/i.test(wanted) && /^(?:INV|ARI)-/i.test(code)) return undefined;
   code = code.toUpperCase();
   const source = documentKind(code, noun);
   if (!source) return undefined;
@@ -1490,7 +1604,19 @@ export function matchDeriveRequest(
     return {
       message: `I can't make ${anArticle(documentNames[target].noun)} from ${code} from the chat yet. Open ${code} in ${from.module} to create it there.`,
     };
-  return { definition, request: { fields: { source: code } } };
+  if (!written) return { definition, request: { fields: { source: code } } };
+  // Its date and warehouse are asked for here; everything else is copied from the source document.
+  const { fields } = readDetails(definition, written);
+  return {
+    definition,
+    request: {
+      fields: { source: code, ...fields },
+      quick: true,
+      ...(/\b(?:units?|PRD-\d+|each|price|quantity|qty)\b/i.test(written)
+        ? { unused: [`items, quantities and prices: they are copied from ${code}`] }
+        : {}),
+    },
+  };
 }
 
 /** Moves the chat can't make yet (F3): said plainly, with where to do them. */

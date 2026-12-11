@@ -234,7 +234,7 @@ describe("a sales document made from an approved one (F3)", () => {
     expect(started.choices).toEqual([{ label: "QTN-001 · Lahore Traders", value: "qtn-1" }]);
     // A draft quotation is not offered and not found.
     expect((await reply("sales-order.derive", "QTN-015")).note).toBe(
-      'I couldn\'t find an approved quotation matching "QTN-015".',
+      'I couldn\'t find an approved quotation matching "QTN-015". If it is still a draft, have it approved first.',
     );
   });
 

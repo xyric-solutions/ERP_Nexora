@@ -5,6 +5,7 @@ import {
   salesDerivedDraftInputSchema,
   salesDocumentInputSchema,
   salesLookupQuerySchema,
+  salesQuerySchema,
   type SalesDetail,
   type SalesDocument,
 } from "@nexora/contracts";
@@ -144,23 +145,49 @@ export function currencyField(): ActionField {
   });
 }
 
-export const projectField = () =>
-  recordField(
+/** The project or location of the customer's latest sales document (else the company's), filled in by quick mode. */
+const latestPlace = (key: "project_name" | "location_name") => async (action: ActionContext, scope: FieldScope) => {
+  const customer = scope.values.customer_id?.value;
+  for (const extra of [
+    ...(customer
+      ? [
+          { kind: "order", customer_id: customer },
+          { kind: "invoice", customer_id: customer },
+        ]
+      : []),
+    { kind: "order" },
+    { kind: "invoice" },
+  ]) {
+    const found = await action.sources.sales
+      ?.list?.(action.context, salesQuerySchema.parse({ company_id: action.company, limit: 5, ...extra }))
+      .catch(() => undefined);
+    const name = found?.items.find((row) => row[key])?.[key];
+    if (name) return name;
+  }
+  return undefined;
+};
+
+export const projectField = (): ActionField => ({
+  ...recordField(
     "project_id",
     "Project",
     "Which project is it for?",
     async (action, search) => (await salesLookup(action, "project", search)).map((item) => salesChoice(item)),
     { noun: "project" },
-  );
+  ),
+  usual: latestPlace("project_name"),
+});
 
-export const locationField = () =>
-  recordField(
+export const locationField = (): ActionField => ({
+  ...recordField(
     "location_id",
     "Location",
     "Which location is it for?",
     async (action, search) => (await salesLookup(action, "location", search)).map((item) => salesChoice(item)),
     { noun: "location" },
-  );
+  ),
+  usual: latestPlace("location_name"),
+});
 
 /** Sales asks for it on deliveries and returns; elsewhere it is where the goods will ship from, if known. */
 export function warehouseField(required = false): ActionField {
@@ -243,6 +270,20 @@ export const noTaxReasonField = (applies?: ActionField["applies"]): ActionField 
   skipped: "Not given yet",
 });
 
+/** How the items are taxed, said before anything is saved: an untaxed item without a reason can't be confirmed. */
+export function taxTreatment(values: FieldValues) {
+  const lines = linesOf(values, "lines");
+  if (!lines.length) return [];
+  const without = lines.filter((line) => !line.tax).length;
+  const taxes = [...new Set(lines.flatMap((line) => (line.tax ? [line.tax.display] : [])))].join(", ");
+  const value = !without
+    ? taxes
+    : values.no_tax_reason
+      ? `${taxes ? `${taxes}; the rest untaxed` : "Untaxed"}: ${values.no_tax_reason.display}`
+      : `${taxes ? `${taxes}; ${without} ${without === 1 ? "item has" : "items have"} no tax` : "No tax chosen"}. Sales needs a tax or an untaxed reason before it can be confirmed (add either with Edit)`;
+  return [{ field: "Tax treatment", value }];
+}
+
 const untaxed = (scope: FieldScope) => linesOf(scope.values, "lines").some((line) => !line.tax);
 
 /** Units the product is sold in, carried on the product answer ("[{id,name}]", its own unit first). */
@@ -278,6 +319,10 @@ const unitField: ActionField = {
   },
 };
 
+/** A line for no product in particular: Sales keeps it as an "other charge" (nothing moves in stock). */
+const noProduct = "none";
+const noProductText = /^(?:no product|other charge|not a product)(?::\s*(.{1,200}))?$/i;
+
 /** The product, with its sale price, currency and the units it can be sold in. */
 function productField(): ActionField {
   const base = recordField(
@@ -296,7 +341,16 @@ function productField(): ActionField {
   );
   return {
     ...base,
+    // Quantity and price stated in one request without a product: kept as a charge line, shown to be changed.
+    usual: async () => "No product",
     async parse(text, action, scope) {
+      const charge = noProductText.exec(text.trim());
+      if (charge)
+        return {
+          value: noProduct,
+          display: "No product given (saved as an other charge; Edit to choose one)",
+          meta: { name: charge[1]?.trim() || "Item (product not specified)" },
+        };
       const picked = await base.parse(text, action, scope);
       if ("error" in picked || !action.sources.sales?.productUnits) return picked;
       try {
@@ -385,7 +439,7 @@ export function salesLinesField(): ActionField {
 /** The line items to send, from the answers. */
 export const salesLinesInput = (values: FieldValues) =>
   linesOf(values, "lines").map((line) => ({
-    product_id: line.product!.value,
+    product_id: line.product!.value === noProduct ? null : line.product!.value,
     description: line.product!.meta?.name ?? line.product!.display,
     quantity: line.quantity!.value,
     ...(line.unit ? { unit_id: line.unit.value } : {}),

@@ -33,6 +33,7 @@
   type PurchaseKind,
   type SalesKind,
 } from "@nexora/contracts";
+import { groupedAmount } from "./live-figures.js";
 import type { AppDependencies } from "../../app.js";
 import type { BankingActorContext } from "../banking/source-repository.js";
 import type { AssetReportService } from "../fixed-assets/reports.js";
@@ -63,7 +64,12 @@ export interface AssistantSources {
           Pick<
             NonNullable<AppDependencies["salesRepository"]>,
             // Phase S (S4): sales questions (overview notices, open invoices and orders, recurring bills).
-            "assistantTotals" | "overview" | "assistantOpenInvoices" | "assistantOpenOrders" | "assistantRecurringBills"
+            | "assistantTotals"
+            | "assistantDocumentTotals"
+            | "overview"
+            | "assistantOpenInvoices"
+            | "assistantOpenOrders"
+            | "assistantRecurringBills"
           >
         >)
     | undefined;
@@ -122,6 +128,7 @@ export interface AssistantSources {
             | "assistantHeadcount"
             | "assistantMovers"
             | "listEmployeeDrafts"
+            | "assistantProposedSalary"
             | "listEmployeeHireRequests"
             // H7: who is absent, late or on leave on a day.
             | "listDailyAttendance"
@@ -238,10 +245,12 @@ export interface AssistantSources {
   clock?: Pick<SourceCompanyClock, "read"> | undefined;
   /** Phase MD (5b-2): Security, read-only: roles, users and their roles, pending requests, the audit. */
   security?:
-    | Pick<
+    | (Pick<
         NonNullable<AppDependencies["securityRepository"]>,
         "listRoles" | "listUsers" | "getUser" | "listApprovals" | "listAudit"
-      >
+      > &
+        /** New users asked for and not approved yet (an assistant-only read). */
+        Partial<Pick<NonNullable<AppDependencies["securityRepository"]>, "assistantUserRequests">>)
     | undefined;
   /** Phase MD: the companies the signed-in user can work in. */
   companies?: Pick<NonNullable<AppDependencies["sessionCompanies"]>, "listAccessibleCompanies"> | undefined;
@@ -383,7 +392,7 @@ export function fact(label: string, value: string | null | undefined) {
 
 /** Ledger amounts carry 8 decimal places; zeros past the cents are dropped. */
 export function money(value: string, currency: string) {
-  return currency + " " + value.replace(/^(-?\d+\.\d{2})0+$/, "$1");
+  return currency + " " + groupedAmount(value.replace(/^(-?\d+\.\d{2})0+$/, "$1"));
 }
 
 export function quantity(value: string, unit: string | null) {
@@ -1007,8 +1016,15 @@ function describeRecord(record: FoundRecord) {
   return [
     heading,
     ...Object.entries(record.facts)
-      .filter(([field]) => field !== "record" && field !== "name" && field !== "email" && field !== "phone")
-      .map(([, value]) => value),
+      .filter(([field]) => field !== "record" && field !== "name")
+      // One record shown on its own says when it has no email or phone, rather than leaving it out.
+      .map(
+        ([field, value]) =>
+          value ??
+          (field === "email" || field === "phone"
+            ? `${field === "email" ? "Email" : "Phone"}: not recorded`
+            : undefined),
+      ),
   ]
     .filter(Boolean)
     .join(" · ");

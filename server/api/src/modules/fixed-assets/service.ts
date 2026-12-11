@@ -51,7 +51,7 @@ export class FixedAssetsService {
       return assetDetailSchema.parse({
         valuation: assetValuation(asset, new Date().toISOString().slice(0, 10)),
         asset,
-        source: await r.source(client, context.tenantId, company, asset.source_line_id),
+        source: asset.source_line_id ? await r.source(client, context.tenantId, company, asset.source_line_id) : null,
         events: await this.lifecycle.events(client, context.tenantId, company, id, 0, 1000),
         history: history.rows.slice(0, 100),
         history_offset: historyOffset,

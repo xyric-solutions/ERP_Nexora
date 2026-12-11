@@ -13,6 +13,7 @@ export function PurchaseRfqSupplier({
   name,
   suppliers,
   disabled,
+  optional = false,
   onValueChange,
 }: {
   company: string;
@@ -20,6 +21,8 @@ export function PurchaseRfqSupplier({
   name: string | null;
   suppliers: Supplier[];
   disabled: boolean;
+  /** A preferred supplier: none may be chosen (or the one chosen cleared). */
+  optional?: boolean;
   onValueChange: (value: string, supplier?: Supplier) => void;
 }) {
   const { api, session } = useSession();
@@ -34,16 +37,17 @@ export function PurchaseRfqSupplier({
   const savedLabel = selected?.id === value ? selected.label : saved ? `${saved.code} · ${saved.name}` : name;
   return (
     <SearchableSelect
-      label="Supplier *"
-      required
+      label={optional ? "Preferred supplier" : "Supplier *"}
+      required={!optional}
       value={value}
       disabled={disabled}
-      placeholder="Select supplier"
+      placeholder={optional ? "No preferred supplier" : "Select supplier"}
       searchLabel="Search suppliers"
       search={directory.search}
       onSearchChange={directory.setSearch}
       loading={directory.busy}
       options={[
+        ...(optional ? [{ value: "", label: "No preferred supplier" }] : []),
         ...directory.items.map((supplier) => ({
           value: supplier.id,
           label: `${supplier.code} · ${supplier.name}`,

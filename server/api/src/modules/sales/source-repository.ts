@@ -406,6 +406,30 @@ export class SourceSalesRepository {
   }
 
   /**
+   * Assistant only and read-only: how many sales documents of one kind there are, in every state,
+   * and their value as entered (not what was posted to Finance: `assistantTotals` gives that).
+   */
+  assistantDocumentTotals(
+    context: ReferenceMasterContext,
+    query: { company_id: string; kind: "quotation" | "order" | "invoice" },
+  ) {
+    return this.transaction(context, query.company_id, "sales.document.read", false, (client) =>
+      groupedTotals(
+        client,
+        `select 'all' as key,'All' as label,null::text as code,null::text as record_id,d.id as doc,d.currency,
+            p.base_currency,d.total_amount as amount,
+            case when d.currency=p.base_currency then d.total_amount end as base,null::numeric as quantity
+          from sales_document d
+          left join company_currency_profile p on p.tenant_id=d.tenant_id and p.company_id=d.company_id and p.status='active'
+          where d.tenant_id=$1 and d.company_id=$2 and d.kind=$3`,
+        [context.tenantId, query.company_id, query.kind],
+        undefined,
+        1,
+      ),
+    );
+  }
+
+  /**
    * Phase S (S4), assistant only and read-only: what the Sales screen shows a user with
    * sales.document.read. Invoices with an amount still owed (no Finance permission needed,
    * as on the screen), approved orders with something left to deliver or invoice, and

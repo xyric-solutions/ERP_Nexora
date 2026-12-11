@@ -15,6 +15,7 @@ import {
   salesLinesInput,
   salesNet,
   salesOptionalInput,
+  taxTreatment,
   validUntilField,
   warehouseField,
 } from "./sales-forms.js";
@@ -82,9 +83,12 @@ function salesDefinition(kind: Kind): ActionDefinition {
             }),
       },
     },
+    // "…, and confirm it": what confirming needs is asked now, not left out.
+    ...(kind === "quotation" ? {} : { toConfirm: ["lines.0.tax", "no_tax_reason"] }),
     problem: (values) => discountProblem(values),
     totals: (values) => [
       { field: "Total before tax", value: `${valueOf(values, "currency") ?? ""} ${money(salesNet(values))}`.trim() },
+      ...taxTreatment(values),
     ],
     async execute(action, values, key) {
       const input = salesDocumentInputSchema.parse({

@@ -1,4 +1,5 @@
 "use client";
+import { PrototypeTag } from "@prototype/shared/ui/prototype-tag";
 import { featuredMetricClass } from "../../../shared/ui/metric-appearance";
 import { ArrowUpRight } from "lucide-react";
 
@@ -349,6 +350,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
               <span className="min-w-0 break-words">{kpi.label}</span>
               <ArrowUpRight className="h-[1em] w-[1em] shrink-0" aria-hidden="true" />
             </span>
+            <span className="flex"><PrototypeTag /></span>
             <strong className="mt-auto block overflow-hidden text-[clamp(22px,2.1vw,29px)] font-bold tracking-[-0.04em] text-ellipsis whitespace-nowrap text-[var(--nx-text-strong)] leading-[1.05] max-[429px]:whitespace-normal max-[429px]:break-words">{kpi.value}</strong>
             {(() => {
               // While comparing, the tile reports the change across the chosen
@@ -465,7 +467,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel nx-role-panel--work">
           <div className="nx-role-panel__head">
-            <div><span>My work</span><h2 className="text-section leading-tight font-semibold">Priority action queue</h2><p>Assigned mock items ordered by urgency.</p></div>
+            <div><div className="mb-1.5"><PrototypeTag /></div><span>My work</span><h2 className="text-section leading-tight font-semibold">Priority action queue</h2><p>Assigned mock items ordered by urgency.</p></div>
           </div>
           <div className="nx-role-queue">
             {dashboard.priorities.map((item) => (
@@ -624,7 +626,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel nx-role-panel--wide">
           <div className="nx-role-panel__head">
-            <div><span>Control tower</span><h2 className="text-section leading-tight font-semibold">Operational scorecard</h2><p>Actual position against management target.</p></div>
+            <div><div className="mb-1.5"><PrototypeTag /></div><span>Control tower</span><h2 className="text-section leading-tight font-semibold">Operational scorecard</h2><p>Actual position against management target.</p></div>
           </div>
           <div className="nx-role-scorecard" role="table" aria-label={`${dashboard.title} operational scorecard`}>
             <div className="nx-role-scorecard__row nx-role-scorecard__row--head" role="row">
@@ -641,7 +643,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel">
           <div className="nx-role-panel__head">
-            <div><span>Exceptions</span><h2 className="text-section leading-tight font-semibold">Risks requiring attention</h2><p>Open the source workspace to investigate.</p></div>
+            <div><div className="mb-1.5"><PrototypeTag /></div><span>Exceptions</span><h2 className="text-section leading-tight font-semibold">Risks requiring attention</h2><p>Open the source workspace to investigate.</p></div>
           </div>
           <div className="nx-role-alerts">
             {dashboard.exceptions.map((item) => (
@@ -655,7 +657,7 @@ export function RoleDashboard({ context, dashboard, onAction, onNavigate }: Role
 
         <article className="nx-role-panel nx-role-panel--wide">
           <div className="nx-role-panel__head">
-            <div><span>Role shortcuts</span><h2 className="text-section leading-tight font-semibold">Quick access</h2><p>Each shortcut opens an existing mock prototype workspace.</p></div>
+            <div><div className="mb-1.5"><PrototypeTag /></div><span>Role shortcuts</span><h2 className="text-section leading-tight font-semibold">Quick access</h2><p>Each shortcut opens an existing mock prototype workspace.</p></div>
           </div>
           <div className="nx-role-quick-actions">
             {dashboard.quickActions.map((action) => (

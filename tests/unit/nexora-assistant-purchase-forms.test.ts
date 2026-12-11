@@ -137,7 +137,7 @@ function fakeSources() {
       records.push(document({ ...input, id: "new-1", code: "PRQ-009", version: 1 }));
       return { record: { id: "new-1" } };
     }),
-    suppliers: vi.fn(),
+    suppliers: vi.fn(async () => ({ items: [], next_cursor: null })),
     approvers: vi.fn(),
     action: vi.fn(),
     flow: vi.fn(),
@@ -227,6 +227,8 @@ describe("a purchase request with every detail (P4)", () => {
       "PKR",
       "skip",
       "skip",
+      // R11: the preferred supplier, optional.
+      "skip",
       "PRD-001",
       "Box",
       "10",
@@ -292,7 +294,7 @@ describe("a purchase request with every detail (P4)", () => {
     const { runtime, reply } = runtimeFor(fake);
     const definition = actionDefinition("purchase-request.create")!;
     action(await startAction(runtime, definition, {}));
-    const discounted = await reply("today", "PKR", "skip", "skip", "skip", "Toner", "Each", "2", "100", "500");
+    const discounted = await reply("today", "PKR", "skip", "skip", "skip", "skip", "Toner", "Each", "2", "100", "500");
     expect(discounted.state).toBe("collecting");
     // The discount itself is valid; the summary refuses it once everything is asked.
     const asked = await reply("skip", "skip", "that's all", "skip", "skip", "DEPT-001, Ops team");

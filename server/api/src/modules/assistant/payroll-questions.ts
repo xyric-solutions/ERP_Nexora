@@ -63,6 +63,9 @@ const runQuestion = new RegExp(
   ].join("|"),
   "i",
 );
+/** "Total payroll amount for the latest processed payroll run", "last payroll total" (R9). */
+const latestRunQuestion =
+  /\b(?:latest|last|most recent|newest|previous)(?: processed| completed| posted| paid| approved| closed| calculated| finished)? (?:payroll|pay run|salary run)\b|\b(?:payroll|pay run)\b.*\b(?:latest|last|most recent)(?: processed| completed)? (?:run|one)\b/i;
 /** "Payroll totals by cost centre for November 2026", "salary cost per cost center last month". */
 const centreQuestion = new RegExp(
   [
@@ -99,7 +102,13 @@ function loanPerson(text: string) {
 /** Whether the text is one of the payroll questions answered here. */
 export function isPayrollQuestion(question: string) {
   const text = normal(question);
-  return runQuestion.test(text) || centreQuestion.test(text) || payslipQuestion.test(text) || Boolean(loanPerson(text));
+  return (
+    latestRunQuestion.test(text) ||
+    runQuestion.test(text) ||
+    centreQuestion.test(text) ||
+    payslipQuestion.test(text) ||
+    Boolean(loanPerson(text))
+  );
 }
 
 export async function answerPayrollQuestion(
@@ -113,6 +122,10 @@ export async function answerPayrollQuestion(
   const text = normal(question);
   const centre = centreQuestion.exec(text);
   const run = centre ? null : runQuestion.exec(text);
+  if (!centre && !run && latestRunQuestion.test(text)) {
+    if (impersonating(context)) return refusedWhileImpersonating;
+    return latestRun(hr, context, company, await companyToday(sources, context, company));
+  }
   const slip = centre || run ? null : payslipQuestion.exec(text);
   const loan = centre || run || slip ? undefined : loanPerson(text);
   if (!centre && !run && !slip && !loan) return undefined;
@@ -170,6 +183,57 @@ const runEvidence = (month: string, workspace: HrPayrollRunWorkspace): Assistant
   detail: workspace.period ? capital(words(workspace.period.state)) : "Not open",
 });
 
+/** The newest month whose payroll has been processed (calculated or further), or exactly what is missing. */
+async function latestRun(
+  hr: People,
+  context: BankingActorContext,
+  company: string,
+  today: string,
+): Promise<AssistantAnswer> {
+  if (!hr.getPayrollRunWorkspace) return unavailable;
+  if (!granted(context, "hr.payroll.period.read")) return needs("hr.payroll.period.read", "payroll run status");
+  const current = firstOfMonth(today);
+  let month = current;
+  let opened: string | undefined;
+  let latest: HrPayrollRunWorkspace | undefined;
+  for (let back = 0; back < 12; back++) {
+    const workspace = await runOf(hr, context, company, month);
+    latest ??= workspace;
+    if (workspace.period && workspace.period.state !== "open") return runStatus(hr, context, company, today, month);
+    if (workspace.period) opened ??= month;
+    month = previousMonth(month);
+  }
+  const missing: string[] = [];
+  if (!latest!.policies.length) missing.push("a payroll policy (HR › Payroll Runs)");
+  for (const [section, what] of [
+    ["structures", "an active salary structure (HR › Salary Structures)"],
+    ["salaries", "a salary assigned to at least one employee (HR › Salary Revisions)"],
+  ] as const) {
+    const rows = await hr
+      .getPayrollWorkspace?.(
+        context,
+        hrPayrollWorkspaceQuerySchema.parse({ company_id: company, section, month: current, limit: 1 }),
+      )
+      // Read with its own permission: what can't be read is not called missing.
+      .catch(() => undefined);
+    if (rows && !rows.total) missing.push(what);
+  }
+  const why = opened
+    ? `Payroll for ${monthText(opened)} is open but not calculated yet: say "calculate payroll for ${monthText(opened)}" to process it.`
+    : missing.length
+      ? `Before one can be run, this company still needs ${missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}` : missing[0]}. Then lock the month's attendance, open its payroll and calculate it.`
+      : `To process one, lock the month's attendance, then say "open payroll for ${monthText(current)}" and calculate it.`;
+  return {
+    status: "help",
+    message: `No payroll run has been processed in the last 12 months, so there is no payroll total to show (it is not zero). ${why}`,
+    links: [
+      { label: "HR › Payroll Runs", module_id: "hr", page_id: "payroll-runs" },
+      { label: "HR › Salary Structures", module_id: "hr", page_id: "salary-structures" },
+      { label: "HR › Salary Revisions", module_id: "hr", page_id: "salary-revisions" },
+    ],
+  };
+}
+
 async function runStatus(
   hr: People,
   context: BankingActorContext,
@@ -190,8 +254,10 @@ async function runStatus(
         ? workspace.attendance?.state === "locked"
           ? ""
           : ` Its attendance must be locked first.`
-        : " There is no payroll policy yet (HR › Payroll › Payroll runs).";
-    return said(`Payroll for ${name} isn't open yet.${next}`, { evidence: [runEvidence(asked.month, workspace)] });
+        : " No payroll policy is set up yet: add one in HR › Payroll › Payroll runs, then assign salaries and run payroll.";
+    return said(`Payroll for ${name} isn't open yet, so there is no payroll total to show.${next}`, {
+      evidence: [runEvidence(asked.month, workspace)],
+    });
   }
   const totals = workspace.totals;
   const steps = workspace.allowed_actions

@@ -123,6 +123,7 @@ export class AssetLifecycleService {
       dep = minor(asset.accumulated_depreciation, dp),
       impairment = minor(asset.impairment, dp),
       carrying = cost - dep - impairment;
+    if (!asset.source_line_id) reject("Link the posted payment or bill to this asset first.", "ASSET_SOURCE_REQUIRED");
     const source = await this.repository.source(client, context.tenantId, input.company_id, asset.source_line_id),
       dimensions = {
         ...source.dimensions,

@@ -42,6 +42,7 @@ export type SalesRepository = Pick<
       | "assistantOpenInvoices"
       | "assistantOpenOrders"
       | "assistantRecurringBills"
+      | "assistantDocumentTotals"
     >
   >;
 export function createSalesRouter(

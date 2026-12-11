@@ -322,6 +322,7 @@ export interface AppDependencies {
     | "updateJobGrade"
     | "deleteJobGrade"
     | "createEmployeeDraft"
+    | "assistantProposedSalary"
     | "updateEmployeeDraft"
     | "submitEmployeeDraft"
     | "decideEmployeeDraftApproval"
@@ -644,6 +645,7 @@ export function createApp(dependencies: AppDependencies): Express {
             // Phase A (A6): fiscal periods soft-closed, locked or reopened.
             calendars: dependencies.fiscalCalendarRepository,
             periods: dependencies.financePeriodRepository,
+            security: dependencies.securityRepository,
             // Phase BU (BU2): budget versions submitted, approved or rejected through Budget's own service.
             budget: dependencies.budgetRepository && new BudgetService(dependencies.budgetRepository),
           },

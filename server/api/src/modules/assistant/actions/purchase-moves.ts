@@ -332,7 +332,7 @@ const notesField = textField("notes", "Notes", "Any notes? Skip if none.", saveP
 // RFQ from an approved purchase request.
 
 /** Suppliers that can be invited: active and not blocked. */
-async function supplierChoices(action: ActionContext, search: string): Promise<RecordChoice[]> {
+export async function supplierChoices(action: ActionContext, search: string): Promise<RecordChoice[]> {
   const directory = await purchases(action).suppliers(
     action.context,
     purchaseQuerySchema.parse({ company_id: action.company, search, limit: 50 }),

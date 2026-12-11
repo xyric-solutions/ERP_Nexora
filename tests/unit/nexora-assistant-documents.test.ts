@@ -257,24 +257,16 @@ describe("expense from a conversation", () => {
       skippable: true,
       skip_rest: true,
     });
-    expect((await reply("Skip the rest")).prompt).toBe("Add another expense line, or is that all?");
-    const project = await reply("That's all");
-    expect(project.prompt).toBe("That account needs a project. Which project is it for?");
-    expect(project.choices).toEqual([{ label: "PRJ-001 · Lahore build", value: "prj-1" }]);
-    // The location stays optional: the account doesn't need one.
-    expect(await reply("PRJ-001")).toMatchObject({
-      prompt: "Which location is it for? Skip if none.",
-      skippable: true,
-    });
-    const review = await reply("skip");
+    // Test report issue 12: it goes straight to the summary, the only project there is being filled in and said so.
+    const review = await reply("Skip the rest");
     expect(review.summary).toEqual([
       { field: "Bank account", value: "Operating Bank (PKR)" },
       { field: "Date", value: "2 Dec 2026" },
-      { field: "Value date", value: "Not set" },
       { field: "Expense line 1", value: "6002 · Site costs · 12,500.50 · Cement delivery" },
       { field: "Project", value: "PRJ-001 · Lahore build" },
-      { field: "Location", value: "None" },
       { field: "Total", value: "PKR 12,500.50" },
+      { field: "Filled in for you", value: "Project: PRJ-001 · Lahore build" },
+      { field: "Left blank", value: "Value date, Location (add any with Edit)" },
     ]);
     const done = await reply("yes");
     expect(done).toMatchObject({ state: "completed", result: { source: "bank-payment", label: "BP-2026-00000001" } });

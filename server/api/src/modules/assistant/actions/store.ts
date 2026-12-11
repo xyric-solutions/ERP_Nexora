@@ -244,6 +244,22 @@ export class SourceAssistantActionRepository {
   }
 
   /**
+   * The owner's saved requests of one kind in the last day, newest first: the same request sent
+   * again (after a timeout, say) is pointed out before it is saved a second time (V1).
+   */
+  recentlyCompleted(owner: ConversationOwner, action: string): Promise<PendingAction[]> {
+    return this.run(owner, async (client) => {
+      const rows = await client.query<Row>(
+        `select ${columns} from assistant_pending_action
+          where ${owned} and action=$4 and state='completed' and updated_at>now()-interval '24 hours'
+          order by updated_at desc limit 50`,
+        [owner.tenantId, owner.companyId, owner.userId, action],
+      );
+      return rows.rows.map(pending);
+    });
+  }
+
+  /**
    * Moves an unfinished request into this conversation, to carry on with it here (F9);
    * anything the conversation left unfinished is cancelled. Undefined when the request
    * has moved on since it was read.

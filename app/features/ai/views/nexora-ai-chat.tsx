@@ -172,7 +172,7 @@ function TotalsTable({ table }: { table: AssistantTable }) {
               <th
                 key={column}
                 scope="col"
-                className={`px-2.5 py-1 font-medium whitespace-nowrap text-muted-foreground ${index ? "text-end" : "text-start"}`}
+                className={`px-2.5 py-1 font-medium whitespace-nowrap wrap-normal text-muted-foreground ${index ? "text-end" : "text-start"}`}
               >
                 {column}
               </th>
@@ -188,7 +188,7 @@ function TotalsTable({ table }: { table: AssistantTable }) {
                     {cell}
                   </td>
                 ) : (
-                  <th key={index} scope="row" className="px-2.5 py-1 text-start font-normal">
+                  <th key={index} scope="row" className="px-2.5 py-1 text-start font-normal wrap-normal">
                     {cell}
                   </th>
                 ),
@@ -205,7 +205,7 @@ function TotalsTable({ table }: { table: AssistantTable }) {
                     {cell}
                   </td>
                 ) : (
-                  <th key={index} scope="row" className="px-2.5 py-1 text-start">
+                  <th key={index} scope="row" className="px-2.5 py-1 text-start wrap-normal">
                     {cell}
                   </th>
                 ),
@@ -493,7 +493,7 @@ function ActionCard({
                 key={`${row.section ?? ""}:${row.field}:${index}`}
                 className="border-t border-border first:border-t-0"
               >
-                <th scope="row" className="py-1 pe-3 text-start font-normal text-muted-foreground">
+                <th scope="row" className="py-1 pe-3 text-start font-normal wrap-normal text-muted-foreground">
                   {row.field}
                 </th>
                 {updating ? <td className="py-1 pe-2 text-muted-foreground line-through">{row.before}</td> : null}
@@ -947,7 +947,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
     } catch (error) {
       const failure = failureFrom(error);
       setNotice(
-        `${decision === "confirm" ? "The request couldn’t be confirmed." : "The request couldn’t be cancelled."} ${failure.message}${
+        `${decision === "confirm" ? (failure.kind === "timeout" || failure.kind === "error" ? "I couldn’t tell whether it was saved." : "The request couldn’t be confirmed.") : "The request couldn’t be cancelled."} ${failure.message}${
           failure.reference ? ` Reference: ${failure.reference}.` : ""
         }`,
       );
@@ -1126,7 +1126,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 @max-[580px]:w-full @max-[580px]:justify-start">
-            {activeId && !editing ? (
+            {!editing ? (
               <Button
                 size="sm"
                 variant="outline"

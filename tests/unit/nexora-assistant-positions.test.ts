@@ -393,7 +393,11 @@ describe("Nexora assistant list positions", () => {
       "Show me the last supplier",
       "Show me the first purchase order",
     ]);
-    expect(all).toMatchObject({ summary: "30 suppliers in this company, by code.", has_more: true });
+    expect(all).toMatchObject({
+      summary:
+        "30 suppliers in this company, by code. Showing the first 20; open suppliers in Nexora to see all 30, or narrow the list.",
+      has_more: true,
+    });
     expect(suppliers).toHaveBeenCalledWith(context, expect.anything(), undefined, { offset: 0 });
     expect(last).toMatchObject({
       summary: "The last of 30 suppliers in this company, by code.",

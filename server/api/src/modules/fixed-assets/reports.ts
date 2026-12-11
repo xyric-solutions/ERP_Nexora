@@ -68,7 +68,7 @@ export class AssetReportService {
         `with register as (
           select id,code,details->>'name' as name,base_currency as currency,decimal_places,cost,
             cost-accumulated_depreciation-impairment as value
-          from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')
+          from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed') and source_line_id is not null
         )
         select id,code,name,currency,round(cost,decimal_places)::text as cost,
           round(value,decimal_places)::text as value,
@@ -79,7 +79,7 @@ export class AssetReportService {
         [context.tenantId, company],
       );
       const currencies = await client.query<{ currency: string }>(
-        "select distinct base_currency as currency from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed')",
+        "select distinct base_currency as currency from fixed_asset_record where tenant_id=$1 and company_id=$2 and status not in ('returned','disposed') and source_line_id is not null",
         [context.tenantId, company],
       );
       return currencies.rows.length === 1 ? rows.rows : [];
@@ -98,10 +98,10 @@ export class AssetReportService {
    count(*) filter(where status in ('active','fully_depreciated') and (details->>'warranty_end')::date between current_date and current_date+30)::int as warranty_expiring,
    count(*) filter(where status='active' and depreciation_start<=current_date and (last_depreciation_end is null or last_depreciation_end<date_trunc('month',current_date)))::int as depreciation_due,
    (select count(distinct e.asset_id)::int from fixed_asset_event e join scoped a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where a.status not in ('returned','disposed') and e.type='maintenance' and e.state='posted' and (e.input->>'maintenance_status'='in_progress' or ((e.input->>'next_date')::date<=current_date)) and not exists(select 1 from fixed_asset_event n where n.tenant_id=e.tenant_id and n.company_id=e.company_id and n.asset_id=e.asset_id and n.type='maintenance' and n.state='posted' and (n.event_date,n.created_at,n.id)>(e.event_date,e.created_at,e.id))) as maintenance,
-   coalesce(sum(cost) filter(where status not in ('returned','disposed')),0)::text as cost,
+   coalesce(sum(cost) filter(where status not in ('returned','disposed') and source_line_id is not null),0)::text as cost,
    coalesce(sum(accumulated_depreciation) filter(where status not in ('returned','disposed')),0)::text as accumulated_depreciation,
    coalesce(sum(impairment) filter(where status not in ('returned','disposed')),0)::text as impairment,
-   coalesce(sum(cost-accumulated_depreciation-impairment) filter(where status not in ('returned','disposed')),0)::text as net_book_value
+   coalesce(sum(cost-accumulated_depreciation-impairment) filter(where status not in ('returned','disposed') and source_line_id is not null),0)::text as net_book_value
    from scoped`,
           values,
         )

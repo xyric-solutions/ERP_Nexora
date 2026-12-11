@@ -194,7 +194,7 @@ const entities = {
   location: { names: ["reporting location", "location", "city"], prefixes: ["loc", "cty"], fields: ["name", "status"] },
   // Drafts are cited only by actions (an employee draft has no record page until approved), and so
   // are HR's masters and organisation units (Phase H, H4).
-} as const satisfies Record<Exclude<AssistantEvidence["source"], "employee-draft" | ActionOnlySource>, Entity>;
+} as const satisfies Record<Exclude<AssistantEvidence["source"], "employee-draft" | "user" | ActionOnlySource>, Entity>;
 type ActionOnlySource =
   // S5: customer receipts are read by the assistant's own receipt questions.
   | "customer-receipt"

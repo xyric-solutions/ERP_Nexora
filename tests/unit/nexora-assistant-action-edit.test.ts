@@ -192,7 +192,7 @@ describe("editing an assistant request by hand", () => {
   it("checks a later detail again against an edited one, and drops details that no longer apply", async () => {
     const { runtime } = runtimeWith(peopleSources(), hrManager);
     const definition = actionDefinition("employee.create")!;
-    const ready = action(
+    let ready = action(
       await startAction(runtime, definition, {
         fields: {
           first_name: "Shoaib",
@@ -207,6 +207,10 @@ describe("editing an assistant request by hand", () => {
         },
       }),
     );
+    // Report of 2026-12-11 (R5): the salary is asked too; nobody without pay access can record one.
+    expect(ready.prompt).toContain("What monthly salary is proposed?");
+    const asked0 = (await runtime.store.open(owner, conversationId))!;
+    ready = action(await continueAction(runtime, definition, asked0, "skip"));
     expect(ready.state).toBe("awaiting_confirmation");
     const form = await editForm(runtime, definition, ready.id);
     if ("problem" in form) throw new Error(form.problem);
@@ -295,6 +299,7 @@ describe("editing an assistant request by hand", () => {
       products: vi.fn(async () => ({
         items: [{ id: "item-1", code: "PRD-001", name: "Steel Rod", uom: "Kg" }],
       })),
+      suppliers: vi.fn(async () => ({ items: [], next_cursor: null })),
     };
     const { runtime, store } = runtimeWith({ purchases } as unknown as ActionSources, [
       "procurement.document.create",
@@ -310,6 +315,7 @@ describe("editing an assistant request by hand", () => {
         currency: { value: "PKR", display: "PKR" },
         due_date: null,
         reference: null,
+        supplier_id: null,
         "lines.n": { value: "1", display: "1" },
         "lines.more": { value: "done", display: "done" },
         "lines.0.product": {

@@ -1,5 +1,6 @@
 "use client";
 
+import { PrototypeTag } from "@prototype/shared/ui/prototype-tag";
 import { ChartPanel, ComboChart, StackedBarChart } from "@prototype/shared/ui/analytics-charts";
 
 interface ExecutiveDashboardIntelligenceProps {
@@ -59,7 +60,7 @@ export function ExecutiveDashboardIntelligence({ roleId, onDrill }: ExecutiveDas
     <>
       <article className="nx-role-panel nx-role-panel--wide">
         <div className="nx-role-panel__head">
-          <div><span>{isCfo ? "Financial intelligence" : "Enterprise intelligence"}</span><h2 className="text-section leading-tight font-semibold">Income, expense and cost command view</h2><p>Consolidated mock analysis with direct drill-down to the responsible ledger, project, location, department, product and operational source.</p></div>
+          <div><div className="mb-1.5"><PrototypeTag /></div><span>{isCfo ? "Financial intelligence" : "Enterprise intelligence"}</span><h2 className="text-section leading-tight font-semibold">Income, expense and cost command view</h2><p>Consolidated mock analysis with direct drill-down to the responsible ledger, project, location, department, product and operational source.</p></div>
           <span className="nx-role-badge">Executive access</span>
         </div>
         <div className="grid gap-2.5 p-3.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -106,7 +107,7 @@ export function ExecutiveDashboardIntelligence({ roleId, onDrill }: ExecutiveDas
       </ChartPanel>
 
       <article className="nx-role-panel nx-role-panel--wide">
-        <div className="nx-role-panel__head"><div><span>Commercial and inventory leaders</span><h2 className="text-section leading-tight font-semibold">Top contributors and product exceptions</h2><p>Ranked by year-to-date value, unit price or days without movement.</p></div><span className="nx-role-badge">Click any row</span></div>
+        <div className="nx-role-panel__head"><div><div className="mb-1.5"><PrototypeTag /></div><span>Commercial and inventory leaders</span><h2 className="text-section leading-tight font-semibold">Top contributors and product exceptions</h2><p>Ranked by year-to-date value, unit price or days without movement.</p></div><span className="nx-role-badge">Click any row</span></div>
         <div className="grid gap-3 p-3.5 sm:grid-cols-2 xl:grid-cols-4">
           {rankings.map((group) => (
             <section className="min-w-0 rounded border border-border bg-muted p-3" key={group.title}><h3 className="mb-2.5 text-xs font-bold text-foreground">{group.title}</h3>{group.items.map(([label, value, width]) => (
@@ -117,7 +118,7 @@ export function ExecutiveDashboardIntelligence({ roleId, onDrill }: ExecutiveDas
       </article>
 
       <article className="nx-role-panel nx-role-panel--wide">
-        <div className="nx-role-panel__head"><div><span>People and fleet</span><h2 className="text-section leading-tight font-semibold">Employee performance and fleet cost exceptions</h2><p>Operational signals shown to the CEO; the CFO sees their financial impact and source costs.</p></div><span className="nx-role-badge">Role governed</span></div>
+        <div className="nx-role-panel__head"><div><div className="mb-1.5"><PrototypeTag /></div><span>People and fleet</span><h2 className="text-section leading-tight font-semibold">Employee performance and fleet cost exceptions</h2><p>Operational signals shown to the CEO; the CFO sees their financial impact and source costs.</p></div><span className="nx-role-badge">Role governed</span></div>
         <div className="grid gap-2.5 p-3.5 sm:grid-cols-2 xl:grid-cols-4">
           {workforceAndFleet.map((item) => (
             <button className="grid min-h-27 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-between gap-3 rounded border border-border bg-muted p-3 text-left transition-colors hover:border-primary/30 hover:bg-accent focus-visible:z-2 focus-visible:outline-3 focus-visible:outline-primary focus-visible:outline-offset-2" key={item.label} onClick={() => onDrill(item.label, item.moduleId)} type="button"><span className="min-w-0"><em className="mb-1.5 block text-xs not-italic text-muted-foreground">{item.detail}</em><strong className="block overflow-wrap-anywhere text-xs leading-snug text-foreground">{item.label}</strong></span><b className="text-sm text-primary">{item.value}</b><i className="col-span-full h-1.25 w-full overflow-hidden rounded bg-border"><span className="block h-full rounded bg-[var(--nx-accent)]" style={{ width: `${item.width}%` }} /></i></button>

@@ -214,7 +214,12 @@ export function AssetLifecycleForm({
                 <Input readOnly value={moneyLabel(asset.net_book_value, dp)} />
               </Field>
               <Field label="Original acquisition">
-                <Input readOnly value={`${detail?.source.reference} · ${detail?.source.entry_number}`} />
+                <Input
+                  readOnly
+                  value={
+                    detail?.source ? `${detail.source.reference} · ${detail.source.entry_number}` : "Not paid for yet"
+                  }
+                />
               </Field>
             </>
           )}
@@ -328,7 +333,7 @@ export function AssetLifecycleForm({
               <>
                 {text("amount", `Net vendor credit (${options.base_currency})`)}
                 {text("credit_note_reference", "Vendor credit note reference")}
-                {detail?.source.source_type === "purchase_invoice" || detail?.source.currency !== asset.base_currency
+                {detail?.source?.source_type === "purchase_invoice" || detail?.source?.currency !== asset.base_currency
                   ? select("credit_note_item_id", "Posted supplier credit note", options.credit_notes)
                   : select(
                       "refund_receivable_account_id",
@@ -337,7 +342,7 @@ export function AssetLifecycleForm({
                       !values.credit_note_item_id,
                     )}
                 {text("expected_refund_date", "Expected refund date", { type: "date", required: false, min: date })}
-                {detail?.source.source_type === "bank_payment" &&
+                {detail?.source?.source_type === "bank_payment" &&
                   detail.source.currency === asset.base_currency &&
                   select(
                     "credit_note_item_id",

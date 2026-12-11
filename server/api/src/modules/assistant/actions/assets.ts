@@ -36,7 +36,7 @@ const methods: Record<string, string> = {
 };
 
 /** Posted lines with money still to register, optionally only on one asset account. */
-async function postedLines(action: ActionContext, search: string, account?: string): Promise<RecordChoice[]> {
+export async function postedLines(action: ActionContext, search: string, account?: string): Promise<RecordChoice[]> {
   const { items } = await action.sources.assets!.repository.sources(
     action.context,
     assetQuerySchema.parse({ company_id: action.company, limit: 100 }),
@@ -127,17 +127,14 @@ export const assetCreate: ActionDefinition = {
   label: "New fixed asset",
   permissions: ["assets.asset.create", "assets.asset.read"],
   available: (sources) => Boolean(sources.assets),
-  async prepare(action) {
-    return (await postedLines(action, "")).length ? undefined : nothingPosted("a new fixed asset");
-  },
   fields: [
     recordField(
       "source_line_id",
-      "Posted amount",
-      // Test report 2026-12-10 (issue 9): why a posted amount is needed is said up front, with how to make one.
-      'A fixed asset is registered from the posted bank payment or supplier bill that paid for it, so its cost matches the books. Which posted payment or bill is it from? Type its reference. If it isn\'t paid yet, cancel this and record the payment first (ask "record a bank payment"), then post it.',
+      "Posted payment",
+      // Remaining issues, R3: a draft needs no payment; it is linked when the draft is submitted.
+      "Which posted bank payment or supplier bill paid for it? Type its reference, or skip if it isn't paid yet: it is then saved as a draft, and the payment is linked when it is submitted.",
       (action, search) => postedLines(action, search),
-      { noun: "posted amount" },
+      { noun: "posted amount", required: false, skipped: "Not paid yet (linked when it is submitted)" },
     ),
     choiceField("category_id", "Category", "Which asset category?", async (action, scope) => {
       const { categories } = await action.sources.assets!.repository.options(action.context, action.company);
@@ -147,7 +144,8 @@ export const assetCreate: ActionDefinition = {
           .filter(
             (category) =>
               category.active &&
-              category.asset_account_id === scope.values.source_line_id?.meta?.account &&
+              (!scope.values.source_line_id ||
+                category.asset_account_id === scope.values.source_line_id.meta?.account) &&
               !category.field_definitions?.some((field) => field.required),
           )
           .map((category) => ({
@@ -202,8 +200,13 @@ export const assetCreate: ActionDefinition = {
         { label: "Refurbished", value: "refurbished" },
       ]),
       sends: "units.details.condition",
+      usual: async () => "New",
     },
-    { ...dateField("in_service_date", "In service from", "When was it put into use?"), sends: "units.in_service_date" },
+    {
+      ...dateField("in_service_date", "In service from", "When was it put into use?"),
+      sends: "units.in_service_date",
+      usual: async () => "today",
+    },
     recordField(
       "location_id",
       "Location",
@@ -276,10 +279,12 @@ export const assetCreate: ActionDefinition = {
     const input = assetCreateSchema.parse({
       company_id: action.company,
       category_id: category.id,
-      source_line_id: values.source_line_id!.value,
+      ...(values.source_line_id ? { source_line_id: values.source_line_id.value } : {}),
       ...(values.supplier_id ? { supplier_id: values.supplier_id.value } : {}),
       ...(values.source_line_id?.meta?.supplier ? { supplier_id: values.source_line_id.meta.supplier } : {}),
-      reason: `Registered from ${values.source_line_id!.meta?.reference ?? "a posted amount"} through the Nexora assistant.`,
+      reason: values.source_line_id
+        ? `Registered from ${values.source_line_id.meta?.reference ?? "a posted amount"} through the Nexora assistant.`
+        : "Draft recorded before payment through the Nexora assistant.",
       units: [
         {
           details: assetDetailsSchema.parse({

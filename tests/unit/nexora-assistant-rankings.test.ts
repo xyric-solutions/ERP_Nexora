@@ -179,7 +179,7 @@ describe("Nexora assistant rankings", () => {
     expect(answered(top).summary).toBe(
       "The 3 products with the highest sale price in this company, of 5, highest first.",
     );
-    expect(answered(top).evidence[0]!.detail).toBe("Panel 2 · Sale price: PKR 1500.00");
+    expect(answered(top).evidence[0]!.detail).toBe("Panel 2 · Sale price: PKR 1,500.00");
   });
 
   it("answers the single cheapest product and follows up on it", async () => {

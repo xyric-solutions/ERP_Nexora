@@ -83,10 +83,10 @@ describe("sales and revenue questions", () => {
     expect(answer).toMatchObject({
       status: "answered",
       summary:
-        "Last month (2026-11-01 to 2026-11-30): total sales PKR 34816565.00 from 1 posted customer invoice less 1 credit note, including tax, in the base currency.",
+        "Last month (2026-11-01 to 2026-11-30): total sales PKR 34,816,565.00 from 1 posted customer invoice less 1 credit note, including tax, in the base currency.",
       evidence: [
-        { source: "sales-invoice", label: "INV-1", detail: "Posted invoice: PKR 35018065.00" },
-        { source: "sales-credit", label: "SCN-1", detail: "Posted credit note: PKR -201500.00" },
+        { source: "sales-invoice", label: "INV-1", detail: "Posted invoice: PKR 35,018,065.00" },
+        { source: "sales-credit", label: "SCN-1", detail: "Posted credit note: PKR -201,500.00" },
       ],
     });
   });

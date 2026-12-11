@@ -65,7 +65,13 @@ export function failureFrom(error: unknown): Failure {
       retry: false,
       ...reference,
     };
-  if (status === 408) return { kind: "timeout", message: "Nexora took too long to answer. Please retry.", retry: true };
+  if (status === 408)
+    return {
+      kind: "timeout",
+      message:
+        "Nexora took too long to answer, so I can’t tell you the result yet. Please retry: nothing is saved before you confirm, and confirming again never saves twice.",
+      retry: true,
+    };
   if (status === 503)
     return {
       kind: "unavailable",
@@ -103,7 +109,12 @@ export function turnsFromMessages(messages: readonly AssistantMessage[]): Turn[]
 export function conversationTitle(conversation: Pick<AssistantConversation, "title"> | undefined) {
   const title = conversation?.title?.replace(/\s+/g, " ");
   if (!title) return "New conversation";
-  return title.length > 42 ? title.slice(0, 39).trimEnd() + "…" : title;
+  if (title.length <= 60) return title;
+  // Cut between words, so the name reads as a phrase.
+  return `${title
+    .slice(0, 58)
+    .replace(/\s+\S*$/, "")
+    .replace(/[\s,.;:·]+$/, "")}…`;
 }
 
 /** The tab-only history kept before conversations were stored on the server (read once to move it). */
@@ -208,6 +219,7 @@ const sourceRoutes: Record<AssistantEvidence["source"], CitationRoute> = {
   employee: { moduleId: "hr", pageId: "employee-record" },
   // A draft has no page of its own until HR approves it; the drafts list shows it.
   "employee-draft": { moduleId: "hr", pageId: "employee-drafts" },
+  user: { moduleId: "administration", pageId: "users" },
   "hr-designation": { moduleId: "hr", pageId: "designations" },
   "hr-job-grade": { moduleId: "hr", pageId: "job-grades" },
   "hr-job": { moduleId: "hr", pageId: "jobs" },

@@ -156,6 +156,18 @@ export const createHrEmployeeDraftRequestSchema = z.strictObject({
   phone: z.string().trim().max(40).optional(),
   location_id: identifier.optional(),
   project_id: identifier.optional(),
+  proposed_salary: z
+    .strictObject({
+      amount: z
+        .string()
+        .regex(/^\d{1,12}(\.\d{1,2})?$/)
+        .refine((value) => Number(value) > 0, "Enter a salary above zero."),
+      currency_code: z.string().regex(/^[A-Z]{3}$/).optional(),
+    })
+    .optional()
+    .describe(
+      "The salary proposed for this employee, kept apart from the profile: it needs hr.payroll.salary.manage and is never paid from. Payroll's own salary assignment still has to be made and approved. The company's base currency when none is given.",
+    ),
 });
 
 export const hrEmployeeDraftResultSchema = z.strictObject({

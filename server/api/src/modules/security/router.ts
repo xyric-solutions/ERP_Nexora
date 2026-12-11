@@ -43,6 +43,8 @@ export interface SecurityAdministrationApiRepository {
   actOnAssignmentRequest: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["actOnAssignmentRequest"];
   decideApproval: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["decideApproval"];
   listUsers: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["listUsers"];
+  /** The assistant's read of requests for new users; the router never calls it. */
+  assistantUserRequests?: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["assistantUserRequests"];
   getUser: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["getUser"];
   listUserOptions: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["listUserOptions"];
   createUserRequest: import("./source-administration-repository.js").SourceSecurityAdministrationRepository["createUserRequest"];

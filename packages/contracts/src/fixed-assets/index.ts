@@ -260,7 +260,8 @@ export type PurchaseAssetRegistration = z.infer<typeof purchaseAssetRegistration
 export const assetCreateSchema = z.strictObject({
   company_id: id,
   category_id: id,
-  source_line_id: id,
+  /** Left out for a draft recorded before it is paid for: its posted source is linked when it is submitted. */
+  source_line_id: id.optional(),
   supplier_id: id.optional(),
   units: z.array(assetUnitInputSchema).min(1).max(100),
   reason: z.string().trim().min(3).max(500),
@@ -284,6 +285,9 @@ export const assetActionSchema = z.strictObject({
   company_id: id,
   expected_version: z.number().int().positive(),
   action: z.enum(["submit", "approve", "reject", "activate"]),
+  /** Submitting an unpaid draft: the posted payment or bill it was bought with. */
+  source_line_id: id.optional(),
+  supplier_id: id.optional(),
   reason: z.string().trim().min(3).max(500),
 });
 export const assetQuerySchema = z.strictObject({
@@ -350,7 +354,7 @@ export const fixedAssetSchema = z.strictObject({
   category_name: z.string(),
   category: assetCategorySchema,
   supplier_id: id.nullable(),
-  source_line_id: id,
+  source_line_id: id.nullable(),
   acquisition_date: date,
   base_currency: z.string(),
   decimal_places: z.number().int(),
@@ -567,7 +571,8 @@ export const assetAttachmentSchema = z.strictObject({
 export const assetDetailSchema = z.strictObject({
   valuation: assetValuationSchema.optional(),
   asset: fixedAssetSchema,
-  source: assetSourceSchema,
+  /** None while it is a draft that has not been paid for. */
+  source: assetSourceSchema.nullable(),
   events: z.array(assetEventSchema),
   history: z.array(assetHistorySchema),
   history_offset: z.number().int().nonnegative(),

@@ -77,7 +77,7 @@ export async function readAssistantReport(
           cite(
             "stock-movement",
             row,
-            `${status(row.kind)} on ${row.date} · Posted stock value change: ${report.currency} ${row.value}`,
+            `${status(row.kind)} on ${row.date} · Posted stock value change: ${report.currency} ${groupedAmount(row.value)}`,
           ),
         ),
         hasMore: total.count > limit,
@@ -191,7 +191,7 @@ export async function readAssistantReport(
         window.from,
         window.to,
       );
-      const money = (amount: bigint) => `${currency} ${cents(amount)}`;
+      const money = (amount: bigint) => `${currency} ${groupedAmount(cents(amount))}`;
       const types =
         intent.measure === "revenue"
           ? ["revenue"]
@@ -266,7 +266,7 @@ export async function readAssistantReport(
         };
       }
       if (first.currencies !== 1) return;
-      const cents = (value: string) => value.replace(/(\.\d{2})\d*$/, "$1");
+      const cents = (value: string) => groupedAmount(value.replace(/(\.\d{2})\d*$/, "$1"));
       return {
         evidence: rows
           .slice(0, limit)

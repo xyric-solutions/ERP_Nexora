@@ -13,6 +13,7 @@ import {
 } from "@nexora/contracts";
 import { z } from "zod";
 import { quantityText } from "../inventory-questions.js";
+import { readDetails } from "./details.js";
 import type { ActionRequest } from "./engine.js";
 import {
   dateField,
@@ -77,8 +78,12 @@ async function lookup(
   }));
 }
 
-const productField = (surface: Surface, prompt: string) =>
-  recordField(
+/** Said for a warehouse left to the bill of materials; the summary names the actual one below it. */
+const fromBom = "As set in the bill of materials";
+const bomCode = /\bBOM-\d{3,10}\b/i;
+
+const productField = (surface: Surface, prompt: string): ActionField => {
+  const base = recordField(
     "product_id",
     "Product",
     prompt,
@@ -87,6 +92,20 @@ const productField = (surface: Surface, prompt: string) =>
       noun: "product marked for manufacture",
     },
   );
+  if (surface === "boms") return base;
+  return {
+    ...base,
+    // "using BOM-016": the product that bill of materials makes.
+    async parse(text, action, scope) {
+      const code = bomCode.exec(text)?.[0];
+      if (!code) return base.parse(text, action, scope);
+      const bom = await findBom(action, code);
+      return bom
+        ? base.parse(bom.product_code, action, scope)
+        : { error: `I couldn't find a bill of materials "${code.toUpperCase()}".` };
+    },
+  };
+};
 const warehouseField = (
   surface: Surface,
   key: string,
@@ -570,8 +589,23 @@ async function needsBom(action: ActionContext, values: FieldValues) {
     return {
       problem: `${nameOf(values.product_id?.display)} has no bill of materials yet, so Manufacturing can't work out its materials. Create one first: ask "create a BOM for ${values.product_id!.display.split(" · ")[0]}".`,
     };
+  const named = await Promise.all(
+    [...new Set([bom.warehouse_id, ...bom.lines.map((line) => line.warehouse_id)].filter(Boolean))].map((id) =>
+      warehouseName(action, id),
+    ),
+  );
+  const warehouses = named.filter(Boolean).join(", ");
   return {
     rows: [
+      // The actual warehouse, when the bill of materials decides it.
+      ...(values.warehouse_id
+        ? []
+        : [
+            {
+              field: "Materials come from",
+              value: warehouses || "No warehouse is set on the bill of materials: choose one with Edit",
+            },
+          ]),
       {
         field: "Bill of materials",
         value: `${bom.code}: ${bom.lines
@@ -618,7 +652,7 @@ export const planCreate: ActionDefinition = {
       "warehouse_id",
       "Materials warehouse",
       "Which warehouse are the materials taken from? Skip to use the BOM's.",
-      "The BOM's",
+      fromBom,
     ),
     notesField,
   ],
@@ -711,7 +745,7 @@ export const planUpdate: ActionDefinition = {
       "warehouse_id",
       "Materials warehouse",
       "Which warehouse are the materials taken from?",
-      "The BOM's",
+      fromBom,
     ),
     notesField,
   ],
@@ -830,7 +864,7 @@ export const orderCreate: ActionDefinition = {
       "warehouse_id",
       "Materials warehouse",
       "Which warehouse are the materials taken from? Skip to use the BOM's.",
-      "The BOM's",
+      fromBom,
     ),
     optionalRecord("project", "Project", "Which project is it for? Skip if none."),
     optionalRecord("location", "Site location", "Which site location? Skip if none."),
@@ -1130,6 +1164,25 @@ export function matchManufacturingRequest(
   question: string,
 ): { definition: ActionDefinition; request: ActionRequest } | undefined {
   const text = question.trim().replace(/\s+/g, " ");
+  // "Create a manufacturing order using BOM-016 for 10 units from warehouse WH-002".
+  const using = new RegExp(
+    String.raw`${lead}${creating} (?:a |an |the )?(?:new )?${orderNoun}\b(.*?),? (?:using|with|from|for|based on|of) (?:the )?(?:${bomNoun} )?(BOM-\d{3,10})\b(.*)$`,
+    "i",
+  ).exec(text);
+  if (using) {
+    const { fields, unused } = readDetails(
+      orderCreate,
+      `${using[1]}, ${using[3]}`.replace(/\b(?:make|produce)\b/gi, ""),
+    );
+    return {
+      definition: orderCreate,
+      request: {
+        fields: { ...fields, product_id: using[2]!.toUpperCase() },
+        ...(fields.quantity ? { quick: true } : {}),
+        ...(unused.length ? { unused } : {}),
+      },
+    };
+  }
   for (const [pattern, read] of patterns) {
     const match = pattern.exec(text);
     if (!match) continue;

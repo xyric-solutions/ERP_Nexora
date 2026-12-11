@@ -64,7 +64,7 @@ const patterns: readonly (readonly [RegExp, (match: RegExpExecArray) => Asked])[
   ],
   [
     new RegExp(
-      String.raw`${lead}(?:security |user |access )?roles${end}|^(?:which|what|how many) (?:security |user |access )?roles (?:are there|exist|do we have|are set up)${end}`,
+      String.raw`${lead}(?:security |user |access )?roles${end}|^(?:which|what|how many) (?:security |user |access )?roles (?:are there|exist|do we have|(?:are |have been )?(?:set up|configured|defined|created|available))(?: in (?:the |our )?system)?${end}`,
       "i",
     ),
     () => ({ kind: "roles" }),
@@ -92,7 +92,7 @@ const patterns: readonly (readonly [RegExp, (match: RegExpExecArray) => Asked])[
   ],
   [
     new RegExp(
-      String.raw`${lead}(?:users|user accounts)${end}|^how many users(?: (?:are there|do we have))?${end}`,
+      String.raw`${lead}(?:users|user accounts)${end}|^how many (?:system |user |registered )?(?:users|user accounts)(?: (?:are there|do we have|exist|(?:are |have been )?(?:set up|configured|registered|created)|are in))?(?: (?:in )?(?:the |our )?system)?${end}`,
       "i",
     ),
     () => ({ kind: "users" }),
@@ -273,6 +273,53 @@ async function userRolesAnswer(security: Security, context: BankingActorContext,
       ? `${user.display_name} holds ${plural(user.role_names.length, "role")}: ${list(user.role_names)}.`
       : `${user.display_name} holds no role.`,
   );
+}
+
+/** "Show the user named Ali Raza": their account, or the request for one that still waits for approval. */
+export async function findUser(
+  sources: AssistantSources,
+  context: BankingActorContext,
+  wanted: string,
+): Promise<AssistantAnswer> {
+  if (impersonating(context))
+    return help(
+      "Security is not read while you are impersonating another user, as in Administration. End the impersonation first.",
+    );
+  const security = sources.security;
+  if (!security) return help(`Security isn't connected to the assistant here. Use ${workspace} › Users.`);
+  try {
+    const actor = securityContext(context);
+    const name = wanted.toLowerCase();
+    const users = (await security.listUsers(actor, { search: wanted, limit: 10 })).items;
+    const exact = users.filter((user) =>
+      [user.display_name, user.username, user.email, user.id].some((value) => value.toLowerCase() === name),
+    );
+    const matches = exact.length ? exact : users;
+    if (matches.length > 1)
+      return help(
+        `Several users match "${wanted}": ${list(matches.slice(0, 5).map((user) => `${user.display_name} (${user.username})`))}. Ask with the username.`,
+      );
+    const user = matches[0];
+    if (user)
+      return answered(
+        `${user.display_name} (${user.username}) is ${user.archived_at ? "archived" : user.status}. Email: ${user.email}. ${user.role_names.length ? `${user.role_names.length === 1 ? "Role" : "Roles"}: ${list(user.role_names)}` : "No role"}.${user.default_company ? ` Company: ${user.default_company.name}.` : ""}`,
+      );
+    const request = (
+      await security.assistantUserRequests?.(
+        actor,
+        wanted.startsWith("user-request-") ? { id: wanted } : { name: wanted },
+      )
+    )?.[0];
+    if (request)
+      return answered(
+        `${request.display_name} (${request.username}) is not a user yet: the request ${request.id} is ${request.state === "submitted" ? "waiting for another administrator's approval" : request.state}. Email: ${request.email}. ${request.roles.length ? `Role asked for: ${list(request.roles)}` : "No role asked for"}.`,
+      );
+    return help(`I couldn't find a user "${wanted}".`);
+  } catch (error) {
+    if (statusOf(error) === 403 || statusOf(error) === 401)
+      return help(`${permissionHelp.users}, which you don't have. Ask an administrator for access.`);
+    throw error;
+  }
 }
 
 async function myRolesAnswer(security: Security, context: BankingActorContext) {

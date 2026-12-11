@@ -33,6 +33,7 @@ import {
   purchaseProductField,
   purchaseUnitField,
 } from "./purchase-forms.js";
+import { supplierChoices } from "./purchase-moves.js";
 import { purchaseAllowed, purchaseSelfApproval } from "./purchase-steps.js";
 
 /** Purchase requests saved as drafts through the procurement repository (assistant plan, Phase 7, wave B). */
@@ -63,6 +64,16 @@ export const purchaseRequestCreate: ActionDefinition = {
       savePurchaseInputSchema.shape.reference,
       { hint: "Enter a reference of up to 128 characters." },
     ),
+    {
+      ...recordField(
+        "supplier_id",
+        "Preferred supplier",
+        "Which supplier would you prefer? Type a code or name, or skip to leave it open.",
+        (action, search) => supplierChoices(action, search),
+        { noun: "supplier", required: false },
+      ),
+      skipped: "None",
+    },
     {
       key: "lines",
       label: "Items",
@@ -136,7 +147,6 @@ export const purchaseRequestCreate: ActionDefinition = {
       allocations: "Supplier payments only.",
       payment_details: "Supplier payments only.",
       kind: "A purchase request.",
-      supplier_id: "Requests name no supplier: it is chosen on the RFQ or order, as on the screen.",
       source_id: "Requests don't start from another document.",
       "lines.source_line_id": "As above.",
       "lines.tax_percent": "The chosen tax's rate, as the screen fills it; 0 when no tax is chosen.",
@@ -173,6 +183,7 @@ export const purchaseRequestCreate: ActionDefinition = {
       kind: "request",
       document_date: valueOf(values, "document_date"),
       currency: valueOf(values, "currency"),
+      ...(values.supplier_id ? { supplier_id: values.supplier_id.value } : {}),
       ...(values.due_date ? { due_date: values.due_date.value } : {}),
       ...(values.notes ? { notes: values.notes.value } : {}),
       ...(values.reference ? { reference: values.reference.value } : {}),
@@ -186,15 +197,16 @@ export const purchaseRequestCreate: ActionDefinition = {
     const record = await action.sources.purchases!.get(action.context, action.company, id);
     const amount = `${record.currency} ${money(record.total_amount)}`;
     return {
-      name: `(${record.state}, estimated ${amount})`,
+      name: `${record.supplier_name ? `for ${record.supplier_name} ` : ""}(${record.state}, estimated ${amount})`,
       evidence: {
         source: "purchase-request",
         record_id: record.id,
         label: record.code,
-        detail: `${record.state === "draft" ? "Draft" : record.state} · ${record.lines.length} item${record.lines.length === 1 ? "" : "s"} · ${amount}`,
+        detail: `${record.state === "draft" ? "Draft" : record.state} · ${record.supplier_name ? `${record.supplier_name} · ` : ""}${record.lines.length} item${record.lines.length === 1 ? "" : "s"} · ${amount}`,
       },
       facts: {
         lines: String(record.lines.length),
+        supplier: record.supplier_id ?? "",
         // Before tax: the tax on each line depends on how Purchases spreads a document discount.
         net: purchaseNet(record),
         state: record.state,
@@ -204,6 +216,7 @@ export const purchaseRequestCreate: ActionDefinition = {
   },
   expect: (values) => ({
     lines: String(linesOf(values, "lines").length),
+    supplier: valueOf(values, "supplier_id") ?? "",
     net: purchaseAnswerTotals(values)?.net ?? estimate(values),
     state: "draft",
   }),

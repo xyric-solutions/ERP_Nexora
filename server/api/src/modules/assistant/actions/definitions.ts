@@ -13,6 +13,7 @@ import {
 import type { z } from "zod";
 import {
   choiceField,
+  money,
   shown,
   textField,
   valueOf,
@@ -43,6 +44,7 @@ import { budgetStepActions } from "./budget-steps.js";
 import { budgetVersionActions } from "./budget-versions.js";
 import { budgetRequestActions } from "./budget-requests.js";
 import { employeeCreate } from "./people.js";
+import { userCreate } from "./users.js";
 import { hireActions } from "./hr-hire.js";
 import { masterActions } from "./hr-masters.js";
 import { movementActions } from "./hr-movements.js";
@@ -408,10 +410,13 @@ const productShape = productInputSchema.shape;
 
 const productFields: ActionField[] = [
   textField("name", "Name", "What is the product called?", productShape.name, { required: true }),
-  choiceField("type", "Type", "Is it goods or a service?", async () => [
-    { label: "Goods", value: "goods" },
-    { label: "Service", value: "service" },
-  ]),
+  {
+    ...choiceField("type", "Type", "Is it goods or a service?", async () => [
+      { label: "Goods", value: "goods" },
+      { label: "Service", value: "service" },
+    ]),
+    usual: async () => "Goods",
+  },
   choiceField(
     "category_id",
     "Category",
@@ -420,7 +425,11 @@ const productFields: ActionField[] = [
     true,
     productCategories,
   ),
-  choiceField("unit", "Unit", "What unit is it sold in?", productUnits, true, allUnits),
+  {
+    ...choiceField("unit", "Unit", "What unit is it sold in?", productUnits, true, allUnits),
+    usual: async (action) =>
+      (await allUnits(action)).find((unit) => /^(?:each|pcs|piece|unit)s?$/i.test(unit.label))?.label,
+  },
   textField("sale_price", "Sale price", "What is its sale price?", productShape.sale_price, {
     hint: "Enter an amount such as 1250 or 1250.50.",
     skipped: "Not given: saved as 0 (set it before selling)",
@@ -489,7 +498,7 @@ const productReadBack: ActionDefinition["readBack"] = async ({ sources, context,
       source: "product",
       record_id: record.id,
       label: record.code,
-      detail: `${record.name} · ${record.category || "No category"} · ${record.unit} · Sale price ${record.currency} ${record.sale_price}`,
+      detail: `${record.name} · ${record.category || "No category"} · ${record.unit} · Sale price ${record.currency} ${money(record.sale_price)} · Cost price ${record.currency} ${money(record.cost)}`,
     },
   };
 };
@@ -663,6 +672,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   // BU4: budget transfers and commitment closures raised, approved or rejected.
   ...budgetRequestActions,
   employeeCreate,
+  userCreate,
   ...hireActions,
   ...movementActions,
   ...masterActions,

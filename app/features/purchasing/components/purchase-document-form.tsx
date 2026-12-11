@@ -670,8 +670,9 @@ export function PurchaseDocumentForm({
   } catch (error) {
     amountError = error instanceof Error ? error.message : "Complete the amounts to calculate the total.";
   }
+  // A request's preferred supplier is a suggestion: another may still be chosen.
   const sourceSupplier =
-    source?.supplier_id ??
+    (source?.kind === "request" ? null : source?.supplier_id) ??
     (source?.kind === "rfq" && source.invited_supplier_ids.length === 1 ? source.invited_supplier_ids[0] : null);
   const sourceLocked = kind === "receipt" || kind === "bill";
   useEffect(() => {
@@ -1158,6 +1159,20 @@ export function PurchaseDocumentForm({
                   ) : null}
                 </NativeSelect>
               </LabeledField>
+            ) : null}
+            {kind === "request" ? (
+              <div className="grid min-w-0 gap-1.5 lg:col-span-2">
+                <span className="text-sm font-medium">Preferred supplier</span>
+                <PurchaseRfqSupplier
+                  company={company}
+                  value={input.supplier_id ?? ""}
+                  name={record?.supplier_name ?? null}
+                  suppliers={suppliers}
+                  disabled={!canSave || busy}
+                  optional
+                  onValueChange={(value) => change({ supplier_id: value || null })}
+                />
+              </div>
             ) : null}
             {kind === "rfq" ? (
               <div className="grid min-w-0 gap-1.5 lg:col-span-2">

@@ -35,13 +35,11 @@ export async function registerPostedPurchase(
     )
   ).rows[0];
   if (!document) return;
-  const terms = purchaseDocumentSchema
-    .pick({ lines: true, discount_amount: true, additional_charges: true })
-    .parse({
-      lines: document.lines,
-      discount_amount: document.discount_amount,
-      additional_charges: document.additional_charges,
-    });
+  const terms = purchaseDocumentSchema.pick({ lines: true, discount_amount: true, additional_charges: true }).parse({
+    lines: document.lines,
+    discount_amount: document.discount_amount,
+    additional_charges: document.additional_charges,
+  });
   const lines = terms.lines,
     amounts = purchaseTotals(lines, terms);
   for (const [lineIndex, line] of lines.entries()) {

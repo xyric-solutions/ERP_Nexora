@@ -10,6 +10,8 @@ import { readableDate } from "./actions/fields.js";
 import { grouped } from "./live-figures.js";
 import { capabilitiesMessage, isGreeting } from "./guards.js";
 import { companyToday, quantity, type AssistantSources } from "./records.js";
+import { answerRecordDetails } from "./record-details.js";
+import { matchActionRequest } from "./actions/requests.js";
 
 /**
  * Fixes from the chatbot test report of 2026-12-10. Everything here is rule-based (fast, and never
@@ -99,7 +101,7 @@ async function stockList(
 
 const billWords = String.raw`(?:supplier|vendor|purchase|creditor)s?(?:'|’)?s? (?:bills?|invoices?)|bills?(?: from suppliers?)?|payables?`;
 const billQuestion = new RegExp(
-  String.raw`^(?!.*\b(?:customer|client|sales)\b).*\b(?:${billWords})\b.*\b(?:due|overdue|past due|late|unpaid|outstanding|open|owing|pending payment|to (?:be )?pa(?:y|id)|pay(?:ment)?)\b|^(?:what|which) (?:bills|invoices) (?:do|should|must) we pay\b`,
+  String.raw`^(?!.*\b(?:customer|client|sales)\b).*\b(?:${billWords})\b.*\b(?:payable to (?:the |our )?(?:suppliers?|vendors?)|need to pay|have to pay|due|overdue|past due|late|unpaid|outstanding|open|owing|pending payment|to (?:be )?pa(?:y|id)|pay(?:ment)?)\b|^(?:what|which) (?:bills|invoices) (?:do|should|must) we (?:need to |have to )?pay\b`,
   "i",
 );
 const overdueWord = /\b(?:overdue|past due|late)\b/i;
@@ -182,7 +184,10 @@ async function supplierBills(
 const customerRanking =
   /^(?!.*\bhow many\b).*(?:\b(?:which|what|who|top|largest|biggest|highest|most|maximum|list|show|rank)\b.*\b(?:customers?|clients?|debtors?)\b.*\b(?:owe|owes|owing|outstanding|receivables?|balances?|dues?|unpaid|debts?)\b|\b(?:top|largest|biggest|highest)\b.*\b(?:receivables?|debtors?)\b.*\b(?:by|per) (?:customer|client)\b|^who owes (?:us|the company)(?: the)? (?:most|more|money)\b|\b(?:customers?|clients?) (?:who|that) owe(?: us)?(?: the)? most\b)/i;
 const supplierRanking =
-  /^(?!.*\bhow many\b).*(?:\b(?:which|what|who|top|largest|biggest|highest|most|maximum|list|show|rank)\b.*\b(?:suppliers?|vendors?|creditors?)\b.*\b(?:owe|owed|owing|outstanding|payables?|balances?|dues?|unpaid)\b|^(?:who|which suppliers?) do we owe(?: the)? (?:most|money)\b)/i;
+  /^(?!.*\bhow many\b).*(?:\b(?:which|what|who|top|largest|biggest|highest|most|maximum|list|show|rank)\b.*\b(?:suppliers?|vendors?|creditors?)\b.*\b(?:owe|owed|owing|outstanding|payables?|balances?|dues?|unpaid)\b|^(?:who|which suppliers?) do we owe(?: the)? (?:most|money)\b|^(?:what|how much) do we owe (?:to )?(?:each|every|all(?: the| our)?|our|the) (?:suppliers?|vendors?)\b|\bpayables? (?:by|per) (?:supplier|vendor)\b)/i;
+/** "How much is payable in total", "total payables". */
+const payableTotal =
+  /^(?:how much|what)\b.*\bpayables?\b.*\b(?:total|all|altogether)\b|^(?:what(?:'s| is) )?(?:the |our )?total (?:accounts )?payables?$|^how much (?:is )?(?:the )?(?:total )?payable$/i;
 
 async function ranking(
   sources: AssistantSources,
@@ -245,13 +250,22 @@ async function ranking(
 // ——— Creating a user (issue 8) ———
 
 const createUser =
-  /^(?:please |kindly |can you |could you |i want to |i need to |help me )?(?:create|add|make|register|invite|set ?up|onboard|open)\b.*\b(?:users?|user accounts?|logins?|system users?)\b(?!.*\b(?:role|permission)s? (?:report|list)\b)|^(?:new|another) users?\b/i;
+  /^(?:please |kindly |can you |could you |i want to |i need to |help me )?(?:create|add|make|register|invite|set ?up|onboard|open)\b.*\b(?:users?|user accounts?|logins?|system users?)\b(?!.*\b(?:role|permission)s? (?:report|list)\b)|^(?:new|another) users?\b|^(?:please |can you |could you )?invite (?:a |an |my |new )*(?:colleague|person|team ?mate|team member|someone|staff member)\b|^(?:how (?:do|can|should) (?:i|we|you)|how to|where (?:do|can) (?:i|we)) (?:create|add|make|register|invite|set ?up) (?:a |an |another )?(?:new )?(?:users?|user accounts?|logins?)\b/i;
+/** Creating or changing a role: an administrator's task too. */
+const createRole =
+  /^(?:please |can you |could you |i want to |i need to |help me |how (?:do|can|should) (?:i|we|you) |how to )?(?:create|add|make|set ?up|new|define) (?:a |an |the |another )?(?:new )?(?:user |security |access |custom )?roles?\b/i;
+export const roleCreationHelp: AssistantAnswer = {
+  status: "help",
+  message:
+    'I can\'t create or change roles from the chat. A role decides what people may see and do, so for security it is set up by an administrator. Open Administration › Roles & permissions to add one. You can ask me "list roles" or "who has the Super Administrator role?" to check the current ones.',
+  links: [{ label: "Administration", module_id: "administration", page_id: "users" }],
+};
 const notAUser = /\b(?:customers?|employees?|suppliers?|vendors?)\b/i;
 
 export const userCreationHelp: AssistantAnswer = {
   status: "help",
   message:
-    'I can\'t create user accounts from the chat. A user account gives someone sign-in access and permissions, so for security it is created by an administrator on the Users page, where the person\'s access level and company roles are set at the same time. Open Administration › Users and choose Add user. You can ask me "how many users are there?" or "who has the Super Administrator role?" to check the current users and roles.',
+    'Say "create a user named …" and I will ask for their email, username and role, then send the request for approval. A user account gives someone sign-in access, so another administrator approves it before they can sign in, and that administrator receives the one-time password. You can also ask me "how many users are there?" or "who has the Super Administrator role?" to check the current users and roles.',
   links: [{ label: "Administration › Users", module_id: "administration", page_id: "users" }],
 };
 
@@ -268,6 +282,8 @@ type Topic = {
   test: RegExp;
   /** The module's own questions whose answers make up the count and the total, count first. */
   parts?: readonly string[];
+  /** Said after them, when the figures don't cover the same records. */
+  note?: string;
   /** A count and total computed in one place. */
   read?: (
     sources: AssistantSources,
@@ -343,6 +359,193 @@ async function manufacturingTotals(sources: AssistantSources, context: BankingAc
   );
 }
 
+// ——— Several kinds of record in one question, each with its count and total ———
+
+type Totals = {
+  count: number;
+  base_currency: string | null;
+  base_total: string | null;
+  amounts: { currency: string; amount: string }[];
+};
+type Part = {
+  label: string;
+  test: RegExp;
+  /** Only when this is also in the question ("receipts" are bank receipts when "bank" is said). */
+  beside?: RegExp;
+  /** Its count and its total, computed together. */
+  totals?: (sources: AssistantSources, context: BankingActorContext, company: string) => Promise<Totals> | undefined;
+  /** Its count only, asked of the module; `untotalled` says why it has no total. */
+  count?: string;
+  untotalled?: string;
+};
+const allOf = (company: string) => ({ company_id: company, group_by: "none" as const, states: [], limit: 1 });
+const bankBeside = /\bbank\b/i;
+const peopleAndThings = "a list of records, so there is no amount to add up";
+const parts: readonly Part[] = [
+  {
+    label: "Bank payments",
+    test: /\bpayments?\b/i,
+    beside: bankBeside,
+    totals: (s, c, company) => s.payments?.assistantTotals?.(c, allOf(company)),
+  },
+  {
+    label: "Bank receipts",
+    test: /(?<!goods )\breceipts?\b/i,
+    beside: bankBeside,
+    totals: (s, c, company) => s.receipts?.assistantTotals?.(c, allOf(company)),
+  },
+  {
+    label: "Bank transfers",
+    test: /(?<!stock )\btransfers?\b/i,
+    beside: bankBeside,
+    totals: (s, c, company) => s.bankTransfers?.assistantTotals?.(c, allOf(company)),
+  },
+  {
+    label: "Sales quotations",
+    test: /\bsales quot(?:ation|e)s?\b|^(?!.*\bpurchase\b).*\bquotations?\b/i,
+    totals: (s, c, company) => s.sales?.assistantDocumentTotals?.(c, { company_id: company, kind: "quotation" }),
+  },
+  {
+    label: "Sales orders",
+    test: /\bsales orders?\b|\bsales (?:invoices|quotations|quotes),? (?:and|&) orders\b/i,
+    totals: (s, c, company) => s.sales?.assistantDocumentTotals?.(c, { company_id: company, kind: "order" }),
+  },
+  {
+    label: "Sales invoices",
+    test: /\b(?:sales|customer) invoices?\b|\bsales orders?,? (?:and|&) invoices?\b/i,
+    totals: (s, c, company) => s.sales?.assistantDocumentTotals?.(c, { company_id: company, kind: "invoice" }),
+  },
+  {
+    label: "Purchase requests",
+    test: /\bpurchase (?:requests?|requisitions?)\b|\bPRs\b/i,
+    totals: (s, c, company) => s.purchases?.assistantTotals?.(c, { ...allOf(company), kind: "request" }),
+  },
+  {
+    label: "Purchase orders",
+    test: /\bpurchase orders?\b|\bPOs\b|\bpurchase requests?,? (?:and|&) orders?\b/i,
+    totals: (s, c, company) => s.purchases?.assistantTotals?.(c, { ...allOf(company), kind: "order" }),
+  },
+  {
+    label: "Supplier bills",
+    test: /\b(?:supplier|vendor|purchase) (?:bills?|invoices?)\b|\bbills\b/i,
+    totals: (s, c, company) => s.purchases?.assistantTotals?.(c, { ...allOf(company), kind: "bill" }),
+  },
+  {
+    label: "Customers",
+    test: /\bcustomers?\b(?! (?:invoice|receipt)s?\b)/i,
+    count: "How many customers are there?",
+    untotalled: peopleAndThings,
+  },
+  {
+    label: "Suppliers",
+    test: /\b(?:suppliers?|vendors?)\b(?! (?:bill|invoice|payment)s?\b)/i,
+    count: "How many suppliers are there?",
+    untotalled: peopleAndThings,
+  },
+  {
+    label: "Employees",
+    test: /\b(?:employees?|staff)\b/i,
+    count: "How many employees are registered?",
+    untotalled: peopleAndThings,
+  },
+  { label: "Products", test: /\bproducts?\b/i, count: "How many products are there?", untotalled: peopleAndThings },
+  { label: "Vehicles", test: /\bvehicles?\b/i, count: "How many vehicles are there?", untotalled: peopleAndThings },
+  { label: "Projects", test: /\bprojects?\b/i, count: "How many projects are there?", untotalled: peopleAndThings },
+  {
+    label: "Warehouses",
+    test: /\bwarehouses?\b/i,
+    count: "How many warehouses are there?",
+    untotalled: peopleAndThings,
+  },
+  {
+    label: "Bank accounts",
+    test: /\bbank accounts?\b/i,
+    count: "How many bank accounts are there?",
+    untotalled: 'add up "bank balances" for that',
+  },
+  { label: "Journals", test: /\bjournals?\b/i, count: "What is the total debit of all journal entries?" },
+  {
+    label: "Manufacturing orders",
+    test: /\b(?:manufacturing|production|work) orders?\b/i,
+    count: "How many manufacturing orders are there and what is the total quantity?",
+  },
+  {
+    label: "Fixed assets",
+    test: /\b(?:fixed )?assets?\b/i,
+    count: "How many fixed assets are there?",
+    untotalled: 'ask "what is the total value of our fixed assets?"',
+  },
+];
+
+/** The kinds of record a question asks to count or total together ("X, Y and Z"), when there are two or more. */
+function partsAsked(question: string): Part[] {
+  const text = question.replace(/\b(?:(?:of|for) )?each(?: (?:of them|one|kind|type))?\b/gi, " ").replace(/\s+/g, " ");
+  if (howTo.test(text) || request.test(text) || namedRecord.test(text) || narrower.test(text)) return [];
+  if (!countCue.test(text) && !totalCue.test(text)) return [];
+  // Joined, not related: "customers with sales orders" is one question about customers.
+  if (!/\band\b|,|&/i.test(text) || /\b(?:with|without|have|has|had|from|placed|ratio|average|versus|vs)\b/i.test(text))
+    return [];
+  // In the order they were asked.
+  return parts
+    .filter((part) => part.test.test(text) && (!part.beside || part.beside.test(text)))
+    .sort((a, b) => (text.match(a.test)?.index ?? 0) - (text.match(b.test)?.index ?? 0));
+}
+
+async function countsAndTotals(
+  sources: AssistantSources,
+  context: BankingActorContext,
+  company: string,
+  asked: Part[],
+  ask: AskAgain,
+): Promise<AssistantAnswer> {
+  const sentences: string[] = [];
+  const rows: string[][] = [];
+  for (const part of asked) {
+    const noun = part.label.toLowerCase();
+    try {
+      if (part.totals) {
+        const found = await part.totals(sources, context, company);
+        if (!found) {
+          sentences.push(`I can't count ${noun} here.`);
+          rows.push([part.label, "Not available", "Not available"]);
+          continue;
+        }
+        const total = found.count
+          ? list(
+              found.base_total !== null && found.base_currency
+                ? [formatAmount(found.base_total, found.base_currency)]
+                : found.amounts.map((row) => formatAmount(row.amount, row.currency)),
+            )
+          : "nothing yet";
+        sentences.push(`${part.label}: ${grouped(found.count)}, totalling ${total}.`);
+        rows.push([part.label, grouped(found.count), capital(total)]);
+        continue;
+      }
+      const reply = await ask(part.count!);
+      if (reply.status !== "answered" || !reply.summary) {
+        sentences.push(`I can't count ${noun} for you here.`);
+        rows.push([part.label, "Not available", "Not available"]);
+        continue;
+      }
+      const count = reply.summary.match(/(?<![\w.-])\d[\d,]*(?![\w-]|\.\d)/)?.[0];
+      sentences.push(
+        `${part.label}: ${part.untotalled ? `${count ?? reply.summary}${count ? `. No total: ${part.untotalled}` : ""}.`.replace(/\.\.$/, ".") : reply.summary}`,
+      );
+      rows.push([part.label, count ?? "—", part.untotalled ? "Not applicable" : "See above"]);
+    } catch (error) {
+      // One part a user may not read doesn't hide the others.
+      const status =
+        (error as { status?: unknown; statusCode?: unknown }).status ?? (error as { statusCode?: unknown }).statusCode;
+      if (status !== 403) throw error;
+      sentences.push(`${part.label}: you don't have permission to read these.`);
+      rows.push([part.label, "No permission", "No permission"]);
+    }
+  }
+  return answered(`${sentences.join("\n")}\nThese cover every record in this company, in every status.`, {
+    table: { caption: "Counts and totals", columns: ["Record", "Count", "Total"], rows },
+  });
+}
+
 const topics: readonly Topic[] = [
   {
     name: "administration",
@@ -358,7 +561,8 @@ const topics: readonly Topic[] = [
   {
     name: "assets",
     test: /\b(?:fixed )?assets?\b/i,
-    parts: ["How many fixed assets are there?", "What is the total value of our fixed assets?"],
+    parts: ["What is the total value of our fixed assets?", "How many fixed assets are there?"],
+    note: "That count includes assets not in service yet and those already returned, sold or scrapped; the value covers only the ones in service.",
   },
   { name: "budget", test: /\bbudgets?\b/i, parts: ["List all budgets"] },
   {
@@ -370,6 +574,25 @@ const topics: readonly Topic[] = [
     name: "purchases",
     test: /\bpurchase orders?\b|\bPOs\b/i,
     parts: ["How many purchase orders are there?", "What is the total value of purchase orders?"],
+  },
+  {
+    name: "sales-invoices",
+    test: /\b(?:sales|customer) invoices?\b/i,
+    parts: ["How many sales invoices are there?", "What is the total value of sales invoices?"],
+    note: "The total covers posted invoices less credit notes, so drafts in the invoice list are not in it.",
+  },
+  {
+    name: "sales-orders",
+    test: /\bsales orders?\b/i,
+    read: async (sources, context, company) => {
+      const found = await sources.sales?.assistantDocumentTotals?.(context, { company_id: company, kind: "order" });
+      return (
+        found &&
+        answered(
+          `${plural(found.count, "sales order")} in this company, drafts included, totalling ${list(found.amounts.map((row) => formatAmount(row.amount, row.currency)))}. For what has been invoiced, ask "total sales this year".`,
+        )
+      );
+    },
   },
   {
     name: "fleet",
@@ -388,7 +611,17 @@ const topics: readonly Topic[] = [
 const hrSummary =
   /\b(?:hr|human resources?|workforce) (?:summary|overview|figures|metrics)\b|\b(?:summary|overview|summari[sz]e)(?: of| for)?(?: the| our)? (?:hr|human resources?|workforce)\b/i;
 
-function totalsTopic(text: string): Topic | undefined {
+function totalsTopic(asked: string): Topic | undefined {
+  // Payroll is always a month's: "employees and payroll this month" is the current headcount and run.
+  const text = /\b(?:payroll|salar(?:y|ies))\b/i.test(asked)
+    ? asked.replace(/\b(?:for |of |in )?(?:this|the current) month(?:'s)?\b/i, "").trim()
+    : asked;
+  // Payroll alone is answered by HR's own payroll answer, without a list of employees.
+  if (
+    /\b(?:payroll|salar(?:y|ies))\b/i.test(text) &&
+    !/\b(?:employees?|staff|headcount|workforce|people)\b/i.test(text)
+  )
+    return undefined;
   if (howTo.test(text) || request.test(text) || namedRecord.test(text) || narrower.test(text)) return undefined;
   if (hrSummary.test(text)) return topics.find((topic) => topic.name === "hr");
   const counted = countCue.test(text);
@@ -425,20 +658,95 @@ export async function answerSummaryQuestion(
   const text = normal(question);
   if (!text) return undefined;
   if (isGreeting(text)) return { status: "help", message: capabilitiesMessage, links: [] };
-  if (createUser.test(text) && !notAUser.test(text)) return userCreationHelp;
+  if (/^(?:thanks|thank you|thank you (?:so|very) much|thanks a lot|ok thanks|great,? thanks)$/i.test(text))
+    return { status: "help", message: "You're welcome. Ask me anything else about Nexora.", links: [] };
+  if (createRole.test(text)) return roleCreationHelp;
+  // "Create a user named X" is collected in the chat (R10); how to add one is still explained.
+  if (createUser.test(text) && !notAUser.test(text) && (howTo.test(text) || !matchActionRequest(text)))
+    return userCreationHelp;
+  const record = await answerRecordDetails(sources, context, company, text);
+  if (record) return record;
   if (howTo.test(text)) return undefined;
+  // "Show customer CUS-309 Acme Ltd with its email address": the record, whose details include that.
+  const shown = text.match(
+    /^((?:please |can you |could you )?(?:show|display|view|find|get|open|look up|give me)(?: me)? .+?),? (?:with|including|along with) (?:(?:its|their|his|her|the|all|full|complete|every|of|contact|email|e-mail|mail|phone|telephone|mobile|address|addresses|number|numbers|status|name|details?|information|info|and|prices?|sale|cost|salary|value|amount|total|supplier|customer|notes)[ ,]*)+$/i,
+  );
+  if (shown) {
+    const code = shown[1]!.match(/^(.*?\b[A-Z]{2,6}-\d{2,}(?:-\d+)*)\b/)?.[1];
+    return ask(code ?? shown[1]!);
+  }
   if (!request.test(text) && !namedRecord.test(text)) {
+    // "Total inventory and how many items are out of stock": both, neither dropped.
+    if (
+      outOfStock.test(text) &&
+      /\b(?:total (?:inventory|stock)|(?:inventory|stock) (?:value|worth|total))\b/i.test(text)
+    ) {
+      const value = await ask("What is the total inventory value?");
+      const out = await stockList(sources, context, company, true);
+      const both = merge(out ? [value, out] : [value]);
+      // The records shown are the ones asked about: what is out of stock.
+      return both?.status === "answered" && out?.status === "answered"
+        ? { ...both, evidence: out.evidence, has_more: out.has_more }
+        : both;
+    }
+    if (
+      /\bbank accounts?\b/i.test(text) &&
+      /\bbalances?\b/i.test(text) &&
+      /\b(?:all|list|total|each|every)\b/i.test(text)
+    )
+      return ask("balances of all our bank accounts");
     if (outOfStock.test(text) && stockSubject.test(text)) return stockList(sources, context, company, true);
     if (belowLevel.test(text) && !/\bhow many\b/i.test(text)) return stockList(sources, context, company, false);
     if (billQuestion.test(text) && !/\b(?:ageing|aging|how much do we owe|total)\b/i.test(text))
       return supplierBills(sources, context, company, text);
+    if (payableTotal.test(text)) return supplierBills(sources, context, company, "unpaid supplier bills");
     if (customerRanking.test(text)) return ranking(sources, context, company, "receivable");
     if (supplierRanking.test(text)) return ranking(sources, context, company, "payable");
   }
+  const asked = partsAsked(text);
+  if (asked.length > 1) return countsAndTotals(sources, context, company, asked, ask);
   const topic = totalsTopic(text);
   if (!topic) return undefined;
   if (topic.read) return topic.read(sources, context, company);
   const parts: AssistantAnswer[] = [];
   for (const part of topic.parts ?? []) parts.push(await ask(part));
-  return merge(parts);
+  const merged = merge(parts);
+  return merged?.status === "answered" &&
+    topic.note &&
+    parts.filter((part) => part.status === "answered").length === topic.parts?.length
+    ? { ...merged, summary: `${merged.summary} ${topic.note}` }
+    : merged;
+}
+
+/**
+ * "1) How many customers? 2) What is the bank balance? 3) …": several numbered questions in one message,
+ * each answered in turn. Undefined unless there are two to six of them.
+ */
+export function numberedQuestions(question: string): string[] | undefined {
+  const parts = question
+    .split(/(?:^|\s)\(?\d{1,2}[).]\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const marks = question.match(/(?:^|\s)\(?\d{1,2}[).]\s+/g)?.length ?? 0;
+  if (marks < 2 || marks > 6) return undefined;
+  // Words before the first number ("Answer these:") are an introduction.
+  return parts.slice(-marks);
+}
+
+/** The numbered answers as one, under their own numbers. */
+export function numberedAnswers(answers: AssistantAnswer[]): AssistantAnswer {
+  const shown = answers.map((answer, index) => {
+    const text =
+      answer.status === "answered"
+        ? (answer.summary ??
+          answer.evidence
+            .map((row) => row.label + ": " + row.detail)
+            .slice(0, 5)
+            .join("; "))
+        : "message" in answer
+          ? answer.message
+          : "Please ask this one on its own.";
+    return `${index + 1}. ${text}`;
+  });
+  return answered(shown.join("\n\n"));
 }

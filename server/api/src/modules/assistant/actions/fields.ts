@@ -265,6 +265,13 @@ export interface ActionSources {
   /** A6: the company's fiscal years and their periods, soft-closed, locked or reopened. */
   calendars?: Pick<Dependency<"fiscalCalendarRepository">, "list" | "detail"> | undefined;
   periods?: Dependency<"financePeriodRepository"> | undefined;
+  /** A new user's governed request (report of 2026-12-11, R10): raised here, approved by another administrator. */
+  security?:
+    | Pick<
+        Dependency<"securityRepository">,
+        "listUserOptions" | "createUserRequest" | "actOnUserRequest" | "assistantUserRequests"
+      >
+    | undefined;
   /** Phase B: bank transfers (U4) and revaluations (U5), through their own banking repositories. */
   transfers?:
     | Pick<
@@ -337,6 +344,8 @@ export interface ActionField {
   parse(text: string, action: ActionContext, scope: FieldScope): Promise<Parsed>;
   /** Answers offered as buttons. */
   choices?(action: ActionContext, scope: FieldScope): Promise<FieldChoice[]>;
+  /** Quick mode: the usual answer to a required question, shown on the summary as filled in. */
+  usual?(action: ActionContext, scope: FieldScope): Promise<string | undefined>;
   /** Asked only when this holds (for example, a customer only for a customer receipt). */
   applies?(scope: FieldScope): boolean;
   /** How a skipped answer reads in the summary, such as "Automatic" for a code the server allocates. */
@@ -441,6 +450,11 @@ export interface ActionDefinition {
    * (each production movement has its own quantity and date): every question is asked.
    */
   fresh?: boolean;
+  /**
+   * A new record's questions that confirming it later needs answered: asked when the request itself
+   * said "and confirm it", though quick mode would leave them empty.
+   */
+  toConfirm?: readonly string[];
   /**
    * Said with the first question, without stopping the request: something a later step will
    * need that is missing now (for example, no salary structure yet when an employee is added).
@@ -738,8 +752,8 @@ export function amountField(
     async parse(text) {
       const cleaned = text
         .trim()
-        .replace(/^[a-z]{3}\s*/i, "")
-        .replace(/(?<=\d),(?=\d{3}\b)/g, "");
+        .replace(/^(?:[a-z]{3}|rs\.?)\s*/i, "")
+        .replace(/(?<=\d),(?=\d{2,3}(?:\D|$))/g, "");
       const parsed = schema.safeParse(cleaned);
       if (!parsed.success || !/^\d+(?:\.\d+)?$/.test(cleaned))
         return { error: "Enter an amount such as 5000 or 1,250.50." };

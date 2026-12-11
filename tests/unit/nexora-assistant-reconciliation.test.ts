@@ -672,6 +672,7 @@ describe("bank accounts (Phase B)", () => {
     expect(definition.private).toBe(true);
     action(await startAction(runtime, definition, { fields: { account_name: "Meezan Savings" } }));
     const summary = await answer(runtime, store, definition.id, [
+      "1100",
       "Deposit",
       "Meezan Bank",
       "skip",
@@ -679,10 +680,10 @@ describe("bank accounts (Phase B)", () => {
       "skip",
       "skip",
       "PKR",
-      "1100",
+      "skip",
       "skip",
     ]);
-    expect(summary.state).toBe("awaiting_confirmation");
+    expect(summary.state, JSON.stringify(summary)).toBe("awaiting_confirmation");
     expect(summary.prompt).toMatch(/saved as a draft/);
     const done = await confirmAction(runtime, definition, summary.id, summary.version);
     expect(done.state).toBe("completed");

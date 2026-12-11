@@ -96,8 +96,8 @@ import { answerDashboardQuestion, isDashboardQuestion } from "./dashboard-questi
 import { matchCustomerReceiptRequest } from "./actions/customer-receipts.js";
 import { matchSubledgerOperationRequest } from "./actions/subledger-operations.js";
 import { answerOperationQuestion, isOperationQuestion } from "./operation-questions.js";
-import { answerSummaryQuestion } from "./summary-questions.js";
-import { dashboardSampleNote } from "./live-figures.js";
+import { answerSummaryQuestion, numberedAnswers, numberedQuestions } from "./summary-questions.js";
+import { dashboardDifference, dashboardSampleNote, grouped } from "./live-figures.js";
 export type { AssistantSources } from "./records.js";
 
 const unavailable: AssistantAnswer = { status: "unavailable", message: assistantUnavailableMessage };
@@ -313,6 +313,39 @@ function newestFirst(question: string) {
   return `List ${match[2]!.replace(/^(?:the|our|my) /i, "")}`;
 }
 
+/** "the 5 most recent …": how many were asked for. */
+const newestCount = (question: string) => {
+  const count =
+    /\b(?:most recent|latest|newest|recent|last) (\d{1,2})\b|\b(\d{1,2}) (?:most recent|latest|newest|last)\b/i.exec(
+      question,
+    );
+  return count ? Number(count[1] ?? count[2]) : undefined;
+};
+function newestOnly(answer: AssistantAnswer, count: number | undefined, noun: string): AssistantAnswer {
+  if (answer.status !== "answered" || !count || answer.evidence.length <= count) return answer;
+  return {
+    ...answer,
+    evidence: answer.evidence.slice(0, count),
+    has_more: true,
+    summary: `The ${count} most recent ${noun}, newest first.${answer.summary ? ` ${answer.summary.replace(/ Showing the first .*$/, "")}` : ""}`,
+  };
+}
+
+/** "Overview of the CEO dashboard", "why does the dashboard show a different cash balance" (issue 2). */
+async function dashboardAnswer(
+  sources: AssistantSources,
+  context: BankingActorContext,
+  company: string,
+  question: string,
+): Promise<AssistantAnswer | undefined> {
+  if (
+    /\bdashboards?\b/i.test(question) &&
+    /^why\b|\b(?:differ(?:s|ent|ence)?|mismatch|(?:doesn't|don't|not) match)\b/i.test(question.trim())
+  )
+    return { status: "help", message: dashboardDifference, links: [] };
+  return isDashboardQuestion(question) ? answerDashboardQuestion(sources, context, company, question) : undefined;
+}
+
 async function answerQuestion(
   sources: AssistantSources,
   context: BankingActorContext,
@@ -347,6 +380,20 @@ async function answerQuestion(
           message: `I can make ${/^[aeiou]/i.test(derived.definition.noun) ? "an" : "a"} ${derived.definition.noun} from ${derived.request.fields?.source ?? "it"} from a saved conversation, for a user who is not impersonating.`,
           links: [],
         };
+  if (!composing) {
+    // Several numbered questions in one message: each answered in turn (nothing is ever started by one).
+    const parts = numberedQuestions(input.question);
+    if (parts && !parts.some((part) => matchActionRequest(part) ?? matchStepRequest(part))) {
+      const reading: AssistantSources = { ...sources, actions: undefined };
+      const answers: AssistantAnswer[] = [];
+      for (const part of parts)
+        answers.push(await answerQuestion(reading, context, { company_id: input.company_id, question: part }, false));
+      return numberedAnswers(answers);
+    }
+  }
+  // A dashboard named with a request for its figures or why they differ (issue 2), before "isn't available yet".
+  const dashboardAsked = await dashboardAnswer(sources, context, input.company_id, input.question);
+  if (dashboardAsked) return dashboardAsked;
   const move = matchMoveRequest(input.question);
   if (move) return { status: "help", message: move.message, links: [] };
   // A step on an existing record ("approve BP-2026-00000012") starts that step, or says
@@ -487,7 +534,11 @@ async function answerQuestion(
   const newest = newestFirst(input.question);
   const latest = newest ? parseAssistantQuestion(newest, prior) : null;
   if (newest && latest?.kind === "directory")
-    return executeIntent(sources, context, { ...input, question: newest }, latest);
+    return newestOnly(
+      await executeIntent(sources, context, { ...input, question: newest }, latest),
+      newestCount(input.question),
+      latest.noun,
+    );
   // "And its status?" right after a list: several records were shown, so "it" names
   // none of them. Ask which one instead of guessing.
   if (prior.length && !input.prior_record && asksAboutOneRecord(input.question))
@@ -728,7 +779,11 @@ async function executeIntent(
             ? `There are no ${subject} ${scope}.`
             : total === undefined
               ? `Showing the first ${directory.records.length} ${subject} ${scope}${sorted}.`
-              : `${total} ${noun} ${scope}${sorted}.`);
+              : `${total} ${noun} ${scope}${sorted}.${
+                  intent.action === "list" && directory.hasMore && directory.records.length < total
+                    ? ` Showing the first ${directory.records.length}; open ${intent.noun} in Nexora to see all ${grouped(total)}, or narrow the list.`
+                    : ""
+                }`);
         return answer(
           directory.records.flatMap((row) => evidence(intent.source, row, row.detail)),
           directory.hasMore,
@@ -821,6 +876,11 @@ async function executeIntent(
         return answer(
           directory?.items.flatMap((record) => evidence("purchase-order", record, status(record.state))) ?? [],
           Boolean(directory?.next_cursor),
+          directory?.items.length
+            ? directory.next_cursor
+              ? `The first ${directory.items.length} purchase orders waiting for approval; open Purchases › Purchase orders to see them all.`
+              : `${directory.items.length} purchase ${directory.items.length === 1 ? "order is" : "orders are"} waiting for approval.`
+            : undefined,
         );
       }
       case "overdue-invoices": {

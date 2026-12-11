@@ -613,12 +613,17 @@ function listAnswer(book: Book, context: BankingActorContext, asked: Extract<Ask
       )}.`,
     );
   }
+  // Plans nobody has budgeted yet are listed too, so the table shows every plan the summary counts.
+  const bare =
+    !states && !asked.year && !asked.versionKind
+      ? book.directory.plans.filter((plan) => !book.versionsOf(plan).length)
+      : [];
   const what = states
     ? states === "submitted"
       ? `${plural(versions.length, "budget version")} ${versions.length === 1 ? "is" : "are"} waiting for ${asked.mine ? "your " : ""}approval${scope}`
       : `${plural(versions.length, `${states} budget version`)}${scope}`
     : !asked.year && !asked.versionKind
-      ? `${plural(book.directory.plans.length, "budget plan")} with ${plural(versions.length, "version")}`
+      ? `${plural(book.directory.plans.length, "budget plan")} and ${plural(versions.length, "version")}${bare.length ? ` (${list(bare.map((plan) => plan.code))} ${bare.length === 1 ? "has" : "have"} no version yet, so no amount)` : ""}`
       : `${plural(versions.length, asked.versionKind ? `${asked.versionKind} version` : "budget version")}${scope}`;
   const rows = [...versions].sort((a, b) => a.plan_code.localeCompare(b.plan_code) || b.number - a.number);
   const lines = rows.slice(0, 50).map((version) => {
@@ -664,7 +669,13 @@ function listAnswer(book: Book, context: BankingActorContext, asked: Extract<Ask
       table: {
         caption: `Budget versions (${book.currency})`,
         columns: ["Plan", "Year", "Version", "State", "Total", ...(states === "submitted" ? ["Reviewer"] : [])],
-        rows: lines,
+        rows: [
+          ...lines,
+          ...bare.slice(0, Math.max(0, 50 - lines.length)).map((plan) => {
+            const calendarOf = book.calendar(plan.fiscal_calendar_id);
+            return [`${plan.code} ${plan.name}`, calendarOf ? yearLabel(calendarOf) : "—", "No version yet", "—", "—"];
+          }),
+        ],
       },
       has_more: rows.length > 50 || book.directory.total > book.directory.versions.length,
     },
