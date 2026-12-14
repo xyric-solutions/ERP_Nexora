@@ -20,6 +20,7 @@ export const purchaseSteps = [
     label: "Multi-vendor Payment",
     source: ["bill"],
   },
+  { kind: "return", page: "purchase-returns", form: "add-purchase-return", label: "Purchase Return", source: ["bill"] },
 ] as const satisfies readonly {
   kind: PurchaseKind;
   page: string;
@@ -30,6 +31,9 @@ export const purchaseSteps = [
 export const purchaseStep = (page: string) =>
   purchaseSteps.find((step) => step.page === page || step.form === page) ?? purchaseSteps[0];
 export const nextPurchaseStep = (kind: PurchaseKind) =>
-  purchaseSteps[purchaseSteps.findIndex((step) => step.kind === kind) + 1];
+  // Payments and returns end the flow.
+  kind === "multi_payment" || kind === "return"
+    ? undefined
+    : purchaseSteps[purchaseSteps.findIndex((step) => step.kind === kind) + 1];
 export const purchaseSelectClass =
   "h-10 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";

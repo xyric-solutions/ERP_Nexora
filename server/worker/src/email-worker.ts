@@ -13,7 +13,7 @@ const schema = await pool.query<{ ready: boolean }>(
   `select
  to_regprocedure('public.claim_credential_email(uuid,integer)') is not null
  and (not $1::boolean or (
-  exists(select 1 from nexora_schema_migration where module_name='runtime' and version=3)
+  exists(select 1 from nexora_schema_migration where module_name='runtime' and version=3 and name='password_recovery_email')
   and exists(select 1 from nexora_schema_migration where module_name='security' and version=34)
  )) as ready`,
   [process.env.PASSWORD_RECOVERY_ENABLED === "true"],

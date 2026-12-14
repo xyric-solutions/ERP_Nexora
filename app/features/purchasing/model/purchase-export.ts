@@ -89,7 +89,7 @@ export function purchaseExportRows(records: readonly PurchaseDocument[]) {
       const totals = paymentTotals(entry, allocated);
       rows.push([
         record.code,
-        record.document_date,
+        entry.payment_date ?? record.document_date,
         entry.supplier_name ?? record.supplier_name ?? "",
         record.state,
         record.currency,
@@ -103,7 +103,7 @@ export function purchaseExportRows(records: readonly PurchaseDocument[]) {
         "",
         "",
         "",
-        record.payment_details?.bank_account_name ?? "",
+        entry.bank_account_name ?? record.payment_details?.bank_account_name ?? "",
         entry.mode,
         entry.reference,
         entry.amount,

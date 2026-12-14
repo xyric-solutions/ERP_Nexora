@@ -64,9 +64,11 @@ import {
   money,
   paymentTotals,
   convertMinor,
+  decimal,
   decimalText,
   type ProcurementOptions,
   type PurchasePaymentDetails,
+  type PurchasePaymentEntry,
 } from "@nexora/contracts";
 
 export type ProcurementContext = ReferenceMasterContext;
@@ -121,6 +123,7 @@ const prefixes: Record<PurchaseKind, string> = {
   order: "PO",
   receipt: "GRN",
   bill: "BILL",
+  return: "PRT",
   payment: "PAY",
   multi_payment: "MVP",
 };
@@ -130,7 +133,7 @@ const documentProjection = `d.id,d.company_id,d.kind,d.code,d.supplier_id,d.appr
  d.currency,d.reference,d.notes,d.lines,d.discount_amount::text,d.additional_charges,d.allocations,d.payment_details,d.total_amount::text,d.state,d.row_version as version,
  d.created_by,d.updated_by,d.created_at::text,d.updated_at::text,s.name as supplier_name,source.code as source_code,
  ${purchaseReservationSql()}::numeric(20,2)::text as reserved_amount,
- coalesce((select sum(e.foreign_delta) from finance_subledger_item i join finance_subledger_item_event e on e.tenant_id=i.tenant_id and e.company_id=i.company_id and e.item_id=i.id where i.tenant_id=d.tenant_id and i.company_id=d.company_id and i.source_document_id=d.id and i.side='payable'),d.total_amount)::text as outstanding_amount,
+ coalesce((select abs(sum(e.foreign_delta)) from finance_subledger_item i join finance_subledger_item_event e on e.tenant_id=i.tenant_id and e.company_id=i.company_id and e.item_id=i.id where i.tenant_id=d.tenant_id and i.company_id=d.company_id and i.source_document_id=d.id and i.side='payable'),d.total_amount)::text as outstanding_amount,
  financial.id as finance_operation_id,financial.state as finance_state,financial.journal_id as finance_journal_id`;
 const documentJoins = `from procurement_document d left join procurement_supplier s on s.tenant_id=d.tenant_id and s.company_id=d.company_id and s.id=d.supplier_id
  left join security_user_account approver on approver.tenant_id=d.tenant_id and approver.id=d.approver_id
@@ -338,6 +341,22 @@ export class SourceProcurementRepository {
           )
         ).rows,
         bank_accounts: banks.rows,
+        // Per-supplier payment withholding choices; save and posting re-resolve the effective revision.
+        withholding_taxes: (
+          await client.query<{ id: string; code: string; name: string; rate: string; currency: string | null }>(
+            `select d.id,d.code,r.name,r.rate::text as rate,g.currency
+             from finance_tax_definition d
+             join lateral (select * from finance_tax_revision v where v.tenant_id=d.tenant_id and v.company_id=d.company_id
+               and v.definition_id=d.id and v.effective_date<=current_date order by v.effective_date desc,v.revision desc limit 1) r on true
+             join finance_tax_mapping_rule m on m.tenant_id=r.tenant_id and m.company_id=r.company_id and m.definition_id=r.definition_id and m.revision=r.revision
+             join account a on a.tenant_id=m.tenant_id and a.company_id=m.company_id and a.id=m.account_id
+             left join finance_general_nominal g on g.tenant_id=a.tenant_id and g.company_id=a.company_id and g.nominal_id=a.id
+             where d.tenant_id=$1 and d.company_id=$2 and d.status='active' and m.module='purchases' and m.treatment='withholding'
+               and m.trigger='settlement' and a.status='active' and a.type='liability' and not a.is_header
+             order by d.code,d.id limit 200`,
+            [context.tenantId, company],
+          )
+        ).rows,
         can_self_approve: canSelfApprove,
         execution_mode: "finance_linked" as const,
       };
@@ -469,6 +488,13 @@ export class SourceProcurementRepository {
       const approver = await this.requestApprover(client, context.tenantId, company, id);
       return purchaseDocumentSchema.parse({
         ...record,
+        ...(record.kind === "bill"
+          ? {
+              source_consumption: {
+                return: await this.sourceAdjustmentDocuments(client, context.tenantId, company, id, "return", null),
+              },
+            }
+          : {}),
         ...(record.kind === "order"
           ? {
               source_consumption: {
@@ -897,6 +923,15 @@ export class SourceProcurementRepository {
             }
           }
         }
+        let taxDate = parsed.bill_date ?? parsed.document_date;
+        if (parsed.kind === "return") {
+          const source = await this.returnBill(client, context.tenantId, parsed);
+          taxDate = source.bill_date ?? source.document_date;
+          const returned = await this.returnTerms(client, context.tenantId, source, lines, id);
+          lines.splice(0, lines.length, ...returned.lines);
+          parsed.discount_amount = returned.discount_amount;
+          parsed.additional_charges = [];
+        }
         let breakdown: ReturnType<typeof purchaseTotals>;
         try {
           breakdown = purchaseTotals(lines, parsed);
@@ -940,7 +975,7 @@ export class SourceProcurementRepository {
               tenant: context.tenantId,
               company: parsed.company_id,
               definition: line.tax_definition_id,
-              date: parsed.bill_date ?? parsed.document_date,
+              date: taxDate,
               module: line.asset_category_id ? ["purchases", "fixed_assets"] : "purchases",
               trigger: "recognition",
               currency: parsed.currency,
@@ -1104,6 +1139,48 @@ export class SourceProcurementRepository {
       },
     );
   }
+  /** A return reverses one approved bill of the same supplier, never a fixed asset or a later charge. */
+  private async returnBill(
+    client: PoolClient,
+    tenant: string,
+    terms: Pick<SavePurchaseRequest, "company_id" | "source_id" | "supplier_id" | "document_date">,
+  ) {
+    if (!terms.supplier_id) fail("Select the vendor.");
+    if (!terms.source_id) fail("Select the purchase bill of the products you are returning.");
+    const bill = await this.load(client, tenant, terms.company_id, terms.source_id);
+    if (bill.state !== "approved" || bill.kind !== "bill" || bill.supplier_id !== terms.supplier_id)
+      fail("Select an approved purchase bill of this vendor.", "PURCHASE_SOURCE_INELIGIBLE");
+    if (terms.document_date < (bill.bill_date ?? bill.document_date))
+      fail("The return date cannot be before the bill date.", "PURCHASE_RETURN_DATE_INVALID");
+    return bill;
+  }
+  /** The bill owns price, tax, nominal and discount; the return only chooses products and quantities. */
+  private async returnTerms<T extends SavePurchaseRequest["lines"][number]>(
+    client: PoolClient,
+    tenant: string,
+    bill: PurchaseDocument,
+    lines: readonly T[],
+    id: string | null,
+  ) {
+    const used = await this.sourceAdjustmentDocuments(client, tenant, bill.company_id, bill.id, "return", id);
+    try {
+      const { lines: inherited, discount_amount } = inheritPurchaseAdjustments(
+        { ...bill, additional_charges: [] },
+        lines,
+        used,
+      );
+      return { lines: inherited, discount_amount };
+    } catch (error) {
+      return fail(
+        error instanceof RangeError && error.message.includes("remaining quantity")
+          ? "The quantity is more than the billed quantity not yet returned."
+          : error instanceof Error
+            ? error.message
+            : "Refresh the purchase bill lines.",
+        "PURCHASE_QUANTITY_EXCEEDED",
+      );
+    }
+  }
   private async sourceAdjustmentDocuments(
     client: PoolClient,
     tenant: string,
@@ -1140,10 +1217,10 @@ export class SourceProcurementRepository {
     checkAssetCreationAuthority = true,
   ): Promise<string> {
     if (
-      !["receipt", "bill"].includes(terms.kind) &&
+      !["receipt", "bill", "return"].includes(terms.kind) &&
       terms.lines.some((line) => line.allocated_discount_amount !== undefined)
     )
-      fail("Allocated purchase discounts belong to source-matched receipts and bills.");
+      fail("Allocated purchase discounts belong to source-matched receipts, bills and returns.");
     if (
       ["payment", "multi_payment"].includes(terms.kind) &&
       (scaled(terms.discount_amount ?? "0", 2) !== 0n || terms.additional_charges?.length)
@@ -1190,6 +1267,29 @@ export class SourceProcurementRepository {
     if (terms.payment_details) fail("Payment details belong to payment instructions.");
     if (terms.allocations.length) fail("Bill allocations belong to Payment forms.");
     if (!terms.lines.length) fail("Enter at least one product or service line.");
+    let taxDate = terms.bill_date ?? terms.document_date;
+    if (terms.kind === "return") {
+      const bill = await this.returnBill(client, tenant, terms);
+      taxDate = bill.bill_date ?? bill.document_date;
+      if (terms.due_date) fail("A Purchase Return has no due date.");
+      if (terms.additional_charges?.length) fail("Additional charges are not returned with products.");
+      if (terms.lines.some((line) => line.asset_category_id || line.create_fixed_asset || line.asset_registration))
+        fail("Return fixed assets through Asset Returns.", "PURCHASE_RETURN_ASSET");
+      const expected = await this.returnTerms(client, tenant, bill, terms.lines, id);
+      if (
+        scaled(expected.discount_amount, 2) !== scaled(terms.discount_amount ?? "0", 2) ||
+        expected.lines.some(
+          (line, index) =>
+            scaled(line.discount_amount, 2) !== scaled(terms.lines[index]!.discount_amount ?? "0", 2) ||
+            scaled(line.allocated_discount_amount, 2) !==
+              scaled(terms.lines[index]!.allocated_discount_amount ?? "0", 2),
+        )
+      )
+        fail(
+          "Another return of this bill changed the discount share. Save a refreshed draft before approval.",
+          "PURCHASE_ADJUSTMENT_MISMATCH",
+        );
+    }
     let breakdown: ReturnType<typeof purchaseTotals>;
     try {
       breakdown = purchaseTotals(terms.lines, terms);
@@ -1355,7 +1455,7 @@ export class SourceProcurementRepository {
           tenant,
           company: terms.company_id,
           definition: line.tax_definition_id,
-          date: terms.bill_date ?? terms.document_date,
+          date: taxDate,
           module: line.asset_category_id ? ["purchases", "fixed_assets"] : "purchases",
           trigger: "recognition",
           currency: terms.currency,
@@ -1377,7 +1477,7 @@ export class SourceProcurementRepository {
     }
     if (new Set(terms.lines.map((line) => line.id)).size !== terms.lines.length)
       fail("Each document line needs a unique identity.");
-    if (["order", "receipt", "bill"].includes(terms.kind) && !terms.supplier_id) fail("Select the supplier.");
+    if (["order", "receipt", "bill", "return"].includes(terms.kind) && !terms.supplier_id) fail("Select the supplier.");
     if (terms.kind === "bill" && !terms.reference) fail("Enter the supplier invoice reference.");
     if (terms.kind === "bill") {
       const duplicate = await client.query(
@@ -1397,6 +1497,7 @@ export class SourceProcurementRepository {
         order: ["rfq", "request"],
         receipt: ["order"],
         bill: ["order"],
+        return: ["bill"],
       };
       if (source.state !== "approved" || !allowed[terms.kind]?.includes(source.kind))
         fail(
@@ -1463,7 +1564,11 @@ export class SourceProcurementRepository {
       if (source.kind === "rfq" && terms.supplier_id && !source.invited_supplier_ids.includes(terms.supplier_id))
         fail("Select a supplier invited to this Request for Quotation.");
       if (new Set(terms.lines.map((line) => line.source_line_id)).size !== terms.lines.length)
-        fail("Select each source line once; use separate receipts for partial deliveries.");
+        fail(
+          terms.kind === "return"
+            ? "Add each bill product once."
+            : "Select each source line once; use separate receipts for partial deliveries.",
+        );
       const consumed = new Map<string, bigint>();
       if (committing) {
         const quantities = await client.query<{ kind: string; source_line_id: string; quantity: string }>(
@@ -1497,6 +1602,19 @@ export class SourceProcurementRepository {
           if (sourceLine.budget_period_id) line.budget_period_id = sourceLine.budget_period_id;
           if (sourceLine.nominal_account_id && line.nominal_account_id !== sourceLine.nominal_account_id)
             fail("Receipt and bill nominals must match the approved source mapping.", "PURCHASE_ACCOUNT_MISMATCH");
+        }
+        if (terms.kind === "return") {
+          if (sourceLine.asset_category_id) fail("Return fixed assets through Asset Returns.", "PURCHASE_RETURN_ASSET");
+          if (
+            scaled(line.unit_price, 2) !== scaled(sourceLine.unit_price, 2) ||
+            scaled(line.tax_percent, 2) !== scaled(sourceLine.tax_percent, 2) ||
+            (line.tax_definition_id ?? null) !== (sourceLine.tax_definition_id ?? null)
+          )
+            fail("Return prices and tax must match the purchase bill.", "PURCHASE_PRICE_MISMATCH");
+          for (const field of ["dimensions", "budget_period_id", "nominal_account_id"] as const) delete line[field];
+          if (sourceLine.dimensions) line.dimensions = sourceLine.dimensions;
+          if (sourceLine.budget_period_id) line.budget_period_id = sourceLine.budget_period_id;
+          if (sourceLine.nominal_account_id) line.nominal_account_id = sourceLine.nominal_account_id;
         }
         if (sourceLine.unit_snapshot) {
           const converted = convertUnitQuantity(
@@ -1567,8 +1685,8 @@ export class SourceProcurementRepository {
       ...terms.lines,
       ...(terms.additional_charges ?? []),
     ]);
-    if (["order", "bill"].includes(terms.kind) && total === "0.00")
-      fail("A Purchase Order or bill must have a positive amount.");
+    if (["order", "bill", "return"].includes(terms.kind) && total === "0.00")
+      fail("A Purchase Order, bill or return must have a positive amount.");
     return total;
   }
   private async validatePayment(
@@ -1628,6 +1746,12 @@ export class SourceProcurementRepository {
         entries.some((entry) => !vendors.has(entry.supplier_id))
       )
         fail("Enter payment details once for each supplier included in the allocations.");
+      if (terms.kind === "payment" && entries.some((entry) => entry.bank_account_id || entry.payment_date))
+        fail("A supplier-level bank or payment date belongs to a Multi-vendor Payment.");
+      if (entries.some((entry) => entry.payment_date && entry.payment_date > terms.document_date))
+        fail("A supplier payment date cannot be after the voucher date.", "PAYMENT_DATE_INVALID");
+      for (const bank of new Set(entries.flatMap((entry) => entry.bank_account_id ?? [])))
+        await this.paymentBank(client, tenant, terms.company_id, terms.currency, bank);
       let gross = 0n;
       for (const entry of entries) {
         const allocated = terms.allocations.reduce(
@@ -1636,7 +1760,13 @@ export class SourceProcurementRepository {
             (bills.get(allocation.bill_id)?.supplier_id === entry.supplier_id ? scaled(allocation.amount, 2) : 0n),
           0n,
         );
-        paymentTotals(entry, money(allocated));
+        let totals: ReturnType<typeof paymentTotals>;
+        try {
+          totals = paymentTotals(entry, money(allocated));
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : "Enter valid payment amounts.");
+        }
+        await this.validateEntryWithholding(client, tenant, terms, entry, totals);
         gross += scaled(entry.amount, 2);
       }
       if (gross > 99999999999999n) fail("The payment amount exceeds the supported limit.");
@@ -1658,6 +1788,57 @@ export class SourceProcurementRepository {
       return money(gross);
     }
     return money(total);
+  }
+  /** A per-supplier governed withholding choice must match the entered rate and amount exactly. */
+  private async validateEntryWithholding(
+    client: PoolClient,
+    tenant: string,
+    terms: SavePurchaseRequest,
+    entry: PurchasePaymentEntry,
+    totals: ReturnType<typeof paymentTotals>,
+  ) {
+    const checks = [
+      { definition: entry.wht_tax_definition_id, amount: totals.wht, rate: entry.wht_rate, label: "withholding" },
+      {
+        definition: entry.additional_wht_tax_definition_id,
+        amount: totals.additional_wht,
+        rate: null,
+        label: "additional withholding",
+      },
+    ];
+    if (entry.wht_tax_definition_id && entry.wht_tax_definition_id === entry.additional_wht_tax_definition_id)
+      fail("Main and additional withholding require separate governed definitions.", "PAYMENT_WHT_INVALID");
+    for (const check of checks) {
+      if (!check.definition) continue;
+      if (scaled(check.amount, 2) === 0n)
+        fail(`Enter the ${check.label} amount or clear its governed definition.`, "PAYMENT_WHT_INVALID");
+      let resolved: Awaited<ReturnType<typeof resolveTax>>;
+      try {
+        resolved = await resolveTax(client, {
+          tenant,
+          company: terms.company_id,
+          definition: check.definition,
+          date: terms.document_date,
+          module: "purchases",
+          trigger: "settlement",
+          currency: terms.currency,
+          precision: 2,
+          basis: entry.amount,
+        });
+      } catch (error) {
+        if (error instanceof TaxError) fail(error.message, error.code, error.status);
+        throw error;
+      }
+      if (resolved.treatment !== "withholding")
+        fail(`Select a settlement withholding definition for ${check.label}.`, "PAYMENT_WHT_INVALID");
+      if (check.rate !== null && decimal(resolved.rate, 8) !== decimal(check.rate, 8))
+        fail(
+          "The supplier withholding rate must equal the selected governed definition's effective rate.",
+          "PAYMENT_WHT_INVALID",
+        );
+      if (decimal(resolved.amount, 8) !== decimal(check.amount, 8))
+        fail("The supplier withholding amount does not match its governed definition.", "PAYMENT_WHT_INVALID");
+    }
   }
   private async paymentBank(
     client: PoolClient,
@@ -1686,6 +1867,9 @@ export class SourceProcurementRepository {
     details: PurchasePaymentDetails,
   ): Promise<PurchasePaymentDetails> {
     const bank = await this.paymentBank(client, tenant, company, currency, details.bank_account_id);
+    const entryBanks = new Map<string, Awaited<ReturnType<typeof this.paymentBank>>>();
+    for (const id of new Set(details.entries.flatMap((entry) => entry.bank_account_id ?? [])))
+      entryBanks.set(id, await this.paymentBank(client, tenant, company, currency, id));
     const result = await client.query<{ id: string; address: string; name: string; code: string; profile: unknown }>(
       "select id,address,name,code,profile from procurement_supplier where tenant_id=$1 and company_id=$2 and id=any($3::text[]) for share",
       [tenant, company, details.entries.map((entry) => entry.supplier_id)],
@@ -1700,8 +1884,12 @@ export class SourceProcurementRepository {
       entries: details.entries.map((entry) => {
         const supplier = result.rows.find((item) => item.id === entry.supplier_id)!;
         const profile = this.readProfile(supplier.profile, tenant, company, supplier.id);
+        const entryBank = entry.bank_account_id ? entryBanks.get(entry.bank_account_id) : undefined;
         return {
           ...entry,
+          // Never store client-supplied bank labels.
+          bank_account_name: entryBank?.account_name,
+          account_number_masked: entryBank?.account_number_masked,
           mailing_address: supplierMailingAddress({ address: supplier.address, profile }),
           supplier_name: supplier.name,
           supplier_code: supplier.code,

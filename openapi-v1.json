@@ -157541,6 +157541,44 @@
               "additionalProperties": false
             }
           },
+          "withholding_taxes": {
+            "description": "Active purchases settlement withholding definitions with their latest effective rate.",
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rate": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "code",
+                "name",
+                "rate",
+                "currency"
+              ],
+              "additionalProperties": false
+            }
+          },
           "execution_mode": {
             "type": "string",
             "enum": [
@@ -157672,6 +157710,7 @@
                     "order",
                     "receipt",
                     "bill",
+                    "return",
                     "payment",
                     "multi_payment"
                   ]
@@ -157753,6 +157792,7 @@
                     "order",
                     "receipt",
                     "bill",
+                    "return",
                     "payment",
                     "multi_payment"
                   ]
@@ -157833,6 +157873,7 @@
               "order",
               "receipt",
               "bill",
+              "return",
               "payment",
               "multi_payment"
             ]
@@ -158926,6 +158967,33 @@
                           "type": "string",
                           "maxLength": 128
                         },
+                        "bank_account_id": {
+                          "description": "Multi-vendor only: this supplier's paying bank, in the voucher currency. Defaults to the voucher bank.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "bank_account_name": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "account_number_masked": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "payment_date": {
+                          "description": "Multi-vendor only: this supplier's payment date, not after the voucher document date.",
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
                         "wht_rate": {
                           "type": "string",
                           "pattern": "^\\d{1,3}(\\.\\d{1,2})?$"
@@ -158933,6 +159001,18 @@
                         "additional_wht": {
                           "type": "string",
                           "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                        },
+                        "wht_tax_definition_id": {
+                          "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "additional_wht_tax_definition_id": {
+                          "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
                         },
                         "mailing_address": {
                           "type": "string",
@@ -159419,6 +159499,7 @@
               "order",
               "receipt",
               "bill",
+              "return",
               "payment",
               "multi_payment"
             ]
@@ -160512,6 +160593,33 @@
                           "type": "string",
                           "maxLength": 128
                         },
+                        "bank_account_id": {
+                          "description": "Multi-vendor only: this supplier's paying bank, in the voucher currency. Defaults to the voucher bank.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "bank_account_name": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "account_number_masked": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "payment_date": {
+                          "description": "Multi-vendor only: this supplier's payment date, not after the voucher document date.",
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
                         "wht_rate": {
                           "type": "string",
                           "pattern": "^\\d{1,3}(\\.\\d{1,2})?$"
@@ -160519,6 +160627,18 @@
                         "additional_wht": {
                           "type": "string",
                           "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                        },
+                        "wht_tax_definition_id": {
+                          "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "additional_wht_tax_definition_id": {
+                          "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
                         },
                         "mailing_address": {
                           "type": "string",
@@ -160751,12 +160871,75 @@
                   "charges"
                 ],
                 "additionalProperties": false
+              },
+              "return": {
+                "description": "Quantities already returned against this bill.",
+                "type": "object",
+                "properties": {
+                  "lines": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source_line_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "quantity": {
+                          "type": "string",
+                          "pattern": "^\\d+(\\.\\d{1,4})?$"
+                        },
+                        "line_discount": {
+                          "type": "string",
+                          "pattern": "^\\d+(\\.\\d{1,2})?$"
+                        },
+                        "document_discount": {
+                          "type": "string",
+                          "pattern": "^\\d+(\\.\\d{1,2})?$"
+                        }
+                      },
+                      "required": [
+                        "source_line_id",
+                        "quantity",
+                        "line_discount",
+                        "document_discount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "charges": {
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source_charge_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^\\d+(\\.\\d{1,2})?$"
+                        }
+                      },
+                      "required": [
+                        "source_charge_id",
+                        "amount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "lines",
+                  "charges"
+                ],
+                "additionalProperties": false
               }
             },
-            "required": [
-              "receipt",
-              "bill"
-            ],
             "additionalProperties": false
           },
           "id": {
@@ -160959,6 +161142,7 @@
                     "order",
                     "receipt",
                     "bill",
+                    "return",
                     "payment",
                     "multi_payment"
                   ]
@@ -162052,6 +162236,33 @@
                                 "type": "string",
                                 "maxLength": 128
                               },
+                              "bank_account_id": {
+                                "description": "Multi-vendor only: this supplier's paying bank, in the voucher currency. Defaults to the voucher bank.",
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "bank_account_name": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "account_number_masked": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "payment_date": {
+                                "description": "Multi-vendor only: this supplier's payment date, not after the voucher document date.",
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
                               "wht_rate": {
                                 "type": "string",
                                 "pattern": "^\\d{1,3}(\\.\\d{1,2})?$"
@@ -162059,6 +162270,18 @@
                               "additional_wht": {
                                 "type": "string",
                                 "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                              },
+                              "wht_tax_definition_id": {
+                                "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "additional_wht_tax_definition_id": {
+                                "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
                               },
                               "mailing_address": {
                                 "type": "string",
@@ -162291,12 +162514,75 @@
                         "charges"
                       ],
                       "additionalProperties": false
+                    },
+                    "return": {
+                      "description": "Quantities already returned against this bill.",
+                      "type": "object",
+                      "properties": {
+                        "lines": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source_line_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "quantity": {
+                                "type": "string",
+                                "pattern": "^\\d+(\\.\\d{1,4})?$"
+                              },
+                              "line_discount": {
+                                "type": "string",
+                                "pattern": "^\\d+(\\.\\d{1,2})?$"
+                              },
+                              "document_discount": {
+                                "type": "string",
+                                "pattern": "^\\d+(\\.\\d{1,2})?$"
+                              }
+                            },
+                            "required": [
+                              "source_line_id",
+                              "quantity",
+                              "line_discount",
+                              "document_discount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "charges": {
+                          "maxItems": 30,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source_charge_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "amount": {
+                                "type": "string",
+                                "pattern": "^\\d+(\\.\\d{1,2})?$"
+                              }
+                            },
+                            "required": [
+                              "source_charge_id",
+                              "amount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "lines",
+                        "charges"
+                      ],
+                      "additionalProperties": false
                     }
                   },
-                  "required": [
-                    "receipt",
-                    "bill"
-                  ],
                   "additionalProperties": false
                 },
                 "id": {
@@ -162508,6 +162794,7 @@
               "order",
               "receipt",
               "bill",
+              "return",
               "payment",
               "multi_payment"
             ]
@@ -163601,6 +163888,33 @@
                           "type": "string",
                           "maxLength": 128
                         },
+                        "bank_account_id": {
+                          "description": "Multi-vendor only: this supplier's paying bank, in the voucher currency. Defaults to the voucher bank.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "bank_account_name": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "account_number_masked": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "payment_date": {
+                          "description": "Multi-vendor only: this supplier's payment date, not after the voucher document date.",
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
                         "wht_rate": {
                           "type": "string",
                           "pattern": "^\\d{1,3}(\\.\\d{1,2})?$"
@@ -163608,6 +163922,18 @@
                         "additional_wht": {
                           "type": "string",
                           "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                        },
+                        "wht_tax_definition_id": {
+                          "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "additional_wht_tax_definition_id": {
+                          "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
                         },
                         "mailing_address": {
                           "type": "string",
@@ -163786,6 +164112,7 @@
                   "order",
                   "receipt",
                   "bill",
+                  "return",
                   "payment",
                   "multi_payment"
                 ]
@@ -164879,6 +165206,33 @@
                               "type": "string",
                               "maxLength": 128
                             },
+                            "bank_account_id": {
+                              "description": "Multi-vendor only: this supplier's paying bank, in the voucher currency. Defaults to the voucher bank.",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "bank_account_name": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "account_number_masked": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 128
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "payment_date": {
+                              "description": "Multi-vendor only: this supplier's payment date, not after the voucher document date.",
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
                             "wht_rate": {
                               "type": "string",
                               "pattern": "^\\d{1,3}(\\.\\d{1,2})?$"
@@ -164886,6 +165240,18 @@
                             "additional_wht": {
                               "type": "string",
                               "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+                            },
+                            "wht_tax_definition_id": {
+                              "description": "Governed purchases settlement withholding definition for this supplier. The server requires its effective rate to equal wht_rate.",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "additional_wht_tax_definition_id": {
+                              "description": "Governed settlement withholding definition that posts this supplier's additional_wht amount.",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
                             },
                             "mailing_address": {
                               "type": "string",
@@ -165118,12 +165484,75 @@
                       "charges"
                     ],
                     "additionalProperties": false
+                  },
+                  "return": {
+                    "description": "Quantities already returned against this bill.",
+                    "type": "object",
+                    "properties": {
+                      "lines": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "source_line_id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "quantity": {
+                              "type": "string",
+                              "pattern": "^\\d+(\\.\\d{1,4})?$"
+                            },
+                            "line_discount": {
+                              "type": "string",
+                              "pattern": "^\\d+(\\.\\d{1,2})?$"
+                            },
+                            "document_discount": {
+                              "type": "string",
+                              "pattern": "^\\d+(\\.\\d{1,2})?$"
+                            }
+                          },
+                          "required": [
+                            "source_line_id",
+                            "quantity",
+                            "line_discount",
+                            "document_discount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "charges": {
+                        "maxItems": 30,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "source_charge_id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^\\d+(\\.\\d{1,2})?$"
+                            }
+                          },
+                          "required": [
+                            "source_charge_id",
+                            "amount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "lines",
+                      "charges"
+                    ],
+                    "additionalProperties": false
                   }
                 },
-                "required": [
-                  "receipt",
-                  "bill"
-                ],
                 "additionalProperties": false
               },
               "id": {

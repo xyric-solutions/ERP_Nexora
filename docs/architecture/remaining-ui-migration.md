@@ -1,5 +1,17 @@
 # Remaining UI migration checklist
 
+## 2026-12-11 - Asset Return and Vendor Refund entry
+
+- Asset Return (`asset-vendor-return-form.tsx`) now mirrors Purchase Return: vendor, bill, one or more assets, dates,
+  totals. Opened from a Purchase Bill, the vendor and bill are fixed and only that bill's assets are offered.
+- Vendor Refund (`vendor-refund-form.tsx`) now mirrors Payment: vendor, posted bank receipt, refund amount first, then
+  posted returns with open balances.
+- Preserved: the lifecycle API, permissions, approval and posting rules. Each asset is still its own draft, saved with
+  its own idempotency key; a retry after a partial failure resends only the lines not yet stored.
+- `AlignedField`/`AlignedRow` moved to `app/shared/ui/aligned-field.tsx`; `PurchaseFormField` re-exports it.
+- Remaining: in `tests/e2e/fixed-assets.spec.ts` the last two tests (product search totals, asset registration on a
+  bill) still expect older Purchase form fields and fail independently of this change.
+
 ## 2026-12-04 - Deployed statement draft deletion repair
 
 - Actual delete requests repeatedly returned HTTP 404: the deployed router
@@ -11330,6 +11342,50 @@ Remaining / resume point:
   and runtime pointers are saved in `tmp/purchase-returns-release/previous-*`.
   The KPI summary query was run read-only on the local PostgreSQL database
   (no return/refund events exist yet). Browser review of both pages is pending.
+
+## Multi-vendor payment voucher with bill-wise allocation (2026-12-10)
+
+- Phase 2 (implementation) of the multi-vendor payment specification. The
+  existing `multi_payment` (`MVP-`) instruction, its server validation, advisory
+  locks and grouped Finance posting were reused; no tables were added.
+- API/contracts (additive, compatible):
+  - `purchasePaymentEntrySchema` gains optional `wht_tax_definition_id` and
+    `additional_wht_tax_definition_id`. Save/approval resolves each through
+    `resolveTax` (purchases · withholding · settlement) and requires the main
+    rate and both amounts to equal the governed definition.
+  - `procurementOptionsSchema.withholding_taxes` lists active purchases
+    settlement withholding definitions, so buyers without `finance.tax.read`
+    can choose them.
+  - `purchase-bridge.ts` posts each supplier's own definition and falls back to
+    the group-level Finance mapping, so existing vouchers still post and
+    different vendors can use different rates in one journal.
+  - OpenAPI regenerated (`api:check` passes); the generated client is unchanged.
+    On Windows, `api:generate` failed with EPERM because a running process held
+    the outputs; it was run with a preload that copies instead of renames.
+- UI: `multi-vendor-payment-sections.tsx` (vendor cards) and
+  `model/multi-vendor-payment.ts` (pure helpers) replace the flat bill table for
+  `multi_payment` only. Each card has a vendor picker (vendors already in the
+  voucher are disabled), its own outstanding bills (fully paid hidden,
+  previously paid/outstanding shown), Select All with an indeterminate state,
+  partial allocations with inline over-balance errors, gross amount, mode,
+  reference and a per-vendor withholding toggle with governed definitions.
+  Cards collapse without losing data. A voucher summary shows allocations,
+  gross, withholding, net bank payment, vendors and bills. The payment header
+  adds Payment reference. Shared changes: `Checkbox` gains an indeterminate
+  style; `PurchaseRfqSupplier` gains optional `label` and `unavailable`.
+- Preserved: the single-supplier Payment form and its table, the
+  approve-then-post-in-Finance split, server recalculation, reservations and
+  locking, discounts, advances for unallocated gross, and legacy vouchers
+  without per-vendor definitions.
+- Verification: contracts/API `tsc -b`, web `tsc --noEmit`, scoped ESLint,
+  `git diff --check`, `audit-ui-theme --check` (0 exceptions) and
+  `build:web` passed. The purchasing unit suite passed (38/38 for the form when
+  run alone; two unrelated search tests timed out only under the parallel run).
+- Safe resume (Phase 3): unit tests for the helpers and cards; integration
+  tests for per-vendor definitions, different rates, GL/AP postings and
+  concurrency (integration fixtures may still stop on the runtime `0003`
+  duplicate noted above); deploy the API before the web build; then browser
+  checks at 1440/768/390px, light/dark.
 - Purchase Return / Vendor Refund entry form (2026-12-10): the Bill-style
   `AssetVendorReturnForm` (`app/features/fixed-assets/components/asset-vendor-return-form.tsx`).
   - Header shows "Purchase Return · New draft · code assigned when saved" with
@@ -11346,3 +11402,100 @@ Remaining / resume point:
   - Unit test `tests/unit/asset-vendor-return-form.test.tsx` passes. A
     full-suite unit run showed timeouts in unrelated files that pass when
     re-run alone or with a longer timeout.
+- Phase 3 (verification, 2026-12-10):
+  - New unit tests: `tests/unit/multi-vendor-payment.test.ts` (13: vendor-only
+    bills, fully/partly paid, Select All/none/some, individual selection,
+    manual-gross capping, over-balance errors, WHT on/off, different rates per
+    vendor, advance, governed rates, draft restore, duplicate/empty/no-bill/
+    single-vendor blocking) and `tests/unit/multi-vendor-payment-form.test.tsx`
+    (5: reopen draft with allocations and WHT, collapse/reopen without data
+    loss, Select All/deselect/partial, per-vendor WHT saved with definitions,
+    vendor removal and incomplete-save blocking). All 18 pass.
+  - Full unit suite: 2293 passed, 4 failed. Two purchase-form search tests time
+    out only under the parallel run (38/38 alone); `banking-readiness` and
+    `hr-readiness` expect old migration versions (pre-existing, unrelated).
+  - Integration (written, not run): `purchase-bank-integration.test.ts` gains a
+    per-vendor case (options list definitions, rate mismatch rejected, two
+    vendors at 10% and 5% post one journal: bank credit 56.00, withholding 4.00,
+    both bills settled). The suite cannot start: committed runtime migrations
+    `0003_password_recovery_email` and `0003_small_table_statistics` share
+    version 3. By decision it was left untouched.
+  - e2e `purchase-workflow.spec.ts` now drives vendor sections (Add vendor,
+    vendor picker, Select BILL-xxx, per-vendor WHT) and was not run (same
+    migration blocker).
+  - Browser check not done (browser access declined). A preview of this tree
+    runs on API 4024 / web 3224 via `tmp/mvp-preview/start-preview.ps1`
+    (live 3000/3200/4000 untouched); stop with the PIDs in `pids.json`.
+  - Safe resume: fix the runtime 0003 numbering, run the integration and e2e
+    specs, deploy API before web, then check 1440/768/390px light/dark.
+
+### Runtime migration 0003 duplicate fixed (2026-12-10)
+
+- `runtime/0003_small_table_statistics` renumbered to
+  `runtime/0007_small_table_statistics` (records `('runtime', 7, ...)`).
+  `packages/db/src/source-migrations.ts` now reconciles a ledger that recorded
+  it as version 3: under the module advisory lock, before reading the ledger,
+  it moves that row to version 7 when version 7 is not already present. The
+  local `nexora_local_recovery` ledger holds runtime 1-3 with 3 =
+  `password_recovery_email`, so it is unaffected.
+- `server/worker/src/email-worker.ts` readiness check now names
+  `password_recovery_email` together with runtime version 3.
+- `purchase-bank-integration.test.ts` fixture funds its banks with posted
+  opening journals (bank funds checks from 0e16e34 had made 11 cases fail) and
+  the July-June calendar case grants `finance.period.reopen`.
+- Integration results: `password-recovery` 19/19 (including the new
+  renumbering reconciliation case), `purchase-bank-integration` 16/16
+  (including per-vendor WHT posting: bank 56.00, WHT 4.00, both bills
+  settled), `procurement-workflow` 31/31 (including concurrent payment
+  approval against one bill).
+- `postgres-migrations`: runtime now matches (7). Four cases still fail on
+  stale counts for other modules (budget, finance, fixed_assets, hr,
+  inventory, manufacturing, procurement, sales, security); pre-existing and
+  not changed here.
+- Still pending: e2e `purchase-workflow.spec.ts` and a browser check of the
+  vendor sections at 1440/768/390px light/dark.
+
+### Multi-vendor payment Phase 3 completed (2026-12-11)
+
+- e2e `purchase-workflow.spec.ts`: 15/15 pass on disposable PostgreSQL,
+  including axe and overflow checks at 1440/768/390px light/dark. Stale steps
+  were corrected (requisitions are unpriced since 5844fc0; submit waits for
+  approved sources). Evidence: `tmp/purchase-workflow-evidence/payment-*.png`.
+- Defects found in the browser and fixed: collapsed vendor sections stayed
+  visible and mailing addresses showed twice (no Tailwind preflight, so a
+  display utility outranks `hidden`); the vendor toggle used the native button
+  style (dark contrast failure); the vendor name was squashed on mobile; the
+  toggle lacked a heading; an approved voucher reported its own reservation as
+  an over-allocation.
+- 56 focused unit tests, scoped ESLint, the theme audit and `build:web` pass.
+- The e2e API proxy can occasionally fail with "Route is already handled" when
+  a page navigates mid-request; a rerun passes.
+- Remaining: stale migration-count expectations for other modules
+  (`postgres-migrations`, `banking-readiness`, `hr-readiness`); deploy the API
+  before the web build.
+
+### Multi-vendor payment: date, bank and reference per vendor (2026-12-11)
+
+- The top of the voucher holds only the approver. Each vendor section has its
+  own payment date, bank and payment reference; there is no currency field.
+  The first bank sets the voucher currency and later banks must match it.
+- Entries gain optional `bank_account_id` and `payment_date` (no migration;
+  older vouchers fall back to the voucher bank and date). The voucher date is
+  the latest vendor payment date. The API validates both.
+- Finance still posts one journal, on one date, with one bank credit per bank.
+  A bank fee is refused when a voucher uses more than one bank.
+- Verified: 62 focused unit tests, 48 integration tests
+  (`purchase-bank-integration`, `procurement-workflow`), 15/15 purchase e2e,
+  `api:check`, theme audit and `build:web`.
+- Each vendor's payment amount is entered first; selecting bills spreads it over
+  them, oldest due first, and changing it respreads. 65 unit tests and 15/15 e2e pass.
+
+## Purchase Returns for products (11 Dec 2026)
+
+- Purchases > Purchase Returns now lists product returns (`PRT-001`). The form mirrors the Purchase Bill: vendor, mailing address and bill on the left, dates and references on the right, then products, totals and notes. Picking a product also picks its bill; one return covers one bill.
+- The bill owns price, tax, discount share, nominal and currency. The server caps each quantity at billed minus approved returns. Additional charges are not returned.
+- Asset returns moved to the Asset Returns tab (`purchase-asset-returns`); Vendor Refunds are unchanged.
+- After approval, Finance prepares an `APC` credit note linked to the posted bill. A return never reopens a budget commitment.
+- Migration `procurement/0010_purchase_returns` is required and must be applied before saving a return.
+- Not available yet: the credit note for stock-tracked goods. Finance refuses it until a vendor stock-return movement exists, so returned goods cannot stay on hand at cost.
+- Evidence: `purchase-return.test.ts`, `purchase-bank-integration.test.ts`, and the return case in `tests/e2e/purchase-workflow.spec.ts` (Axe; 1440, 768 and 390 px).
