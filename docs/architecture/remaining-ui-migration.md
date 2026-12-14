@@ -11510,3 +11510,9 @@ Remaining / resume point:
 - `npm.cmd run build:web`, `npx.cmd tsc -b --pretty false server/api`, scoped ESLint, `npm.cmd run api:check`, `git diff --check`, and theme audit `--write` / `--check` pass. Windows refused the generator's atomic rename; the unchanged generator output was written through a temporary repository-local copy, then passed `api:check`.
 - Six Playwright cases pass at 1440/768/390 px in light/dark, including axe, overflow, no initial selection, no mutation on selection and reload behavior. Evidence: `tmp/bank-reconciliation-balance-fix/browser-final/`. Two desktop smoke cases also pass against active port 3000; API readiness through the web proxy returns 200.
 - Reloaded API 4000 from the current compiled root and web 3000 from `tmp/bank-reconciliation-balance-fix/runtime-v3`. The preserved runtime configuration was used because the root `.env` is absent. Updated the stale local launcher metadata. No business transactions or reconciliation selections were changed.
+
+## Finalized statement handoff to reconciliation (14 Dec 2026)
+
+- The statement import uses **Finalize Statement** and explains how imported rows relate to posted vouchers. **Open Bank Reconciliation** is available on finalized imports for users with reconciliation read access and carries the statement and account into the worksheet.
+- Verified with 33 focused unit tests and six mocked-API Chromium cases at 1440, 768 and 390 px in light and dark. The browser cases check reopening after finalization, preservation of the selected statement and account, and zero additional writes on reopening. Evidence is under `tmp/bank-statement-workflow-browser/`.
+- The web build and theme audit passed. The view uses shared controls and semantic theme tokens. Existing posting and reconciliation rules continue to apply.

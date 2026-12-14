@@ -56,7 +56,7 @@ test.describe.serial("Bank Statement Import browser acceptance", () => {
     await expect(page.getByText("Synthetic CSV receipt", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Validate Statement", exact: true }).click();
-    const finalize = page.getByRole("button", { name: "Post and Close", exact: true });
+    const finalize = page.getByRole("button", { name: "Finalize Statement", exact: true });
     await expect(finalize).toBeEnabled();
     await finalize.click();
     await expect(page.getByRole("heading", { level: 1, name: "Reconciliation Balance" })).toBeVisible();
@@ -102,7 +102,7 @@ test.describe.serial("Bank Statement Import browser acceptance", () => {
       page.getByText("Column mapping saved and the statement was parsed again.", { exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Validate Statement", exact: true }).click();
-    await page.getByRole("button", { name: "Post and Close", exact: true }).click();
+    await page.getByRole("button", { name: "Finalize Statement", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Reconciliation Balance" })).toBeVisible();
 
     await page.goto("/#/banking/import-statement/new");
