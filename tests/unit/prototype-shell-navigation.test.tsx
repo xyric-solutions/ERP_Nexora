@@ -138,7 +138,7 @@ describe("Prototype shell module navigation", () => {
   });
 
   it.each([
-    ["asset-return", "Purchase Returns"],
+    ["asset-return", "Asset Returns"],
     ["asset-refund", "Vendor Refunds"],
   ])("preserves an asset reference when opening the retired %s link", async (page, label) => {
     await act(async () => {

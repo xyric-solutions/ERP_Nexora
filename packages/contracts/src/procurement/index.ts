@@ -39,7 +39,16 @@ const quantity = z
   .string()
   .regex(/^\d{1,10}(\.\d{1,4})?$/)
   .refine((value) => Number(value) > 0, "Quantity must be positive");
-export const purchaseKindSchema = z.enum(["request", "rfq", "order", "receipt", "bill", "payment", "multi_payment"]);
+export const purchaseKindSchema = z.enum([
+  "request",
+  "rfq",
+  "order",
+  "receipt",
+  "bill",
+  "return",
+  "payment",
+  "multi_payment",
+]);
 export const purchaseStateSchema = z.enum(["draft", "submitted", "approved", "rejected", "cancelled"]);
 export const purchaseLineSchema = z.strictObject({
   dimensions: budgetDimensionsSchema.optional(),
@@ -114,6 +123,14 @@ export const purchasePaymentEntrySchema = z.strictObject({
   amount: amount.refine((value) => Number(value) > 0),
   mode: z.enum(["bank_transfer", "cheque", "cash", "online", "standing_order", "card"]),
   reference: z.string().trim().max(128).default(""),
+  bank_account_id: identity
+    .optional()
+    .describe("Multi-vendor only: this supplier's paying bank, in the voucher currency. Defaults to the voucher bank."),
+  bank_account_name: z.string().max(200).optional(),
+  account_number_masked: z.string().max(128).nullable().optional(),
+  payment_date: date
+    .optional()
+    .describe("Multi-vendor only: this supplier's payment date, not after the voucher document date."),
   wht_rate: z
     .string()
     .regex(/^\d{1,3}(\.\d{1,2})?$/)
@@ -212,7 +229,11 @@ export const purchaseActionRequestSchema = z
   });
 export const purchaseDocumentSchema = purchaseTermsSchema.extend({
   source_consumption: z
-    .strictObject({ receipt: purchaseConsumptionSchema, bill: purchaseConsumptionSchema })
+    .strictObject({
+      receipt: purchaseConsumptionSchema.optional(),
+      bill: purchaseConsumptionSchema.optional(),
+      return: purchaseConsumptionSchema.optional().describe("Quantities already returned against this bill."),
+    })
     .optional(),
   id: identity,
   code: z.string(),

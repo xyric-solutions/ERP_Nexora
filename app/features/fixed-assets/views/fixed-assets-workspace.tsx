@@ -28,6 +28,8 @@ import { AssetDetailEditor } from "../components/asset-detail-editor";
 import { AssetGroupReport, assetGroupReports } from "../components/asset-group-report";
 import { AssetLifecycleForm, lifecycleLabels } from "../components/asset-lifecycle-form";
 import { AssetVendorReturnForm } from "../components/asset-vendor-return-form";
+import { VendorRefundForm } from "../components/vendor-refund-form";
+import type { VendorDraft } from "../components/use-vendor-document";
 import { Field, Select, Section, moneyLabel, today } from "../components/asset-fields";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -186,10 +188,7 @@ function CompanyAssets({
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [sort, setSort] = useState("code");
-  const selectedDetail = loadedDetail?.asset.id === selected ? loadedDetail : null;
-  const purchaseSourceMismatch =
-    !!purchaseBillId && !!selectedDetail && selectedDetail.source.purchase_document_id !== purchaseBillId;
-  const detail = purchaseSourceMismatch ? null : selectedDetail;
+  const detail = loadedDetail?.asset.id === selected ? loadedDetail : null;
   const [reloadVersion, setReloadVersion] = useState(0);
   const token = useRef(0),
     type = lifecyclePages[page],
@@ -544,7 +543,7 @@ function CompanyAssets({
             purchaseRegister
               ? eventType === "refund"
                 ? "Vendor refunds"
-                : "Purchase returns"
+                : "Asset returns"
               : eventType === "transfer"
                 ? "Asset transfers"
                 : "Asset lifecycle transactions"
@@ -629,7 +628,7 @@ function CompanyAssets({
                       ? "Loading records…"
                       : eventType === "refund"
                         ? "No vendor refunds match these filters. Use Add Vendor Refund to record one."
-                        : "No purchase returns match these filters. Use Add Purchase Return to start one."}
+                        : "No asset returns match these filters. Use Add Asset Return to start one."}
                 </td>
               </tr>
             )}
@@ -661,11 +660,9 @@ function CompanyAssets({
     setSelected("");
     if (type === "transfer") goto("asset-transfer");
     else if (purchaseBillId || recordRef)
-      onNavigate("purchases", type === "refund" ? "purchase-refunds" : "purchase-returns");
+      onNavigate("purchases", type === "refund" ? "purchase-refunds" : "purchase-asset-returns");
   }
   async function saveLifecycleDraft(input: AssetEventInput, key: string) {
-    if (purchaseBillId && detail?.source.purchase_document_id !== purchaseBillId)
-      throw new Error("Select an asset acquired from the original Purchase Bill.");
     const result = await perform(
       () => api.createFixedAssetEvent(input, csrfToken(), key),
       "Lifecycle draft prepared. Review it before submission.",
@@ -674,13 +671,33 @@ function CompanyAssets({
     if (entryGated) setEntryOpen(false);
     onDirtyChange?.(false);
   }
-  /** Purchase Returns / Vendor Refunds work page: KPI cards, filter bar and the register, like Bills. */
+  /** One lifecycle draft per asset; a retry after a failure resends only the lines not yet stored. */
+  async function saveVendorDrafts(drafts: VendorDraft[], onSaved: (assetId: string) => void) {
+    const results = await perform(
+      async () => {
+        const saved: AssetEvent[] = [];
+        for (const { input, key } of drafts) {
+          saved.push(await api.createFixedAssetEvent(input, csrfToken(), key));
+          if (drafts.length > 1) onSaved(input.asset_id);
+        }
+        return saved;
+      },
+      drafts.length > 1
+        ? `${drafts.length} drafts saved. Open each one to review and submit it.`
+        : "Draft saved. Review it before submission.",
+    );
+    setEntryOpen(false);
+    setSelected("");
+    onDirtyChange?.(false);
+    if (results.length === 1) setReviewEvent(results[0]!);
+  }
+  /** Asset Returns / Vendor Refunds work page: KPI cards, filter bar and the register, like Bills. */
   function purchaseRegisterView() {
     const summary = workspace?.event_summary,
       refund = eventType === "refund",
       count = (value: number | undefined) => (summary ? String(value ?? 0) : "—"),
       kpis: [string, string][] = [
-        [refund ? "Vendor refunds" : "Purchase returns", count(summary?.total)],
+        [refund ? "Vendor refunds" : "Asset returns", count(summary?.total)],
         ["Drafts", count(summary?.draft)],
         ["Awaiting approval", summary ? String(summary.submitted + summary.approved) : "—"],
         ["Posted", count(summary?.posted)],
@@ -696,7 +713,7 @@ function CompanyAssets({
     return (
       <>
         <section
-          aria-label={refund ? "Vendor refund summary" : "Purchase return summary"}
+          aria-label={refund ? "Vendor refund summary" : "Asset return summary"}
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
         >
           {kpis.map(([label, value]) => (
@@ -707,7 +724,7 @@ function CompanyAssets({
           ))}
         </section>
         <section
-          aria-label={refund ? "Vendor refund filters" : "Purchase return filters"}
+          aria-label={refund ? "Vendor refund filters" : "Asset return filters"}
           className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
         >
           <Field label="Search">
@@ -785,7 +802,7 @@ function CompanyAssets({
             : purchaseContext
               ? page === "asset-refund"
                 ? "Vendor Refunds"
-                : "Purchase Return"
+                : "Asset Returns"
               : page === "asset-transfer"
                 ? "Transfer and Assignment"
                 : type
@@ -821,7 +838,7 @@ function CompanyAssets({
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             {purchaseRegister
               ? type === "refund"
-                ? "Vendor refunds and credits received against posted purchase returns."
+                ? "Vendor refunds and credits received against posted asset returns."
                 : "Assets returned to suppliers against their original Purchase Bills."
               : "Posted acquisition evidence, asset responsibility, and governed lifecycle accounting."}
           </p>
@@ -833,7 +850,7 @@ function CompanyAssets({
                 variant="outline"
                 disabled={!workspace?.events.length}
                 onClick={() =>
-                  exportCsv(type === "refund" ? "vendor-refunds-page.csv" : "purchase-returns-page.csv", [
+                  exportCsv(type === "refund" ? "vendor-refunds-page.csv" : "asset-returns-page.csv", [
                     ["Reference", "Asset", "Date", "Amount", "Status"],
                     ...(workspace?.events ?? []).map((event) => [
                       event.code,
@@ -855,7 +872,7 @@ function CompanyAssets({
                     setEntryOpen(true);
                   }}
                 >
-                  {type === "refund" ? "Add Vendor Refund" : "Add Purchase Return"}
+                  {type === "refund" ? "Add Vendor Refund" : "Add Asset Return"}
                 </Button>
               )}
             </>
@@ -885,19 +902,6 @@ function CompanyAssets({
           )}
         </div>
       </header>
-      {purchaseBillId && (
-        <p className="text-sm text-muted-foreground">
-          Choose an asset acquired from this Purchase Bill. Its original acquisition is checked before saving a return
-          draft.
-        </p>
-      )}
-      {purchaseSourceMismatch && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            The selected asset was not acquired from this Purchase Bill. Select an asset from the original bill.
-          </AlertDescription>
-        </Alert>
-      )}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -1205,19 +1209,29 @@ function CompanyAssets({
         <>
           {can(lifecyclePermissions[type]) && (!entryGated || entryOpen) ? (
             <>
-              {purchaseRegister && (type === "return" || type === "refund") ? (
+              {purchaseRegister && type === "return" ? (
                 <AssetVendorReturnForm
-                  key={`${type}:${detail?.asset.id ?? ""}`}
+                  key={`return:${purchaseBillId ?? detail?.asset.id ?? ""}`}
                   company={company}
-                  type={type}
                   options={options}
                   assets={assetChoices}
-                  detail={detail}
-                  sources={sources.items}
+                  initial={detail}
+                  purchaseBillId={purchaseBillId}
                   busy={busy}
-                  onSelect={setSelected}
                   onDirtyChange={onDirtyChange}
-                  onSave={saveLifecycleDraft}
+                  onSave={saveVendorDrafts}
+                  onCancel={cancelEntry}
+                />
+              ) : purchaseRegister && type === "refund" ? (
+                <VendorRefundForm
+                  key={`refund:${detail?.asset.id ?? ""}`}
+                  company={company}
+                  options={options}
+                  assets={assetChoices}
+                  initial={detail}
+                  busy={busy}
+                  onDirtyChange={onDirtyChange}
+                  onSave={saveVendorDrafts}
                   onCancel={cancelEntry}
                 />
               ) : (

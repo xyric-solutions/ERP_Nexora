@@ -285,6 +285,48 @@ describe("Multi-vendor payment voucher form", () => {
     expect(summary()).toContain("Total withholding tax40.00");
   });
 
+  it("saves each vendor's own payment date, bank and reference, with nothing but the approver at the top", async () => {
+    await openDraft();
+    expect(container.textContent).not.toContain("Payment currency");
+    expect(container.querySelector('[aria-label="Bank *"]')).toBeNull();
+    expect(byLabel<HTMLInputElement>(`Payment reference for ${B}`).value).toBe("CHQ-9");
+    type(`Payment date for ${A}`, "2026-12-03");
+    type(`Payment date for ${B}`, "2026-12-08");
+    type(`Payment reference for ${A}`, "TRF-1");
+    await press([...container.querySelectorAll("button")].find((button) => button.textContent === "Save Draft")!);
+    const [, saved] = harness.api.savePurchaseDocument.mock.calls[0]!;
+    // The voucher itself takes the latest vendor payment date.
+    expect(saved.document_date).toBe("2026-12-08");
+    expect(saved.payment_details.entries).toEqual([
+      expect.objectContaining({ bank_account_id: "bank-1", payment_date: "2026-12-03", reference: "TRF-1" }),
+      expect.objectContaining({ bank_account_id: "bank-1", payment_date: "2026-12-08", reference: "CHQ-9" }),
+    ]);
+  });
+
+  it("takes one payment amount first, then spreads it over the bills selected", async () => {
+    await openDraft();
+    const gross = () => byLabel<HTMLInputElement>(`Gross payment amount for ${A}`);
+    // No bill selected: the amount can still be entered first.
+    await press(byLabel<HTMLElement>("Select BILL-A1"));
+    // This fixture only knows the vendor's code from its saved entry, so the title is the name alone here.
+    type("Gross payment amount for Vendor A", "130.00");
+    expect(byLabel<HTMLInputElement>("Gross payment amount for Vendor A").value).toBe("130.00");
+    await press(byLabel<HTMLElement>("Select all outstanding bills for Vendor A"));
+    expect(byLabel<HTMLInputElement>("Allocate BILL-A1").value).toBe("100.00");
+    expect(byLabel<HTMLInputElement>("Allocate BILL-A2").value).toBe("30.00");
+    // Changing the amount respreads it when the field is left.
+    await act(async () => gross().focus());
+    type(`Gross payment amount for ${A}`, "90.00");
+    await act(async () => gross().blur());
+    expect(byLabel<HTMLInputElement>("Allocate BILL-A1").value).toBe("90.00");
+    expect(byLabel<HTMLInputElement>("Allocate BILL-A2").disabled).toBe(true);
+    expect(vendor(1, A).textContent).toContain("1 bill was not selected");
+    expect(byLabel<HTMLInputElement>("Allocate BILL-B1").value).toBe("400.00");
+    await press([...container.querySelectorAll("button")].find((button) => button.textContent === "Save Draft")!);
+    const [, saved] = harness.api.savePurchaseDocument.mock.calls[0]!;
+    expect(saved.payment_details.entries[0]).toMatchObject({ supplier_id: "vendor-a", amount: "90.00" });
+  });
+
   it("removes a vendor with its allocations and refuses to save an incomplete voucher", async () => {
     await openDraft();
     await press(byLabel<HTMLElement>("Remove vendor 1"));

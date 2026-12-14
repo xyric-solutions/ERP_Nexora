@@ -108,13 +108,21 @@ export async function previewPurchasePayment(
   });
   const scale = a.sourceDecimalPlaces;
   const native = (value: string) => nativePurchaseAmount(value, scale);
-  const bank = (
-    await client.query<{ account_id: string; currency: string; overdraft_limit: string }>(
-      "select account_id,currency,overdraft_limit::text from bank_account where tenant_id=$1 and company_id=$2 and id=$3 and status='active' for update",
-      [context.tenantId, input.company_id, details.bank_account_id],
-    )
-  ).rows[0];
-  if (!bank || bank.currency !== source.currency) fail("The selected active Bank must use the instruction currency.");
+  // Each supplier may be paid from its own Bank; older instructions use the voucher Bank. Locks follow id order.
+  const bankId = (entry: (typeof details.entries)[number]) => entry.bank_account_id ?? details.bank_account_id;
+  const banks = new Map<string, { account_id: string; currency: string; overdraft_limit: string }>();
+  for (const id of [...new Set(details.entries.map(bankId))].sort()) {
+    const row = (
+      await client.query<{ account_id: string; currency: string; overdraft_limit: string }>(
+        "select account_id,currency,overdraft_limit::text from bank_account where tenant_id=$1 and company_id=$2 and id=$3 and status='active' for update",
+        [context.tenantId, input.company_id, id],
+      )
+    ).rows[0];
+    if (!row || row.currency !== source.currency) fail("The selected active Bank must use the instruction currency.");
+    banks.set(id, row);
+  }
+  if (banks.size > 1 && decimal(input.bank_fee, 8) !== 0n)
+    fail("This voucher pays from more than one Bank. Record each Bank's fee separately in Banking.");
   if (input.tax_definition_id && input.tax_definition_id === input.additional_tax_definition_id)
     fail("Main and additional withholding require separate governed definitions.");
   const account = async (id: string | undefined, type: string, label: string) => {
@@ -129,7 +137,14 @@ export async function previewPurchasePayment(
     return id;
   };
   let result: Preview | undefined;
-  let cash = 0n;
+  const cashByAccount = new Map<string, { cash: bigint; overdraft: string }>();
+  const spend = (bank: { account_id: string; overdraft_limit: string }, amount: bigint) => {
+    const current = cashByAccount.get(bank.account_id);
+    cashByAccount.set(bank.account_id, {
+      cash: (current?.cash ?? 0n) + amount,
+      overdraft: current?.overdraft ?? bank.overdraft_limit,
+    });
+  };
   const merge = (child: Preview) => {
     if (!result)
       result = {
@@ -181,6 +196,7 @@ export async function previewPurchasePayment(
       description,
     );
   for (const [index, entry] of details.entries.entries()) {
+    const bank = banks.get(bankId(entry))!;
     const party = await purchaseParty(client, context.tenantId, input.company_id, entry.supplier_id);
     const allocations = [];
     let allocated = 0n,
@@ -217,7 +233,7 @@ export async function previewPurchasePayment(
         type: "settlement",
         side: "payable",
         party_id: party,
-        bank_account_id: details.bank_account_id,
+        bank_account_id: bankId(entry),
         payment_currency: source.currency,
         payment_amount: native(decimalText(clearing, 2)),
         bank_fee: "0",
@@ -267,7 +283,7 @@ export async function previewPurchasePayment(
             amount: native(totals.unallocated),
             due_date: input.date,
             monetary: input.advance_monetary,
-            bank_account_id: details.bank_account_id,
+            bank_account_id: bankId(entry),
             counter_account_id: advanceAccount,
           },
           `${id}:advance:${index}`,
@@ -320,7 +336,7 @@ export async function previewPurchasePayment(
       add(tax.account_id, -decimal(expected.amount, 2), `${source.code} governed withholding`);
       add(bank.account_id, decimal(expected.amount, 2), `${source.code} withholding reduces cash`);
     }
-    cash += decimal(native(totals.net), scale);
+    spend(bank, decimal(native(totals.net), scale));
   }
   if (!result) fail("No supplier payment entries were found.");
   const fee = decimal(native(input.bank_fee), scale);
@@ -337,19 +353,21 @@ export async function previewPurchasePayment(
     ).rows[0]!;
     addNative(policy.expense_account_id, fee, `${source.code} bank fee`);
   }
-  cash += fee;
-  const balance = (
-    await client.query<{ balance: string }>(
-      `select coalesce(sum(l.debit-l.credit),0)::text as balance from journal_entry j join journal_line l on l.tenant_id=j.tenant_id and l.journal_id=j.id where j.tenant_id=$1 and j.company_id=$2 and l.account_id=$3 and l.currency=$4 and j.status in ('posted','reversed')`,
-      [context.tenantId, input.company_id, bank.account_id, bank.currency],
-    )
-  ).rows[0]!.balance;
-  if (decimal(balance, 8, true) - decimal(decimalText(cash, scale), 8) < -decimal(bank.overdraft_limit, 8))
-    fail("The entire payment group exceeds the Bank balance and approved overdraft.");
+  if (fee) spend([...banks.values()][0]!, fee);
+  for (const [accountId, { cash, overdraft }] of cashByAccount) {
+    const balance = (
+      await client.query<{ balance: string }>(
+        `select coalesce(sum(l.debit-l.credit),0)::text as balance from journal_entry j join journal_line l on l.tenant_id=j.tenant_id and l.journal_id=j.id where j.tenant_id=$1 and j.company_id=$2 and l.account_id=$3 and l.currency=$4 and j.status in ('posted','reversed')`,
+        [context.tenantId, input.company_id, accountId, source.currency],
+      )
+    ).rows[0]!.balance;
+    if (decimal(balance, 8, true) - decimal(decimalText(cash, scale), 8) < -decimal(overdraft, 8))
+      fail("The entire payment group exceeds the Bank balance and approved overdraft.");
+  }
   // Coalesce Bank components before posting: the journal contains one native
-  // credit, avoiding independent rounding of discount/withholding cash pieces.
-  result.lines = result.lines.filter((line) => line.accountId !== bank.account_id);
-  addNative(bank.account_id, -cash, `${source.code} Purchase payment`);
+  // credit per Bank, avoiding independent rounding of discount/withholding cash pieces.
+  result.lines = result.lines.filter((line) => !cashByAccount.has(line.accountId));
+  for (const [accountId, { cash }] of cashByAccount) addNative(accountId, -cash, `${source.code} Purchase payment`);
   // Preserve the exact shared conversion rounding after combining native cash.
   const base = result.base_decimal_places;
   const residual = result.lines.reduce(

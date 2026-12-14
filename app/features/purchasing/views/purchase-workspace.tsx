@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LabeledField } from "@/shared/ui/labeled-field";
 import { purchaseStep, nextPurchaseStep, purchaseSelectClass } from "../model/purchase-workflow";
 import { PurchaseDocumentForm } from "../components/purchase-document-form";
+import { PurchaseReturnTabs } from "../components/purchase-return-tabs";
 import { PurchaseSuppliers } from "../components/purchase-suppliers";
 import { downloadPurchaseCsv, PURCHASE_EXPORT_EVENT } from "../model/purchase-export";
 
@@ -199,16 +200,18 @@ export function PurchaseWorkspace({
           <h1 className="m-0 text-page leading-tight font-semibold">
             {supplierPage
               ? "Suppliers"
-              : editing && !["payment", "multi_payment"].includes(step.kind)
+              : editing && !["payment", "multi_payment", "return"].includes(step.kind)
                 ? "Purchase workflow"
                 : step.label}
           </h1>
           <p className="mb-0 mt-1 text-sm text-muted-foreground">
             {supplierPage
               ? "Manage suppliers for this company within Purchases."
-              : editing && !["payment", "multi_payment"].includes(step.kind)
+              : editing && !["payment", "multi_payment", "return"].includes(step.kind)
                 ? "Create, review and follow the linked purchase documents here."
-                : "Purchase Request → RFQ → Order → Receive Products → Bills → Payment"}
+                : step.kind === "return"
+                  ? "Return products to a vendor against an approved bill."
+                  : "Purchase Request → RFQ → Order → Receive Products → Bills → Payment"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -241,6 +244,9 @@ export function PurchaseWorkspace({
           ) : null}
         </div>
       </header>
+      {!editing && step.kind === "return" && !supplierPage ? (
+        <PurchaseReturnTabs page="purchase-returns" onNavigate={(target) => navigate(target)} />
+      ) : null}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>

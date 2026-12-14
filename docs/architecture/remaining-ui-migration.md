@@ -1,5 +1,17 @@
 # Remaining UI migration checklist
 
+## 2026-12-11 - Asset Return and Vendor Refund entry
+
+- Asset Return (`asset-vendor-return-form.tsx`) now mirrors Purchase Return: vendor, bill, one or more assets, dates,
+  totals. Opened from a Purchase Bill, the vendor and bill are fixed and only that bill's assets are offered.
+- Vendor Refund (`vendor-refund-form.tsx`) now mirrors Payment: vendor, posted bank receipt, refund amount first, then
+  posted returns with open balances.
+- Preserved: the lifecycle API, permissions, approval and posting rules. Each asset is still its own draft, saved with
+  its own idempotency key; a retry after a partial failure resends only the lines not yet stored.
+- `AlignedField`/`AlignedRow` moved to `app/shared/ui/aligned-field.tsx`; `PurchaseFormField` re-exports it.
+- Remaining: in `tests/e2e/fixed-assets.spec.ts` the last two tests (product search totals, asset registration on a
+  bill) still expect older Purchase form fields and fail independently of this change.
+
 ## 2026-12-04 - Deployed statement draft deletion repair
 
 - Actual delete requests repeatedly returned HTTP 404: the deployed router
@@ -11461,3 +11473,29 @@ Remaining / resume point:
 - Remaining: stale migration-count expectations for other modules
   (`postgres-migrations`, `banking-readiness`, `hr-readiness`); deploy the API
   before the web build.
+
+### Multi-vendor payment: date, bank and reference per vendor (2026-12-11)
+
+- The top of the voucher holds only the approver. Each vendor section has its
+  own payment date, bank and payment reference; there is no currency field.
+  The first bank sets the voucher currency and later banks must match it.
+- Entries gain optional `bank_account_id` and `payment_date` (no migration;
+  older vouchers fall back to the voucher bank and date). The voucher date is
+  the latest vendor payment date. The API validates both.
+- Finance still posts one journal, on one date, with one bank credit per bank.
+  A bank fee is refused when a voucher uses more than one bank.
+- Verified: 62 focused unit tests, 48 integration tests
+  (`purchase-bank-integration`, `procurement-workflow`), 15/15 purchase e2e,
+  `api:check`, theme audit and `build:web`.
+- Each vendor's payment amount is entered first; selecting bills spreads it over
+  them, oldest due first, and changing it respreads. 65 unit tests and 15/15 e2e pass.
+
+## Purchase Returns for products (11 Dec 2026)
+
+- Purchases > Purchase Returns now lists product returns (`PRT-001`). The form mirrors the Purchase Bill: vendor, mailing address and bill on the left, dates and references on the right, then products, totals and notes. Picking a product also picks its bill; one return covers one bill.
+- The bill owns price, tax, discount share, nominal and currency. The server caps each quantity at billed minus approved returns. Additional charges are not returned.
+- Asset returns moved to the Asset Returns tab (`purchase-asset-returns`); Vendor Refunds are unchanged.
+- After approval, Finance prepares an `APC` credit note linked to the posted bill. A return never reopens a budget commitment.
+- Migration `procurement/0010_purchase_returns` is required and must be applied before saving a return.
+- Not available yet: the credit note for stock-tracked goods. Finance refuses it until a vendor stock-return movement exists, so returned goods cannot stay on hand at cost.
+- Evidence: `purchase-return.test.ts`, `purchase-bank-integration.test.ts`, and the return case in `tests/e2e/purchase-workflow.spec.ts` (Axe; 1440, 768 and 390 px).

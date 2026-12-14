@@ -21,6 +21,40 @@ export type WithholdingTax = NonNullable<ProcurementOptions["withholding_taxes"]
 export interface VendorCard {
   key: string;
   supplier_id: string;
+  bank_account_id?: string | undefined;
+  payment_date?: string | undefined;
+  reference?: string | undefined;
+  /** Gross amount entered for the vendor, before or after its bills are selected. */
+  amount?: string | undefined;
+}
+
+/** The voucher date is its latest vendor payment date, so nothing is dated before it is paid. */
+export function voucherDate(cards: readonly VendorCard[], fallback: string): string {
+  return (
+    cards.reduce((latest, card) => ((card.payment_date ?? "") > latest ? card.payment_date! : latest), "") || fallback
+  );
+}
+
+/** Saves entries in the order the vendors appear, so a reopened voucher keeps that order. */
+export function inVendorOrder(
+  entries: readonly PurchasePaymentEntry[],
+  cards: readonly VendorCard[],
+): PurchasePaymentEntry[] {
+  const position = new Map(cards.map((card, index) => [card.supplier_id, index]));
+  return [...entries].sort(
+    (a, b) => (position.get(a.supplier_id) ?? cards.length) - (position.get(b.supplier_id) ?? cards.length),
+  );
+}
+
+/** Applies a vendor section's bank, date and reference to that vendor's payment entry. */
+export function cardEntry(entry: PurchasePaymentEntry, card: VendorCard | undefined): PurchasePaymentEntry {
+  if (!card) return entry;
+  return {
+    ...entry,
+    ...(card.bank_account_id ? { bank_account_id: card.bank_account_id } : {}),
+    ...(card.payment_date ? { payment_date: card.payment_date } : {}),
+    reference: card.reference ?? entry.reference,
+  };
 }
 
 function amountOf(value: string | undefined): bigint {
@@ -88,13 +122,16 @@ export function selectableBills(
 ): PurchaseDocument[] {
   const allocated = new Set(allocations.map((allocation) => allocation.bill_id));
   const seen = new Set<string>();
-  return bills.filter((bill) => {
+  const oldest = (bill: PurchaseDocument) => bill.due_date ?? bill.bill_date ?? bill.document_date;
+  const offered = bills.filter((bill) => {
     if (seen.has(bill.id)) return false;
     seen.add(bill.id);
     if (bill.kind !== "bill" || bill.state !== "approved" || bill.supplier_id !== supplier) return false;
     if (allocated.has(bill.id)) return true;
     return bill.currency === currency && purchaseAvailableAmount(bill) !== "0.00";
   });
+  // Oldest due first: one payment amount settles bills in this order.
+  return offered.sort((a, b) => (oldest(a) < oldest(b) ? -1 : oldest(a) > oldest(b) ? 1 : 0));
 }
 
 export function selectionState(bills: readonly PurchaseDocument[], allocations: readonly Allocation[]) {
@@ -111,7 +148,7 @@ export function addBillAllocations(
   vendorBills: readonly PurchaseDocument[],
   add: readonly PurchaseDocument[],
   manualGross: string | null,
-): { allocations: Allocation[]; capped: boolean } {
+): { allocations: Allocation[]; capped: boolean; skipped: number } {
   const next = [...allocations];
   let remaining =
     manualGross === null
@@ -120,7 +157,8 @@ export function addBillAllocations(
         next
           .filter((allocation) => vendorBills.some((bill) => bill.id === allocation.bill_id))
           .reduce((sum, allocation) => sum + amountOf(allocation.amount), 0n);
-  let capped = false;
+  let capped = false,
+    skipped = 0;
   for (const bill of add) {
     if (next.some((allocation) => allocation.bill_id === bill.id)) continue;
     let amount = amountOf(purchaseAvailableAmount(bill));
@@ -128,7 +166,8 @@ export function addBillAllocations(
     if (remaining !== null) {
       if (remaining <= 0n) {
         capped = true;
-        break;
+        skipped += 1;
+        continue;
       }
       if (remaining < amount) {
         amount = remaining;
@@ -138,7 +177,42 @@ export function addBillAllocations(
     }
     next.push({ bill_id: bill.id, amount: money(amount) });
   }
-  return { allocations: next, capped };
+  return { allocations: next, capped, skipped };
+}
+
+/**
+ * Spreads one vendor payment amount over that vendor's selected bills, oldest
+ * first. The last bill may be partly paid; bills the amount cannot reach are
+ * deselected. Any amount left over stays as the vendor's unallocated advance.
+ */
+export function spreadPayment(
+  allocations: readonly Allocation[],
+  vendorBills: readonly PurchaseDocument[],
+  gross: string,
+): { allocations: Allocation[]; skipped: number } {
+  const mine = new Map(allocations.map((allocation) => [allocation.bill_id, allocation]));
+  const vendor = new Set(vendorBills.map((bill) => bill.id));
+  let remaining = amountOf(gross),
+    skipped = 0;
+  const spread = new Map<string, Allocation>();
+  for (const bill of vendorBills) {
+    const current = mine.get(bill.id);
+    if (!current) continue;
+    const open = amountOf(purchaseAvailableAmount(bill)) - amountOf(current.discount);
+    const amount = open < remaining ? open : remaining;
+    if (amount <= 0n) {
+      skipped += 1;
+      continue;
+    }
+    remaining -= amount;
+    spread.set(bill.id, { ...current, amount: money(amount) });
+  }
+  return {
+    allocations: allocations.flatMap((allocation) =>
+      vendor.has(allocation.bill_id) ? (spread.get(allocation.bill_id) ?? []) : [allocation],
+    ),
+    skipped,
+  };
 }
 
 export function removeBillAllocations(allocations: readonly Allocation[], remove: readonly string[]): Allocation[] {
@@ -251,6 +325,7 @@ export function mergeVendorCards(
   allocations: readonly Allocation[],
   bills: readonly PurchaseDocument[],
   entries: readonly PurchasePaymentEntry[],
+  voucher: { bank_account_id?: string | undefined; payment_date?: string | undefined } = {},
 ): VendorCard[] {
   const result = [...cards];
   const present = new Set(cards.map((card) => card.supplier_id).filter(Boolean));
@@ -261,7 +336,14 @@ export function mergeVendorCards(
   for (const supplier of implied) {
     if (!supplier || present.has(supplier)) continue;
     present.add(supplier);
-    result.push({ key: `vendor-${supplier}`, supplier_id: supplier });
+    const entry = entries.find((item) => item.supplier_id === supplier);
+    result.push({
+      key: `vendor-${supplier}`,
+      supplier_id: supplier,
+      bank_account_id: entry?.bank_account_id ?? voucher.bank_account_id,
+      payment_date: entry?.payment_date ?? voucher.payment_date,
+      reference: entry?.reference ?? "",
+    });
   }
   return result;
 }
@@ -276,6 +358,8 @@ export function vendorCardsError(
     return "Select a vendor in every vendor section, or remove the empty section.";
   const ids = cards.map((card) => card.supplier_id);
   if (new Set(ids).size !== ids.length) return "Each vendor can appear only once in a payment voucher.";
+  if (cards.some((card) => !card.bank_account_id || !card.payment_date))
+    return "Select the bank and payment date for every vendor.";
   if (cards.some((card) => !vendorAllocations(allocations, bills, card.supplier_id).length))
     return "Select at least one outstanding bill for every vendor, or remove that vendor.";
   if (cards.length < 2) return "A multi-vendor payment requires at least two vendors.";

@@ -125,6 +125,30 @@ run("Purchase-owned AP / Bank integration", () => {
         [id, `OPEN-${currency}`, `period-${f.company}-10`, f.tenant],
       );
     }
+    // A second USD bank, so one voucher can pay vendors from different banks.
+    await db.pool.query(
+      "insert into account(id,tenant_id,company_id,code,name,type,is_header,status,reconciliation_required,created_at) values($1,$2,$3,'bank-USD2','bank-USD2','asset',false,'active',true,clock_timestamp())",
+      [`${f.company}-bank-USD2`, f.tenant, f.company],
+    );
+    await db.pool.query(
+      `insert into bank_account select (jsonb_populate_record(b,jsonb_build_object('id',$2::text,'account_id',$3::text,'reference',$2::text,'account_name','USD second','account_number_hash',repeat('9',64)))).* from bank_account b where id=$1`,
+      [f.banks.USD!, `${f.company}-USD2`, `${f.company}-bank-USD2`],
+    );
+    const opening = `${f.company}-opening-USD2`;
+    await db.pool.query(
+      `insert into journal_entry(id,tenant_id,company_id,created_by,posting_date,source_type,source_id,status,created_at)
+       values($1,$2,$3,'r06.target','2026-10-01','integration.bank_opening',$1,'draft',clock_timestamp())`,
+      [opening, f.tenant, f.company],
+    );
+    await db.pool.query(
+      `insert into journal_line(id,journal_id,tenant_id,line_number,account_id,debit,credit,currency,fx_rate,base_debit,base_credit,dimensions)
+       values($1,$2,$3,1,$4,1000,0,'USD',null,1000,0,'{}'),($5,$2,$3,2,$6,0,1000,'USD',null,0,1000,'{}')`,
+      [`${opening}-1`, opening, f.tenant, `${f.company}-bank-USD2`, `${opening}-2`, f.policy.revenue_account_id],
+    );
+    await db.pool.query(
+      "update journal_entry set status='posted',period_id=$3,entry_number=$2,posted_at=clock_timestamp() where tenant_id=$4 and id=$1",
+      [opening, "OPEN-USD2", `period-${f.company}-10`, f.tenant],
+    );
     const admin = actor("r06.override-admin");
     admin.actor.roles = ["super_administrator"];
     tax = (
@@ -170,7 +194,7 @@ run("Purchase-owned AP / Bank integration", () => {
       ).record;
     return document;
   }
-  async function supplierBill(amount = "10", currency = "USD", recognize = true) {
+  async function supplierBill(amount = "10", currency = "USD", recognize = true, line: Record<string, unknown> = {}) {
     const vendor = (
       await procurement.saveSupplier(
         maker,
@@ -217,6 +241,7 @@ run("Purchase-owned AP / Bank integration", () => {
                   uom: "Each",
                   unit_price: amount,
                   tax_percent: "0",
+                  ...line,
                 },
               ],
             }),
@@ -461,6 +486,185 @@ run("Purchase-owned AP / Bank integration", () => {
       expect(read.reserved_amount).toBe("0.00");
     }
   });
+  it("returns bill products to the vendor and credits that bill in Finance", async () => {
+    const inputTax = `${f.company}-input-tax`;
+    await f.pool.query(
+      "insert into account(id,tenant_id,company_id,code,name,type,is_header,status,created_at) values($1,$2,$3,'VATIN','Synthetic input tax','asset',false,'active',now())",
+      [inputTax, f.tenant, f.company],
+    );
+    const admin = actor("r06.override-admin");
+    admin.actor.roles = ["super_administrator"];
+    const vat = (
+      await new SourceTaxRepository(f.pool).save(
+        admin,
+        taxInputSchema.parse({
+          company_id: f.company,
+          name: "Synthetic input VAT",
+          tax_type: "VAT",
+          rate: "10",
+          module: "purchases",
+          treatment: "recoverable",
+          trigger: "recognition",
+          account_id: inputTax,
+          effective_date: "2026-09-01",
+          reason: "Disposable input tax fixture",
+        }),
+        randomUUID(),
+      )
+    ).id;
+    const { bill, vendor } = await supplierBill("10", "USD", true, {
+      quantity: "5",
+      tax_definition_id: vat,
+      tax_percent: "10",
+    });
+    expect(bill.total_amount).toBe("55.00");
+    const other = await supplierBill("10");
+    const draft = (patch: Record<string, unknown> = {}, line: Record<string, unknown> = {}) =>
+      procurement.save(
+        maker,
+        null,
+        savePurchaseRequestSchema.parse({
+          company_id: f.company,
+          kind: "return",
+          supplier_id: vendor.id,
+          source_id: bill.id,
+          document_date: "2026-11-19",
+          currency: "USD",
+          notes: "Damaged on arrival",
+          lines: [
+            {
+              source_line_id: bill.lines[0]!.id,
+              item_code: "SYN-001",
+              description: "Synthetic service",
+              quantity: "2",
+              uom: "Each",
+              unit_price: "10",
+              tax_percent: "10",
+              tax_definition_id: vat,
+              ...line,
+            },
+          ],
+          ...patch,
+        }),
+        randomUUID(),
+        randomUUID(),
+      );
+    await expect(draft({ source_id: null })).rejects.toMatchObject({ message: expect.stringContaining("bill") });
+    await expect(draft({ supplier_id: other.vendor.id })).rejects.toMatchObject({ code: "PURCHASE_SOURCE_INELIGIBLE" });
+    await expect(draft({ document_date: "2026-11-17" })).rejects.toMatchObject({
+      code: "PURCHASE_RETURN_DATE_INVALID",
+    });
+    await expect(draft({}, { quantity: "6" })).rejects.toMatchObject({ code: "PURCHASE_QUANTITY_EXCEEDED" });
+    await expect(draft({}, { unit_price: "12" })).rejects.toMatchObject({ code: "PURCHASE_PRICE_MISMATCH" });
+
+    const competing = (await draft({}, { quantity: "4" })).record;
+    const returned = await approve((await draft()).record);
+    expect(returned.code).toMatch(/^PRT-\d{3,}$/);
+    expect(returned.total_amount).toBe("22.00");
+    expect((await procurement.get(maker, f.company, bill.id)).source_consumption?.return?.lines[0]).toMatchObject({
+      source_line_id: bill.lines[0]!.id,
+      quantity: expect.stringMatching(/^2(\.0+)?$/),
+    });
+    // The earlier draft of 4 no longer fits the 3 left on the bill.
+    await expect(approve(competing)).rejects.toMatchObject({ code: "PURCHASE_QUANTITY_EXCEEDED" });
+
+    const credit = await prepare(returned);
+    expect(credit.code).toMatch(/^APC/);
+    expect(credit.input).toMatchObject({ type: "recognition", kind: "credit_note", amount: "20.00" });
+    const posted = await post(credit);
+    expect(posted.state).toBe("posted");
+    const lines = (
+      await f.pool.query<{ account_id: string; debit: string; credit: string }>(
+        "select account_id,debit::numeric(20,2)::text,credit::numeric(20,2)::text from journal_line where journal_id=$1",
+        [posted.journal_id],
+      )
+    ).rows;
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        { account_id: f.policy.payable_account_id, debit: "22.00", credit: "0.00" },
+        { account_id: f.policy.expense_account_id, debit: "0.00", credit: "20.00" },
+        { account_id: inputTax, debit: "0.00", credit: "2.00" },
+      ]),
+    );
+    expect(await procurement.get(maker, f.company, returned.id)).toMatchObject({ finance_state: "posted" });
+
+    const unposted = await supplierBill("10", "USD", false);
+    const early = await approve(
+      (
+        await draft(
+          { supplier_id: unposted.vendor.id, source_id: unposted.bill.id },
+          {
+            source_line_id: unposted.bill.lines[0]!.id,
+            quantity: "1",
+            tax_percent: "0",
+            tax_definition_id: undefined,
+          },
+        )
+      ).record,
+    );
+    await expect(prepare(early)).rejects.toMatchObject({ code: "PURCHASE_RETURN_BILL_NOT_POSTED" });
+  });
+  it("pays each vendor of one voucher from its own bank on its own date", async () => {
+    const [a, b] = [await supplierBill("20"), await supplierBill("40")];
+    const terms = (patch: { bank?: string; date?: string } = {}) =>
+      savePurchaseRequestSchema.parse({
+        company_id: f.company,
+        kind: "multi_payment",
+        supplier_id: null,
+        document_date: "2026-11-18",
+        currency: "USD",
+        allocations: [a, b].map(({ bill }) => ({ bill_id: bill.id, amount: bill.total_amount })),
+        payment_details: {
+          bank_account_id: f.banks.USD!,
+          entries: [
+            { vendor: a.vendor, amount: "20.00", bank: f.banks.USD!, date: "2026-11-17" },
+            {
+              vendor: b.vendor,
+              amount: "40.00",
+              bank: patch.bank ?? `${f.company}-USD2`,
+              date: patch.date ?? "2026-11-18",
+            },
+          ].map((entry) => ({
+            supplier_id: entry.vendor.id,
+            amount: entry.amount,
+            mode: "bank_transfer",
+            reference: `REF-${entry.amount}`,
+            wht_rate: "0",
+            additional_wht: "0",
+            bank_account_id: entry.bank,
+            bank_account_name: "Spoofed label",
+            payment_date: entry.date,
+          })),
+        },
+      });
+    const save = (value: ReturnType<typeof terms>) => procurement.save(maker, null, value, randomUUID(), randomUUID());
+    // Another currency's bank, an unknown bank and a date after the voucher are refused.
+    await expect(save(terms({ bank: f.banks.PKR! }))).rejects.toMatchObject({ code: "PAYMENT_BANK_INELIGIBLE" });
+    await expect(save(terms({ bank: "missing-bank" }))).rejects.toMatchObject({ code: "PAYMENT_BANK_INELIGIBLE" });
+    await expect(save(terms({ date: "2026-11-19" }))).rejects.toMatchObject({ code: "PAYMENT_DATE_INVALID" });
+    const source = await approve((await save(terms())).record);
+    expect(
+      source.payment_details?.entries.map((entry) => [entry.bank_account_name, entry.payment_date, entry.reference]),
+    ).toEqual([
+      ["USD", "2026-11-17", "REF-20.00"],
+      ["USD second", "2026-11-18", "REF-40.00"],
+    ]);
+    // One fee cannot be attributed to two banks.
+    await expect(prepare(source, { bank_fee: "1" })).rejects.toMatchObject({ code: "PURCHASE_ACCOUNTING_BLOCKED" });
+    const posted = await post(await prepare(source));
+    const credits = (
+      await f.pool.query<{ account_id: string; credit: string }>(
+        "select account_id,credit::text from journal_line where tenant_id=$1 and journal_id=$2 and account_id like '%-bank-%' order by account_id",
+        [f.tenant, posted.journal_id],
+      )
+    ).rows;
+    expect(credits).toEqual([
+      { account_id: `${f.company}-bank-USD`, credit: "20.00000000" },
+      { account_id: `${f.company}-bank-USD2`, credit: "40.00000000" },
+    ]);
+    for (const { bill } of [a, b])
+      expect(decimal((await procurement.get(maker, f.company, bill.id)).outstanding_amount!, 8)).toBe(0n);
+  });
   it("posts discounts, explicit advances, fees and multiple suppliers in one atomic journal, then reverses", async () => {
     const bills = await Promise.all([supplierBill("12"), supplierBill("12")]);
     const source = await payment(bills, { allocated: "10", gross: "11", discount: "2" });
@@ -631,7 +835,13 @@ run("Purchase-owned AP / Bank integration", () => {
     expect(Number(bank.values.credit)).toBe(0);
     const activity = await report("bank-account-activity-report");
     expect(activity.rows.some((row) => row.values.source_type === "reversal")).toBe(true);
-    expect(activity.totals.find((total) => total.currency === "USD")?.values.closing).toBe(bank.values.closing);
+    // The currency total covers both USD banks.
+    const usd = balances.rows
+      .filter((row) => row.currency === "USD")
+      .reduce((sum, row) => sum + decimal(String(row.values.closing), 8, true), 0n);
+    expect(decimal(String(activity.totals.find((total) => total.currency === "USD")?.values.closing), 8, true)).toBe(
+      usd,
+    );
     const denied = { ...maker, actor: { ...maker.actor, permissions: [] } };
     await expect(
       new ConnectedReports(f.repository).run(

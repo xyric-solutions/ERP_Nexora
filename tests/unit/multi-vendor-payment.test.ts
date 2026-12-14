@@ -5,13 +5,16 @@ import {
   allocationError,
   entryRate,
   governedEntry,
+  cardEntry,
   mergeVendorCards,
   previouslyPaid,
   removeBillAllocations,
   selectableBills,
   selectionState,
+  spreadPayment,
   vendorAllocations,
   vendorCardsError,
+  voucherDate,
   vendorTotals,
   voucherSummary,
 } from "../../app/features/purchasing/model/multi-vendor-payment.js";
@@ -184,6 +187,39 @@ describe("Multi-vendor payment withholding and totals", () => {
   });
 });
 
+describe("One payment amount spread over selected bills", () => {
+  const older = bill("a1", "vendor-a", "100.00", { due_date: "2026-11-01" });
+  const newer = bill("a2", "vendor-a", "60.00", { due_date: "2026-12-01" });
+  it("offers the oldest due bill first and fills bills in that order", () => {
+    const offered = selectableBills([newer, older], "vendor-a", "USD", []);
+    expect(offered.map((item) => item.id)).toEqual(["a1", "a2"]);
+    const result = addBillAllocations([], offered, offered, "130.00");
+    expect(result.allocations).toEqual([
+      { bill_id: "a1", amount: "100.00" },
+      { bill_id: "a2", amount: "30.00" },
+    ]);
+    expect(result.skipped).toBe(0);
+    expect(addBillAllocations([], offered, offered, "100.00")).toMatchObject({ skipped: 1 });
+  });
+  it("respreads a changed amount, drops unreachable bills and leaves other vendors alone", () => {
+    const current = [
+      { bill_id: "b1", amount: "400.00" },
+      { bill_id: "a1", amount: "100.00" },
+      { bill_id: "a2", amount: "60.00" },
+    ];
+    expect(spreadPayment(current, [older, newer], "120.00")).toEqual({
+      allocations: [current[0], { bill_id: "a1", amount: "100.00" }, { bill_id: "a2", amount: "20.00" }],
+      skipped: 0,
+    });
+    expect(spreadPayment(current, [older, newer], "50.00")).toEqual({
+      allocations: [current[0], { bill_id: "a1", amount: "50.00" }],
+      skipped: 1,
+    });
+    // More than the bills need: the remainder is the vendor's advance, never an over-allocation.
+    expect(spreadPayment(current, [older, newer], "500.00").allocations).toEqual(current);
+  });
+});
+
 describe("Multi-vendor payment vendor sections", () => {
   it("restores saved vendors from allocations and entries when a draft is reopened", () => {
     const cards = mergeVendorCards(
@@ -193,9 +229,23 @@ describe("Multi-vendor payment vendor sections", () => {
         { bill_id: "a1", amount: "100.00" },
       ],
       all,
-      [entry("vendor-a"), entry("vendor-b")],
+      [
+        { ...entry("vendor-a"), bank_account_id: "bank-2", payment_date: "2026-12-05", reference: "CHQ-1" },
+        entry("vendor-b"),
+      ],
+      { bank_account_id: "bank-1", payment_date: "2026-12-01" },
     );
     expect(cards.map((card) => card.supplier_id)).toEqual(["vendor-a", "vendor-b"]);
+    // Each vendor restores its own bank, date and reference; older vouchers fall back to the voucher's.
+    expect(cards[0]).toMatchObject({ bank_account_id: "bank-2", payment_date: "2026-12-05", reference: "CHQ-1" });
+    expect(cards[1]).toMatchObject({ bank_account_id: "bank-1", payment_date: "2026-12-01" });
+    expect(voucherDate(cards, "2026-12-01")).toBe("2026-12-05");
+    expect(voucherDate([], "2026-12-01")).toBe("2026-12-01");
+    expect(cardEntry(entry("vendor-a"), cards[0])).toMatchObject({
+      bank_account_id: "bank-2",
+      payment_date: "2026-12-05",
+      reference: "CHQ-1",
+    });
     // Existing cards keep their order and keys; implied vendors are not duplicated.
     const kept = mergeVendorCards(
       [{ key: "k", supplier_id: "vendor-b" }],
@@ -203,7 +253,7 @@ describe("Multi-vendor payment vendor sections", () => {
       all,
       [],
     );
-    expect(kept).toEqual([
+    expect(kept.map(({ key, supplier_id }) => ({ key, supplier_id }))).toEqual([
       { key: "k", supplier_id: "vendor-b" },
       { key: "vendor-vendor-a", supplier_id: "vendor-a" },
     ]);
@@ -214,10 +264,17 @@ describe("Multi-vendor payment vendor sections", () => {
       { bill_id: "a1", amount: "100.00" },
       { bill_id: "b1", amount: "400.00" },
     ];
+    const paid = { bank_account_id: "bank-1", payment_date: "2026-12-01" };
     const valid = [
-      { key: "1", supplier_id: "vendor-a" },
-      { key: "2", supplier_id: "vendor-b" },
+      { key: "1", supplier_id: "vendor-a", ...paid },
+      { key: "2", supplier_id: "vendor-b", ...paid },
     ];
+    expect(vendorCardsError([valid[0]!, { ...valid[1]!, bank_account_id: "" }], allocations, all)).toMatch(
+      /bank and payment date/,
+    );
+    expect(vendorCardsError([valid[0]!, { ...valid[1]!, payment_date: "" }], allocations, all)).toMatch(
+      /bank and payment date/,
+    );
     expect(vendorCardsError(valid, allocations, all)).toBe("");
     expect(vendorCardsError([...valid, { key: "3", supplier_id: "vendor-a" }], allocations, all)).toMatch(/only once/);
     expect(vendorCardsError([...valid, { key: "3", supplier_id: "" }], allocations, all)).toMatch(/Select a vendor/);

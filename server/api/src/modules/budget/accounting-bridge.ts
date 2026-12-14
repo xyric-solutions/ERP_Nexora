@@ -396,12 +396,13 @@ export async function applyBudgetPosting(c: BudgetClient, input: BudgetPosting, 
   let receiptEvidence: { line_id: string; value: string }[] | undefined;
   if (input.sourceType === "currency_subledger") {
     const operation = (
-      await c.query<{ payload: { source_document_id?: string }; type: string; preview: unknown }>(
+      await c.query<{ payload: { source_document_id?: string; kind?: string }; type: string; preview: unknown }>(
         "select type,payload,preview from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null",
         [t, company, input.sourceId],
       )
     ).rows[0];
-    if (operation?.type === "recognition") {
+    // A vendor return lowers actual spending; it never reopens the purchase commitment.
+    if (operation?.type === "recognition" && operation.payload.kind !== "credit_note") {
       sourceId = operation.payload.source_document_id;
       const evidence = z.object({ stock_matches: z.array(receiptBillMatchSchema).optional() }).parse(operation.preview);
       matchedStockLines = new Set(evidence.stock_matches?.map((match) => match.bill_line_id));

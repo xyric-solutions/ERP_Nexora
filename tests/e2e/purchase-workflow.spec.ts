@@ -157,7 +157,7 @@ test.describe("Persisted unified Purchase workflow", () => {
       .getByRole("button", { name: receiving ? "Receive & Close" : "Approve & Close", exact: true })
       .click();
     await expect(page).toHaveURL(
-      /#\/purchases\/(purchase-requisitions|rfqs|purchase-orders|goods-receipts|purchase-bills|payments|multi-vendor-payments)$/,
+      /#\/purchases\/(purchase-requisitions|rfqs|purchase-orders|goods-receipts|purchase-bills|purchase-returns|payments|multi-vendor-payments)$/,
     );
     await expect(page.getByRole("table")).toBeVisible();
     await actor(page, baseURL, "maker");
@@ -166,7 +166,7 @@ test.describe("Persisted unified Purchase workflow", () => {
     const submitButton = page.getByRole("button", { name: "Submit for Approval", exact: true });
     const submitted = page.getByText("submitted", { exact: true });
     // The form refuses to save, without sending anything, until its approved sources load.
-    const stillLoading = page.getByText("Wait for the approved source allocations to finish loading.", { exact: true });
+    const stillLoading = page.getByText("Wait for the approved source allocations to finish loading.");
     await submitButton.click();
     await expect(async () => {
       if (await stillLoading.isVisible()) await submitButton.click();
@@ -319,8 +319,7 @@ test.describe("Persisted unified Purchase workflow", () => {
     await submit(page);
     await approve(page, baseURL!);
     await page.goto("/#/purchases/add-multi-vendor-payment");
-    await page.getByLabel("Bank *", { exact: true }).click();
-    await page.getByRole("option", { name: "Purchase USD account · •••• 1234 · USD", exact: true }).click();
+    await expect(page.getByLabel("Payment currency", { exact: true })).toHaveCount(0);
     // One section per vendor: each loads only that vendor's outstanding bills.
     for (const [position, vendor, bill] of [
       [1, "A", "BILL-001"],
@@ -331,6 +330,15 @@ test.describe("Persisted unified Purchase workflow", () => {
         .click();
       await page.getByLabel(`Vendor ${position} *`, { exact: true }).click();
       await page.getByRole("option", { name: new RegExp(`Synthetic vendor ${vendor}$`) }).click();
+      await page.getByLabel(new RegExp(`^Bank for .*Synthetic vendor ${vendor}$`)).click();
+      // After the first bank, only banks in the same currency are offered.
+      await expect(page.getByRole("option", { name: /account · •••• 1234/ })).toHaveCount(position === 1 ? 3 : 1);
+      await page.getByRole("option", { name: "Purchase USD account · •••• 1234 · USD", exact: true }).click();
+      await page.getByLabel(new RegExp(`^Payment reference for .*Synthetic vendor ${vendor}$`)).fill(`REF-${vendor}`);
+      // One payment amount per vendor, then its bills: the amount fills them.
+      await page
+        .getByLabel(new RegExp(`^Gross payment amount for .*Synthetic vendor ${vendor}$`))
+        .fill(vendor === "A" ? "30.00" : "100.00");
       await page.getByRole("checkbox", { name: `Select ${bill}`, exact: true }).check();
     }
     await expect(page.getByRole("option", { name: /Synthetic vendor A · already in this voucher$/ })).toHaveCount(0);
@@ -349,6 +357,55 @@ test.describe("Persisted unified Purchase workflow", () => {
       [tenant],
     );
     expect(Number(posted.rows[0]?.count)).toBe(0);
+  });
+  test("returns products to a vendor on a Bill-style form", async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    await page.goto("/#/purchases/purchase-returns");
+    await expect(page.getByRole("tab", { name: "Product Returns", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.getByRole("button", { name: "Add Purchase Return", exact: true }).click();
+    await expect(page.getByLabel("Purchase bill *", { exact: true })).toBeDisabled();
+    await page.getByLabel("Vendor *", { exact: true }).click();
+    await page.getByRole("option", { name: /Synthetic vendor A$/ }).click();
+    await page.getByLabel("Add product to return", { exact: true }).click();
+    await page.getByRole("option", { name: "ITEM-A · Synthetic product A — BILL-001 · 4 Each", exact: true }).click();
+    // Picking the product also picks its bill, price and currency.
+    await expect(page.getByLabel("Purchase bill *", { exact: true })).toContainText("BILL-001");
+    await expect(page.getByLabel("Line 1 quantity", { exact: true })).toHaveValue("4");
+    await expect(page.getByText("Can return 4", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Line 1 unit price", { exact: true })).toBeDisabled();
+    await expect(page.getByLabel("Mailing address", { exact: true })).toHaveValue("Karachi");
+    await page.getByLabel("Line 1 quantity", { exact: true }).fill("1.5");
+    await page.getByLabel("Vendor credit reference", { exact: true }).fill("CN-77");
+    await page.getByLabel("Reason for return / notes", { exact: true }).fill("Damaged on arrival");
+    await expect(page.getByLabel("Total Return Amount", { exact: true })).toContainText("USD 15.00");
+    expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: `tmp/mvp-preview/return-${width}.png`, fullPage: true });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
+    await expect(page).toHaveURL(/add-purchase-return\/purchase-/);
+    await page.reload();
+    await expect(page.getByLabel("Line 1 quantity", { exact: true })).toHaveValue("1.5");
+    await submit(page);
+    await approve(page, baseURL!);
+    const row = page.getByRole("row").filter({ hasText: "PRT-001" });
+    await expect(row).toContainText("approved");
+    await expect(row).toContainText("BILL-001");
+    await expect(row).toContainText("15.00");
+    // The bill now offers only what is left.
+    await page.goto("/#/purchases/purchase-bills");
+    await page.getByRole("button", { name: "BILL-001", exact: true }).click();
+    await page.getByRole("button", { name: "Purchase Return", exact: true }).click();
+    await expect(page.getByLabel("Line 1 quantity", { exact: true })).toHaveValue("2.5");
+    await page.getByLabel("Line 1 quantity", { exact: true }).fill("3");
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
+    await expect(page.getByText(/more than the billed quantity not yet returned/)).toBeVisible();
   });
   test("direct supplier creation returns to the directory on cancel and save", async ({ page }) => {
     await page.goto("/#/purchases/add-supplier");
@@ -669,9 +726,18 @@ test.describe("Persisted unified Purchase workflow", () => {
         expect(paymentId).toBeTruthy();
         page.once("dialog", (dialog) => dialog.accept());
         await page.goto(`/#/purchases/add-multi-vendor-payment/${paymentId}`);
-        await expect(page.getByLabel("Bank *", { exact: true })).toContainText("Purchase USD account");
-        await expect(page.getByLabel("Payment currency", { exact: true })).toHaveValue("USD");
-        await expect(page.getByLabel("Payment currency", { exact: true })).toHaveAttribute("readonly", "");
+        for (const vendor of ["A", "B"]) {
+          await expect(page.getByLabel(new RegExp(`^Bank for .*Synthetic vendor ${vendor}$`))).toContainText(
+            "Purchase USD account",
+          );
+          await expect(page.getByLabel(new RegExp(`^Payment date for .*Synthetic vendor ${vendor}$`))).toHaveValue(
+            /^\d{4}-/,
+          );
+          await expect(page.getByLabel(new RegExp(`^Payment reference for .*Synthetic vendor ${vendor}$`))).toHaveValue(
+            `REF-${vendor}`,
+          );
+        }
+        await expect(page.getByLabel("Payment currency", { exact: true })).toHaveCount(0);
         await expect(page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/)).toHaveValue("1");
         await expect(page.getByLabel(/^Withholding rate for .*Synthetic vendor B$/)).toBeDisabled();
         // An approved voucher's own reservation is not an over-allocation.

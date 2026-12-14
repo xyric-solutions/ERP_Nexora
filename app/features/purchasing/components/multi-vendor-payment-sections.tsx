@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import {
   purchaseAvailableAmount,
@@ -29,6 +29,7 @@ import {
   removeBillAllocations,
   selectableBills,
   selectionState,
+  spreadPayment,
   vendorAllocations,
   vendorTotals,
   voucherSummary,
@@ -36,6 +37,7 @@ import {
   type VendorCard,
 } from "../model/multi-vendor-payment";
 import { LabeledField } from "@/shared/ui/labeled-field";
+import { SearchableSelect } from "@/shared/ui/searchable-select";
 import { PurchaseRfqSupplier } from "./purchase-rfq-supplier";
 
 const paymentModes = [
@@ -62,9 +64,8 @@ export interface MultiVendorPaymentSectionsProps {
   onCardsChange: (cards: VendorCard[], removedSupplier?: string) => void;
   onAllocationsChange: (allocations: Allocation[]) => void;
   onEntryChange: (supplier: string, patch: Partial<PurchasePaymentEntry>) => void;
-  onGrossChange: (supplier: string) => void;
+  onGrossChange: (supplier: string, manual: boolean) => void;
   onBillsLoaded: (bills: PurchaseDocument[]) => void;
-  onError: (message: string) => void;
 }
 
 /**
@@ -131,7 +132,16 @@ export function MultiVendorPaymentSections(props: MultiVendorPaymentSectionsProp
           type="button"
           variant="outline"
           disabled={disabled || cards.some((card) => !card.supplier_id)}
-          onClick={() => onCardsChange([...cards, { key: `vendor-${crypto.randomUUID()}`, supplier_id: "" }])}
+          onClick={() =>
+            onCardsChange([
+              ...cards,
+              {
+                key: `vendor-${crypto.randomUUID()}`,
+                supplier_id: "",
+                payment_date: new Date().toLocaleDateString("en-CA"),
+              },
+            ])
+          }
         >
           <Plus aria-hidden="true" />
           {cards.length ? "Add another vendor" : "Add vendor"}
@@ -201,7 +211,6 @@ function VendorPaymentCard({
   onEntryChange,
   onGrossChange,
   onBillsLoaded,
-  onError,
 }: MultiVendorPaymentSectionsProps & {
   card: VendorCard;
   position: number;
@@ -266,7 +275,9 @@ function VendorPaymentCard({
   const vendorBills = supplierId ? selectableBills(bills, supplierId, input.currency, input.allocations) : [];
   const totals = vendorTotals(entry, allocations);
   const state = selectionState(vendorBills, allocations);
-  const manualGross = manualAmounts.has(supplierId) && entry ? entry.amount : null;
+  const manualGross = manualAmounts.has(supplierId) ? card.amount || (entry?.amount ?? null) : null;
+  const grossAtFocus = useRef("");
+  const [notice, setNotice] = useState("");
   const taxes = (options.withholding_taxes ?? []).filter((tax) => !tax.currency || tax.currency === input.currency);
   const whtActive =
     !!entry &&
@@ -279,8 +290,27 @@ function VendorPaymentCard({
 
   function select(add: readonly PurchaseDocument[]) {
     const result = addBillAllocations(input.allocations, vendorBills, add, manualGross);
-    if (result.capped)
-      onError("Some bills were only partly allocated because the vendor's gross payment amount is fully used.");
+    reportSkipped(result.skipped);
+    onAllocationsChange(result.allocations);
+  }
+  function reportSkipped(count: number) {
+    setNotice(
+      count
+        ? `The payment amount is fully used, so ${count === 1 ? "1 bill was" : `${count} bills were`} not selected. Increase the amount to include more.`
+        : "",
+    );
+  }
+  /** After the amount changes, spread it over the bills already selected. */
+  function settleGross(value: string) {
+    if (value === grossAtFocus.current) return;
+    if (!value.trim()) {
+      onGrossChange(supplierId, false);
+      updateCard({ amount: undefined });
+      return;
+    }
+    if (!/^\d{1,12}(\.\d{1,2})?$/.test(value) || !(Number(value) > 0) || !allocations.length) return;
+    const result = spreadPayment(input.allocations, vendorBills, value);
+    reportSkipped(result.skipped);
     onAllocationsChange(result.allocations);
   }
   function updateAllocation(billId: string, patch: Partial<Allocation>) {
@@ -288,10 +318,38 @@ function VendorPaymentCard({
       input.allocations.map((allocation) => (allocation.bill_id === billId ? { ...allocation, ...patch } : allocation)),
     );
   }
+  function updateCard(patch: Partial<VendorCard>) {
+    onCardsChange(cards.map((item) => (item.key === card.key ? { ...item, ...patch } : item)));
+  }
+  // A voucher has one currency, so every vendor's bank must match the banks already chosen.
+  const banks = options.bank_accounts ?? [];
+  const voucherCurrency = banks.find((bank) =>
+    cards.some((other) => other.key !== card.key && other.bank_account_id === bank.id),
+  )?.currency;
+  const eligibleBanks = banks.filter(
+    (bank) =>
+      options.currencies.some((currency) => currency.code === bank.currency) &&
+      (!voucherCurrency || bank.currency === voucherCurrency),
+  );
+  const bankOptions = [
+    ...eligibleBanks.map((bank) => ({
+      value: bank.id,
+      label: `${bank.account_name}${bank.account_number_masked ? ` · ${bank.account_number_masked}` : ""} · ${bank.currency}`,
+    })),
+    ...(card.bank_account_id && !eligibleBanks.some((bank) => bank.id === card.bank_account_id)
+      ? [
+          {
+            value: card.bank_account_id,
+            label: `${entry?.bank_account_name ?? details?.bank_account_name ?? "Saved bank account"} · unavailable`,
+            disabled: true,
+          },
+        ]
+      : []),
+  ];
   function changeVendor(next: string) {
     if (next === supplierId) return;
     onCardsChange(
-      cards.map((item) => (item.key === card.key ? { ...item, supplier_id: next } : item)),
+      cards.map((item) => (item.key === card.key ? { ...item, supplier_id: next, amount: undefined } : item)),
       supplierId || undefined,
     );
     onOpenChange(true);
@@ -385,6 +443,60 @@ function VendorPaymentCard({
             </div>
           ) : null}
         </fieldset>
+        {supplierId && details ? (
+          <fieldset
+            disabled={disabled}
+            aria-label={`Payment date and bank for ${title}`}
+            className="m-0 grid min-w-0 items-start gap-3 border-0 p-0 md:grid-cols-2 xl:grid-cols-4"
+          >
+            <LabeledField label="Payment amount *">
+              <Input
+                aria-label={`Gross payment amount for ${title}`}
+                inputMode="decimal"
+                required
+                placeholder="0.00"
+                value={card.amount ?? entry?.amount ?? ""}
+                onFocus={(event) => {
+                  grossAtFocus.current = event.target.value;
+                }}
+                onChange={(event) => {
+                  onGrossChange(supplierId, true);
+                  updateCard({ amount: event.target.value });
+                }}
+                onBlur={(event) => settleGross(event.target.value)}
+              />
+            </LabeledField>
+            <LabeledField label="Payment date *">
+              <Input
+                type="date"
+                required
+                aria-label={`Payment date for ${title}`}
+                value={card.payment_date ?? ""}
+                onChange={(event) => updateCard({ payment_date: event.target.value })}
+              />
+            </LabeledField>
+            <div className="grid min-w-0 gap-1.5">
+              <span className="text-label leading-tight font-medium">Bank *</span>
+              <SearchableSelect
+                label={`Bank for ${title}`}
+                required
+                disabled={disabled}
+                value={card.bank_account_id ?? ""}
+                placeholder="Select company bank account"
+                options={bankOptions}
+                onValueChange={(bank) => updateCard({ bank_account_id: bank })}
+              />
+            </div>
+            <LabeledField label="Payment reference">
+              <Input
+                aria-label={`Payment reference for ${title}`}
+                maxLength={128}
+                value={card.reference ?? ""}
+                onChange={(event) => updateCard({ reference: event.target.value })}
+              />
+            </LabeledField>
+          </fieldset>
+        ) : null}
         {supplierId ? (
           entry ? (
             <fieldset
@@ -393,18 +505,6 @@ function VendorPaymentCard({
               className="m-0 grid min-w-0 gap-3 border-0 p-0"
             >
               <div className="grid min-w-0 items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
-                <LabeledField label="Payment amount (gross) *">
-                  <Input
-                    aria-label={`Gross payment amount for ${title}`}
-                    inputMode="decimal"
-                    required
-                    value={entry.amount}
-                    onChange={(event) => {
-                      onGrossChange(supplierId);
-                      onEntryChange(supplierId, { amount: event.target.value });
-                    }}
-                  />
-                </LabeledField>
                 <LabeledField label="Mode *">
                   <NativeSelect
                     aria-label={`Payment mode for ${title}`}
@@ -421,14 +521,6 @@ function VendorPaymentCard({
                       </option>
                     ))}
                   </NativeSelect>
-                </LabeledField>
-                <LabeledField label="Ref. No.">
-                  <Input
-                    aria-label={`Payment reference for ${title}`}
-                    maxLength={128}
-                    value={entry.reference}
-                    onChange={(event) => onEntryChange(supplierId, { reference: event.target.value })}
-                  />
                 </LabeledField>
                 <div className="grid min-w-0 gap-1.5 self-end pb-2">
                   <label className="flex items-center gap-2 text-sm font-medium">
@@ -552,7 +644,7 @@ function VendorPaymentCard({
           ) : (
             <p className="m-0 text-sm text-muted-foreground">
               {details
-                ? "Select at least one bill below to enter this vendor's payment amount and withholding tax."
+                ? "Enter the payment amount, then select the bills it pays. The amount fills the oldest bills first."
                 : "Bank and withholding details were not recorded on this instruction."}
             </p>
           )
@@ -676,7 +768,7 @@ function VendorPaymentCard({
                           {loading
                             ? "Loading outstanding bills…"
                             : !input.currency
-                              ? "Select the bank account first to show bills in its currency."
+                              ? "Select this vendor's bank first to show bills in its currency."
                               : `No outstanding ${input.currency} bills for this vendor.`}
                         </td>
                       </tr>
@@ -704,6 +796,11 @@ function VendorPaymentCard({
               >
                 {loading ? "Loading bills…" : "Load more bills"}
               </Button>
+            ) : null}
+            {notice ? (
+              <p role="status" className="m-0 text-sm text-muted-foreground">
+                {notice}
+              </p>
             ) : null}
             <p className="m-0 text-xs text-muted-foreground">
               Fully paid bills are hidden; partly paid bills show only their remaining balance. Edit Current allocation

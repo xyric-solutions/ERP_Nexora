@@ -104,8 +104,6 @@ export function PurchasePaymentDetailsForm({
   onBankChange: (bankAccountId: string) => void;
 }) {
   const value: PurchasePaymentDetails = savedValue ?? { bank_account_id: "", entries: [] };
-  // Multi-vendor vouchers enter each vendor's address, amounts and withholding in its own section.
-  const vendorSections = input.kind === "multi_payment";
   const addresses = savedValue?.entries ?? paymentEntries(input, bills, suppliers);
   const eligibleBanks = (options.bank_accounts ?? []).filter((bank) =>
     options.currencies.some((currency) => currency.code === bank.currency),
@@ -113,6 +111,44 @@ export function PurchasePaymentDetailsForm({
   function entryChange(index: number, patch: Partial<PurchasePaymentEntry>) {
     onChange({ ...value, entries: value.entries.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
   }
+  const conversion = value.fx_snapshot ? (
+    <div role="group" className="grid gap-1 text-sm tabular-nums" aria-label="Accounting currency conversion">
+      <p className="m-0 text-muted-foreground">
+        Accounting rate: 1 {value.fx_snapshot.currency} = {value.fx_snapshot.rate} {value.fx_snapshot.base_currency}
+        {value.fx_snapshot.rate_effective_date ? ` · ${value.fx_snapshot.rate_effective_date}` : ""}
+      </p>
+      <p className="m-0 font-medium">
+        Net bank amount in base currency: {value.fx_snapshot.base_currency} {value.fx_snapshot.net_base}
+      </p>
+    </div>
+  ) : null;
+  // Multi-vendor vouchers enter each vendor's date, bank, reference, address and amounts in its own section.
+  if (input.kind === "multi_payment")
+    return approver || conversion || !savedValue ? (
+      <WorkFormLayout>
+        <section
+          aria-label="Payment approval"
+          className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-4"
+        >
+          <fieldset disabled={disabled} className="m-0 grid min-w-0 gap-3 border-0 p-0 sm:max-w-xl">
+            {approver}
+          </fieldset>
+          {conversion}
+          {!savedValue ? (
+            <div className="grid justify-items-start gap-2">
+              <p className="m-0 text-sm text-muted-foreground">
+                Bank and withholding details were not recorded on this instruction.
+              </p>
+              {!disabled ? (
+                <Button type="button" variant="outline" onClick={onEnableDetails}>
+                  Add bank and WHT details
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      </WorkFormLayout>
+    ) : null;
   return (
     <WorkFormLayout><section aria-label="Payment details" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
       <h2 className="m-0 px-4 pt-4 text-section leading-tight font-semibold">Payment details</h2>
@@ -124,21 +160,11 @@ export function PurchasePaymentDetailsForm({
         >
           {approver}
           {supplier}
-          <div className={`min-w-0 gap-4 sm:col-span-2 ${vendorSections ? "hidden" : "grid"}`}>
+          <div className="grid min-w-0 gap-4 sm:col-span-2">
             {addresses.map((entry) => {
               const vendor = suppliers.find((item) => item.id === entry.supplier_id);
-              const name =
-                entry.supplier_name ??
-                vendor?.name ??
-                bills.find((bill) => bill.supplier_id === entry.supplier_id)?.supplier_name ??
-                "Supplier";
               return (
                 <div key={entry.supplier_id} className="grid min-w-0 gap-2">
-                  {input.kind === "multi_payment" ? (
-                    <h3 className="m-0 text-sm font-semibold">
-                      {entry.supplier_code ?? vendor?.code} · {name}
-                    </h3>
-                  ) : null}
                   <LabeledField label="Mailing address">
                     <Textarea
                       readOnly
@@ -152,9 +178,7 @@ export function PurchasePaymentDetailsForm({
             })}
             {!addresses.length ? (
               <p className="m-0 text-sm text-muted-foreground">
-                {input.kind === "multi_payment"
-                  ? "Select bills below to add suppliers to this payment."
-                  : "Select a supplier to show its mailing address and bills."}
+                Select a supplier to show its mailing address and bills.
               </p>
             ) : null}
           </div>
@@ -176,15 +200,6 @@ export function PurchasePaymentDetailsForm({
             <LabeledField label="Payment currency">
               <Input readOnly value={input.currency} placeholder="Selected automatically from the bank" />
             </LabeledField>
-            {vendorSections ? (
-              <LabeledField label="Payment reference">
-                <Input
-                  maxLength={128}
-                  value={input.reference}
-                  onChange={(event) => onTermsChange({ reference: event.target.value })}
-                />
-              </LabeledField>
-            ) : null}
             {savedValue ? (
               <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
                 <span className="text-sm font-medium">Bank *</span>
@@ -217,7 +232,7 @@ export function PurchasePaymentDetailsForm({
               </div>
             ) : null}
           </div>
-          {vendorSections && (savedValue || disabled) ? null : value.entries.length ? (
+          {value.entries.length ? (
             value.entries.map((entry, index) => {
               const supplier = suppliers.find((item) => item.id === entry.supplier_id);
               const name =
@@ -238,12 +253,6 @@ export function PurchasePaymentDetailsForm({
                   aria-label={`Payment details for ${name}`}
                   className="grid min-w-0 gap-3"
                 >
-                  {input.kind === "multi_payment" ? (
-                    <h3 className="m-0 text-sm font-semibold">
-                      {supplier?.code ? `${supplier.code} · ` : ""}
-                      {name}
-                    </h3>
-                  ) : null}
                   <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                     <LabeledField label="Mode *">
                       <NativeSelect
@@ -352,17 +361,7 @@ export function PurchasePaymentDetailsForm({
               ) : null}
             </div>
           )}
-          {value.fx_snapshot ? (
-            <div role="group" className="grid gap-1 text-sm tabular-nums" aria-label="Accounting currency conversion">
-              <p className="m-0 text-muted-foreground">
-                Accounting rate: 1 {value.fx_snapshot.currency} = {value.fx_snapshot.rate} {value.fx_snapshot.base_currency}
-                {value.fx_snapshot.rate_effective_date ? ` · ${value.fx_snapshot.rate_effective_date}` : ""}
-              </p>
-              <p className="m-0 font-medium">
-                Net bank amount in base currency: {value.fx_snapshot.base_currency} {value.fx_snapshot.net_base}
-              </p>
-            </div>
-          ) : null}
+          {conversion}
         </fieldset>
       </div>
     </section></WorkFormLayout>

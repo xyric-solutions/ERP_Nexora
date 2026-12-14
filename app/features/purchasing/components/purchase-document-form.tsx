@@ -46,12 +46,29 @@ import { PurchaseRfqSupplier } from "./purchase-rfq-supplier";
 import { purchaseStateLabels } from "../model/purchase-flow";
 import { paymentEntries, PurchasePaymentDetailsForm } from "./purchase-payment-details";
 import { PurchaseBillDetailsForm } from "./purchase-bill-details";
+import { PurchaseReturnDetailsForm } from "./purchase-return-details";
 import { PurchaseAssetDetailsDialog } from "@/features/fixed-assets/components/purchase-asset-details-dialog";
 import { PurchaseAccounting } from "./purchase-accounting";
 import { PurchaseBudgetFields } from "./purchase-budget-fields";
 import { PurchaseLineTaxSelect } from "./purchase-line-tax-select";
 import { MultiVendorPaymentSections } from "./multi-vendor-payment-sections";
-import { governedEntry, mergeVendorCards, vendorCardsError, type VendorCard } from "../model/multi-vendor-payment";
+import {
+  cardEntry,
+  governedEntry,
+  inVendorOrder,
+  mergeVendorCards,
+  vendorCardsError,
+  voucherDate,
+  type VendorCard,
+} from "../model/multi-vendor-payment";
+
+import {
+  parseReturnProduct,
+  returnableLines,
+  returnableQuantity,
+  returnLine,
+  returnProductOptions,
+} from "../model/purchase-return";
 
 const CUSTOM_PRODUCT_VALUE = "__custom_product__";
 const newLine = (): PurchaseLine => ({
@@ -68,6 +85,14 @@ const newLine = (): PurchaseLine => ({
   unit_price: "0.00",
   tax_percent: "0",
 });
+/** Discounts and charges come from the approved source; a return never takes the bill's charges back. */
+function inheritSource(kind: PurchaseKind, origin: PurchaseDocument, lines: PurchaseLine[]) {
+  return inheritPurchaseAdjustments(
+    kind === "return" ? { ...origin, additional_charges: [] } : origin,
+    lines,
+    kind === "receipt" || kind === "bill" || kind === "return" ? origin.source_consumption?.[kind] : undefined,
+  );
+}
 export function PurchaseDocumentForm({
   company,
   kind,
@@ -94,8 +119,9 @@ export function PurchaseDocumentForm({
     step = purchaseSteps.find((item) => item.kind === kind)!;
   const payment = kind === "payment" || kind === "multi_payment";
   const receiving = kind === "receipt";
+  const returning = kind === "return";
   const unpricedLines = kind === "request" || kind === "rfq" || receiving;
-  const pricedLineColumns = kind === "order" || kind === "bill";
+  const pricedLineColumns = kind === "order" || kind === "bill" || returning;
   const [assetOptions, setAssetOptions] = useState<AssetOptions | null>(null),
     [assetOptionsError, setAssetOptionsError] = useState(""),
     [assetLineIndex, setAssetLineIndex] = useState<number | null>(null);
@@ -177,7 +203,7 @@ export function PurchaseDocumentForm({
   const [sources, setSources] = useState<PurchaseDocument[]>([]),
     [sourceCursors, setSourceCursors] = useState<Partial<Record<PurchaseKind, string | null>>>({});
   const [sourceSearch, setSourceSearch] = useState("");
-  const sourceSupplierId = kind === "payment" ? input.supplier_id : null;
+  const sourceSupplierId = kind === "payment" || returning ? input.supplier_id : null;
   const sourceQuery = JSON.stringify([company, kind, payment ? "" : sourceSearch, sourceSupplierId]);
   const [loadedSourceQuery, setLoadedSourceQuery] = useState("");
   const sourceGeneration = useRef({ active: false });
@@ -230,7 +256,9 @@ export function PurchaseDocumentForm({
   const allocationKey = `${company}:${kind}:${input.source_id ?? ""}:${editable}:${reload}`;
   const allocationSource = allocationResult?.key === allocationKey ? allocationResult.source : null;
   const allocationLoading =
-    (kind === "receipt" || kind === "bill") && !!input.source_id && allocationResult?.key !== allocationKey;
+    (kind === "receipt" || kind === "bill" || returning) &&
+    !!input.source_id &&
+    allocationResult?.key !== allocationKey;
   const canContinue =
     !!next &&
     ["request", "rfq", "order", "receipt"].includes(kind) &&
@@ -251,7 +279,7 @@ export function PurchaseDocumentForm({
       : reference;
   const flow = usePurchaseFlow(
     company,
-    payment || loading ? null : (record?.id ?? input.source_id ?? flowReference ?? null),
+    payment || returning || loading ? null : (record?.id ?? input.source_id ?? flowReference ?? null),
     (record?.version ?? 0) + reload,
   );
   useEffect(() => {
@@ -280,21 +308,22 @@ export function PurchaseDocumentForm({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
   const fromSource = useCallback(
-    (source: PurchaseDocument) => {
+    (source: PurchaseDocument, onlyLine?: string) => {
       setSources((current) => (current.some((item) => item.id === source.id) ? current : [source, ...current]));
       setInput((current) => ({
         ...current,
         approver_id: payment ? current.approver_id : (source.request_approver_id ?? source.approver_id ?? null),
         source_id: payment ? null : kind === "bill" && source.kind === "receipt" ? source.source_id : source.id,
         currency: source.currency,
-        discount_amount: payment ? undefined : source.discount_amount,
-        additional_charges: payment
-          ? undefined
-          : source.additional_charges?.map((charge) => ({
-              ...charge,
-              id: `charge-${crypto.randomUUID()}`,
-              source_charge_id: charge.id,
-            })),
+        discount_amount: payment || returning ? undefined : source.discount_amount,
+        additional_charges:
+          payment || returning
+            ? undefined
+            : source.additional_charges?.map((charge) => ({
+                ...charge,
+                id: `charge-${crypto.randomUUID()}`,
+                source_charge_id: charge.id,
+              })),
         supplier_id:
           kind === "rfq"
             ? current.supplier_id
@@ -304,18 +333,22 @@ export function PurchaseDocumentForm({
                 : null)),
         lines: payment
           ? []
-          : source.lines.map((line) => ({
-              ...line,
-              id: `line-${crypto.randomUUID()}`,
-              source_line_id: kind === "bill" && source.kind === "receipt" ? line.source_line_id : (line.id ?? null),
-            })),
+          : returning
+            ? returnableLines(source)
+                .filter((line) => !onlyLine || line.id === onlyLine)
+                .map((line) => returnLine(source, line))
+            : source.lines.map((line) => ({
+                ...line,
+                id: `line-${crypto.randomUUID()}`,
+                source_line_id: kind === "bill" && source.kind === "receipt" ? line.source_line_id : (line.id ?? null),
+              })),
         allocations:
           payment && purchaseAvailableAmount(source) !== "0.00"
             ? [{ bill_id: source.id, amount: purchaseAvailableAmount(source) }]
             : [],
       }));
     },
-    [kind, payment],
+    [kind, payment, returning],
   );
   useEffect(() => {
     const target = recordReference.current;
@@ -393,7 +426,7 @@ export function PurchaseDocumentForm({
     let active = true;
     const timer = setTimeout(() => {
       setSourceCursors({});
-      if (kind === "payment" && !sourceSupplierId) {
+      if ((kind === "payment" || kind === "return") && !sourceSupplierId) {
         setSources([]);
         setSourcesLoading(false);
         return;
@@ -444,14 +477,14 @@ export function PurchaseDocumentForm({
   function change(patch: Partial<SavePurchaseRequest>) {
     setInput((current) => {
       let next = { ...current, ...patch };
-      if ((kind === "receipt" || kind === "bill") && patch.lines) {
+      if ((kind === "receipt" || kind === "bill" || kind === "return") && patch.lines) {
         const origin =
           allocationSource?.id === next.source_id
             ? allocationSource
             : sources.find((item) => item.id === next.source_id);
         if (origin?.source_consumption) {
           try {
-            next = { ...next, ...inheritPurchaseAdjustments(origin, next.lines, origin.source_consumption[kind]) };
+            next = { ...next, ...inheritSource(kind, origin, next.lines) };
           } catch {
             /* Incomplete quantities remain editable and are validated before save. */
           }
@@ -497,7 +530,11 @@ export function PurchaseDocumentForm({
       setError(vendorError);
       return null;
     }
-    const parsed = savePurchaseRequestSchema.safeParse({ ...input, payment_details: details });
+    const parsed = savePurchaseRequestSchema.safeParse({
+      ...input,
+      ...(kind === "multi_payment" ? { document_date: voucherDate(multiVendorCards, input.document_date) } : {}),
+      payment_details: details,
+    });
     if (!parsed.success) {
       setError(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(" "));
       return null;
@@ -515,6 +552,7 @@ export function PurchaseDocumentForm({
     setInput((current) => ({
       ...current,
       expected_version: result.record.version,
+      document_date: result.record.document_date,
       currency: result.record.currency,
       lines: result.record.lines,
       discount_amount: result.record.discount_amount,
@@ -622,6 +660,27 @@ export function PurchaseDocumentForm({
       setBusy(false);
     }
   }
+  /** One return covers one bill, so picking a product also picks its bill. */
+  async function selectReturnBill(id: string, onlyLine?: string) {
+    if (!id) {
+      change({ source_id: null, lines: [] });
+      return;
+    }
+    setSourcesLoading(true);
+    setError("");
+    try {
+      const bill = await api.getPurchaseDocument(id, company);
+      setSources((current) => [bill, ...current.filter((item) => item.id !== bill.id)]);
+      if (!returnableLines(bill).some((line) => !onlyLine || line.id === onlyLine))
+        setError(`${onlyLine ? "This product" : "Every product"} on ${bill.code} is already returned.`);
+      fromSource(bill, onlyLine);
+      setDirty(true);
+    } catch (caught) {
+      setError(purchaseError(caught));
+    } finally {
+      setSourcesLoading(false);
+    }
+  }
   async function moreSources() {
     if (sourcesLoading || loadedSourceQuery !== sourceQuery) return;
     const scope = sourceGeneration.current;
@@ -663,16 +722,29 @@ export function PurchaseDocumentForm({
   const paymentSuppliers = selectedPaymentSupplier
     ? [selectedPaymentSupplier, ...suppliers.filter((supplier) => supplier.id !== selectedPaymentSupplier.id)]
     : suppliers;
+  const multiVendorCards =
+    kind === "multi_payment"
+      ? mergeVendorCards(vendorCards, input.allocations, sources, input.payment_details?.entries ?? [], {
+          bank_account_id: input.payment_details?.bank_account_id,
+          payment_date: input.document_date,
+        })
+      : [];
   const details =
     payment && input.payment_details
       ? {
           ...input.payment_details,
-          entries: paymentEntries(input, sources, paymentSuppliers).map((entry) =>
+          ...(kind === "multi_payment"
+            ? { bank_account_id: multiVendorCards.find((card) => card.bank_account_id)?.bank_account_id ?? "" }
+            : {}),
+          entries: inVendorOrder(paymentEntries(input, sources, paymentSuppliers), multiVendorCards).map((entry) =>
             governedEntry(
               {
-                ...entry,
+                ...cardEntry(
+                  entry,
+                  multiVendorCards.find((card) => card.supplier_id === entry.supplier_id),
+                ),
                 amount: manualAmounts.has(entry.supplier_id)
-                  ? entry.amount
+                  ? multiVendorCards.find((card) => card.supplier_id === entry.supplier_id)?.amount || entry.amount
                   : (paymentEntries({ ...input, payment_details: null }, sources, paymentSuppliers).find(
                       (item) => item.supplier_id === entry.supplier_id,
                     )?.amount ?? "0.00"),
@@ -682,10 +754,6 @@ export function PurchaseDocumentForm({
           ),
         }
       : null;
-  const multiVendorCards =
-    kind === "multi_payment"
-      ? mergeVendorCards(vendorCards, input.allocations, sources, input.payment_details?.entries ?? [])
-      : [];
   function changeVendorCards(next: VendorCard[], removed?: string) {
     setVendorCards(next);
     if (removed && !next.some((card) => card.supplier_id === removed)) {
@@ -705,12 +773,25 @@ export function PurchaseDocumentForm({
             }
           : null,
       });
-    } else setDirty(true);
+    } else {
+      // The first bank sets the voucher currency; its bills belong to that currency.
+      const bank = options.bank_accounts?.find(
+        (item) => item.id === next.find((card) => card.bank_account_id)?.bank_account_id,
+      );
+      if (bank && bank.currency !== input.currency) {
+        setManualAmounts(new Set());
+        change({
+          currency: bank.currency,
+          allocations: [],
+          payment_details: input.payment_details ? { ...input.payment_details, entries: [] } : null,
+        });
+      } else change({});
+    }
   }
   try {
     const preview =
-      editable && (kind === "receipt" || kind === "bill") && source?.source_consumption
-        ? { ...input, ...inheritPurchaseAdjustments(source, input.lines, source.source_consumption[kind]) }
+      editable && (kind === "receipt" || kind === "bill" || returning) && source?.source_consumption
+        ? { ...input, ...inheritSource(kind, source, input.lines) }
         : input;
     total = payment
       ? money(
@@ -725,7 +806,7 @@ export function PurchaseDocumentForm({
   const sourceSupplier =
     source?.supplier_id ??
     (source?.kind === "rfq" && source.invited_supplier_ids.length === 1 ? source.invited_supplier_ids[0] : null);
-  const sourceLocked = kind === "receipt" || kind === "bill";
+  const sourceLocked = kind === "receipt" || kind === "bill" || returning;
   useEffect(() => {
     if (!sourceLocked || !input.source_id) return;
     let active = true;
@@ -740,11 +821,7 @@ export function PurchaseDocumentForm({
             try {
               return {
                 ...current,
-                ...inheritPurchaseAdjustments(
-                  origin,
-                  current.lines,
-                  origin.source_consumption?.[kind === "bill" ? "bill" : "receipt"],
-                ),
+                ...inheritSource(kind, origin, current.lines),
               };
             } catch {
               return current;
@@ -762,6 +839,15 @@ export function PurchaseDocumentForm({
     };
   }, [api, company, sourceLocked, kind, input.source_id, editable, allocationKey]);
   const currentSupplier = record?.supplier_id && !suppliers.some((item) => item.id === record.supplier_id);
+  const returnProducts = returning
+    ? returnProductOptions(
+        sources.filter((item) => item.supplier_id === input.supplier_id),
+        input.source_id,
+        input.lines,
+      )
+    : [];
+  const selectedReturnSupplier =
+    selectedPaymentSupplier?.id === input.supplier_id ? selectedPaymentSupplier : undefined;
   const paymentBills = sources.filter(
     (bill) => bill.kind === "bill" && (kind === "multi_payment" || bill.supplier_id === input.supplier_id),
   );
@@ -886,7 +972,7 @@ export function PurchaseDocumentForm({
       aria-label={`${step.label} form`}
       aria-busy={busy}
     >
-      {!payment ? (
+      {!payment && !returning ? (
         <PurchaseFlowHeader
           flow={flow.flow}
           kind={kind}
@@ -939,7 +1025,22 @@ export function PurchaseDocumentForm({
           }}
         />
         {kind === "bill" &&
+        record?.state === "approved" &&
+        record.lines.some((line) => !line.asset_category_id) &&
+        permissions.includes("procurement.document.create") &&
+        !session?.impersonation ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || dirty}
+            onClick={() => onNavigate("add-purchase-return", `from:${record.id}`)}
+          >
+            Purchase Return
+          </Button>
+        ) : null}
+        {kind === "bill" &&
           record?.state === "approved" &&
+          record.lines.some((line) => line.asset_category_id) &&
           permissions.includes("assets.asset.read") &&
           permissions.includes("assets.asset.return") &&
           !session?.impersonation && (
@@ -949,7 +1050,7 @@ export function PurchaseDocumentForm({
               disabled={busy || dirty}
               onClick={() => onNavigate("purchase-bill-returns", record.id)}
             >
-              Purchase Return
+              Asset Return
             </Button>
           )}
         <ol aria-label="Document status" className="m-0 flex list-none flex-wrap gap-1 p-0 text-xs">
@@ -1120,6 +1221,63 @@ export function PurchaseDocumentForm({
                   Object.values(sourceCursors).some(Boolean) ? (
                     <Button type="button" variant="link" disabled={sourcesLoading} onClick={() => void moreSources()}>
                       Load more source records
+                    </Button>
+                  ) : null
+                }
+              />
+            </div>
+          }
+        />
+      ) : returning ? (
+        <PurchaseReturnDetailsForm
+          input={input}
+          options={options}
+          disabled={!canSave || busy}
+          supplier={suppliers.find((supplier) => supplier.id === input.supplier_id) ?? selectedReturnSupplier}
+          bill={source}
+          onChange={change}
+          supplierField={
+            <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
+              <span className="text-sm font-medium">Vendor *</span>
+              <PurchaseRfqSupplier
+                label="Vendor *"
+                company={company}
+                value={input.supplier_id ?? ""}
+                name={record?.supplier_name ?? source?.supplier_name ?? null}
+                suppliers={suppliers}
+                disabled={!canSave || busy}
+                onValueChange={(supplier_id, supplier) => {
+                  setSelectedPaymentSupplier(supplier ?? null);
+                  setSourceSearch("");
+                  change({ supplier_id: supplier_id || null, source_id: null, lines: [] });
+                }}
+              />
+            </div>
+          }
+          billField={
+            <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
+              <span className="text-sm font-medium">Purchase bill *</span>
+              <SearchableSelect
+                label="Purchase bill *"
+                required
+                disabled={!canSave || busy || !input.supplier_id}
+                value={input.source_id ?? ""}
+                placeholder={input.supplier_id ? "Select a purchase bill" : "Select the vendor first"}
+                searchLabel="Search purchase bills"
+                search={sourceSearch}
+                onSearchChange={setSourceSearch}
+                loading={sourcesLoading}
+                options={sources
+                  .filter((item) => item.kind === "bill" && item.supplier_id === input.supplier_id)
+                  .map((item) => ({
+                    value: item.id,
+                    label: `${item.code} · ${item.reference || item.document_date} · ${item.currency} ${item.total_amount}`,
+                  }))}
+                onValueChange={(value) => void selectReturnBill(value)}
+                footer={
+                  Object.values(sourceCursors).some(Boolean) ? (
+                    <Button type="button" variant="link" disabled={sourcesLoading} onClick={() => void moreSources()}>
+                      Load more bills
                     </Button>
                   ) : null
                 }
@@ -1346,9 +1504,15 @@ export function PurchaseDocumentForm({
               },
             });
           }}
-          onGrossChange={(supplier) => setManualAmounts((current) => new Set([...current, supplier]))}
+          onGrossChange={(supplier, manual) =>
+            setManualAmounts((current) => {
+              const next = new Set(current);
+              if (manual) next.add(supplier);
+              else next.delete(supplier);
+              return next;
+            })
+          }
           onBillsLoaded={mergeLoadedBills}
-          onError={setError}
         />
       ) : payment ? (
         <section
@@ -1592,6 +1756,34 @@ export function PurchaseDocumentForm({
                 Add line
               </Button>
             ) : null}
+            {returning && canSave ? (
+              <div className="w-full sm:w-96">
+                <SearchableSelect
+                  label="Add product to return"
+                  disabled={busy || !input.supplier_id || sourcesLoading || input.lines.length >= 100}
+                  value=""
+                  placeholder={
+                    !input.supplier_id
+                      ? "Select the vendor first"
+                      : sourcesLoading
+                        ? "Loading products…"
+                        : returnProducts.length
+                          ? "Add product to return"
+                          : "No more products to return"
+                  }
+                  searchLabel="Search products to return"
+                  options={returnProducts}
+                  onValueChange={(value) => {
+                    const picked = parseReturnProduct(value);
+                    if (!picked) return;
+                    const line = source?.lines.find((item) => item.id === picked.line);
+                    if (source && source.id === picked.bill && line)
+                      change({ lines: [...input.lines, returnLine(source, line)] });
+                    else void selectReturnBill(picked.bill, picked.line);
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
           {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1: labelled read-only scroll regions need keyboard focus even when fieldset controls are disabled. */}
           <div
@@ -1691,6 +1883,14 @@ export function PurchaseDocumentForm({
                           value={line.quantity}
                           onChange={(event) => updateLine(index, { quantity: event.target.value })}
                         />
+                        {returning && editable && source ? (
+                          <p className="m-0 mt-1 text-xs text-muted-foreground print:hidden">
+                            {(() => {
+                              const billed = source.lines.find((item) => item.id === line.source_line_id);
+                              return billed ? `Can return ${returnableQuantity(source, billed)}` : null;
+                            })()}
+                          </p>
+                        ) : null}
                       </td>
                     );
                     return (
@@ -1821,6 +2021,7 @@ export function PurchaseDocumentForm({
                             />
                           )}
                           {!receiving &&
+                          !returning &&
                           kind !== "request" &&
                           (options.asset_categories?.length || line.asset_category_id) ? (
                             <NativeSelect
@@ -1859,7 +2060,7 @@ export function PurchaseDocumentForm({
                               ))}
                             </NativeSelect>
                           ) : null}
-                          {!receiving && kind !== "request" && kind !== "rfq" && (
+                          {!receiving && !returning && kind !== "request" && kind !== "rfq" && (
                             <PurchaseBudgetFields
                               line={line}
                               index={index}
@@ -2024,7 +2225,7 @@ export function PurchaseDocumentForm({
                             size="icon-sm"
                             aria-label={`Delete line ${index + 1}`}
                             title={`Delete line ${index + 1}`}
-                            disabled={input.lines.length === 1}
+                            disabled={!returning && input.lines.length === 1}
                             onClick={() => change({ lines: input.lines.filter((_, i) => i !== index) })}
                           >
                             <Trash2 aria-hidden="true" />
@@ -2039,12 +2240,14 @@ export function PurchaseDocumentForm({
           </div>
           {!input.lines.length ? (
             <p className="m-0 px-3 py-6 text-sm text-muted-foreground">
-              Select an approved source document to load its products.
+              {returning
+                ? "Select the vendor, then add the products you are returning."
+                : "Select an approved source document to load its products."}
             </p>
           ) : null}
         </section>
       )}
-      {!payment && !receiving && kind !== "request" && (
+      {!payment && !receiving && !returning && kind !== "request" && (
         <details
           className="min-w-0 rounded-lg border border-border bg-card p-3"
           open={!!input.additional_charges?.length || undefined}
@@ -2202,11 +2405,13 @@ export function PurchaseDocumentForm({
       )}
       {!payment && !receiving && kind !== "request" && (
         <section
-          aria-label="Total Purchase Amount"
+          aria-label={returning ? "Total Return Amount" : "Total Purchase Amount"}
           className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]"
         >
           <div>
-            <h2 className="m-0 text-section leading-tight font-semibold">Total Purchase Amount</h2>
+            <h2 className="m-0 text-section leading-tight font-semibold">
+              {returning ? "Total Return Amount" : "Total Purchase Amount"}
+            </h2>
             <p className="m-0 mt-1 text-sm text-muted-foreground">
               {input.lines.length} product / service line(s) · {input.currency}
             </p>
@@ -2244,7 +2449,7 @@ export function PurchaseDocumentForm({
           )}
         </section>
       )}
-      <LabeledField label="Notes / business purpose">
+      <LabeledField label={returning ? "Reason for return / notes" : "Notes / business purpose"}>
         <Textarea
           rows={2}
           disabled={!editable || busy}
@@ -2265,6 +2470,12 @@ export function PurchaseDocumentForm({
           </strong>
         </div>
       )}
+      {returning ? (
+        <p className="m-0 text-xs text-muted-foreground">
+          Approval confirms the products going back to the vendor. The vendor balance changes when Finance posts the
+          credit note.
+        </p>
+      ) : null}
       {kind === "receipt" || kind === "bill" ? (
         <p className="m-0 text-xs text-muted-foreground">
           {kind === "receipt"
@@ -2272,7 +2483,7 @@ export function PurchaseDocumentForm({
             : "Approval matches this bill to the approved order and products already received. It does not post an accounts-payable journal."}
         </p>
       ) : null}
-      {record?.state === "approved" && (record.kind === "bill" || payment) ? (
+      {record?.state === "approved" && (record.kind === "bill" || returning || payment) ? (
         <PurchaseAccounting
           key={`${record.id}:${record.version}`}
           record={record}
