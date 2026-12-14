@@ -43,6 +43,7 @@ export const bankReconciliationBalanceSummarySchema = z.strictObject({
   unmatched_ledger_money_out: signedAmount,
   adjusted_ledger_balance: signedAmount,
   difference: signedAmount,
+  statement_difference: signedAmount.optional(),
   matched_count: z.number().int().nonnegative(),
   unmatched_statement_count: z.number().int().nonnegative(),
   unmatched_ledger_count: z.number().int().nonnegative(),

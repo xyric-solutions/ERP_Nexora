@@ -161,12 +161,15 @@ export function BankingReconciliationWorkspace({
     setBankAccountId(next.bank_account_id);
     setReconciliationDate(next.reconciliation_date);
     setSelectedStatementLineId((current) =>
-      next.statement_lines.some((line) => line.id === current) ? current : (next.statement_lines[0]?.id ?? ""),
+      next.statement_lines.some((line) => line.id === current) &&
+      !next.matches.some((match) => match.statement_line_id === current && match.state === "confirmed")
+        ? current
+        : "",
     );
     setSelectedJournalLineId((current) =>
-      next.ledger_candidates.some((line) => line.journal_line_id === current)
+      next.ledger_candidates.some((line) => line.journal_line_id === current && !line.matched && !line.reversed)
         ? current
-        : (next.ledger_candidates.find((line) => !line.matched && !line.reversed)?.journal_line_id ?? ""),
+        : "",
     );
   }
 
@@ -663,7 +666,11 @@ export function BankingReconciliationWorkspace({
               onChange={(event) => setPeriodEnd(event.target.value)}
             />
           </Field>
-          <TransactionCurrencyField id="bank-reconciliation-currency" value={options?.bank_accounts.find((account) => account.id === bankAccountId)?.currency ?? ""} hint="Currency follows the selected cash or bank account." />
+          <TransactionCurrencyField
+            id="bank-reconciliation-currency"
+            value={options?.bank_accounts.find((account) => account.id === bankAccountId)?.currency ?? ""}
+            hint="Currency follows the selected cash or bank account."
+          />
           <Field label="Statement reference">
             <Input
               aria-label="Statement reference"
@@ -754,6 +761,13 @@ export function BankingReconciliationWorkspace({
 
   const selectedStatementLine = detail.statement_lines.find((line) => line.id === selectedStatementLineId);
   const immutable = detail.state === "submitted" || detail.state === "approved";
+  const statementDifference =
+    detail.method === "manual_tick" ? detail.balances.difference : detail.balances.statement_difference;
+  const readyToSubmit =
+    statementDifference !== undefined &&
+    isZeroAmount(statementDifference) &&
+    isZeroAmount(detail.balances.difference) &&
+    (detail.method === "manual_tick" || detail.balances.unmatched_statement_count === 0);
   const matchedStatementIds = new Set(
     detail.matches.filter((match) => match.state === "confirmed").map((match) => match.statement_line_id),
   );
@@ -769,16 +783,18 @@ export function BankingReconciliationWorkspace({
   return (
     <section className="space-y-3" aria-labelledby="reconciliation-heading">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
-        <div>
-          <button type="button" className="text-sm text-primary hover:underline" onClick={onBack}>
+        <div className="min-w-0 max-w-full">
+          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
             ← Reconciliations
-          </button>
+          </Button>
           <h1 id="reconciliation-heading" className="mt-1 text-page leading-tight font-semibold">
             Bank Reconciliation
           </h1>
           <div className="mt-2 flex flex-wrap gap-2">
             <Badge>{bankReconciliationStateLabel(detail.state)}</Badge>
-            <Badge variant="outline">{detail.id}</Badge>
+            <Badge variant="outline" className="min-w-0 max-w-full break-all whitespace-normal">
+              {detail.id}
+            </Badge>
             <Badge variant="outline">{detail.statement_reference}</Badge>
             <Badge variant="outline">Version {detail.version}</Badge>
           </div>
@@ -797,12 +813,7 @@ export function BankingReconciliationWorkspace({
           {detail.state === "draft" || detail.state === "in_progress" ? (
             <Button
               type="button"
-              disabled={
-                !canSubmit ||
-                busy !== null ||
-                !isZeroAmount(detail.balances.difference) ||
-                (detail.method === "statement_import" && detail.balances.unmatched_statement_count > 0)
-              }
+              disabled={!canSubmit || busy !== null || !readyToSubmit}
               onClick={() => void submit()}
             >
               {busy === "submit" ? "Submitting..." : "Reconcile / Submit for Approval"}
@@ -888,7 +899,7 @@ export function BankingReconciliationWorkspace({
           value={formatAmount(
             detail.method === "manual_tick"
               ? (detail.balances.calculated_selected_balance ?? detail.balances.adjusted_ledger_balance)
-              : detail.balances.adjusted_ledger_balance,
+              : detail.balances.reconstructed_statement_balance,
             detail.balances.currency,
           )}
           detail="Opening + receipts - payments"
@@ -900,21 +911,41 @@ export function BankingReconciliationWorkspace({
         />
         <Summary
           label="Difference"
-          value={formatAmount(detail.balances.difference, detail.balances.currency)}
-          detail={isZeroAmount(detail.balances.difference) ? "Reconciles" : "Must be zero before submission"}
+          value={
+            statementDifference === undefined
+              ? "Unavailable"
+              : formatAmount(statementDifference, detail.balances.currency)
+          }
+          detail="Statement ending - calculated balance"
         />
         <Summary
           label="Status"
           value={
             detail.state === "approved"
               ? "Completed"
-              : isZeroAmount(detail.balances.difference)
-                ? "Balanced"
-                : "Difference"
+              : detail.state === "submitted"
+                ? "Awaiting approval"
+                : readyToSubmit
+                  ? "Ready to submit"
+                  : "Not reconciled"
           }
           detail={`${detail.balances.matched_count} matched`}
         />
       </div>
+
+      {detail.method === "statement_import" ? (
+        <section className="space-y-2 rounded-lg border border-border bg-card p-3" aria-label="Ledger comparison">
+          <h2 className="text-section font-semibold">Ledger comparison</h2>
+          <p className="text-sm text-muted-foreground">
+            Adjusted ledger balance: {formatAmount(detail.balances.adjusted_ledger_balance, detail.balances.currency)}.{" "}
+            Ledger difference: {formatAmount(detail.balances.difference, detail.balances.currency)}. Both differences
+            must be zero and all statement rows matched before submission.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Choose rows to prepare a match. Choosing a row does not reconcile it. Completion requires approval.
+          </p>
+        </section>
+      ) : null}
 
       {detail.method === "manual_tick" ? (
         <section className="space-y-3 rounded-lg border border-border bg-card p-3">
@@ -1319,6 +1350,7 @@ function EvidenceTable({ title, columns, children }: { title: string; columns: s
       <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">{title}</h2>
       <div className="overflow-x-auto">
         <WorkTable
+          label={title}
           keyboardScroll
           tableId="app/features/banking/views/banking-reconciliation-live:2"
           className="w-full min-w-[720px] border-collapse text-sm"

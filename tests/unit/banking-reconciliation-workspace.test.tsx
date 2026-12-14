@@ -100,6 +100,7 @@ const balances = {
   unmatched_ledger_money_out: "0.00",
   adjusted_ledger_balance: "1000.00",
   difference: "-125.00",
+  statement_difference: "0.00",
   matched_count: 0,
   unmatched_statement_count: 1,
   unmatched_ledger_count: 1,
@@ -367,9 +368,17 @@ describe("BankingReconciliationWorkspace", () => {
     await settle();
     expect(container.textContent).toContain("Monthly bank charge");
     expect(container.textContent).toContain("JRN-1");
+    expect(container.querySelectorAll('input[type="radio"]:checked')).toHaveLength(0);
     const match = [...container.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Confirm manual match",
     );
+    expect(match?.disabled).toBe(true);
+    await act(async () => {
+      container.querySelector<HTMLInputElement>('[aria-label="Select statement line 2"]')?.click();
+      container.querySelector<HTMLInputElement>('[aria-label="Select ledger line JRN-1"]')?.click();
+    });
+    expect(harness.client.createReconciliationMatch).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Not reconciled");
     await act(async () => match?.click());
     await settle();
     expect(harness.client.createReconciliationMatch).toHaveBeenCalledWith(
@@ -495,6 +504,7 @@ describe("BankingReconciliationWorkspace", () => {
       ),
     );
     await settle();
+    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Select statement line 2"]')?.click());
     change("Offset nominal", "nominal-1");
     change("Adjustment narrative", "Monthly bank charge");
     const createAdjustment = [...container.querySelectorAll("button")].find(
@@ -514,6 +524,82 @@ describe("BankingReconciliationWorkspace", () => {
       "csrf-token",
       expect.stringMatching(/^web-bank-reconciliation-adjustment-create-/),
     );
+  });
+
+  it("shows the cash statement calculation separately from the ledger comparison", async () => {
+    harness.client.reconciliation.mockResolvedValue({
+      ...detail,
+      bank_account_name: "Cash in hand",
+      ledger_candidates: [],
+      balances: {
+        ...balances,
+        currency: "PKR",
+        opening_statement_balance: "275000.00",
+        statement_money_in: "200.00",
+        statement_money_out: "100.00",
+        reconstructed_statement_balance: "275100.00",
+        closing_statement_balance: "275200.00",
+        adjusted_ledger_balance: "275000.00",
+        difference: "200.00",
+        statement_difference: "100.00",
+        unmatched_statement_count: 2,
+      },
+    });
+    await act(async () =>
+      root.render(
+        <BankingReconciliationWorkspace
+          reconciliationId={reconciliationId}
+          onBack={vi.fn()}
+          onOpen={vi.fn()}
+          onImportStatement={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    const card = (label: string) =>
+      [...container.querySelectorAll("article")]
+        .find((element) => element.querySelector("span")?.textContent === label)
+        ?.querySelector("strong")
+        ?.textContent?.replace(/\s/g, " ");
+    expect(card("Calculated Balance")).toBe("PKR 275,100");
+    expect(card("Difference")).toBe("PKR 100");
+    expect(card("Status")).toBe("Not reconciled");
+    expect(container.querySelector('[aria-label="Ledger comparison"]')?.textContent?.replace(/\s/g, " ")).toContain(
+      "Ledger difference: PKR 200",
+    );
+    expect(container.querySelectorAll('input[type="radio"]:checked')).toHaveLength(0);
+    expect(
+      [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Reconcile / Submit for Approval",
+      )?.disabled,
+    ).toBe(true);
+  });
+
+  it.each([
+    { statement_difference: "0", difference: "0", unmatched_statement_count: 1 },
+    { statement_difference: "100", difference: "0", unmatched_statement_count: 0 },
+    { statement_difference: "0", difference: "200", unmatched_statement_count: 0 },
+    { statement_difference: undefined, difference: "0", unmatched_statement_count: 0 },
+  ])("keeps incomplete reconciliation unsubmitted: %j", async (summary) => {
+    harness.client.reconciliation.mockResolvedValue({ ...detail, balances: { ...balances, ...summary } });
+    await act(async () =>
+      root.render(
+        <BankingReconciliationWorkspace
+          reconciliationId={reconciliationId}
+          onBack={vi.fn()}
+          onOpen={vi.fn()}
+          onImportStatement={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    expect(container.textContent).toContain("Not reconciled");
+    const submit = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Reconcile / Submit for Approval",
+    );
+    expect(submit?.disabled).toBe(true);
+    await act(async () => submit?.click());
+    expect(harness.client.submitReconciliation).not.toHaveBeenCalled();
   });
 
   it("uses the server decision route for approval and closes the persisted workspace", async () => {

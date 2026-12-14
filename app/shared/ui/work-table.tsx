@@ -83,6 +83,7 @@ export function WorkOffsetPagination({
 }
 
 export function WorkPagination({
+  ariaLabel = "Table pagination",
   size,
   start,
   end,
@@ -97,6 +98,7 @@ export function WorkPagination({
   onNext,
   busy = false,
 }: {
+  ariaLabel?: string;
   size: number;
   start: number;
   end: number;
@@ -113,7 +115,7 @@ export function WorkPagination({
 }) {
   return (
     <nav
-      aria-label="Table pagination"
+      aria-label={ariaLabel}
       className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-3 text-sm print:hidden"
     >
       <label className="flex items-center gap-2">
@@ -620,6 +622,7 @@ export function WorkTable({
       </div>
       {paging ? (
         <WorkPagination
+          ariaLabel={label === "Records" ? undefined : `${label} pagination`}
           size={pageSize}
           start={start}
           end={end}
