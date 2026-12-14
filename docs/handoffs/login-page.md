@@ -99,7 +99,20 @@ using a same-origin reverse proxy, set it to the web origin and configure
 `NEXORA_API_PROXY_ORIGIN` for the existing Next.js rewrite. The API must allow the
 web origin and support the existing cookie and CSRF requirements.
 
-The existing authentication routes are:
+The web app uses an opaque HttpOnly session cookie backed by Redis. The cookie
+expires at the session's absolute deadline. The server enforces both the idle
+and absolute deadlines, revocation, and tenant policy. In a visible tab, browser
+interaction can trigger a throttled `GET /api/v1/auth/session` to extend the idle
+deadline while the user edits without sending a business API request. An idle tab
+sends no activity checks. Session reads leave the browser cookie untouched so a
+response from another tab cannot overwrite a newly issued cookie.
+
+Browser sessions use the cookie and a CSRF token. Explicit rotation replaces the
+session credential and retains the original absolute deadline. The browser does
+not use OAuth access or refresh tokens. A session established with the earlier
+idle-bound cookie may require one fresh sign-in to receive the updated cookie.
+
+The existing authentication routes are listed below.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -107,9 +120,10 @@ The existing authentication routes are:
 | POST | `/api/v1/auth/select-tenant` | Complete organisation selection |
 | POST | `/api/v1/auth/cancel-tenant-selection` | Cancel organisation selection |
 | POST | `/api/v1/auth/change-initial-password` | Complete initial password change |
-| GET | `/api/v1/auth/session` | Restore the cookie session |
+| GET | `/api/v1/auth/session` | Restore the cookie session and extend the server-side idle deadline |
+| POST | `/api/v1/auth/session/rotate` | Replace the session credential within its absolute deadline |
 | GET | `/api/v1/auth/companies` | List authorized companies |
-| POST | `/api/v1/auth/session/company` | Select the active company |
+| PUT | `/api/v1/auth/session/company` | Select the active company |
 | POST | `/api/v1/auth/logout` | End the session |
 
 Keep authentication on the server. Preserve HttpOnly session cookies and the

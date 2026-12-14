@@ -1,3 +1,5 @@
+import { PassThrough } from "node:stream";
+import request from "supertest";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,6 +7,8 @@ import {
   type TenantSessionRecord,
   type TenantSessionStore,
 } from "../../packages/auth/src/index.js";
+import { createLogger, createMetrics } from "../../packages/observability/src/index.js";
+import { createApp } from "../../server/api/src/app.js";
 
 class MemoryTenantSessionStore implements TenantSessionStore {
   readonly records = new Map<string, TenantSessionRecord>();
@@ -82,6 +86,84 @@ class MemoryTenantSessionStore implements TenantSessionStore {
 }
 
 describe("TenantSessionService", () => {
+  it("keeps the browser cookie through active use and enforces both session deadlines", async () => {
+    const start = Date.now();
+    let now = start;
+    const idleTimeoutMs = 60_000;
+    const absoluteTimeoutMs = 5 * idleTimeoutMs;
+    const sessions = new TenantSessionService(
+      new MemoryTenantSessionStore(),
+      "s".repeat(32),
+      { idleTimeoutMs, absoluteTimeoutMs },
+      { loadSessionVersion: async () => 1 },
+      () => new Date(now),
+    );
+    const account = {
+      tenantId: "tenant-a",
+      organizationName: "Tenant A",
+      userId: "user-a",
+      email: "user@example.test",
+      displayName: "User A",
+      roles: [],
+      permissions: [],
+      sessionVersion: 1,
+      mustChangePassword: false,
+      passwordVersion: 1,
+    };
+    const origin = "https://erp.example.test";
+    const api = request(createApp({
+      config: { allowedOrigins: new Set([origin]), nodeEnv: "production" },
+      logger: createLogger(new PassThrough()),
+      metrics: createMetrics(),
+      authService: {
+        verifyPasswordCredentials: async () => ({ status: "verified", accounts: [account] }),
+        loadAuthenticatedAccount: async () => account,
+        loadPasswordVerifiedAccount: async () => account,
+        recordTrustedAuthenticationEvent: async () => undefined,
+        changeInitialPassword: async () => null,
+      },
+      sessionService: sessions,
+      readiness: {},
+      version: "session-test",
+    }));
+    const login = () => api.post("/api/v1/auth/login").set("origin", origin)
+      .send({ identifier: account.email, password: "fixture-password" }).expect(200);
+    const restore = (cookie: string) => api.get("/api/v1/auth/session").set("cookie", cookie);
+    const signedIn = await login();
+    const [cookie] = signedIn.headers["set-cookie"] as string[];
+    expect(cookie).toContain(`Expires=${new Date(start + absoluteTimeoutMs).toUTCString()}`);
+    expect(cookie).toContain("HttpOnly; Secure; SameSite=Strict");
+    expect(signedIn.body.idle_expires_at).toBe(new Date(start + idleTimeoutMs).toISOString());
+
+    now = start + 45_000;
+    const touched = await restore(cookie!).expect(200);
+    expect(touched.body.idle_expires_at).toBe(new Date(start + 105_000).toISOString());
+    expect(touched.headers["set-cookie"]).toBeUndefined();
+
+    now = start + 90_000;
+    await restore(cookie!).expect(200);
+    const rotated = await api.post("/api/v1/auth/session/rotate")
+      .set("origin", origin).set("cookie", cookie!).set("x-csrf-token", signedIn.body.csrf_token).expect(200);
+    const [rotatedCookie] = rotated.headers["set-cookie"] as string[];
+    expect(rotatedCookie).not.toBe(cookie);
+    expect(rotatedCookie).toContain(`Expires=${new Date(start + absoluteTimeoutMs).toUTCString()}`);
+    const stale = await restore(cookie!).expect(401);
+    expect(stale.headers["set-cookie"]).toBeUndefined();
+
+    for (const offset of [135_000, 180_000, 225_000, 270_000]) {
+      now = start + offset;
+      const renewed = await restore(rotatedCookie!).expect(200);
+      expect(renewed.body.idle_expires_at).toBe(new Date(Math.min(now + idleTimeoutMs, start + absoluteTimeoutMs)).toISOString());
+    }
+    now = start + absoluteTimeoutMs;
+    await restore(rotatedCookie!).expect(401);
+
+    const idleLogin = await login();
+    const [idleCookie] = idleLogin.headers["set-cookie"] as string[];
+    now += idleTimeoutMs;
+    await restore(idleCookie!).expect(401);
+  });
+
   it("applies active tenant timeout and concurrent-session limits", async () => {
     const store = new MemoryTenantSessionStore();
     const now = new Date("2026-10-16T12:00:00.000Z");

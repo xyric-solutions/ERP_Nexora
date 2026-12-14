@@ -43,12 +43,22 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+const activityRetryDelayMs = 15_000;
+const activityCheckMaximumMs = 5 * 60_000;
+
+function nextSessionActivityCheck(idleExpiresAt: string) {
+  const now = Date.now();
+  const halfRemainingIdleWindow = (Date.parse(idleExpiresAt) - now) / 2;
+  return now + Math.min(activityCheckMaximumMs, Math.max(activityRetryDelayMs, halfRemainingIdleWindow));
+}
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<SessionResponse | null>(null);
   const api = useMemo(() => new NexoraApiClient(apiBaseUrl(), 20_000, () => setSession(null)), []);
   const client = useMemo(() => new BrowserSessionClient(api), [api]);
   const [loading, setLoading] = useState(true);
   const activeCompany = session?.active_company ?? null;
+  const idleExpiresAt = session?.idle_expires_at;
   // Feature API clients read this to keep their company lists to the chosen company.
   setActiveCompanyId(activeCompany?.id ?? null);
 
@@ -79,6 +89,34 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [client]);
+
+  useEffect(() => {
+    if (!idleExpiresAt) return;
+    const listeners = new AbortController();
+    let nextCheckAt = nextSessionActivityCheck(idleExpiresAt);
+    let checking = false;
+
+    async function checkActivity(event: Event) {
+      if (!event.isTrusted || document.visibilityState !== "visible" || checking || Date.now() < nextCheckAt) return;
+      checking = true;
+      try {
+        // Use the existing cookie to extend server-side idle time without replacing the current workspace state.
+        const current = await api.getSession();
+        nextCheckAt = nextSessionActivityCheck(current.idle_expires_at);
+      } catch {
+        // The client's 401 handler ends expired sessions. Wait for another interaction to retry other failures.
+        nextCheckAt = Date.now() + activityRetryDelayMs;
+      } finally {
+        checking = false;
+      }
+    }
+
+    // Renew only in response to browser interaction so an idle tab can still expire.
+    for (const event of ["pointerdown", "keydown", "input", "wheel"]) {
+      window.addEventListener(event, checkActivity, { capture: true, passive: true, signal: listeners.signal });
+    }
+    return () => listeners.abort();
+  }, [api, idleExpiresAt]);
 
   const value = useMemo<SessionContextValue>(
     () => ({
