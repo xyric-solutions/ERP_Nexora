@@ -52,6 +52,7 @@ export type ReconciliationBalances = {
   unmatched_ledger_money_out: string;
   adjusted_ledger_balance: string;
   difference: string;
+  statement_difference: string;
   matched_count: number;
   unmatched_statement_count: number;
   unmatched_ledger_count: number;
@@ -68,6 +69,18 @@ const SCALE_FACTOR = 100_000_000n;
 const SUGGESTION_THRESHOLD = 0.7;
 const MAX_SUGGESTIONS_PER_STATEMENT = 3;
 const MAX_SUGGESTIONS = 1_000;
+
+export function calculateStatementDifference(closing: string, calculated: string, currencyDecimals: number): string {
+  return formatDecimal(roundToCurrency(parseDecimal(closing) - parseDecimal(calculated), currencyDecimals));
+}
+
+export function isReconciliationBalanced(balances: ReconciliationBalances): boolean {
+  return (
+    balances.difference === "0.00000000" &&
+    balances.statement_difference === "0.00000000" &&
+    balances.unmatched_statement_count === 0
+  );
+}
 
 export function normalizeMatchReference(value: string | null | undefined): string {
   return (value ?? "")
@@ -185,6 +198,7 @@ export function calculateReconciliationBalances(input: {
     unmatched_ledger_money_out: formatDecimal(unmatchedLedgerMoneyOut),
     adjusted_ledger_balance: formatDecimal(adjustedLedger),
     difference: formatDecimal(difference),
+    statement_difference: formatDecimal(roundToCurrency(closing - reconstructed, input.currencyDecimals)),
     matched_count: input.confirmedStatementLineIds.size,
     unmatched_statement_count: input.statementLines.filter((line) => !input.confirmedStatementLineIds.has(line.id))
       .length,
@@ -227,6 +241,7 @@ export function calculateManualReconciliationBalances(input: {
     unmatched_ledger_money_out: formatDecimal(availableMoneyOut - selectedMoneyOut),
     adjusted_ledger_balance: formatDecimal(calculated),
     difference: formatDecimal(difference),
+    statement_difference: formatDecimal(difference),
     matched_count: selected.length,
     unmatched_statement_count: 0,
     unmatched_ledger_count: input.ledgerCandidates.length - selected.length,

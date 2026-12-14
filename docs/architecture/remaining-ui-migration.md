@@ -10744,3 +10744,20 @@ Remaining / resume point:
 - Migration `procurement/0010_purchase_returns` is required and must be applied before saving a return.
 - Not available yet: the credit note for stock-tracked goods. Finance refuses it until a vendor stock-return movement exists, so returned goods cannot stay on hand at cost.
 - Evidence: `purchase-return.test.ts`, `purchase-bank-integration.test.ts`, and the return case in `tests/e2e/purchase-workflow.spec.ts` (Axe; 1440, 768 and 390 px).
+
+## Reconciliation statement arithmetic and selection (14 Dec 2026)
+
+- `BankingReconciliationWorkspace` now displays the reconstructed statement balance and its own difference. Opening PKR 275,000 + receipts 200 - payments 100 produces PKR 275,100; an ending balance of 275,200 leaves PKR 100. The adjusted ledger balance and existing ledger difference remain visible in a separate comparison.
+- The API adds optional `statement_difference`, calculated with fixed-point arithmetic; the existing `difference` contract keeps its ledger meaning. Submission and approval require both differences to be zero and all statement rows matched. No schema migration or posting behavior changed.
+- Statement and ledger radios start unselected. Choosing a row prepares a match; it does not mark the transaction reconciled. Unique exact matching, audited manual ticks, permission checks and independent final approval remain intact. The summary distinguishes Not reconciled, Ready to submit, Awaiting approval and Completed.
+- The reconciliation ID wraps on narrow screens. The back button uses the shared primitive, and each evidence table has distinct scroll and pagination labels. No new font or colour exceptions; no stylesheet retired.
+- Verification: 29 unit tests (`banking-reconciliation-matching`, `banking-reconciliation-workspace`, `work-table`), 7 OpenAPI contract tests, and 5 integration tests (`banking-reconciliation-authority`, `banking-reconciliation-adjustments`) pass. The adjustment fixture now funds its bank with an outstanding book receipt so posting tests respect the existing funds check.
+- `npm.cmd run build:web`, `npx.cmd tsc -b --pretty false server/api`, scoped ESLint, `npm.cmd run api:check`, `git diff --check`, and theme audit `--write` / `--check` pass. Windows refused the generator's atomic rename; the unchanged generator output was written through a temporary repository-local copy, then passed `api:check`.
+- Six Playwright cases pass at 1440/768/390 px in light/dark, including axe, overflow, no initial selection, no mutation on selection and reload behavior. Evidence: `tmp/bank-reconciliation-balance-fix/browser-final/`. Two desktop smoke cases also pass against active port 3000; API readiness through the web proxy returns 200.
+- Reloaded API 4000 from the current compiled root and web 3000 from `tmp/bank-reconciliation-balance-fix/runtime-v3`. The preserved runtime configuration was used because the root `.env` is absent. Updated the stale local launcher metadata. No business transactions or reconciliation selections were changed.
+
+## Finalized statement handoff to reconciliation (14 Dec 2026)
+
+- The statement import uses **Finalize Statement** and explains how imported rows relate to posted vouchers. **Open Bank Reconciliation** is available on finalized imports for users with reconciliation read access and carries the statement and account into the worksheet.
+- Verified with 33 focused unit tests and six mocked-API Chromium cases at 1440, 768 and 390 px in light and dark. The browser cases check reopening after finalization, preservation of the selected statement and account, and zero additional writes on reopening. Evidence is under `tmp/bank-statement-workflow-browser/`.
+- The web build and theme audit passed. The view uses shared controls and semantic theme tokens. Existing posting and reconciliation rules continue to apply.

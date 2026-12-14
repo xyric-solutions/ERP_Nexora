@@ -38,6 +38,8 @@ import {
   buildReconciliationMatches,
   calculateManualReconciliationBalances,
   calculateReconciliationBalances,
+  calculateStatementDifference,
+  isReconciliationBalanced,
   ledgerPopulationHash,
   type ReconciliationBalances,
   type ReconciliationLedgerCandidate,
@@ -374,6 +376,11 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
       unmatched_ledger_money_out: row.unmatched_ledger_money_out,
       adjusted_ledger_balance: row.adjusted_ledger_balance,
       difference: row.difference,
+      statement_difference: calculateStatementDifference(
+        row.closing_statement_balance,
+        row.reconstructed_statement_balance,
+        Number(row.currency_decimals),
+      ),
       matched_count: Number(row.matched_count),
       unmatched_statement_count: Number(row.unmatched_statement_count),
       unmatched_ledger_count: Number(row.unmatched_ledger_count),
@@ -1816,11 +1823,11 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
           }
           await this.assertPopulationStable(client, context, row);
           const balances = await this.calculate(client, context, row);
-          if (balances.difference !== "0.00000000" || balances.unmatched_statement_count !== 0) {
+          if (!isReconciliationBalanced(balances)) {
             throw new BankingApiError(
               409,
               "RECONCILIATION_NOT_BALANCED",
-              "The reconciliation must have zero difference and no unmatched statement rows before submission.",
+              "Statement and ledger differences must both be zero, with no unmatched statement rows before submission.",
             );
           }
           await client.query(
@@ -1933,7 +1940,7 @@ export class SourceBankReconciliationRepository implements BankingReconciliation
           if (input.action === "approve") {
             await this.assertPopulationStable(client, context, row);
             const balances = await this.calculate(client, context, row);
-            if (balances.difference !== "0.00000000" || balances.unmatched_statement_count !== 0) {
+            if (!isReconciliationBalanced(balances)) {
               throw new BankingApiError(
                 409,
                 "RECONCILIATION_NOT_BALANCED",

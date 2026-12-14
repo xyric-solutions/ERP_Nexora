@@ -51634,6 +51634,10 @@
                                 "type": "string",
                                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                               },
+                              "statement_difference": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                              },
                               "matched_count": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -52838,6 +52842,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -54093,6 +54101,10 @@
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
+                        "statement_difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
                         "matched_count": {
                           "type": "integer",
                           "minimum": 0,
@@ -54441,6 +54453,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -54900,6 +54916,10 @@
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
+                        "statement_difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
                         "matched_count": {
                           "type": "integer",
                           "minimum": 0,
@@ -55345,6 +55365,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -55884,6 +55908,10 @@
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
+                        "statement_difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
                         "matched_count": {
                           "type": "integer",
                           "minimum": 0,
@@ -56404,6 +56432,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -57266,6 +57298,10 @@
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
+                        "statement_difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
                         "matched_count": {
                           "type": "integer",
                           "minimum": 0,
@@ -57780,6 +57816,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -58313,6 +58353,10 @@
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
+                        "statement_difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
                         "matched_count": {
                           "type": "integer",
                           "minimum": 0,
@@ -58827,6 +58871,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -59350,6 +59398,10 @@
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
                         "difference": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                        },
+                        "statement_difference": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                         },
@@ -178180,6 +178232,10 @@
                       "type": "string",
                       "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
                     },
+                    "statement_difference": {
+                      "type": "string",
+                      "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+                    },
                     "matched_count": {
                       "type": "integer",
                       "minimum": 0,
@@ -178468,6 +178524,10 @@
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },
               "difference": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+              },
+              "statement_difference": {
                 "type": "string",
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },
@@ -179552,6 +179612,10 @@
                 "type": "string",
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },
+              "statement_difference": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+              },
               "matched_count": {
                 "type": "integer",
                 "minimum": 0,
@@ -179784,6 +179848,10 @@
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },
               "difference": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+              },
+              "statement_difference": {
                 "type": "string",
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },
@@ -180099,6 +180167,10 @@
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },
               "difference": {
+                "type": "string",
+                "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
+              },
+              "statement_difference": {
                 "type": "string",
                 "pattern": "^-?(0|[1-9]\\d{0,29})(\\.\\d{1,8})?$"
               },

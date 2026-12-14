@@ -116,6 +116,11 @@ Bank Payments and Receipts require their nominal accounts, dimensions and
 approval workflow in their own forms. Statement Account/Payment Mode values are
 descriptive evidence and do not create ledger entries or select nominal accounts.
 Finalization makes rows available for reconciliation without posting journals.
+Use **Finalize Statement** to complete the import. From an existing finalized
+import, select **Open Bank Reconciliation** to open the worksheet with that
+statement and its account selected. Match each line to the corresponding posted
+transaction. If a real transaction is missing from the books, enter the
+appropriate voucher through the normal posting workflow before matching it.
 
 ### Enforced limits
 

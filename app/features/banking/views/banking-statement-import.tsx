@@ -96,6 +96,7 @@ export function BankingStatementImport({
   const canCreate = permissions.includes("banking.statement_import.create") && !session?.impersonation;
   const canUpdate = permissions.includes("banking.statement_import.update") && !session?.impersonation;
   const canFinalize = permissions.includes("banking.statement_import.finalize") && !session?.impersonation;
+  const canReadReconciliation = permissions.includes("banking.reconciliation.read");
 
   const [noCompany, setNoCompany] = useState(false);
   const [companyId, setCompanyId] = useState("");
@@ -640,6 +641,27 @@ export function BankingStatementImport({
             </Button>
           </div>
 
+          <Alert role="note">
+            <AlertTitle>
+              {detail.state === "finalized"
+                ? "Statement ready for reconciliation"
+                : "Statement import and reconciliation"}
+            </AlertTitle>
+            <AlertDescription>
+              Bank Reconciliation matches imported rows to posted transactions for the selected account. Bank Payments
+              and Bank Receipts show vouchers created and approved through their own workflows.
+            </AlertDescription>
+            {detail.state === "finalized" && canReadReconciliation ? (
+              <Button
+                type="button"
+                className="mt-2 justify-self-start"
+                onClick={() => onStartReconciliation({ importId: detail.id, bankAccountId: detail.bank_account_id })}
+              >
+                Open Bank Reconciliation
+              </Button>
+            ) : null}
+          </Alert>
+
           {mappingOpen ? (
             <div className="rounded-lg border border-border bg-card p-3">
               <div className="mb-4">
@@ -1008,13 +1030,6 @@ export function BankingStatementImport({
               </tbody>
             </WorkTable>
           </div>
-
-          <Alert>
-            <AlertTitle>Reconciliation staging only</AlertTitle>
-            <AlertDescription>
-              Finalizing makes included rows available for reconciliation. It does not post to the ledger.
-            </AlertDescription>
-          </Alert>
         </>
       ) : null}
 
@@ -1038,13 +1053,13 @@ export function BankingStatementImport({
               Save and Close
             </Button>
           ) : null}
-          {detail ? (
+          {detail && detail.state !== "finalized" ? (
             <Button
               type="button"
               disabled={!canFinalize || detail.state !== "validated" || busy !== null}
               onClick={() => void finalizeImport()}
             >
-              {busy === "finalize" ? "Finalizing…" : "Post and Close"}
+              {busy === "finalize" ? "Finalizing…" : "Finalize Statement"}
             </Button>
           ) : null}
         </div>

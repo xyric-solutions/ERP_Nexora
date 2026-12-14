@@ -207,6 +207,33 @@ run("Bank Reconciliation governed adjustments", () => {
       ],
     );
 
+    // Fund the bank in the books. This receipt has not reached the statement and stays outstanding.
+    const fundingJournalId = `adjustment-funding-${suffix}`;
+    await pool.query(
+      `insert into journal_entry
+        (id,tenant_id,company_id,created_by,posting_date,period_id,source_type,source_id,status,created_at)
+       values($1,$2,$3,'r06.maker',$4,$5,'integration.reconciliation_funding',$1,'draft',now())`,
+      [fundingJournalId, sourceTestTenantId, companyId, postingDate, periodId],
+    );
+    await pool.query(
+      `insert into journal_line
+        (id,journal_id,tenant_id,line_number,account_id,debit,credit,currency,fx_rate,base_debit,base_credit,dimensions)
+       values ($1,$3,$4,1,$5,100,0,'USD',null,100,0,'{}'),
+              ($2,$3,$4,2,$6,0,100,'USD',null,0,100,'{}')`,
+      [
+        `${fundingJournalId}-bank`,
+        `${fundingJournalId}-offset`,
+        fundingJournalId,
+        sourceTestTenantId,
+        bankLedgerId,
+        offsetLedgerId,
+      ],
+    );
+    await pool.query(
+      "update journal_entry set status='posted',entry_number=$3,posted_at=now() where tenant_id=$1 and id=$2",
+      [sourceTestTenantId, fundingJournalId, `FUND-${suffix}`],
+    );
+
     statements = new SourceBankStatementImportRepository(pool);
     reconciliations = new SourceBankReconciliationRepository(pool);
     adjustments = new SourceBankReconciliationAdjustmentRepository(pool);
@@ -557,7 +584,7 @@ run("Bank Reconciliation governed adjustments", () => {
     ]);
     let detail = await reconciliations.get(maker, reconciliationId);
     expect(detail).toMatchObject({
-      balances: { difference: "0.00000000", unmatched_statement_count: 0 },
+      balances: { difference: "0.00000000", statement_difference: "0.00000000", unmatched_statement_count: 0 },
       matches: [expect.objectContaining({ state: "confirmed" })],
     });
 
@@ -636,7 +663,11 @@ run("Bank Reconciliation governed adjustments", () => {
     const replacementPosted = successfulPosts[0]!.value;
     expect(replacementPosted.adjustment.state).toBe("posted");
     detail = await reconciliations.get(maker, reconciliationId);
-    expect(detail.balances).toMatchObject({ difference: "0.00000000", unmatched_statement_count: 0 });
+    expect(detail.balances).toMatchObject({
+      difference: "0.00000000",
+      statement_difference: "0.00000000",
+      unmatched_statement_count: 0,
+    });
     await expect(
       reconciliations.submit(
         maker,

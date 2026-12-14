@@ -4,6 +4,7 @@ import {
   buildReconciliationMatches,
   calculateManualReconciliationBalances,
   calculateReconciliationBalances,
+  isReconciliationBalanced,
   ledgerPopulationHash,
   normalizeMatchReference,
 } from "../../server/api/src/modules/banking/reconciliations/matching.js";
@@ -102,6 +103,7 @@ describe("Bank Reconciliation deterministic matching", () => {
       unmatched_ledger_money_out: "0.00000000",
       adjusted_ledger_balance: "1175.00000000",
       difference: "0.00000000",
+      statement_difference: "0.00000000",
       matched_count: 2,
       unmatched_statement_count: 0,
       unmatched_ledger_count: 1,
@@ -115,6 +117,50 @@ describe("Bank Reconciliation deterministic matching", () => {
     expect(originalHash).toBe(ledgerPopulationHash([...original].reverse()));
     expect(ledgerPopulationHash([...original, ledger("ledger-c", "C")])).not.toBe(originalHash);
     expect(ledgerPopulationHash([{ ...original[0]!, amount: "100.01000000" }, original[1]!])).not.toBe(originalHash);
+  });
+
+  it("rejects balanced ledger evidence when statement arithmetic is inconsistent", () => {
+    const balances = calculateReconciliationBalances({
+      currency: "USD",
+      currencyDecimals: 2,
+      openingStatementBalance: "10",
+      closingStatementBalance: "100",
+      ledgerBalanceAtCutoff: "100",
+      statementLines: [statement("receipt", "RCPT", "100")],
+      ledgerCandidates: [{ ...ledger("receipt", "RCPT", "100"), matched: true }],
+      confirmedStatementLineIds: new Set(["receipt"]),
+      adjustmentCount: 0,
+    });
+    expect(balances.difference).toBe("0.00000000");
+    expect(balances.statement_difference).toBe("-10.00000000");
+    expect(balances.unmatched_statement_count).toBe(0);
+    expect(isReconciliationBalanced(balances)).toBe(false);
+    expect(isReconciliationBalanced({ ...balances, statement_difference: "0.00000000" })).toBe(true);
+  });
+
+  it("separates the statement arithmetic difference from the unmatched ledger difference", () => {
+    const balances = calculateReconciliationBalances({
+      currency: "PKR",
+      currencyDecimals: 2,
+      openingStatementBalance: "275000",
+      closingStatementBalance: "275200",
+      ledgerBalanceAtCutoff: "275000",
+      statementLines: [
+        { ...statement("receipt", "RCPT", "200"), currency: "PKR" },
+        { ...statement("payment", "PAY", "100"), currency: "PKR", direction: "money_out" },
+      ],
+      ledgerCandidates: [],
+      confirmedStatementLineIds: new Set(),
+      adjustmentCount: 0,
+    });
+    expect(balances).toMatchObject({
+      reconstructed_statement_balance: "275100.00000000",
+      statement_difference: "100.00000000",
+      adjusted_ledger_balance: "275000.00000000",
+      difference: "200.00000000",
+      matched_count: 0,
+      unmatched_statement_count: 2,
+    });
   });
 
   it("calculates manual ticks from selected ledger evidence using fixed-point arithmetic", () => {

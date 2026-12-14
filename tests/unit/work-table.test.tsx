@@ -130,7 +130,7 @@ describe("Shared work lists", () => {
         </WorkTable>,
       ),
     );
-    expect(container.querySelector('nav[aria-label="Table pagination"]')?.textContent).toContain("1–2 / 2");
+    expect(container.querySelector('nav[aria-label="Accounts pagination"]')?.textContent).toContain("1–2 / 2");
     await input("Filter accounts", "Cash");
     expect(visible().map((row) => row.textContent)).toEqual(["Assets", "CashActive"]);
     await input("Filter accounts", "missing");

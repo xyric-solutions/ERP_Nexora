@@ -32,6 +32,7 @@ import { globalBankOverride } from "../workflow-context.js";
 import type { BankReconciliationAdjustmentRepository } from "./adjustment-service.js";
 import {
   calculateReconciliationBalances,
+  calculateStatementDifference,
   ledgerPopulationHash,
   type ReconciliationLedgerCandidate,
   type ReconciliationStatementLine,
@@ -743,6 +744,11 @@ export class SourceBankReconciliationAdjustmentRepository implements BankReconci
       unmatched_ledger_money_out: String(row.unmatched_ledger_money_out),
       adjusted_ledger_balance: String(row.adjusted_ledger_balance),
       difference: String(row.difference),
+      statement_difference: calculateStatementDifference(
+        String(row.closing_statement_balance),
+        String(row.reconstructed_statement_balance),
+        Number(row.currency_decimals),
+      ),
       matched_count: Number(row.matched_count),
       unmatched_statement_count: Number(row.unmatched_statement_count),
       unmatched_ledger_count: Number(row.unmatched_ledger_count),

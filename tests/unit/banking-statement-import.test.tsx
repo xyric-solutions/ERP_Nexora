@@ -327,10 +327,10 @@ describe("BankingStatementImport", () => {
     await settle();
 
     expect(container.textContent).toContain(
-      "Finalizing makes included rows available for reconciliation. It does not post to the ledger.",
+      "Bank Reconciliation matches imported rows to posted transactions for the selected account.",
     );
     const finalize = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Post and Close",
+      (button) => button.textContent?.trim() === "Finalize Statement",
     );
     await act(async () => finalize?.click());
     await settle();
@@ -469,8 +469,48 @@ describe("BankingStatementImport", () => {
     expect(container.querySelector('[aria-label="Mapping date format"]')).not.toBeNull();
     expect(harness.client.updateStatementLine).not.toHaveBeenCalled();
     expect(
-      [...container.querySelectorAll("button")].find((button) => button.textContent === "Post and Close")?.disabled,
+      [...container.querySelectorAll("button")].find((button) => button.textContent === "Finalize Statement")?.disabled,
     ).toBe(true);
+  });
+
+  it.each([true, false])("offers reconciliation on finalized imports when read access is %s", async (canRead) => {
+    harness.session.user.permissions = ["banking.statement_import.read"];
+    if (canRead) harness.session.user.permissions.push("banking.reconciliation.read");
+    harness.client.statementImport.mockResolvedValue({
+      ...detail,
+      state: "finalized",
+      counts: { ...detail.counts, finalized: 1 },
+    });
+    const onStartReconciliation = vi.fn();
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={onStartReconciliation}
+        />,
+      ),
+    );
+    await settle();
+
+    expect(container.textContent).toContain("Statement ready for reconciliation");
+    const buttons = [...container.querySelectorAll("button")];
+    expect(buttons.some((button) => button.textContent === "Finalize Statement")).toBe(false);
+    const open = buttons.find((button) => button.textContent === "Open Bank Reconciliation");
+    if (canRead) {
+      expect(open?.disabled).toBe(false);
+      await act(async () => open?.click());
+      expect(onStartReconciliation).toHaveBeenCalledWith({
+        importId: detail.id,
+        bankAccountId: detail.bank_account_id,
+      });
+    } else {
+      expect(open).toBeUndefined();
+      expect(onStartReconciliation).not.toHaveBeenCalled();
+    }
+    expect(harness.client.validateStatementImport).not.toHaveBeenCalled();
+    expect(harness.client.finalizeStatementImport).not.toHaveBeenCalled();
   });
 
   it("keeps finalization unavailable when the authenticated user lacks that permission", async () => {
@@ -490,7 +530,7 @@ describe("BankingStatementImport", () => {
     await settle();
 
     const finalize = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Post and Close",
+      (button) => button.textContent?.trim() === "Finalize Statement",
     );
     expect(finalize?.disabled).toBe(true);
   });

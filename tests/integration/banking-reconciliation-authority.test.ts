@@ -502,6 +502,78 @@ run("Bank Reconciliation governed repository", () => {
     expect(after.rows).toEqual(before.rows);
   }, 60_000);
 
+  it("preserves opening evidence and does not finalize confirmed matches before approval", async () => {
+    const created = await reconciliations.create(
+      maker,
+      {
+        company_id: companyId,
+        bank_account_id: bankAccountId,
+        method: "statement_import",
+        import_id: importId,
+        reconciliation_date: postingDate,
+        statement_date: postingDate,
+        period_start: postingDate,
+        period_end: postingDate,
+        statement_reference: statementReference,
+        closing_statement_balance: "100.00000000",
+      },
+      `statement-mismatch-${suffix}`,
+      "statement-mismatch",
+    );
+    const initial = await reconciliations.get(maker, created.id);
+    await expect(
+      pool.query(
+        "update bank_reconciliation set opening_statement_balance=10 where tenant_id=$1 and company_id=$2 and id=$3",
+        [sourceTestTenantId, companyId, created.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(initial.balances).toMatchObject({
+      reconstructed_statement_balance: "100.00000000",
+      statement_difference: "0.00000000",
+      matched_count: 1,
+    });
+    expect(
+      (
+        await pool.query(
+          "select reconciled_at from bank_reconciliation_ledger_line where tenant_id=$1 and company_id=$2 and reconciliation_id=$3",
+          [sourceTestTenantId, companyId, created.id],
+        )
+      ).rows,
+    ).toEqual([{ reconciled_at: null }]);
+    const unmatched = await reconciliations.unmatch(
+      maker,
+      created.id,
+      initial.matches[0]!.id,
+      { expected_version: initial.version, reason: "Review requires explicit manual matching" },
+      `statement-mismatch-refresh-${suffix}`,
+      "statement-mismatch",
+    );
+    expect(unmatched.balances).toMatchObject({
+      reconstructed_statement_balance: "100.00000000",
+      statement_difference: "0.00000000",
+      unmatched_statement_count: 1,
+    });
+    const persisted = await reconciliations.get(maker, created.id);
+    expect(persisted.balances.statement_difference).toBe("0.00000000");
+    await expect(
+      reconciliations.submit(
+        maker,
+        created.id,
+        { expected_version: persisted.version },
+        `statement-mismatch-submit-${suffix}`,
+        "statement-mismatch",
+      ),
+    ).rejects.toMatchObject({ status: 409, code: "RECONCILIATION_NOT_BALANCED" });
+    expect((await reconciliations.get(maker, created.id)).state).toBe("in_progress");
+    await reconciliations.delete(
+      maker,
+      created.id,
+      { expected_version: persisted.version, reason: "Remove inconsistent test fixture" },
+      `statement-mismatch-delete-${suffix}`,
+      "statement-mismatch",
+    );
+  });
+
   it("captures, exactly matches, submits and independently approves without posting", async () => {
     const accountingBefore = await pool.query<{ count: string }>(
       "select count(*)::text as count from accounting_event where tenant_id=$1",
