@@ -43,6 +43,8 @@ import {
 /** The unsaved conversation used while impersonating (answers are not stored then). */
 const unsaved = "unsaved";
 
+const chatContentWidth = "mx-auto w-full max-w-[58rem] px-3 @min-[44rem]:px-5 @min-[72rem]:px-6";
+
 /**
  * Plain text from help and advice, shown as paragraphs and numbered or bulleted
  * lists ("1. Open Sales > Invoices"); nothing in it is treated as markup.
@@ -830,17 +832,24 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
 
   useLayoutEffect(() => {
     const log = transcript.current;
-    if (log) log.scrollTop = log.scrollHeight;
+    log?.scrollTo({ top: log.scrollHeight, behavior: "instant" });
   }, [activeId, opening]);
   useLayoutEffect(() => {
+    const log = transcript.current;
+    if (!log) return;
+    if (waiting) {
+      log.scrollTo({ top: log.scrollHeight, behavior: "instant" });
+      return;
+    }
     const reply = latestReply.current;
-    const log = reply?.parentElement;
-    if (!lastAnswer || !reply || !log) return;
+    if (!lastAnswer || !reply) return;
     const logBounds = log.getBoundingClientRect();
     const replyBounds = reply.getBoundingClientRect();
-    if (replyBounds.bottom > logBounds.bottom)
-      log.scrollTop += Math.min(replyBounds.top - logBounds.top, replyBounds.bottom - logBounds.bottom);
-  }, [lastAnswer]);
+    // Leave the reader in place if they scrolled away from the pending reply.
+    if (replyBounds.top >= logBounds.bottom) return;
+    const offset = Math.min(replyBounds.top - logBounds.top, replyBounds.bottom - logBounds.bottom);
+    if (offset > 0) log.scrollBy({ top: offset });
+  }, [lastAnswer, waiting]);
 
   function settle(id: string, turn: Turn, answer: AssistantAnswer | Failure) {
     setThreads((current) => ({
@@ -1077,16 +1086,16 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
         : conversationTitle(active);
 
   return (
-    <div className="@container mx-auto w-full max-w-[1024px]">
+    <div className="@container mx-auto flex min-h-0 w-full max-w-[92rem] flex-1 flex-col">
       <section
         aria-label="Nexora AI Assistant"
-        className="relative isolate grid min-h-[530px] min-w-0 grid-cols-[minmax(196px,24%)_minmax(0,1fr)] grid-rows-[auto_1fr] overflow-clip rounded-2xl border border-border bg-background font-sans text-body leading-[1.55] text-foreground @max-[580px]:min-h-0 @max-[580px]:grid-cols-1 @max-[580px]:grid-rows-[auto_auto_1fr]"
+        className="relative isolate grid min-h-0 min-w-0 flex-1 grid-cols-[clamp(10.75rem,20%,15rem)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-clip rounded-2xl border border-border bg-background font-sans text-body leading-[1.55] text-foreground @max-[580px]:grid-cols-1 @max-[580px]:grid-rows-[auto_auto_minmax(0,1fr)]"
       >
-        <header className="col-start-2 row-start-1 flex min-h-[76px] items-center justify-between gap-4 border-b border-border bg-card px-6 py-[13px] @max-[580px]:col-start-1 @max-[580px]:min-h-[67px] @max-[580px]:px-[15px] @max-[580px]:flex-col @max-[580px]:items-start @max-[580px]:gap-2">
-          <div className="min-w-0 max-w-full wrap-anywhere">
-            <h1 className="m-0 text-xl leading-tight font-semibold">AI Assistant</h1>
+        <header className="col-start-2 row-start-1 flex min-h-14 items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-card px-3 py-2 @min-[44rem]:px-4 @min-[72rem]:px-5 @max-[580px]:col-start-1 @max-[580px]:flex-col @max-[580px]:items-start">
+          <div className="min-w-0 flex-1 @max-[580px]:w-full">
+            <h1 className="m-0 text-section leading-tight font-semibold @min-[72rem]:text-dialog">AI Assistant</h1>
             {editing === "rename" ? (
-              <form className="mt-1 flex flex-wrap items-center gap-2" onSubmit={rename}>
+              <form className="mt-1 flex flex-wrap items-center gap-1.5" onSubmit={rename}>
                 <label htmlFor={titleId} className="sr-only">
                   Conversation name
                 </label>
@@ -1094,54 +1103,55 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                   id={titleId}
                   value={titleDraft}
                   maxLength={assistantConversationTitleLimit}
-                  className="h-9 w-56 max-w-full"
+                  className="h-(--nx-control-height-sm) w-48 max-w-full"
                   ref={titleInput}
                   onChange={(event) => setTitleDraft(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") setEditing(null);
                   }}
                 />
-                <Button size="sm" type="submit" disabled={!titleDraft.trim()}>
+                <Button size="xs" type="submit" disabled={!titleDraft.trim()}>
                   Save
                 </Button>
-                <Button size="sm" variant="outline" type="button" onClick={() => setEditing(null)}>
+                <Button size="xs" variant="outline" type="button" onClick={() => setEditing(null)}>
                   Cancel
                 </Button>
               </form>
             ) : editing === "delete" ? (
-              <div className="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label="Delete conversation">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5" role="group" aria-label="Delete conversation">
                 <p className="m-0 text-xs text-muted-foreground">Delete this conversation and its answers?</p>
-                <Button size="sm" variant="destructive" type="button" onClick={() => active && void remove(active)}>
+                <Button size="xs" variant="destructive" type="button" onClick={() => active && void remove(active)}>
                   Delete
                 </Button>
-                <Button size="sm" variant="outline" type="button" onClick={() => setEditing(null)}>
+                <Button size="xs" variant="outline" type="button" onClick={() => setEditing(null)}>
                   Cancel
                 </Button>
               </div>
             ) : (
-              <p className="m-0 mt-1 text-xs leading-[1.55] text-muted-foreground">
-                {title}
-                {readOnly ? " · Answers aren’t saved while impersonating." : null}
-              </p>
+              <div className="mt-0.5 text-xs leading-tight text-muted-foreground">
+                <p className="m-0 truncate" title={active?.title ?? title}>
+                  {title}
+                </p>
+                {readOnly ? <p className="m-0">Answers aren’t saved while impersonating.</p> : null}
+              </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 @max-[580px]:w-full @max-[580px]:justify-start">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 @max-[580px]:w-full @max-[580px]:justify-start">
             {!editing ? (
               <Button
-                size="sm"
+                size="xs"
                 variant="outline"
                 type="button"
-                className="gap-1.5"
                 onClick={() => openConversation(null)}
               >
-                <Plus className="size-4" aria-hidden="true" />
+                <Plus className="size-3.5" aria-hidden="true" />
                 New chat
               </Button>
             ) : null}
             {active && !readOnly && !editing ? (
               <>
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="outline"
                   type="button"
                   onClick={() => {
@@ -1151,18 +1161,19 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                 >
                   Rename
                 </Button>
-                <Button size="sm" variant="outline" type="button" onClick={() => setEditing("delete")}>
+                <Button size="xs" variant="outline" type="button" onClick={() => setEditing("delete")}>
                   Delete
                 </Button>
               </>
             ) : null}
             <Button
               ref={historyToggle}
+              size="xs"
               type="button"
               variant="outline"
               aria-controls={historyId}
               aria-expanded={historyOpen}
-              className="hidden h-11 border-(--nx-border-strong) px-3 @max-[580px]:inline-flex"
+              className="hidden border-(--nx-border-strong) @max-[580px]:inline-flex"
               onClick={() => setHistoryOpen((open) => !open)}
               onKeyDown={handleHistoryKey}
             >
@@ -1175,29 +1186,30 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
         <div
           id={historyId}
           className={cn(
-            "col-start-1 row-span-2 row-start-1 min-w-0 bg-(--nx-sidebar) px-3.5 py-[23px] text-(--nx-sidebar-text) @max-[580px]:row-span-1 @max-[580px]:row-start-2 @max-[580px]:px-[15px] @max-[580px]:py-[13px]",
+            "col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col bg-(--nx-sidebar) px-2.5 py-3 text-(--nx-sidebar-text) @min-[72rem]:px-3.5 @min-[72rem]:py-4 @max-[580px]:row-span-1 @max-[580px]:row-start-2 @max-[580px]:max-h-[min(40dvh,18rem)]",
             !historyOpen && "@max-[580px]:hidden",
           )}
         >
-          <div className="mx-[7px] mb-[25px] flex min-h-7 items-center gap-[9px] text-base tracking-tight @max-[580px]:hidden">
-            <NexoraMark className="size-[23px] shrink-0 text-(--nx-sidebar-accent)" />
+          <div className="mx-2 mb-3 flex min-h-7 shrink-0 items-center gap-2 text-body @max-[580px]:hidden">
+            <NexoraMark className="size-5 shrink-0 text-(--nx-sidebar-accent)" />
             <strong className="font-semibold">{application.name}</strong>
           </div>
           <Button
             ref={newChatButton}
+            size="sm"
             type="button"
             variant="outline"
-            className="h-11 w-full gap-2 rounded-[9px] border-(--nx-sidebar-line) bg-(--nx-sidebar-hover)! px-2.5 text-(--nx-sidebar-text)! hover:border-(--nx-sidebar-accent)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)!"
+            className="w-full gap-2 border-(--nx-sidebar-line) bg-(--nx-sidebar-hover)! px-2.5 text-(--nx-sidebar-text)! hover:border-(--nx-sidebar-accent)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)!"
             onClick={() => openConversation(null)}
             onKeyDown={handleHistoryKey}
           >
-            <Plus className="size-[17px] text-(--nx-sidebar-accent)" aria-hidden="true" />
+            <Plus className="size-4 text-(--nx-sidebar-accent)" aria-hidden="true" />
             New chat
           </Button>
-          <h2 className="mx-2.5 mt-[23px] mb-2 text-xs leading-[1.55] font-semibold text-(--nx-sidebar-muted) @max-[580px]:mt-[13px]">
+          <h2 className="mx-2 mt-4 mb-1.5 shrink-0 text-xs leading-tight font-semibold text-(--nx-sidebar-muted) @max-[580px]:mt-3">
             History
           </h2>
-          <nav aria-label="Previous conversations" className="relative max-h-96 overflow-y-auto p-0.5">
+          <nav aria-label="Previous conversations" className="relative min-h-0 overflow-y-auto overscroll-y-contain p-0.5">
             <ul className="m-0 grid list-none gap-[3px] p-0">
               {conversations.map((conversation) => {
                 const name = conversationTitle(conversation);
@@ -1245,8 +1257,8 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                           variant="ghost"
                           aria-current={current ? true : undefined}
                           className={cn(
-                            "group/history h-auto min-h-11 w-full justify-start gap-[9px] rounded-md px-2.5 py-2 text-start text-label leading-[1.55] font-normal whitespace-normal text-(--nx-sidebar-text)! hover:bg-(--nx-sidebar-hover)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! aria-[current=true]:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_16%,var(--nx-sidebar))]! aria-[current=true]:font-semibold aria-[current=true]:shadow-[inset_2px_0_var(--nx-sidebar-accent)]",
-                            !readOnly && "pe-11",
+                            "group/history h-auto min-h-9 w-full justify-start gap-2 rounded-md px-2.5 py-1.5 text-start text-label leading-snug font-normal whitespace-normal text-(--nx-sidebar-text)! hover:bg-(--nx-sidebar-hover)! focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! aria-[current=true]:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_16%,var(--nx-sidebar))]! aria-[current=true]:font-semibold aria-[current=true]:shadow-[inset_2px_0_var(--nx-sidebar-accent)] pointer-coarse:min-h-11",
+                            !readOnly && "pe-9 pointer-coarse:pe-11",
                           )}
                           onClick={() => openConversation(conversation.id)}
                           onKeyDown={handleHistoryKey}
@@ -1267,7 +1279,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                             variant="ghost"
                             aria-label={`Delete conversation: ${name}`}
                             title="Delete conversation"
-                            className="absolute inset-e-0 top-0 size-11 rounded-md text-(--nx-sidebar-muted)! opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-[color-mix(in_srgb,var(--nx-danger)_30%,var(--nx-sidebar))]! hover:text-(--nx-sidebar-text)! focus-visible:opacity-100 focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! pointer-coarse:opacity-100"
+                            className="absolute inset-e-0 top-0 size-9 rounded-md text-(--nx-sidebar-muted)! opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-[color-mix(in_srgb,var(--nx-danger)_30%,var(--nx-sidebar))]! hover:text-(--nx-sidebar-text)! focus-visible:opacity-100 focus-visible:outline-2! focus-visible:outline-(--nx-sidebar-accent)! pointer-coarse:size-11 pointer-coarse:opacity-100"
                             onClick={() => confirmRemoving(conversation.id)}
                             onKeyDown={handleHistoryKey}
                           >
@@ -1281,72 +1293,75 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
               })}
             </ul>
           </nav>
-          <p className="mx-2.5 mt-3 mb-0 text-xs leading-[1.55] text-(--nx-sidebar-muted)">
+          <p className="mx-2 mt-2 mb-0 shrink-0 text-xs leading-snug text-(--nx-sidebar-muted)">
             Conversations are kept for {assistantConversationRetentionDays} days after the last message.
           </p>
         </div>
 
-        <div className="col-start-2 row-start-2 mx-auto flex w-full max-w-[692px] min-w-0 flex-col gap-[27px] px-[26px] pt-[30px] pb-[23px] @max-[580px]:col-start-1 @max-[580px]:row-start-3 @max-[580px]:min-h-[399px] @max-[580px]:gap-[23px] @max-[580px]:px-3.5 @max-[580px]:pt-5 @max-[580px]:pb-3.5">
+        <div className="col-start-2 row-start-2 flex min-h-0 min-w-0 flex-col @max-[580px]:col-start-1 @max-[580px]:row-start-3">
           <div
             ref={transcript}
             role="log"
             aria-label="Chat messages"
             aria-live="polite"
             aria-relevant="additions text"
-            className="relative flex max-h-[min(30rem,62dvh)] min-w-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain @max-[580px]:gap-5"
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:scroll-smooth"
           >
-            {activeId && company ? (
-              opening && !turns ? (
-                <p className="m-0 text-muted-foreground">Loading conversation…</p>
-              ) : (
-                (turns ?? []).map((turn, index) => (
-                  <TurnView
-                    key={index}
-                    turn={turn}
-                    latest={index === (turns?.length ?? 0) - 1 ? latestReply : undefined}
-                    interactive={!readOnly && !waiting && index === (turns?.length ?? 0) - 1}
-                    onRetry={() => retry(turn)}
-                    onNewChat={() => openConversation(null)}
-                    onAsk={(suggestion) => void sendQuestion(suggestion)}
-                    onDecide={(action, decision) => decide(turn, action, decision)}
-                    onOpenEdit={openEdit}
-                    onSaveEdit={(action, version, values) => saveEdit(turn, action, version, values)}
-                  />
-                ))
-              )
-            ) : (
-              <div className="grid min-h-[210px] flex-1 content-center justify-items-center gap-[9px] text-center">
-                <AssistantAvatar />
-                <h2 className="m-0 text-xl font-semibold">What can I help you with?</h2>
-                {company ? (
-                  <>
-                    <p className="m-0 text-muted-foreground">
-                      Ask for a record, a count, or a filtered list. For a specific record, use its code or exact name.
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-2" aria-label="Example questions">
-                      {exampleQuestions.map((example) => (
-                        <Button
-                          key={example.id}
-                          variant="outline"
-                          type="button"
-                          className="min-h-11"
-                          onClick={() => void sendQuestion(example.question, example.title)}
-                        >
-                          {example.title}
-                        </Button>
-                      ))}
-                    </div>
-                  </>
+            <div className={cn(chatContentWidth, "flex min-h-full min-w-0 flex-col gap-4 py-3 @min-[72rem]:gap-5 @min-[72rem]:py-5")}>
+              {activeId && company ? (
+                opening && !turns ? (
+                  <p className="m-0 text-muted-foreground">Loading conversation…</p>
                 ) : (
-                  <p className="m-0 text-muted-foreground">Sign in and choose a company to ask about its records.</p>
-                )}
-              </div>
-            )}
+                  (turns ?? []).map((turn, index) => (
+                    <TurnView
+                      key={index}
+                      turn={turn}
+                      latest={index === (turns?.length ?? 0) - 1 ? latestReply : undefined}
+                      interactive={!readOnly && !waiting && index === (turns?.length ?? 0) - 1}
+                      onRetry={() => retry(turn)}
+                      onNewChat={() => openConversation(null)}
+                      onAsk={(suggestion) => void sendQuestion(suggestion)}
+                      onDecide={(action, decision) => decide(turn, action, decision)}
+                      onOpenEdit={openEdit}
+                      onSaveEdit={(action, version, values) => saveEdit(turn, action, version, values)}
+                    />
+                  ))
+                )
+              ) : (
+                <div className="grid flex-1 content-center justify-items-center gap-[9px] text-center">
+                  <AssistantAvatar />
+                  <h2 className="m-0 text-xl font-semibold">What can I help you with?</h2>
+                  {company ? (
+                    <>
+                      <p className="m-0 text-muted-foreground">
+                        Ask for a record, a count, or a filtered list. For a specific record, use its code or exact name.
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2" aria-label="Example questions">
+                        {exampleQuestions.map((example) => (
+                          <Button
+                            key={example.id}
+                            variant="outline"
+                            type="button"
+                            className="min-h-11"
+                            onClick={() => void sendQuestion(example.question, example.title)}
+                          >
+                            {example.title}
+                          </Button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="m-0 text-muted-foreground">Sign in and choose a company to ask about its records.</p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-          <div className="grid gap-2">
+          <div className={cn(chatContentWidth, "grid shrink-0 gap-2 pt-1.5 pb-3 @min-[72rem]:pb-4")}>
             <form
               ref={composer}
-              className="flex items-end gap-[9px] rounded-xl border border-(--nx-border-strong) bg-card p-[7px] focus-within:border-brand"
+              className="flex items-end gap-2 rounded-xl border border-(--nx-border-strong) bg-card p-1.5 focus-within:border-brand"
               onSubmit={submitQuestion}
             >
               <label htmlFor={questionId} className="sr-only">
@@ -1360,7 +1375,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
                 disabled={!company}
                 placeholder="Message Nexora"
                 value={question}
-                className="max-h-32 min-h-[42px] w-0 min-w-0 flex-1 resize-none overflow-y-auto rounded-sm border-0 bg-transparent! px-2 py-2.5 text-body! leading-[1.55] @max-[580px]:text-base!"
+                className="max-h-[min(8rem,25dvh)] min-h-9 w-0 min-w-0 flex-1 resize-none overflow-y-auto rounded-sm border-0 bg-transparent! px-2 py-2 text-body! leading-snug @max-[580px]:text-base! pointer-coarse:min-h-11"
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -1372,7 +1387,7 @@ function Chat({ company, scope, readOnly }: { company: string | null; scope: str
               <Button
                 type="submit"
                 disabled={!company || !question.trim() || waiting}
-                className="h-[42px] gap-1.5 rounded-md bg-(--nx-sidebar-accent)! px-[13px] hover:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_90%,var(--nx-action-text))]! disabled:bg-accent! disabled:text-muted-foreground! disabled:opacity-100 @max-[580px]:h-11"
+                className="h-9 gap-1.5 rounded-md bg-(--nx-sidebar-accent)! px-3 hover:bg-[color-mix(in_srgb,var(--nx-sidebar-accent)_90%,var(--nx-action-text))]! disabled:bg-accent! disabled:text-muted-foreground! disabled:opacity-100 pointer-coarse:h-11"
               >
                 Send
                 <ArrowUp className="size-[17px]" aria-hidden="true" />

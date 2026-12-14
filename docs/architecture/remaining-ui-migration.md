@@ -1,5 +1,19 @@
 # Remaining UI migration checklist
 
+## 2026-12-14 - Responsive Chatboard layout
+
+- The Chatboard uses more of the ERP workspace, grows to 1,472 px on large desktops, and keeps messages and the composer in a shared, centered content area. The history rail, header, and composer use less space. New chat, Rename and Delete use the compact shared button size and retain 44 px touch targets on coarse pointers.
+- At 1,366 × 768, Chrome measured a 56 px header (previously 76 px), an 803 px composer (previously 640 px), and 532 px of visible transcript height (previously 463 px). The header and composer stay in place, and long conversation titles have their full names available on hover.
+- Chrome passed 18 fixture checks at nine viewport sizes from 390 to 2,560 px in light and dark mode, including short laptop and landscape layouts. The checks covered keyboard and wheel scrolling, sending and following replies, renaming, starting a fresh chat, deleting with confirmation, and leaving the route. Measurements and screenshots are under `tmp/assistant-audit/chatboard-density-*`. The web build passed with cached Geist Mono assets, and the theme audit found no Chatboard exceptions. No stylesheets were retired.
+- Resume the remaining AI migration with the secondary governance views.
+
+## 2026-12-14 - Chatboard conversation scrolling
+
+- The AI Assistant route fits the viewport. Its header and composer stay in place while messages, source records and answer tables share one vertical scroll area. A wide answer table can still scroll horizontally, and the conversation history scrolls independently when it overflows.
+- New questions bring the pending reply into view. Replies scroll smoothly into view when the reader is at the latest turn, respect reduced motion, and leave the reader in place when they have scrolled back to older messages. The transcript can receive keyboard focus for scrolling.
+- Chrome verified the route with fixture conversations at 1440 × 900, 1280 × 600, 768 × 700, 390 × 844 and 667 × 375 in light and dark mode. Evidence is in `tmp/assistant-audit/chatboard-scroll-results.json`, with desktop and mobile screenshots in the same directory. The production web build passed using cached Geist Mono assets. The theme audit found no Chatboard exceptions. No stylesheets were retired.
+- Chatboard scrolling is complete. Resume the remaining AI migration with the secondary governance views.
+
 ## 2026-12-11 - Prototype tags on the role dashboards, preferred supplier on purchase requests
 
 - Every panel and KPI tile on the role dashboards (CEO included) now carries a "Prototype" tag from the new shared `app/shared/ui/prototype-tag.tsx`. The dashboards' figures are still sample data; connecting them to live figures remains to be done.
