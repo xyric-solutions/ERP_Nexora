@@ -15,6 +15,7 @@ import type {
   CreateHrManpowerRequisitionRequest,
   HrHiringBasis,
   HrManpowerRequisitionDirectory,
+  HrRequisitionProject,
   HrWorkArrangement,
 } from "@nexora/contracts";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -40,6 +41,7 @@ import { HrMasterStatusFilter } from "../components/hr-master-status-filter";
 import { costCentreOptionLabel, payCycleLabel, paymentRouteLabel } from "../model/employment-setup";
 import { hiringBasisLabel, hiringBasisOptions, isHiringBasis } from "../model/hiring-basis";
 import { isWorkArrangement, jobTypeOptions, workArrangementLabel } from "../model/work-arrangement";
+import { isWithinUnit } from "../model/organization-hierarchy";
 
 /** All = every requisition (drafts and submitted ones stay reachable); Approved and Rejected narrow the list. */
 type RequisitionFilter = "all" | "approved" | "rejected";
@@ -103,6 +105,8 @@ const requisitionLocation = (record: Requisition) =>
     ? workLocationLabel({ name: record.work_location, city: record.work_location_city })
     : "Not recorded";
 const selectClass = "h-9 min-w-0 w-full rounded-md border border-input bg-background px-2";
+const projectOptionValue = (project: HrRequisitionProject) =>
+  project.source === "organization" ? `organization:${project.id}` : project.id;
 
 export function HrManpowerRequisitionsWorkspace() {
   const { api, csrfToken, session, loading: sessionLoading, refresh: refreshSession } = useSession();
@@ -128,6 +132,36 @@ export function HrManpowerRequisitionsWorkspace() {
     [projects, setProjects] = useState<Awaited<ReturnType<HrApiClient["requisitionProjects"]>>["items"]>([]),
     [workLocations, setWorkLocations] = useState<WorkLocation[]>([]),
     [currencies, setCurrencies] = useState<Awaited<ReturnType<HrApiClient["jobGradeCurrencies"]>>["items"]>([]);
+  const editorOpen = editor !== null;
+  useEffect(() => {
+    if (!editorOpen || !companyId) return;
+    let active = true;
+    let latestRequest = 0;
+    const refreshProjects = () => {
+      const request = ++latestRequest;
+      void Promise.all([
+        client.requisitionProjects(companyId),
+        client.organizationUnits({ companyId }),
+      ]).then(
+        ([projectItems, unitItems]) => {
+          if (!active || request !== latestRequest) return;
+          setProjects(projectItems.items);
+          setUnits(unitItems.items.filter((unit) => unit.status === "active"));
+        },
+        () => {
+          if (active && request === latestRequest) {
+            setMessage("Projects could not be refreshed. Close the editor and use Search to retry loading the company's current requisition options.");
+          }
+        },
+      );
+    };
+    refreshProjects();
+    window.addEventListener("focus", refreshProjects);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshProjects);
+    };
+  }, [client, companyId, editorOpen]);
   const load = useCallback(
     async (company: string, filter: RequisitionFilter = state) => {
       if (!company) return;
@@ -185,6 +219,12 @@ export function HrManpowerRequisitionsWorkspace() {
     designations = masters.filter((item) => item.type === "designation"),
     costCentres = masters.filter((item) => item.type === "cost_center"),
     departments = units.filter((item) => item.type === "department");
+  const organizationProject = projects.find(
+    (project) => project.source === "organization" && projectOptionValue(project) === editor?.projectId,
+  );
+  const availableDepartments = organizationProject
+    ? departments.filter((department) => isWithinUnit(units, department.id, organizationProject.id))
+    : departments;
   // Grade level is the visible grade; the name is added only when two grades share a level.
   const gradeLabel = (grade: (typeof grades)[number]) =>
     grades.filter((item) => item.grade_level === grade.grade_level).length > 1
@@ -192,7 +232,7 @@ export function HrManpowerRequisitionsWorkspace() {
       : `Grade ${grade.grade_level}`;
   const missingSetup = [
     grades.length ? "" : "an active job grade with a salary band",
-    projects.length ? "" : "an active Finance project",
+    projects.length ? "" : "an active company project",
   ].filter(Boolean);
   const editorGrade = editor ? grades.find((item) => item.id === editor.gradeId) : undefined;
   const currencyOptions = [
@@ -211,7 +251,7 @@ export function HrManpowerRequisitionsWorkspace() {
     designationId: record.designation_id ?? "",
     gradeId: record.job_grade_id ?? "",
     costCenterId: record.cost_center_id ?? "",
-    projectId: record.project_id ?? "",
+    projectId: record.project_id ?? (record.branch_id ? `organization:${record.branch_id}` : ""),
     hiringBasis: record.hiring_basis ?? "",
     departmentId: record.department_id ?? "",
     workLocationId: record.work_location_id ?? "",
@@ -312,7 +352,7 @@ export function HrManpowerRequisitionsWorkspace() {
       designation_id: editor.designationId,
       job_grade_id: editor.gradeId,
       cost_center_id: editor.costCenterId,
-      project_id: editor.projectId,
+      ...(organizationProject ? { branch_id: organizationProject.id } : { project_id: editor.projectId }),
       hiring_basis: editor.hiringBasis,
       work_arrangement: editor.workArrangement,
       department_id: editor.departmentId,
@@ -657,10 +697,22 @@ export function HrManpowerRequisitionsWorkspace() {
                         <NativeSelect
                           className={selectClass}
                           value={editor.departmentId}
-                          onChange={(event) => setEditor({ ...editor, departmentId: event.target.value })}
+                          onChange={(event) => {
+                            const departmentId = event.target.value;
+                            const project = projects.find((item) =>
+                              item.source === "organization" && isWithinUnit(units, departmentId, item.id),
+                            );
+                            setEditor({
+                              ...editor,
+                              departmentId,
+                              projectId: project && (!editor.projectId || organizationProject)
+                                ? projectOptionValue(project)
+                                : editor.projectId,
+                            });
+                          }}
                         >
                           <option value="">Select</option>
-                          {departments.map((item) => (
+                          {availableDepartments.map((item) => (
                             <option key={item.id} value={item.id}>
                               {item.name}
                             </option>
@@ -672,11 +724,22 @@ export function HrManpowerRequisitionsWorkspace() {
                         <NativeSelect
                           className={selectClass}
                           value={editor.projectId}
-                          onChange={(event) => setEditor({ ...editor, projectId: event.target.value })}
+                          onChange={(event) => {
+                            const projectId = event.target.value;
+                            const project = projects.find((item) => projectOptionValue(item) === projectId);
+                            setEditor({
+                              ...editor,
+                              projectId,
+                              departmentId: project?.source === "organization" &&
+                                !isWithinUnit(units, editor.departmentId, project.id)
+                                ? ""
+                                : editor.departmentId,
+                            });
+                          }}
                         >
                           <option value="">{projects.length ? "Select" : "No active projects"}</option>
                           {projects.map((item) => (
-                            <option key={item.id} value={item.id}>
+                            <option key={projectOptionValue(item)} value={projectOptionValue(item)}>
                               {item.code} · {item.name}
                             </option>
                           ))}

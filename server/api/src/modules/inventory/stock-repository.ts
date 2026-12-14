@@ -275,9 +275,18 @@ export class SourceStockRepository {
     return stockOperationSchema.parse(result);
   }
   get(context: InventoryContext, company: string, id: string) {
-    return this.transaction(context, company, "inventory.stock.read", false, (client) =>
-      this.load(client, context.tenantId, company, id),
-    );
+    return this.transaction(context, company, "inventory.stock.read", false, async (client) => {
+      if (
+        (
+          await client.query(
+            "select 1 from inventory_stock_audit where tenant_id=$1 and company_id=$2 and entity_type='operation' and entity_id=$3 and action='delete'",
+            [context.tenantId, company, id],
+          )
+        ).rowCount
+      )
+        fail("The stock operation was not found in this company.", "STOCK_NOT_FOUND", 404);
+      return this.load(client, context.tenantId, company, id);
+    });
   }
   lookups(context: InventoryContext, query: StockLookupQuery) {
     return this.transaction(context, query.company_id, "inventory.stock.read", false, async (client) => {
@@ -329,14 +338,14 @@ export class SourceStockRepository {
                     select:
                       "id,code,reference as name,null::text as unit,'transfer'::text as type,null::text as stock_account_id",
                     table: "inventory_transfer",
-                    filter: "state='draft'",
+                    filter: "state='draft' and deleted_at is null",
                   }
                 : query.kind === "manufacturing_order"
                   ? {
                       select:
                         "id,code,notes as name,unit,'manufacturing_order'::text as type,null::text as stock_account_id",
                       table: "manufacturing_order",
-                      filter: "state='approved'",
+                      filter: "state='approved' and deleted_at is null",
                     }
                   : query.kind === "manufacturing_issue" || query.kind === "reversal"
                     ? {
@@ -480,7 +489,7 @@ export class SourceStockRepository {
             fail("The stock operation changed. Reload before acting.", "STALE_VERSION");
           const actor = context.actor.userId;
           const before = await this.snapshot(client, context.tenantId, input.company_id, "operation", id, op.version);
-          if (["submit", "cancel"].includes(input.action) && actor !== op.maker_id)
+          if (["submit", "cancel", "delete"].includes(input.action) && actor !== op.maker_id)
             fail("Only this stock draft's maker can submit or cancel it.", "STOCK_MAKER_REQUIRED", 403);
           if (["approve", "reject", "post"].includes(input.action) && actor === op.maker_id)
             fail(
@@ -511,6 +520,8 @@ export class SourceStockRepository {
               fail("Only a submitted or approved movement can be rejected.", "STOCK_STATE_CONFLICT");
             state = "rejected";
           } else {
+            if (input.action === "delete" && op.state !== "draft")
+              fail("Only a draft stock movement can be deleted.", "STOCK_STATE_CONFLICT");
             if (!["draft", "rejected"].includes(op.state))
               fail("Only an unsubmitted draft can be cancelled.", "STOCK_STATE_CONFLICT");
             state = "cancelled";
@@ -713,7 +724,8 @@ export class SourceStockRepository {
       ).rows;
       const total = (await client.query<{ n: number }>(`select count(*)::int as n from(${balances})b`, params)).rows[0]!
         .n;
-      const opFilter = "tenant_id=$1 and company_id=$2 and movement_date<=$3 and code ilike $4 escape '\\'";
+      const opFilter =
+        "tenant_id=$1 and company_id=$2 and movement_date<=$3 and code ilike $4 escape '\\' and not exists(select 1 from inventory_stock_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.entity_id)=(inventory_stock_operation.tenant_id,inventory_stock_operation.company_id,inventory_stock_operation.id) and deleted.entity_type='operation' and deleted.action='delete')";
       const opParams = [context.tenantId, query.company_id, query.as_of, pattern];
       const operations = (
         await client.query(
@@ -754,7 +766,14 @@ export class SourceStockRepository {
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, company, false);
       const date = asOf ?? (await companyClock(client, context.tenantId, company)).today;
       const rows = await client.query<{
-        id: string; code: string; kind: string; date: string; value: string; total: string; count: number; base_only: boolean;
+        id: string;
+        code: string;
+        kind: string;
+        date: string;
+        value: string;
+        total: string;
+        count: number;
+        base_only: boolean;
       }>(
         `with movements as (
           select o.id,o.code,o.kind,o.movement_date::text as date,sum(e.value) as value,

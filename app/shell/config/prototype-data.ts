@@ -208,7 +208,7 @@ export const prototypeModules = [
         p("purchase-orders", "Purchase Order", "list", "live"),
         p("goods-receipts", "Receive Products", "list", "live"),
         p("purchase-bills", "Bills", "list", "live"),
-        p("purchase-returns", "Purchase Returns", "workflow", "live"),
+        p("purchase-returns", "Purchase Returns", "list", "live"),
         p("payments", "Payment", "list", "live"),
         p("multi-vendor-payments", "Multi-vendor Payment", "list", "live"),
         p("suppliers", "Suppliers", "list", "live"),
@@ -223,7 +223,9 @@ export const prototypeModules = [
           p("add-purchase-order", "Purchase Order", "form", "live", true),
           p("add-goods-receipt", "Receive Products", "form", "live", true),
           p("add-purchase-bill", "Bill", "form", "live", true),
-          p("purchase-bill-returns", "Purchase Return", "workflow", "live", true),
+          p("add-purchase-return", "Purchase Return", "form", "live", true),
+          p("purchase-asset-returns", "Asset Returns", "workflow", "live", true),
+          p("purchase-bill-returns", "Asset Return", "workflow", "live", true),
           p("purchase-refunds", "Vendor Refunds", "workflow", "live", true),
           p("add-payment", "Payment", "form", "live", true),
           p("add-multi-vendor-payment", "Multi-vendor Payment", "form", "live", true),
@@ -1479,7 +1481,7 @@ export function findPrototypeModule(moduleId: string) {
  * instead of silently falling back to a module's first page.
  */
 const retiredPageRedirects: Record<string, readonly [moduleId: string, pageId: string, recordRef?: string]> = {
-  "assets:asset-return": ["purchases", "purchase-returns"],
+  "assets:asset-return": ["purchases", "purchase-asset-returns"],
   "assets:asset-refund": ["purchases", "purchase-refunds"],
   // Payroll › Loans & Advances retired 13 Nov 2026: Employee Lifecycle › Loan Requests is the single place.
   "hr:employee-loans": ["hr", "loans-benefits"],

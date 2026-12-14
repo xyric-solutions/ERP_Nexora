@@ -340,4 +340,40 @@ const url = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL;
       ).rows,
     ).toEqual([{ amount: "1025.1000" }]);
   }, 120000);
+  it("allows maker deletion of a draft encashment proposal without consuming leave", async () => {
+    const f = await fixture(false),
+      input = {
+        action: "cancel_rule" as const,
+        company_id: f.companyId,
+        id: f.rule.id,
+        expected_version: 1,
+        reason: "Delete unused leave encashment policy draft",
+      };
+    await expect(f.action(input, "r06.checker")).rejects.toMatchObject({ status: 409 });
+    expect((await f.action(input)).status).toBe("cancelled");
+    const w = await f.repo.getSettlementEntitlements(encashmentActor(), {
+      company_id: f.companyId,
+      limit: 25,
+      offset: 0,
+    });
+    expect(w.items).toHaveLength(0);
+    expect(
+      (
+        await f.repo.getSettlementEntitlements(encashmentActor(), {
+          company_id: f.companyId,
+          state: "cancelled",
+          limit: 25,
+          offset: 0,
+        })
+      ).items[0]?.id,
+    ).toBe(f.rule.id);
+    expect(
+      (
+        await pool.query("select state from hr_settlement_encashment_rule where tenant_id=$1 and id=$2", [
+          tenant,
+          f.rule.id,
+        ])
+      ).rows[0]?.state,
+    ).toBe("cancelled");
+  });
 });

@@ -39,6 +39,17 @@ describe("manpower requisition contract (HR136)", () => {
     );
   });
 
+  it("accepts an Organisation Structure project through its existing branch identity", () => {
+    const organizationRequest: Partial<typeof base> = { ...base };
+    delete organizationRequest.project_id;
+    expect(
+      createHrManpowerRequisitionRequestSchema.parse({ ...organizationRequest, branch_id: "org-project-1" }),
+    ).toMatchObject({
+      branch_id: "org-project-1",
+    });
+    expect(createHrManpowerRequisitionRequestSchema.safeParse(organizationRequest).success).toBe(false);
+  });
+
   it("labels every hiring basis the contract allows", () => {
     expect(hiringBasisOptions.map((option) => option.value)).toEqual(hrHiringBasisSchema.options);
     expect(hiringBasisLabel("project_based")).toBe("Project-Based");

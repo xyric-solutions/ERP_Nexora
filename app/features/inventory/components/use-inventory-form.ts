@@ -19,6 +19,7 @@ export function useInventoryForm<
   canWrite,
   onClose,
   onDirtyChange,
+  afterSave,
 }: {
   company: string;
   recordRef?: string;
@@ -30,6 +31,7 @@ export function useInventoryForm<
   canWrite: boolean;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  afterSave?: (record: TRecord) => Promise<void>;
 }) {
   const notify = useActionFeedback(),
     [input, setInput] = useState<TInput>(initial),
@@ -93,7 +95,7 @@ export function useInventoryForm<
     onDirtyChange?.(false);
     onClose();
   }
-  async function save(closeAfter: boolean) {
+  async function save(closeAfter: boolean, newAfter = false) {
     if (lock.current || loading || loadFailed || !canWrite) return;
     const parsed = schema.safeParse(input);
     if (!parsed.success) {
@@ -112,11 +114,19 @@ export function useInventoryForm<
       idRef.current = result.record.id;
       window.history.replaceState(null, "", `#/inventory/${formPage}/${encodeURIComponent(result.record.id)}`);
       retry.current = null;
+      await afterSave?.(result.record);
       setDirty(false);
       onDirtyChange?.(false);
       notify(`${result.record.code} saved.`);
       if (closeAfter) onClose();
+      else if (newAfter) {
+        idRef.current = undefined;
+        setRecord(null);
+        setInput(initial());
+        window.history.replaceState(null, "", `#/inventory/${formPage}`);
+      }
     } catch (e) {
+      setDirty(true);
       setError(productError(e));
     } finally {
       lock.current = false;

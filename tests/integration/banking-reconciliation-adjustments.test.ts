@@ -303,6 +303,75 @@ run("Bank Reconciliation governed adjustments", () => {
     }
   });
 
+  it("retires a standalone draft adjustment, releases its statement source and preserves audit", async () => {
+    let parent = await reconciliations.get(maker, reconciliationId);
+    const created = await adjustments.create(
+      maker,
+      reconciliationId,
+      {
+        expected_version: parent.version,
+        statement_line_id: statementLineId,
+        kind: "bank_charge",
+        offset_nominal_id: offsetLedgerId,
+        narrative: "Temporary charge draft",
+      },
+      randomUUID(),
+      randomUUID(),
+    );
+    const before = (await pool.query("select count(*)::integer as n from journal_entry")).rows[0].n;
+    const input = { expected_version: created.adjustment.version, reason: "Delete temporary adjustment" };
+    const key = randomUUID();
+    await expect(
+      adjustments.delete(
+        { ...maker, actor: { ...maker.actor, permissions: [] } },
+        reconciliationId,
+        created.adjustment.id,
+        input,
+        randomUUID(),
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    const result = await adjustments.delete(maker, reconciliationId, created.adjustment.id, input, key, randomUUID());
+    expect(result.adjustment.version).toBe(created.adjustment.version + 1);
+    await expect(
+      adjustments.delete(maker, reconciliationId, created.adjustment.id, input, key, randomUUID()),
+    ).resolves.toMatchObject({ replayed: true });
+    await expect(adjustments.get(maker, reconciliationId, created.adjustment.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    parent = await reconciliations.get(maker, reconciliationId);
+    expect(parent.adjustments).toHaveLength(0);
+    const replacement = await adjustments.create(
+      maker,
+      reconciliationId,
+      {
+        expected_version: parent.version,
+        statement_line_id: statementLineId,
+        kind: "bank_charge",
+        offset_nominal_id: offsetLedgerId,
+        narrative: "Replacement draft source",
+      },
+      randomUUID(),
+      randomUUID(),
+    );
+    await adjustments.delete(
+      maker,
+      reconciliationId,
+      replacement.adjustment.id,
+      { expected_version: replacement.adjustment.version, reason: "Delete replacement test draft" },
+      randomUUID(),
+      randomUUID(),
+    );
+    expect((await pool.query("select count(*)::integer as n from journal_entry")).rows[0].n).toBe(before);
+    expect(
+      (
+        await pool.query("select count(*)::integer as n from financial_draft_deletion_event where document_id=$1", [
+          created.adjustment.id,
+        ])
+      ).rows[0].n,
+    ).toBe(1);
+  });
+
   it("governs approval, posting, reversal and replacement without allowing approval to post", async () => {
     const initial = await reconciliations.get(maker, reconciliationId);
     await expect(

@@ -3,9 +3,11 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
 import { WorkForm, WorkFormLayout } from "@/shared/ui/work-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 import { ProductUnitSelect } from "@/features/inventory/components/product-unit-select";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import {
   savePurchaseRequestSchema,
   purchaseTotals,
@@ -44,9 +46,29 @@ import { PurchaseRfqSupplier } from "./purchase-rfq-supplier";
 import { purchaseStateLabels } from "../model/purchase-flow";
 import { paymentEntries, PurchasePaymentDetailsForm } from "./purchase-payment-details";
 import { PurchaseBillDetailsForm } from "./purchase-bill-details";
+import { PurchaseReturnDetailsForm } from "./purchase-return-details";
 import { PurchaseAssetDetailsDialog } from "@/features/fixed-assets/components/purchase-asset-details-dialog";
 import { PurchaseAccounting } from "./purchase-accounting";
 import { PurchaseBudgetFields } from "./purchase-budget-fields";
+import { PurchaseLineTaxSelect } from "./purchase-line-tax-select";
+import { MultiVendorPaymentSections } from "./multi-vendor-payment-sections";
+import {
+  cardEntry,
+  governedEntry,
+  inVendorOrder,
+  mergeVendorCards,
+  vendorCardsError,
+  voucherDate,
+  type VendorCard,
+} from "../model/multi-vendor-payment";
+
+import {
+  parseReturnProduct,
+  returnableLines,
+  returnableQuantity,
+  returnLine,
+  returnProductOptions,
+} from "../model/purchase-return";
 
 const CUSTOM_PRODUCT_VALUE = "__custom_product__";
 const newLine = (): PurchaseLine => ({
@@ -63,6 +85,14 @@ const newLine = (): PurchaseLine => ({
   unit_price: "0.00",
   tax_percent: "0",
 });
+/** Discounts and charges come from the approved source; a return never takes the bill's charges back. */
+function inheritSource(kind: PurchaseKind, origin: PurchaseDocument, lines: PurchaseLine[]) {
+  return inheritPurchaseAdjustments(
+    kind === "return" ? { ...origin, additional_charges: [] } : origin,
+    lines,
+    kind === "receipt" || kind === "bill" || kind === "return" ? origin.source_consumption?.[kind] : undefined,
+  );
+}
 export function PurchaseDocumentForm({
   company,
   kind,
@@ -88,6 +118,10 @@ export function PurchaseDocumentForm({
     notify = useActionFeedback(),
     step = purchaseSteps.find((item) => item.kind === kind)!;
   const payment = kind === "payment" || kind === "multi_payment";
+  const receiving = kind === "receipt";
+  const returning = kind === "return";
+  const unpricedLines = kind === "request" || kind === "rfq" || receiving;
+  const pricedLineColumns = kind === "order" || kind === "bill" || returning;
   const [assetOptions, setAssetOptions] = useState<AssetOptions | null>(null),
     [assetOptionsError, setAssetOptionsError] = useState(""),
     [assetLineIndex, setAssetLineIndex] = useState<number | null>(null);
@@ -114,6 +148,7 @@ export function PurchaseDocumentForm({
     null,
   );
   const [manualAmounts, setManualAmounts] = useState<Set<string>>(new Set());
+  const [vendorCards, setVendorCards] = useState<VendorCard[]>([]);
   const [customLines, setCustomLines] = useState<Set<string | number>>(new Set());
   const [selectedPaymentSupplier, setSelectedPaymentSupplier] = useState<Supplier | null>(null);
   const [input, setInput] = useState<SavePurchaseRequest>({
@@ -124,7 +159,7 @@ export function PurchaseDocumentForm({
     invited_supplier_ids: [],
     source_id: null,
     document_date: new Date().toLocaleDateString("en-CA"),
-    ...(kind === "bill" ? { bill_date: new Date().toLocaleDateString("en-CA") } : {}),
+    ...(kind === "bill" ? { bill_date: new Date().toLocaleDateString("en-CA"), payment_term: null } : {}),
     due_date: null,
     currency: payment ? "" : (options.currencies[0]?.code ?? ""),
     reference: "",
@@ -168,7 +203,7 @@ export function PurchaseDocumentForm({
   const [sources, setSources] = useState<PurchaseDocument[]>([]),
     [sourceCursors, setSourceCursors] = useState<Partial<Record<PurchaseKind, string | null>>>({});
   const [sourceSearch, setSourceSearch] = useState("");
-  const sourceSupplierId = kind === "payment" ? input.supplier_id : null;
+  const sourceSupplierId = kind === "payment" || returning ? input.supplier_id : null;
   const sourceQuery = JSON.stringify([company, kind, payment ? "" : sourceSearch, sourceSupplierId]);
   const [loadedSourceQuery, setLoadedSourceQuery] = useState("");
   const sourceGeneration = useRef({ active: false });
@@ -221,7 +256,9 @@ export function PurchaseDocumentForm({
   const allocationKey = `${company}:${kind}:${input.source_id ?? ""}:${editable}:${reload}`;
   const allocationSource = allocationResult?.key === allocationKey ? allocationResult.source : null;
   const allocationLoading =
-    (kind === "receipt" || kind === "bill") && !!input.source_id && allocationResult?.key !== allocationKey;
+    (kind === "receipt" || kind === "bill" || returning) &&
+    !!input.source_id &&
+    allocationResult?.key !== allocationKey;
   const canContinue =
     !!next &&
     ["request", "rfq", "order", "receipt"].includes(kind) &&
@@ -242,7 +279,7 @@ export function PurchaseDocumentForm({
       : reference;
   const flow = usePurchaseFlow(
     company,
-    payment || loading ? null : (record?.id ?? input.source_id ?? flowReference ?? null),
+    payment || returning || loading ? null : (record?.id ?? input.source_id ?? flowReference ?? null),
     (record?.version ?? 0) + reload,
   );
   useEffect(() => {
@@ -271,21 +308,22 @@ export function PurchaseDocumentForm({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
   const fromSource = useCallback(
-    (source: PurchaseDocument) => {
+    (source: PurchaseDocument, onlyLine?: string) => {
       setSources((current) => (current.some((item) => item.id === source.id) ? current : [source, ...current]));
       setInput((current) => ({
         ...current,
         approver_id: payment ? current.approver_id : (source.request_approver_id ?? source.approver_id ?? null),
         source_id: payment ? null : kind === "bill" && source.kind === "receipt" ? source.source_id : source.id,
         currency: source.currency,
-        discount_amount: payment ? undefined : source.discount_amount,
-        additional_charges: payment
-          ? undefined
-          : source.additional_charges?.map((charge) => ({
-              ...charge,
-              id: `charge-${crypto.randomUUID()}`,
-              source_charge_id: charge.id,
-            })),
+        discount_amount: payment || returning ? undefined : source.discount_amount,
+        additional_charges:
+          payment || returning
+            ? undefined
+            : source.additional_charges?.map((charge) => ({
+                ...charge,
+                id: `charge-${crypto.randomUUID()}`,
+                source_charge_id: charge.id,
+              })),
         supplier_id:
           kind === "rfq"
             ? current.supplier_id
@@ -295,18 +333,22 @@ export function PurchaseDocumentForm({
                 : null)),
         lines: payment
           ? []
-          : source.lines.map((line) => ({
-              ...line,
-              id: `line-${crypto.randomUUID()}`,
-              source_line_id: kind === "bill" && source.kind === "receipt" ? line.source_line_id : (line.id ?? null),
-            })),
+          : returning
+            ? returnableLines(source)
+                .filter((line) => !onlyLine || line.id === onlyLine)
+                .map((line) => returnLine(source, line))
+            : source.lines.map((line) => ({
+                ...line,
+                id: `line-${crypto.randomUUID()}`,
+                source_line_id: kind === "bill" && source.kind === "receipt" ? line.source_line_id : (line.id ?? null),
+              })),
         allocations:
           payment && purchaseAvailableAmount(source) !== "0.00"
             ? [{ bill_id: source.id, amount: purchaseAvailableAmount(source) }]
             : [],
       }));
     },
-    [kind, payment],
+    [kind, payment, returning],
   );
   useEffect(() => {
     const target = recordReference.current;
@@ -330,6 +372,7 @@ export function PurchaseDocumentForm({
           if (result.kind !== kind) throw new Error("Wrong Purchase form");
           setRecord(result);
           setManualAmounts(new Set(result.payment_details?.entries.map((entry) => entry.supplier_id) ?? []));
+          setVendorCards([]);
           setApproverName(result.approver_name ?? "");
           setInput({
             company_id: company,
@@ -383,7 +426,7 @@ export function PurchaseDocumentForm({
     let active = true;
     const timer = setTimeout(() => {
       setSourceCursors({});
-      if (kind === "payment" && !sourceSupplierId) {
+      if ((kind === "payment" || kind === "return") && !sourceSupplierId) {
         setSources([]);
         setSourcesLoading(false);
         return;
@@ -407,7 +450,11 @@ export function PurchaseDocumentForm({
             ]);
             const incoming = results.flatMap((item) => item.result.items);
             return [
-              ...current.filter((item) => selected.has(item.id) && !incoming.some((other) => other.id === item.id)),
+              ...current.filter(
+                (item) =>
+                  (selected.has(item.id) || kind === "multi_payment") &&
+                  !incoming.some((other) => other.id === item.id),
+              ),
               ...incoming,
             ];
           });
@@ -430,14 +477,14 @@ export function PurchaseDocumentForm({
   function change(patch: Partial<SavePurchaseRequest>) {
     setInput((current) => {
       let next = { ...current, ...patch };
-      if ((kind === "receipt" || kind === "bill") && patch.lines) {
+      if ((kind === "receipt" || kind === "bill" || kind === "return") && patch.lines) {
         const origin =
           allocationSource?.id === next.source_id
             ? allocationSource
             : sources.find((item) => item.id === next.source_id);
         if (origin?.source_consumption) {
           try {
-            next = { ...next, ...inheritPurchaseAdjustments(origin, next.lines, origin.source_consumption[kind]) };
+            next = { ...next, ...inheritSource(kind, origin, next.lines) };
           } catch {
             /* Incomplete quantities remain editable and are validated before save. */
           }
@@ -452,6 +499,9 @@ export function PurchaseDocumentForm({
     });
     setDirty(true);
   }
+  const mergeLoadedBills = useCallback((items: PurchaseDocument[]) => {
+    setSources((current) => [...current.filter((item) => !items.some((other) => other.id === item.id)), ...items]);
+  }, []);
   function updateLine(index: number, patch: Partial<PurchaseLine>) {
     change({ lines: input.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   }
@@ -475,7 +525,16 @@ export function PurchaseDocumentForm({
       setError("Select a supplier for the Request for Quotation.");
       return null;
     }
-    const parsed = savePurchaseRequestSchema.safeParse({ ...input, payment_details: details });
+    const vendorError = kind === "multi_payment" ? vendorCardsError(multiVendorCards, input.allocations, sources) : "";
+    if (vendorError) {
+      setError(vendorError);
+      return null;
+    }
+    const parsed = savePurchaseRequestSchema.safeParse({
+      ...input,
+      ...(kind === "multi_payment" ? { document_date: voucherDate(multiVendorCards, input.document_date) } : {}),
+      payment_details: details,
+    });
     if (!parsed.success) {
       setError(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(" "));
       return null;
@@ -493,6 +552,7 @@ export function PurchaseDocumentForm({
     setInput((current) => ({
       ...current,
       expected_version: result.record.version,
+      document_date: result.record.document_date,
       currency: result.record.currency,
       lines: result.record.lines,
       discount_amount: result.record.discount_amount,
@@ -600,6 +660,27 @@ export function PurchaseDocumentForm({
       setBusy(false);
     }
   }
+  /** One return covers one bill, so picking a product also picks its bill. */
+  async function selectReturnBill(id: string, onlyLine?: string) {
+    if (!id) {
+      change({ source_id: null, lines: [] });
+      return;
+    }
+    setSourcesLoading(true);
+    setError("");
+    try {
+      const bill = await api.getPurchaseDocument(id, company);
+      setSources((current) => [bill, ...current.filter((item) => item.id !== bill.id)]);
+      if (!returnableLines(bill).some((line) => !onlyLine || line.id === onlyLine))
+        setError(`${onlyLine ? "This product" : "Every product"} on ${bill.code} is already returned.`);
+      fromSource(bill, onlyLine);
+      setDirty(true);
+    } catch (caught) {
+      setError(purchaseError(caught));
+    } finally {
+      setSourcesLoading(false);
+    }
+  }
   async function moreSources() {
     if (sourcesLoading || loadedSourceQuery !== sourceQuery) return;
     const scope = sourceGeneration.current;
@@ -641,24 +722,76 @@ export function PurchaseDocumentForm({
   const paymentSuppliers = selectedPaymentSupplier
     ? [selectedPaymentSupplier, ...suppliers.filter((supplier) => supplier.id !== selectedPaymentSupplier.id)]
     : suppliers;
+  const multiVendorCards =
+    kind === "multi_payment"
+      ? mergeVendorCards(vendorCards, input.allocations, sources, input.payment_details?.entries ?? [], {
+          bank_account_id: input.payment_details?.bank_account_id,
+          payment_date: input.document_date,
+        })
+      : [];
   const details =
     payment && input.payment_details
       ? {
           ...input.payment_details,
-          entries: paymentEntries(input, sources, paymentSuppliers).map((entry) => ({
-            ...entry,
-            amount: manualAmounts.has(entry.supplier_id)
-              ? entry.amount
-              : (paymentEntries({ ...input, payment_details: null }, sources, paymentSuppliers).find(
-                  (item) => item.supplier_id === entry.supplier_id,
-                )?.amount ?? "0.00"),
-          })),
+          ...(kind === "multi_payment"
+            ? { bank_account_id: multiVendorCards.find((card) => card.bank_account_id)?.bank_account_id ?? "" }
+            : {}),
+          entries: inVendorOrder(paymentEntries(input, sources, paymentSuppliers), multiVendorCards).map((entry) =>
+            governedEntry(
+              {
+                ...cardEntry(
+                  entry,
+                  multiVendorCards.find((card) => card.supplier_id === entry.supplier_id),
+                ),
+                amount: manualAmounts.has(entry.supplier_id)
+                  ? multiVendorCards.find((card) => card.supplier_id === entry.supplier_id)?.amount || entry.amount
+                  : (paymentEntries({ ...input, payment_details: null }, sources, paymentSuppliers).find(
+                      (item) => item.supplier_id === entry.supplier_id,
+                    )?.amount ?? "0.00"),
+              },
+              options.withholding_taxes ?? [],
+            ),
+          ),
         }
       : null;
+  function changeVendorCards(next: VendorCard[], removed?: string) {
+    setVendorCards(next);
+    if (removed && !next.some((card) => card.supplier_id === removed)) {
+      setManualAmounts((current) => {
+        const remaining = new Set(current);
+        remaining.delete(removed);
+        return remaining;
+      });
+      change({
+        allocations: input.allocations.filter(
+          (allocation) => sources.find((bill) => bill.id === allocation.bill_id)?.supplier_id !== removed,
+        ),
+        payment_details: input.payment_details
+          ? {
+              ...input.payment_details,
+              entries: input.payment_details.entries.filter((entry) => entry.supplier_id !== removed),
+            }
+          : null,
+      });
+    } else {
+      // The first bank sets the voucher currency; its bills belong to that currency.
+      const bank = options.bank_accounts?.find(
+        (item) => item.id === next.find((card) => card.bank_account_id)?.bank_account_id,
+      );
+      if (bank && bank.currency !== input.currency) {
+        setManualAmounts(new Set());
+        change({
+          currency: bank.currency,
+          allocations: [],
+          payment_details: input.payment_details ? { ...input.payment_details, entries: [] } : null,
+        });
+      } else change({});
+    }
+  }
   try {
     const preview =
-      editable && (kind === "receipt" || kind === "bill") && source?.source_consumption
-        ? { ...input, ...inheritPurchaseAdjustments(source, input.lines, source.source_consumption[kind]) }
+      editable && (kind === "receipt" || kind === "bill" || returning) && source?.source_consumption
+        ? { ...input, ...inheritSource(kind, source, input.lines) }
         : input;
     total = payment
       ? money(
@@ -673,7 +806,7 @@ export function PurchaseDocumentForm({
   const sourceSupplier =
     source?.supplier_id ??
     (source?.kind === "rfq" && source.invited_supplier_ids.length === 1 ? source.invited_supplier_ids[0] : null);
-  const sourceLocked = kind === "receipt" || kind === "bill";
+  const sourceLocked = kind === "receipt" || kind === "bill" || returning;
   useEffect(() => {
     if (!sourceLocked || !input.source_id) return;
     let active = true;
@@ -688,11 +821,7 @@ export function PurchaseDocumentForm({
             try {
               return {
                 ...current,
-                ...inheritPurchaseAdjustments(
-                  origin,
-                  current.lines,
-                  origin.source_consumption?.[kind === "bill" ? "bill" : "receipt"],
-                ),
+                ...inheritSource(kind, origin, current.lines),
               };
             } catch {
               return current;
@@ -710,66 +839,76 @@ export function PurchaseDocumentForm({
     };
   }, [api, company, sourceLocked, kind, input.source_id, editable, allocationKey]);
   const currentSupplier = record?.supplier_id && !suppliers.some((item) => item.id === record.supplier_id);
+  const returnProducts = returning
+    ? returnProductOptions(
+        sources.filter((item) => item.supplier_id === input.supplier_id),
+        input.source_id,
+        input.lines,
+      )
+    : [];
+  const selectedReturnSupplier =
+    selectedPaymentSupplier?.id === input.supplier_id ? selectedPaymentSupplier : undefined;
   const paymentBills = sources.filter(
     (bill) => bill.kind === "bill" && (kind === "multi_payment" || bill.supplier_id === input.supplier_id),
   );
-  const approverField =
+  const approverControl =
     (kind === "request" && canSave) || payment ? (
-      <div
-        className={
-          payment
-            ? "grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3"
-            : "grid min-w-0 gap-2 sm:col-span-2"
-        }
-      >
-        <span className="text-sm font-medium">Approver</span>
-        <SearchableSelect
-          label="Purchase approver"
-          value={input.approver_id ?? ""}
-          placeholder="Select approver"
-          disabled={!canSave || busy}
-          options={[
-            ...approvers.items.map((item) => ({
-              value: item.id,
-              label: item.id === session?.user.id ? `${item.name} (you)` : item.name,
-              disabled: item.id === session?.user.id && !options.can_self_approve && !canOverride,
-            })),
-            ...(input.approver_id && !approvers.items.some((item) => item.id === input.approver_id)
-              ? [
-                  {
-                    value: input.approver_id,
-                    label: approverName || record?.approver_name || "Selected approver",
-                  },
-                ]
-              : []),
-          ]}
-          search={approvers.search}
-          onSearchChange={approvers.setSearch}
-          loading={approvers.busy}
-          onValueChange={(value) => {
-            setApproverName(approvers.items.find((item) => item.id === value)?.name ?? "");
-            change({ approver_id: value || null });
-          }}
-          footer={
-            <div className="grid gap-1 text-sm">
-              {approvers.error ? (
-                <p role="alert" className="text-destructive">
-                  {approvers.error}{" "}
-                  <Button type="button" variant="link" onClick={approvers.retry}>
-                    Retry
-                  </Button>
-                </p>
-              ) : null}
-              {approvers.cursor ? (
-                <Button type="button" variant="outline" disabled={approvers.busy} onClick={() => void approvers.more()}>
-                  Load more approvers
+      <SearchableSelect
+        label="Purchase approver"
+        value={input.approver_id ?? ""}
+        placeholder="Select approver"
+        disabled={!canSave || busy}
+        options={[
+          ...approvers.items.map((item) => ({
+            value: item.id,
+            label: item.id === session?.user.id ? `${item.name} (you)` : item.name,
+            disabled: item.id === session?.user.id && !options.can_self_approve && !canOverride,
+          })),
+          ...(input.approver_id && !approvers.items.some((item) => item.id === input.approver_id)
+            ? [
+                {
+                  value: input.approver_id,
+                  label: approverName || record?.approver_name || "Selected approver",
+                },
+              ]
+            : []),
+        ]}
+        search={approvers.search}
+        onSearchChange={approvers.setSearch}
+        loading={approvers.busy}
+        onValueChange={(value) => {
+          setApproverName(approvers.items.find((item) => item.id === value)?.name ?? "");
+          change({ approver_id: value || null });
+        }}
+        footer={
+          <div className="grid gap-1 text-sm">
+            {approvers.error ? (
+              <p role="alert" className="text-destructive">
+                {approvers.error}{" "}
+                <Button type="button" variant="link" onClick={approvers.retry}>
+                  Retry
                 </Button>
-              ) : null}
-            </div>
-          }
-        />
-      </div>
+              </p>
+            ) : null}
+            {approvers.cursor ? (
+              <Button type="button" variant="outline" disabled={approvers.busy} onClick={() => void approvers.more()}>
+                Load more approvers
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
     ) : null;
+  const approverField = approverControl ? (
+    payment ? (
+      <div className="grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
+        <span className="text-sm font-medium">Approver</span>
+        {approverControl}
+      </div>
+    ) : (
+      <LabeledField label="Approver">{approverControl}</LabeledField>
+    )
+  ) : null;
   const paymentSupplierField =
     kind === "payment" ? (
       <div className="grid min-w-0 gap-1.5 sm:col-span-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
@@ -833,7 +972,7 @@ export function PurchaseDocumentForm({
       aria-label={`${step.label} form`}
       aria-busy={busy}
     >
-      {!payment ? (
+      {!payment && !returning ? (
         <PurchaseFlowHeader
           flow={flow.flow}
           kind={kind}
@@ -886,7 +1025,22 @@ export function PurchaseDocumentForm({
           }}
         />
         {kind === "bill" &&
+        record?.state === "approved" &&
+        record.lines.some((line) => !line.asset_category_id) &&
+        permissions.includes("procurement.document.create") &&
+        !session?.impersonation ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || dirty}
+            onClick={() => onNavigate("add-purchase-return", `from:${record.id}`)}
+          >
+            Purchase Return
+          </Button>
+        ) : null}
+        {kind === "bill" &&
           record?.state === "approved" &&
+          record.lines.some((line) => line.asset_category_id) &&
           permissions.includes("assets.asset.read") &&
           permissions.includes("assets.asset.return") &&
           !session?.impersonation && (
@@ -896,7 +1050,7 @@ export function PurchaseDocumentForm({
               disabled={busy || dirty}
               onClick={() => onNavigate("purchase-bill-returns", record.id)}
             >
-              Purchase Return
+              Asset Return
             </Button>
           )}
         <ol aria-label="Document status" className="m-0 flex list-none flex-wrap gap-1 p-0 text-xs">
@@ -1034,7 +1188,6 @@ export function PurchaseDocumentForm({
         />
       ) : kind === "bill" ? (
         <PurchaseBillDetailsForm
-          allowSupplierDefaults={!record}
           input={input}
           options={options}
           disabled={!canSave || busy}
@@ -1075,6 +1228,63 @@ export function PurchaseDocumentForm({
             </div>
           }
         />
+      ) : returning ? (
+        <PurchaseReturnDetailsForm
+          input={input}
+          options={options}
+          disabled={!canSave || busy}
+          supplier={suppliers.find((supplier) => supplier.id === input.supplier_id) ?? selectedReturnSupplier}
+          bill={source}
+          onChange={change}
+          supplierField={
+            <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
+              <span className="text-sm font-medium">Vendor *</span>
+              <PurchaseRfqSupplier
+                label="Vendor *"
+                company={company}
+                value={input.supplier_id ?? ""}
+                name={record?.supplier_name ?? source?.supplier_name ?? null}
+                suppliers={suppliers}
+                disabled={!canSave || busy}
+                onValueChange={(supplier_id, supplier) => {
+                  setSelectedPaymentSupplier(supplier ?? null);
+                  setSourceSearch("");
+                  change({ supplier_id: supplier_id || null, source_id: null, lines: [] });
+                }}
+              />
+            </div>
+          }
+          billField={
+            <div className="grid min-w-0 gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-x-3">
+              <span className="text-sm font-medium">Purchase bill *</span>
+              <SearchableSelect
+                label="Purchase bill *"
+                required
+                disabled={!canSave || busy || !input.supplier_id}
+                value={input.source_id ?? ""}
+                placeholder={input.supplier_id ? "Select a purchase bill" : "Select the vendor first"}
+                searchLabel="Search purchase bills"
+                search={sourceSearch}
+                onSearchChange={setSourceSearch}
+                loading={sourcesLoading}
+                options={sources
+                  .filter((item) => item.kind === "bill" && item.supplier_id === input.supplier_id)
+                  .map((item) => ({
+                    value: item.id,
+                    label: `${item.code} · ${item.reference || item.document_date} · ${item.currency} ${item.total_amount}`,
+                  }))}
+                onValueChange={(value) => void selectReturnBill(value)}
+                footer={
+                  Object.values(sourceCursors).some(Boolean) ? (
+                    <Button type="button" variant="link" disabled={sourcesLoading} onClick={() => void moreSources()}>
+                      Load more bills
+                    </Button>
+                  ) : null
+                }
+              />
+            </div>
+          }
+        />
       ) : (
         <fieldset disabled={!editable || busy} className="contents">
           <div className="grid items-start gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1087,45 +1297,35 @@ export function PurchaseDocumentForm({
                 onChange={(event) => change({ document_date: event.target.value })}
               />
             </LabeledField>
-            <LabeledField label="Due / expected date">
-              <Input
-                type="date"
-                value={input.due_date ?? ""}
-                onChange={(event) => change({ due_date: event.target.value || null })}
-              />
-            </LabeledField>
-            <LabeledField label="Currency *">
-              <NativeSelect
-                className={purchaseSelectClass}
-                value={input.currency}
-                onChange={(event) =>
-                  change({
-                    currency: event.target.value,
-                    ...(payment
-                      ? {
-                          allocations: [],
-                          payment_details: input.payment_details ? { bank_account_id: "", entries: [] } : null,
-                        }
-                      : {}),
-                  })
-                }
-              >
-                <option value="">Select currency</option>
-                {options.currencies.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.code} · {item.name}
-                  </option>
-                ))}
-                {input.currency && !options.currencies.some((item) => item.code === input.currency) ? (
-                  <option value={input.currency}>{input.currency} · saved currency</option>
-                ) : null}
-              </NativeSelect>
-            </LabeledField>
+            <TransactionCurrencyField
+              id="purchase-document-currency"
+              className="gap-1.5 [&_label]:text-xs [&_label]:leading-tight"
+              value={input.currency ?? ""}
+              options={options.currencies}
+              onChange={(currency) =>
+                change({
+                  currency,
+                  ...(payment
+                    ? {
+                        allocations: [],
+                        payment_details: input.payment_details ? { bank_account_id: "", entries: [] } : null,
+                      }
+                    : {}),
+                })
+              }
+            />
             <LabeledField label="External reference">
               <Input
                 maxLength={128}
                 value={input.reference}
                 onChange={(event) => change({ reference: event.target.value })}
+              />
+            </LabeledField>
+            <LabeledField label="Due / expected date">
+              <Input
+                type="date"
+                value={input.due_date ?? ""}
+                onChange={(event) => change({ due_date: event.target.value || null })}
               />
             </LabeledField>
             {["order", "receipt", "bill"].includes(kind) ? (
@@ -1279,7 +1479,42 @@ export function PurchaseDocumentForm({
           </div>
         </fieldset>
       )}
-      {payment ? (
+      {kind === "multi_payment" ? (
+        <MultiVendorPaymentSections
+          company={company}
+          input={input}
+          details={details}
+          cards={multiVendorCards}
+          bills={sources}
+          suppliers={paymentSuppliers}
+          options={options}
+          manualAmounts={manualAmounts}
+          disabled={!canSave || busy}
+          reserved={record?.state === "approved"}
+          onCardsChange={changeVendorCards}
+          onAllocationsChange={(allocations) => change({ allocations })}
+          onEntryChange={(supplier, patch) => {
+            if (!details) return;
+            change({
+              payment_details: {
+                ...details,
+                entries: details.entries.map((entry) =>
+                  entry.supplier_id === supplier ? { ...entry, ...patch } : entry,
+                ),
+              },
+            });
+          }}
+          onGrossChange={(supplier, manual) =>
+            setManualAmounts((current) => {
+              const next = new Set(current);
+              if (manual) next.add(supplier);
+              else next.delete(supplier);
+              return next;
+            })
+          }
+          onBillsLoaded={mergeLoadedBills}
+        />
+      ) : payment ? (
         <section
           className="min-w-0 overflow-hidden rounded-lg border border-border bg-card"
           aria-label="Bill allocations"
@@ -1501,7 +1736,6 @@ export function PurchaseDocumentForm({
           <p className="m-0 border-t border-border px-3 py-2 text-xs text-muted-foreground">
             Select checkboxes to allocate open balances; edit Payment for a partial allocation. Fully allocated bills
             remain visible. Only {input.currency} bills can be included.
-            {kind === "multi_payment" ? " A multi-vendor payment requires at least two suppliers." : ""}
           </p>
         </section>
       ) : (
@@ -1522,6 +1756,34 @@ export function PurchaseDocumentForm({
                 Add line
               </Button>
             ) : null}
+            {returning && canSave ? (
+              <div className="w-full sm:w-96">
+                <SearchableSelect
+                  label="Add product to return"
+                  disabled={busy || !input.supplier_id || sourcesLoading || input.lines.length >= 100}
+                  value=""
+                  placeholder={
+                    !input.supplier_id
+                      ? "Select the vendor first"
+                      : sourcesLoading
+                        ? "Loading products…"
+                        : returnProducts.length
+                          ? "Add product to return"
+                          : "No more products to return"
+                  }
+                  searchLabel="Search products to return"
+                  options={returnProducts}
+                  onValueChange={(value) => {
+                    const picked = parseReturnProduct(value);
+                    if (!picked) return;
+                    const line = source?.lines.find((item) => item.id === picked.line);
+                    if (source && source.id === picked.bill && line)
+                      change({ lines: [...input.lines, returnLine(source, line)] });
+                    else void selectReturnBill(picked.bill, picked.line);
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
           {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1: labelled read-only scroll regions need keyboard focus even when fieldset controls are disabled. */}
           <div
@@ -1534,16 +1796,41 @@ export function PurchaseDocumentForm({
             <fieldset disabled={!editable || busy} className="m-0 min-w-0 border-0 p-0">
               <NativeTable
                 data-print-lines
-                className="w-full min-w-[940px] table-fixed border-collapse text-sm print:min-w-0 print:table-auto"
+                presentation="document"
+                className={`w-full table-fixed border-collapse text-sm [&_td]:align-top print:min-w-0 print:table-auto ${unpricedLines ? "min-w-[680px]" : pricedLineColumns ? "min-w-[1400px]" : "min-w-[1080px]"}`}
               >
                 <colgroup className="print:hidden">
-                  <col className="w-[25%]" />
-                  <col className="w-[20%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[13%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
+                  {unpricedLines ? (
+                    <>
+                      <col className="w-[30%]" />
+                      <col className="w-[30%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[10%]" />
+                    </>
+                  ) : pricedLineColumns ? (
+                    <>
+                      <col className="w-[17%]" />
+                      <col className="w-[20%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[9%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[5%]" />
+                    </>
+                  ) : (
+                    <>
+                      <col className="w-[25%]" />
+                      <col className="w-[20%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[13%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[10%]" />
+                    </>
+                  )}
                 </colgroup>
                 <thead className="bg-muted text-left">
                   <tr>
@@ -1555,11 +1842,13 @@ export function PurchaseDocumentForm({
                     </th>
                     {[
                       "Product code · name",
-                      "Description *",
-                      "Quantity *",
-                      "Unit *",
-                      "Unit price",
-                      "Tax %",
+                      receiving ? "Description" : "Description *",
+                      ...(unpricedLines || pricedLineColumns ? ["Unit *", "Quantity *"] : ["Quantity *", "Unit *"]),
+                      ...(unpricedLines
+                        ? []
+                        : pricedLineColumns
+                          ? ["Unit price", "Discount", "Tax", "Amount"]
+                          : ["Unit price", "Tax"]),
                       "Actions",
                     ].map((label) => (
                       <th
@@ -1573,260 +1862,19 @@ export function PurchaseDocumentForm({
                   </tr>
                 </thead>
                 <tbody>
-                  {input.lines.map((line, index) => (
-                    <tr key={line.id} className="border-t border-border align-top">
-                      <td className="hidden p-2 print:table-cell">{line.item_code}</td>
-                      <td className="hidden p-2 print:table-cell">{line.product_name ?? ""}</td>
-                      <td className="p-2 print:hidden">
-                        {kind === "request" ? (
-                          <div className="grid gap-2">
-                            <SearchableSelect
-                              label={`Line ${index + 1} product`}
-                              value={line.product_id ?? (isCustomLine(line, index) ? CUSTOM_PRODUCT_VALUE : "")}
-                              placeholder="Select product or service"
-                              disabled={!canSave || busy}
-                              options={[
-                                { value: CUSTOM_PRODUCT_VALUE, label: "Enter custom product / service" },
-                                ...products.items.map((item) => ({
-                                  value: item.id,
-                                  label: `${item.code} · ${item.name}`,
-                                })),
-                                ...(line.product_id && !products.items.some((item) => item.id === line.product_id)
-                                  ? [
-                                      {
-                                        value: line.product_id,
-                                        label: `${line.item_code} · ${line.product_name ?? ""}`,
-                                      },
-                                    ]
-                                  : []),
-                              ]}
-                              search={products.search}
-                              searchLabel={`Search products and services for line ${index + 1}`}
-                              onSearchChange={products.setSearch}
-                              loading={products.busy}
-                              onValueChange={(value) => {
-                                if (value === CUSTOM_PRODUCT_VALUE) {
-                                  setCustomLines((current) => new Set(current).add(line.id ?? index));
-                                  updateLine(index, {
-                                    product_id: null,
-                                    unit_id: undefined,
-                                    unit_snapshot: undefined,
-                                    ...(line.product_id ? { item_code: "", product_name: "" } : {}),
-                                  });
-                                  return;
-                                }
-                                setCustomLines((current) => {
-                                  const next = new Set(current);
-                                  next.delete(line.id ?? index);
-                                  return next;
-                                });
-                                const selected = products.items.find((item) => item.id === value);
-                                if (selected)
-                                  updateLine(index, {
-                                    product_id: selected.id,
-                                    unit_id: undefined,
-                                    unit_snapshot: undefined,
-                                    item_code: selected.code,
-                                    product_name: selected.name,
-                                    uom: selected.uom,
-                                    description: line.description || selected.name,
-                                  });
-                                else if (!value)
-                                  updateLine(index, {
-                                    product_id: null,
-                                    unit_id: undefined,
-                                    unit_snapshot: undefined,
-                                    item_code: "",
-                                    product_name: "",
-                                  });
-                              }}
-                              footer={
-                                <div className="grid gap-1 text-sm">
-                                  {products.error ? (
-                                    <p role="alert" className="text-destructive">
-                                      {products.error}{" "}
-                                      <Button type="button" variant="link" onClick={products.retry}>
-                                        Retry
-                                      </Button>
-                                    </p>
-                                  ) : null}
-                                  {products.cursor ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      disabled={products.busy}
-                                      onClick={() => void products.more()}
-                                    >
-                                      Load more products
-                                    </Button>
-                                  ) : null}
-                                </div>
-                              }
-                            />
-                            {isCustomLine(line, index) ? (
-                              <div className="grid gap-2">
-                                <Input
-                                  aria-label={`Line ${index + 1} item code`}
-                                  placeholder="Custom code"
-                                  maxLength={64}
-                                  value={line.item_code}
-                                  onChange={(event) => updateLine(index, { item_code: event.target.value })}
-                                />
-                                <Input
-                                  aria-label={`Line ${index + 1} product name`}
-                                  placeholder="Product / service name"
-                                  maxLength={200}
-                                  value={line.product_name ?? ""}
-                                  onChange={(event) => updateLine(index, { product_name: event.target.value })}
-                                />
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="block break-words py-2">
-                            {[line.item_code, line.product_name].filter(Boolean).join(" · ") || "Custom service"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-2">
-                        <Input
-                          aria-label={`Line ${index + 1} description`}
-                          required
-                          maxLength={500}
-                          value={line.description}
-                          onChange={(event) => updateLine(index, { description: event.target.value })}
-                        />
-                        {options.asset_categories?.length || line.asset_category_id ? (
-                          <NativeSelect
-                            className={`${purchaseSelectClass} mt-2`}
-                            aria-label={`Line ${index + 1} asset category`}
-                            value={line.asset_category_id ?? ""}
-                            onChange={(event) => {
-                              if (
-                                line.asset_registration &&
-                                !window.confirm("Changing the category clears the saved asset details. Continue?")
-                              )
-                                return;
-                              const category = assetOptions?.categories.find(
-                                (value) => value.id === event.target.value,
-                              );
-                              updateLine(index, {
-                                asset_category_id: event.target.value || undefined,
-                                ...(!event.target.value &&
-                                (line.tax_snapshot?.module === "fixed_assets" ||
-                                  taxChoices.some(
-                                    (tax) => tax.id === line.tax_definition_id && tax.module === "fixed_assets",
-                                  ))
-                                  ? { tax_definition_id: undefined, tax_snapshot: undefined, tax_percent: "0" }
-                                  : {}),
-                                nominal_account_id: category?.asset_account_id,
-                                create_fixed_asset: false,
-                                asset_registration: undefined,
-                              });
-                            }}
-                          >
-                            <option value="">Expense / inventory purchase</option>
-                            {options.asset_categories?.map((category) => (
-                              <option key={category.id} value={category.id}>
-                                Fixed asset · {category.code} · {category.name}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        ) : null}
-                        {["request", "rfq", "order", "bill"].includes(kind) && options.nominals?.length ? (
-                          <NativeSelect
-                            className={`${purchaseSelectClass} mt-2`}
-                            aria-label={`Line ${index + 1} nominal account`}
-                            value={line.nominal_account_id ?? ""}
-                            onChange={(event) => {
-                              if (
-                                line.asset_registration &&
-                                !window.confirm("Changing the nominal clears the saved asset details. Continue?")
-                              )
-                                return;
-                              const category = assetOptions?.categories.find(
-                                (value) => value.active && value.asset_account_id === event.target.value,
-                              );
-                              updateLine(index, {
-                                nominal_account_id: event.target.value || undefined,
-                                asset_category_id: category?.id,
-                                create_fixed_asset: false,
-                                asset_registration: undefined,
-                              });
-                            }}
-                          >
-                            <option value="">Default purchase accounting</option>
-                            {options.nominals.map((nominal) => (
-                              <option key={nominal.id} value={nominal.id}>
-                                {nominal.code} · {nominal.name}
-                                {nominal.fixed_asset ? " · Fixed Asset" : ""}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        ) : null}
-                        <PurchaseBudgetFields
-                          line={line}
-                          index={index}
-                          options={options}
-                          disabled={!canSave || busy || (["receipt", "bill"].includes(kind) && !!input.source_id)}
-                          onChange={(patch) => updateLine(index, patch)}
-                        />
-                        {kind === "bill" &&
-                        options.nominals?.some(
-                          (nominal) => nominal.id === line.nominal_account_id && nominal.fixed_asset,
-                        ) ? (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <label
-                              htmlFor={`purchase-create-asset-${line.id ?? index}`}
-                              className="inline-flex items-center gap-2 text-sm"
-                            >
-                              <Checkbox
-                                id={`purchase-create-asset-${line.id ?? index}`}
-                                checked={line.create_fixed_asset ?? false}
-                                onCheckedChange={(checked) => {
-                                  if (
-                                    !checked &&
-                                    line.asset_registration &&
-                                    !window.confirm("Remove the saved asset registration details?")
-                                  )
-                                    return;
-                                  updateLine(index, {
-                                    create_fixed_asset: checked === true,
-                                    ...(!checked ? { asset_registration: undefined } : {}),
-                                  });
-                                }}
-                              />
-                              Create Fixed Asset
-                            </label>
-                            {line.create_fixed_asset && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={!assetOptions || !line.asset_category_id || !breakdown}
-                                onClick={() => setAssetLineIndex(index)}
-                              >
-                                {line.asset_registration ? "Edit Asset Details" : "Add Asset Details"}
-                              </Button>
-                            )}
-                            {line.create_fixed_asset && !line.asset_category_id && (
-                              <span className="text-xs text-destructive">
-                                Configure an asset category for this nominal first.
-                              </span>
-                            )}
-                            {line.create_fixed_asset && assetOptionsError && (
-                              <span role="alert" className="text-xs text-destructive">
-                                {assetOptionsError}
-                              </span>
-                            )}
-                            {line.asset_registration && (
-                              <span className="text-xs text-muted-foreground">
-                                {line.asset_registration.units.length} individual asset details saved
-                              </span>
-                            )}
-                          </div>
-                        ) : null}
-                      </td>
+                  {input.lines.map((line, index) => {
+                    const lineAmount = breakdown?.lines[index]?.total;
+                    const discountInput = (
+                      <Input
+                        id={`purchase-discount-${line.id ?? index}`}
+                        aria-label={`Line ${index + 1} discount`}
+                        disabled={sourceLocked}
+                        inputMode="decimal"
+                        value={line.discount_amount ?? "0.00"}
+                        onChange={(event) => updateLine(index, { discount_amount: event.target.value })}
+                      />
+                    );
+                    const quantityCell = (
                       <td className="p-2">
                         <Input
                           aria-label={`Line ${index + 1} quantity`}
@@ -1835,151 +1883,371 @@ export function PurchaseDocumentForm({
                           value={line.quantity}
                           onChange={(event) => updateLine(index, { quantity: event.target.value })}
                         />
+                        {returning && editable && source ? (
+                          <p className="m-0 mt-1 text-xs text-muted-foreground print:hidden">
+                            {(() => {
+                              const billed = source.lines.find((item) => item.id === line.source_line_id);
+                              return billed ? `Can return ${returnableQuantity(source, billed)}` : null;
+                            })()}
+                          </p>
+                        ) : null}
                       </td>
-                      <td className="p-2">
-                        {line.product_id && kind === "request" ? (
-                          <ProductUnitSelect
-                            surface="purchases"
-                            company={company}
-                            product={line.product_id}
-                            quantity={line.quantity}
-                            value={line.unit_id}
-                            fallback={line.uom}
-                            label={`Line ${index + 1} unit`}
-                            disabled={sourceLocked}
-                            onChange={(id, name) => {
-                              if (
-                                Number(line.unit_price) > 0 &&
-                                !window.confirm(
-                                  "Change this unit and clear its unit price? Enter the price for the new unit before saving.",
-                                )
-                              )
-                                return;
-                              updateLine(index, {
-                                unit_id: id,
-                                uom: name,
-                                unit_price: "0.00",
-                                unit_snapshot: undefined,
-                              });
-                            }}
-                          />
-                        ) : (
-                          <>
+                    );
+                    return (
+                      <tr key={line.id} className="border-t border-border align-top">
+                        <td className="hidden p-2 print:table-cell">{line.item_code}</td>
+                        <td className="hidden p-2 print:table-cell">{line.product_name ?? ""}</td>
+                        <td className="p-2 print:hidden">
+                          {kind === "request" ? (
+                            <div className="grid gap-2">
+                              <SearchableSelect
+                                label={`Line ${index + 1} product`}
+                                value={line.product_id ?? (isCustomLine(line, index) ? CUSTOM_PRODUCT_VALUE : "")}
+                                placeholder="Select product or service"
+                                disabled={!canSave || busy}
+                                options={[
+                                  { value: CUSTOM_PRODUCT_VALUE, label: "Enter custom product / service" },
+                                  ...products.items.map((item) => ({
+                                    value: item.id,
+                                    label: `${item.code} · ${item.name}`,
+                                  })),
+                                  ...(line.product_id && !products.items.some((item) => item.id === line.product_id)
+                                    ? [
+                                        {
+                                          value: line.product_id,
+                                          label: `${line.item_code} · ${line.product_name ?? ""}`,
+                                        },
+                                      ]
+                                    : []),
+                                ]}
+                                search={products.search}
+                                searchLabel={`Search products and services for line ${index + 1}`}
+                                onSearchChange={products.setSearch}
+                                loading={products.busy}
+                                onValueChange={(value) => {
+                                  if (value === CUSTOM_PRODUCT_VALUE) {
+                                    setCustomLines((current) => new Set(current).add(line.id ?? index));
+                                    updateLine(index, {
+                                      product_id: null,
+                                      unit_id: undefined,
+                                      unit_snapshot: undefined,
+                                      ...(line.product_id ? { item_code: "", product_name: "" } : {}),
+                                    });
+                                    return;
+                                  }
+                                  setCustomLines((current) => {
+                                    const next = new Set(current);
+                                    next.delete(line.id ?? index);
+                                    return next;
+                                  });
+                                  const selected = products.items.find((item) => item.id === value);
+                                  if (selected)
+                                    updateLine(index, {
+                                      product_id: selected.id,
+                                      unit_id: undefined,
+                                      unit_snapshot: undefined,
+                                      item_code: selected.code,
+                                      product_name: selected.name,
+                                      uom: selected.uom,
+                                      description: line.description || selected.name,
+                                    });
+                                  else if (!value)
+                                    updateLine(index, {
+                                      product_id: null,
+                                      unit_id: undefined,
+                                      unit_snapshot: undefined,
+                                      item_code: "",
+                                      product_name: "",
+                                    });
+                                }}
+                                footer={
+                                  <div className="grid gap-1 text-sm">
+                                    {products.error ? (
+                                      <p role="alert" className="text-destructive">
+                                        {products.error}{" "}
+                                        <Button type="button" variant="link" onClick={products.retry}>
+                                          Retry
+                                        </Button>
+                                      </p>
+                                    ) : null}
+                                    {products.cursor ? (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={products.busy}
+                                        onClick={() => void products.more()}
+                                      >
+                                        Load more products
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                }
+                              />
+                              {isCustomLine(line, index) ? (
+                                <div className="grid gap-2">
+                                  <Input
+                                    aria-label={`Line ${index + 1} item code`}
+                                    placeholder="Custom code"
+                                    maxLength={64}
+                                    value={line.item_code}
+                                    onChange={(event) => updateLine(index, { item_code: event.target.value })}
+                                  />
+                                  <Input
+                                    aria-label={`Line ${index + 1} product name`}
+                                    placeholder="Product / service name"
+                                    maxLength={200}
+                                    value={line.product_name ?? ""}
+                                    onChange={(event) => updateLine(index, { product_name: event.target.value })}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span className="block break-words py-2">
+                              {[line.item_code, line.product_name].filter(Boolean).join(" · ") || "Custom service"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          {receiving ? (
+                            <span className="block break-words py-2">{line.description}</span>
+                          ) : (
                             <Input
-                              aria-label={`Line ${index + 1} unit`}
+                              aria-label={`Line ${index + 1} description`}
                               required
-                              disabled={kind !== "request" || !!line.product_id}
-                              maxLength={32}
-                              value={line.uom}
-                              onChange={(event) => updateLine(index, { uom: event.target.value })}
+                              maxLength={500}
+                              value={line.description}
+                              onChange={(event) => updateLine(index, { description: event.target.value })}
                             />
-                            {line.unit_snapshot ? (
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {line.unit_snapshot.base_quantity} {line.unit_snapshot.base_unit_name}
-                              </p>
-                            ) : null}
-                          </>
-                        )}
-                      </td>
-                      <td className="p-2">
-                        <Input
-                          aria-label={`Line ${index + 1} unit price`}
-                          disabled={sourceLocked}
-                          inputMode="decimal"
-                          value={line.unit_price}
-                          onChange={(event) => updateLine(index, { unit_price: event.target.value })}
-                        />
-                        <label
-                          htmlFor={`purchase-discount-${line.id ?? index}`}
-                          className="mt-2 grid gap-1 text-xs text-muted-foreground"
-                        >
-                          Line discount
-                          <Input
-                            id={`purchase-discount-${line.id ?? index}`}
-                            aria-label={`Line ${index + 1} discount`}
-                            disabled={sourceLocked}
-                            inputMode="decimal"
-                            value={line.discount_amount ?? "0.00"}
-                            onChange={(event) => updateLine(index, { discount_amount: event.target.value })}
-                          />
-                        </label>
-                      </td>
-                      <td className="p-2">
-                        <Input
-                          aria-label={`Line ${index + 1} tax percent`}
-                          disabled={sourceLocked || !!line.tax_definition_id}
-                          inputMode="decimal"
-                          value={line.tax_percent}
-                          onChange={(event) => updateLine(index, { tax_percent: event.target.value })}
-                        />
-                        {line.tax_snapshot?.print_label && (
-                          <p className="mt-1 text-xs text-muted-foreground">{line.tax_snapshot.print_label}</p>
-                        )}
-                        {index === 0 && session?.user.permissions.includes("finance.tax.read") && (
-                          <Input
-                            aria-label="Search purchase tax definitions"
-                            placeholder="Search taxes"
-                            value={taxSearch}
-                            onChange={(e) => setTaxSearch(e.target.value)}
-                          />
-                        )}
-                        {session?.user.permissions.includes("finance.tax.read") && (
-                          <NativeSelect
-                            aria-label={`Line ${index + 1} tax definition`}
-                            className={purchaseSelectClass}
-                            disabled={sourceLocked}
-                            value={line.tax_definition_id ?? ""}
-                            onChange={(e) => {
-                              const tax = taxChoices.find((t) => t.id === e.target.value);
-                              updateLine(index, {
-                                tax_definition_id: tax?.id,
-                                tax_snapshot: undefined,
-                                ...(tax ? { tax_percent: tax.rate } : {}),
-                              });
-                            }}
-                          >
-                            <option value="">Manual tax (legacy)</option>
-                            {line.tax_definition_id && !taxChoices.some((t) => t.id === line.tax_definition_id) && (
-                              <option value={line.tax_definition_id}>
-                                {line.tax_snapshot?.print_label || line.tax_snapshot?.code || "Retained tax"}
-                              </option>
-                            )}
-                            {taxChoices
-                              .filter((tax) => tax.module === "purchases" || !!line.asset_category_id)
-                              .map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.code} / {t.print_label || t.name} / {t.name} / {t.rate}%
+                          )}
+                          {!receiving &&
+                          !returning &&
+                          kind !== "request" &&
+                          (options.asset_categories?.length || line.asset_category_id) ? (
+                            <NativeSelect
+                              className={`${purchaseSelectClass} mt-2`}
+                              aria-label={`Line ${index + 1} asset category`}
+                              value={line.asset_category_id ?? ""}
+                              onChange={(event) => {
+                                if (
+                                  line.asset_registration &&
+                                  !window.confirm("Changing the category clears the saved asset details. Continue?")
+                                )
+                                  return;
+                                const category = assetOptions?.categories.find(
+                                  (value) => value.id === event.target.value,
+                                );
+                                updateLine(index, {
+                                  asset_category_id: event.target.value || undefined,
+                                  ...(!event.target.value &&
+                                  (line.tax_snapshot?.module === "fixed_assets" ||
+                                    taxChoices.some(
+                                      (tax) => tax.id === line.tax_definition_id && tax.module === "fixed_assets",
+                                    ))
+                                    ? { tax_definition_id: undefined, tax_snapshot: undefined, tax_percent: "0" }
+                                    : {}),
+                                  nominal_account_id: category?.asset_account_id,
+                                  create_fixed_asset: false,
+                                  asset_registration: undefined,
+                                });
+                              }}
+                            >
+                              <option value="">Expense / inventory purchase</option>
+                              {options.asset_categories?.map((category) => (
+                                <option key={category.id} value={category.id}>
+                                  Fixed asset · {category.code} · {category.name}
                                 </option>
                               ))}
-                          </NativeSelect>
+                            </NativeSelect>
+                          ) : null}
+                          {!receiving && !returning && kind !== "request" && kind !== "rfq" && (
+                            <PurchaseBudgetFields
+                              line={line}
+                              index={index}
+                              options={options}
+                              disabled={!canSave || busy || (["receipt", "bill"].includes(kind) && !!input.source_id)}
+                              onChange={(patch) => updateLine(index, patch)}
+                            />
+                          )}
+                          {kind === "bill" &&
+                          options.nominals?.some(
+                            (nominal) => nominal.id === line.nominal_account_id && nominal.fixed_asset,
+                          ) ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <label
+                                htmlFor={`purchase-create-asset-${line.id ?? index}`}
+                                className="inline-flex items-center gap-2 text-sm"
+                              >
+                                <Checkbox
+                                  id={`purchase-create-asset-${line.id ?? index}`}
+                                  checked={line.create_fixed_asset ?? false}
+                                  onCheckedChange={(checked) => {
+                                    if (
+                                      !checked &&
+                                      line.asset_registration &&
+                                      !window.confirm("Remove the saved asset registration details?")
+                                    )
+                                      return;
+                                    updateLine(index, {
+                                      create_fixed_asset: checked === true,
+                                      ...(!checked ? { asset_registration: undefined } : {}),
+                                    });
+                                  }}
+                                />
+                                Create Fixed Asset
+                              </label>
+                              {line.create_fixed_asset && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!assetOptions || !line.asset_category_id || !breakdown}
+                                  onClick={() => setAssetLineIndex(index)}
+                                >
+                                  {line.asset_registration ? "Edit Asset Details" : "Add Asset Details"}
+                                </Button>
+                              )}
+                              {line.create_fixed_asset && !line.asset_category_id && (
+                                <span className="text-xs text-destructive">
+                                  Configure an asset category for this nominal first.
+                                </span>
+                              )}
+                              {line.create_fixed_asset && assetOptionsError && (
+                                <span role="alert" className="text-xs text-destructive">
+                                  {assetOptionsError}
+                                </span>
+                              )}
+                              {line.asset_registration && (
+                                <span className="text-xs text-muted-foreground">
+                                  {line.asset_registration.units.length} individual asset details saved
+                                </span>
+                              )}
+                            </div>
+                          ) : null}
+                        </td>
+                        {!unpricedLines && !pricedLineColumns && quantityCell}
+                        <td className="p-2">
+                          {line.product_id && kind === "request" ? (
+                            <ProductUnitSelect
+                              surface="purchases"
+                              company={company}
+                              product={line.product_id}
+                              quantity={line.quantity}
+                              value={line.unit_id}
+                              fallback={line.uom}
+                              label={`Line ${index + 1} unit`}
+                              disabled={sourceLocked}
+                              onChange={(id, name) => {
+                                if (
+                                  Number(line.unit_price) > 0 &&
+                                  !window.confirm("Changing this unit clears the saved unit price. Continue?")
+                                )
+                                  return;
+                                updateLine(index, {
+                                  unit_id: id,
+                                  uom: name,
+                                  unit_price: "0.00",
+                                  unit_snapshot: undefined,
+                                });
+                              }}
+                            />
+                          ) : (
+                            <>
+                              <Input
+                                aria-label={`Line ${index + 1} unit`}
+                                required
+                                disabled={kind !== "request" || !!line.product_id}
+                                maxLength={32}
+                                value={line.uom}
+                                onChange={(event) => updateLine(index, { uom: event.target.value })}
+                              />
+                              {!receiving && kind !== "rfq" && line.unit_snapshot ? (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {line.unit_snapshot.base_quantity} {line.unit_snapshot.base_unit_name}
+                                </p>
+                              ) : null}
+                            </>
+                          )}
+                        </td>
+                        {(unpricedLines || pricedLineColumns) && quantityCell}
+                        {!unpricedLines && (
+                          <>
+                            <td className="p-2">
+                              <Input
+                                aria-label={`Line ${index + 1} unit price`}
+                                disabled={sourceLocked}
+                                inputMode="decimal"
+                                value={line.unit_price}
+                                onChange={(event) => updateLine(index, { unit_price: event.target.value })}
+                              />
+                              {!pricedLineColumns && (
+                                <label
+                                  htmlFor={`purchase-discount-${line.id ?? index}`}
+                                  className="mt-2 grid gap-1 text-xs text-muted-foreground"
+                                >
+                                  Line discount
+                                  {discountInput}
+                                </label>
+                              )}
+                            </td>
+                            {pricedLineColumns && <td className="p-2">{discountInput}</td>}
+                            <td className="p-2">
+                              <PurchaseLineTaxSelect
+                                line={line}
+                                index={index}
+                                taxes={taxChoices.filter(
+                                  (tax) => tax.module === "purchases" || !!line.asset_category_id,
+                                )}
+                                canReadDefinitions={!!session?.user.permissions.includes("finance.tax.read")}
+                                disabled={sourceLocked}
+                                onChange={(patch) => updateLine(index, patch)}
+                                onSearchChange={setTaxSearch}
+                              />
+                            </td>
+                            {pricedLineColumns && (
+                              <td className="p-2">
+                                <output
+                                  aria-label={`Line ${index + 1} amount`}
+                                  className="block py-2 text-right tabular-nums"
+                                >
+                                  {lineAmount !== undefined
+                                    ? `${input.currency} ${formatPurchaseMoney(lineAmount)}`
+                                    : "—"}
+                                </output>
+                              </td>
+                            )}
+                          </>
                         )}
-                      </td>
-                      <td className="p-2 print:hidden">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Remove line ${index + 1}`}
-                          disabled={input.lines.length === 1}
-                          onClick={() => change({ lines: input.lines.filter((_, i) => i !== index) })}
-                        >
-                          Remove
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="p-2 print:hidden">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete line ${index + 1}`}
+                            title={`Delete line ${index + 1}`}
+                            disabled={!returning && input.lines.length === 1}
+                            onClick={() => change({ lines: input.lines.filter((_, i) => i !== index) })}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </NativeTable>
             </fieldset>
           </div>
           {!input.lines.length ? (
             <p className="m-0 px-3 py-6 text-sm text-muted-foreground">
-              Select an approved source document to load its products.
+              {returning
+                ? "Select the vendor, then add the products you are returning."
+                : "Select an approved source document to load its products."}
             </p>
           ) : null}
         </section>
       )}
-      {!payment && (
+      {!payment && !receiving && !returning && kind !== "request" && (
         <details
           className="min-w-0 rounded-lg border border-border bg-card p-3"
           open={!!input.additional_charges?.length || undefined}
@@ -2135,13 +2403,15 @@ export function PurchaseDocumentForm({
           </fieldset>
         </details>
       )}
-      {!payment && (
+      {!payment && !receiving && kind !== "request" && (
         <section
-          aria-label="Total Purchase Amount"
+          aria-label={returning ? "Total Return Amount" : "Total Purchase Amount"}
           className="grid min-w-0 gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,24rem)]"
         >
           <div>
-            <h2 className="m-0 text-section leading-tight font-semibold">Total Purchase Amount</h2>
+            <h2 className="m-0 text-section leading-tight font-semibold">
+              {returning ? "Total Return Amount" : "Total Purchase Amount"}
+            </h2>
             <p className="m-0 mt-1 text-sm text-muted-foreground">
               {input.lines.length} product / service line(s) · {input.currency}
             </p>
@@ -2179,7 +2449,7 @@ export function PurchaseDocumentForm({
           )}
         </section>
       )}
-      <LabeledField label="Notes / business purpose">
+      <LabeledField label={returning ? "Reason for return / notes" : "Notes / business purpose"}>
         <Textarea
           rows={2}
           disabled={!editable || busy}
@@ -2200,6 +2470,12 @@ export function PurchaseDocumentForm({
           </strong>
         </div>
       )}
+      {returning ? (
+        <p className="m-0 text-xs text-muted-foreground">
+          Approval confirms the products going back to the vendor. The vendor balance changes when Finance posts the
+          credit note.
+        </p>
+      ) : null}
       {kind === "receipt" || kind === "bill" ? (
         <p className="m-0 text-xs text-muted-foreground">
           {kind === "receipt"
@@ -2207,7 +2483,7 @@ export function PurchaseDocumentForm({
             : "Approval matches this bill to the approved order and products already received. It does not post an accounts-payable journal."}
         </p>
       ) : null}
-      {record?.state === "approved" && (record.kind === "bill" || payment) ? (
+      {record?.state === "approved" && (record.kind === "bill" || returning || payment) ? (
         <PurchaseAccounting
           key={`${record.id}:${record.version}`}
           record={record}

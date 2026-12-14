@@ -50,7 +50,6 @@ export function BomForm({
           output_quantity: record.output_snapshot?.entered_quantity ?? record.output_quantity,
           output_unit_id: record.output_snapshot?.unit_id,
           template_name: record.template_name,
-          warehouse_id: record.warehouse_id,
           currency: record.currency,
           charges: record.charges?.map(({ kind, product_id, expense_account_id, description, quantity, rate }) => ({
             kind,
@@ -65,7 +64,6 @@ export function BomForm({
             product_id: line.product_id,
             quantity: line.unit_snapshot?.entered_quantity ?? line.quantity,
             unit_id: line.unit_snapshot?.unit_id,
-            warehouse_id: line.warehouse_id,
             description: line.description,
           })),
           expected_version: record.version,

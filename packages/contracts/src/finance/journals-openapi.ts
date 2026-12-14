@@ -72,7 +72,11 @@ export function journalPaths() {
       get: {
         operationId: "getJournalOptions",
         security: [{ cookieAuth: [] }],
-        parameters: [{ ...company, required: false }],
+        parameters: [
+          { ...company, required: false },
+          { name: "currency", in: "query", schema: { type: "string", pattern: "^[A-Z]{3}$" } },
+          { name: "journal_date", in: "query", schema: { type: "string", format: "date" } },
+        ],
         responses: response("Journal company, currency and nominal options", journalOptionsSchema),
       },
     },

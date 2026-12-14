@@ -316,6 +316,14 @@ export const postBankReconciliationAdjustmentRequestSchema = z.strictObject({ ex
 export const reverseBankReconciliationAdjustmentRequestSchema = z.strictObject({ expected_version: version, reason });
 
 export const submitBankReconciliationRequestSchema = z.strictObject({ expected_version: version });
+export const deleteBankReconciliationRequestSchema = z.strictObject({ expected_version: version, reason });
+export const bankReconciliationDeletionResultSchema = z.strictObject({
+  id: identifier,
+  deleted: z.literal(true),
+  version,
+  audit_event_id: identifier,
+  replayed: z.boolean(),
+});
 export const decideBankReconciliationRequestSchema = z
   .strictObject({
     action: z.enum(["approve", "reject"]),
@@ -391,6 +399,8 @@ export type ReverseBankReconciliationAdjustmentRequest = z.infer<
   typeof reverseBankReconciliationAdjustmentRequestSchema
 >;
 export type SubmitBankReconciliationRequest = z.infer<typeof submitBankReconciliationRequestSchema>;
+export type DeleteBankReconciliationRequest = z.infer<typeof deleteBankReconciliationRequestSchema>;
+export type BankReconciliationDeletionResult = z.infer<typeof bankReconciliationDeletionResultSchema>;
 export type DecideBankReconciliationRequest = z.infer<typeof decideBankReconciliationRequestSchema>;
 export type BankReconciliationMutationResult = z.infer<typeof bankReconciliationMutationResultSchema>;
 export type BankReconciliationMatchMutationResult = z.infer<typeof bankReconciliationMatchMutationResultSchema>;

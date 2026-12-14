@@ -3,6 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkTable } from "@/shared/ui/work-table";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProcurementCompanies, ProcurementOptions, PurchaseDocument, Supplier } from "@nexora/contracts";
@@ -15,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LabeledField } from "@/shared/ui/labeled-field";
 import { purchaseStep, nextPurchaseStep, purchaseSelectClass } from "../model/purchase-workflow";
 import { PurchaseDocumentForm } from "../components/purchase-document-form";
+import { PurchaseReturnTabs } from "../components/purchase-return-tabs";
 import { PurchaseSuppliers } from "../components/purchase-suppliers";
 import { downloadPurchaseCsv, PURCHASE_EXPORT_EVENT } from "../model/purchase-export";
 
@@ -29,7 +31,8 @@ export function PurchaseWorkspace({
   onNavigate: (module: string, page: string, reference?: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const { api, session, loading: sessionLoading } = useSession();
+  const { api, session, csrfToken, loading: sessionLoading } = useSession();
+  const deleteKeys = useRef(new Map<string, string>());
   const [companies, setCompanies] = useState<ProcurementCompanies["items"]>([]),
     [company, setCompany] = useState("");
   const [options, setOptions] = useState<ProcurementOptions>({ currencies: [], execution_mode: "instruction_only" });
@@ -197,16 +200,18 @@ export function PurchaseWorkspace({
           <h1 className="m-0 text-page leading-tight font-semibold">
             {supplierPage
               ? "Suppliers"
-              : editing && !["payment", "multi_payment"].includes(step.kind)
+              : editing && !["payment", "multi_payment", "return"].includes(step.kind)
                 ? "Purchase workflow"
                 : step.label}
           </h1>
           <p className="mb-0 mt-1 text-sm text-muted-foreground">
             {supplierPage
               ? "Manage suppliers for this company within Purchases."
-              : editing && !["payment", "multi_payment"].includes(step.kind)
+              : editing && !["payment", "multi_payment", "return"].includes(step.kind)
                 ? "Create, review and follow the linked purchase documents here."
-                : "Purchase Request → RFQ → Order → Receive Products → Bills → Payment"}
+                : step.kind === "return"
+                  ? "Return products to a vendor against an approved bill."
+                  : "Purchase Request → RFQ → Order → Receive Products → Bills → Payment"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -239,6 +244,9 @@ export function PurchaseWorkspace({
           ) : null}
         </div>
       </header>
+      {!editing && step.kind === "return" && !supplierPage ? (
+        <PurchaseReturnTabs page="purchase-returns" onNavigate={(target) => navigate(target)} />
+      ) : null}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>
@@ -365,6 +373,33 @@ export function PurchaseWorkspace({
                         <Button variant="outline" size="sm" onClick={() => navigate(step.form, record.id)}>
                           Open
                         </Button>
+                        {record.state === "draft" &&
+                        session?.user.permissions.includes("procurement.document.action") &&
+                        !session.impersonation ? (
+                          <DraftDeleteButton
+                            label={`Delete draft ${record.code}`}
+                            description="Remove this draft from the register. Its source and audit evidence are retained."
+                            onDelete={async () => {
+                              const identity = `${company}:${record.id}:${record.version}`;
+                              if (!deleteKeys.current.has(identity))
+                                deleteKeys.current.set(identity, crypto.randomUUID());
+                              await api.actOnPurchaseDocument(
+                                record.id,
+                                {
+                                  company_id: company,
+                                  expected_version: record.version,
+                                  action: "delete",
+                                  reason: "Deleted draft from the Purchase register",
+                                },
+                                csrfToken(),
+                                deleteKeys.current.get(identity)!,
+                              );
+                              deleteKeys.current.delete(identity);
+                              setRecords((rows) => rows.filter((row) => row.id !== record.id));
+                              setRefresh((value) => value + 1);
+                            }}
+                          />
+                        ) : null}
                         {record.state === "approved" &&
                         nextPurchaseStep(record.kind) &&
                         record.kind !== "payment" &&

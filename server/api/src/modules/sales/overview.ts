@@ -9,7 +9,7 @@ export async function salesNavigation(client: PoolClient, tenant: string, compan
       (select count(*)::int from sales_document where tenant_id=$1 and company_id=$2 and kind='quotation' and state='submitted') quotations,
       (select count(*)::int from sales_document d where d.tenant_id=$1 and d.company_id=$2 and d.kind='delivery' and d.state not in('cancelled','rejected')
         and not exists(select 1 from inventory_stock_operation o where(o.tenant_id,o.company_id,o.sales_document_id)=(d.tenant_id,d.company_id,d.id) and o.state='posted')) delivery,
-      (select count(*)::int from finance_subledger_operation where tenant_id=$1 and company_id=$2 and type='settlement' and payload->>'side'='receivable' and state='draft') receipts,
+      (select count(*)::int from finance_subledger_operation where tenant_id=$1 and company_id=$2 and type='settlement' and payload->>'side'='receivable' and state='draft' and deleted_at is null) receipts,
       (select count(*)::int from sales_document d
         cross join lateral(select(d.details#>>'{recurrence,start_date}')::date starts,nullif(d.details#>>'{recurrence,end_date}','')::date ends,
           d.details#>>'{recurrence,frequency}' frequency,coalesce($3::date,current_date) cutoff) schedule

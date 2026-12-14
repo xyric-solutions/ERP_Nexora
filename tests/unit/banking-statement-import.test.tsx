@@ -217,7 +217,9 @@ describe("BankingStatementImport", () => {
     await settle();
 
     expect(container.textContent).toContain("Search");
-    expect(container.textContent).toContain("Export Sample File");
+    expect(container.textContent).toContain("Download Excel template");
+    expect(container.textContent).toContain("Download CSV template");
+    expect(container.textContent).toContain("Account is optional: enter the supplier, customer or other bank name");
     expect(container.textContent).toContain("No parsed statement rows are available");
     expect(container.querySelector('[aria-label="Company"]')).toBeNull();
     for (const heading of [
@@ -260,6 +262,54 @@ describe("BankingStatementImport", () => {
     expect(container.textContent).toContain("Supplier payment");
     expect(container.textContent).toContain("125.50");
     expect(container.querySelector('[aria-label="valid: 1"]')).not.toBeNull();
+  });
+
+  it("identifies the missing reference, focuses it, and keeps the selected Excel attachment for retry", async () => {
+    await act(async () =>
+      root.render(<BankingStatementImport onCancel={vi.fn()} onOpenImport={vi.fn()} onStartReconciliation={vi.fn()} />),
+    );
+    await settle();
+    const input = container.querySelector('[aria-label="Statement file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error("Missing file input");
+    const file = new File(["Excel bytes"], "bank_feed.xlsx");
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    act(() => input.dispatchEvent(new Event("change", { bubbles: true })));
+    const upload = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Upload");
+    await act(async () => upload?.click());
+    expect(harness.client.uploadStatementImport).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Enter Statement Ref. No. before uploading");
+    const reference = container.querySelector('[aria-label="Statement reference"]');
+    expect(document.activeElement).toBe(reference);
+    expect(reference?.getAttribute("aria-invalid")).toBe("true");
+    expect(input.files?.[0]).toBe(file);
+    expect(reference?.compareDocumentPosition(upload!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    change("Statement reference", "  DEC-2026  ");
+    await act(async () => upload?.click());
+    await settle();
+    expect(harness.client.uploadStatementImport).toHaveBeenCalledWith(
+      expect.objectContaining({ statement_reference: "DEC-2026" }),
+      file,
+      "csrf-token",
+      expect.any(String),
+    );
+  });
+
+  it("identifies a missing bank and then a missing file without calling the upload API", async () => {
+    await act(async () =>
+      root.render(<BankingStatementImport onCancel={vi.fn()} onOpenImport={vi.fn()} onStartReconciliation={vi.fn()} />),
+    );
+    await settle();
+    const upload = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Upload");
+    change("Bank", "");
+    await act(async () => upload?.click());
+    expect(container.textContent).toContain("Select a bank before uploading");
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="Bank"]'));
+    change("Bank", "bank-1");
+    change("Statement reference", "DEC-2026");
+    await act(async () => upload?.click());
+    expect(container.textContent).toContain("Choose a CSV or Excel (.xlsx) statement file");
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="Statement file"]'));
+    expect(harness.client.uploadStatementImport).not.toHaveBeenCalled();
   });
 
   it("finalizes a validated import and hands it to reconciliation without posting the ledger", async () => {
@@ -340,6 +390,7 @@ describe("BankingStatementImport", () => {
       (button) => button.textContent?.trim() === "Edit mapping",
     );
     await act(async () => editMapping?.click());
+    change("Mapping date format", "dd-MM-yyyy");
     change("Header row", "2");
     change("Mapping profile name", "Bank A native export");
     const saveMapping = [...container.querySelectorAll("button")].find(
@@ -352,7 +403,7 @@ describe("BankingStatementImport", () => {
       detail.id,
       expect.objectContaining({
         expected_version: 2,
-        mapping: expect.objectContaining({ header_row: 2 }),
+        mapping: expect.objectContaining({ header_row: 2, date_format: "dd-MM-yyyy" }),
         save_profile: { name: "Bank A native export" },
       }),
       "csrf-token",
@@ -379,6 +430,47 @@ describe("BankingStatementImport", () => {
       "csrf-token",
       expect.stringMatching(/^web-bank-statement-line-/),
     );
+  });
+
+  it.each(["12-04-2026", ""])("shows the original invalid date %s so the mapping can be corrected", async (value) => {
+    harness.client.statementImport.mockResolvedValue({
+      ...detail,
+      state: "draft",
+      counts: { ...detail.counts, valid: 0, error: 1 },
+      mapping_snapshot: {
+        ...detail.mapping_snapshot,
+        columns: { ...detail.mapping_snapshot.columns, date: " DATE " },
+      },
+      lines: [
+        {
+          ...detail.lines[0],
+          transaction_date: null,
+          raw_row: { Date: value },
+          validation_state: "error",
+          issues: [{ code: "DATE_INVALID", severity: "error", field: "date", message: "Invalid transaction date." }],
+        },
+      ],
+    });
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    expect(container.textContent).toContain(`File value: ${value || "Blank"}`);
+    const fixMapping = [...container.querySelectorAll("button")].find((button) => button.textContent === "Fix mapping");
+    expect(fixMapping).toBeDefined();
+    await act(async () => fixMapping?.click());
+    expect(container.querySelector('[aria-label="Mapping date format"]')).not.toBeNull();
+    expect(harness.client.updateStatementLine).not.toHaveBeenCalled();
+    expect(
+      [...container.querySelectorAll("button")].find((button) => button.textContent === "Post and Close")?.disabled,
+    ).toBe(true);
   });
 
   it("keeps finalization unavailable when the authenticated user lacks that permission", async () => {

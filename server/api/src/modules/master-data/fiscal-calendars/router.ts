@@ -5,6 +5,7 @@ import {
   createFiscalCalendarSchema,
   generateFiscalPeriodsSchema,
   changeFiscalPeriodsSchema,
+  initializeFiscalYearSchema,
 } from "@nexora/contracts";
 import { HttpError } from "../../../http/errors.js";
 import { currentRequestContext } from "../../../http/request-context.js";
@@ -14,7 +15,7 @@ import type { SourceFiscalCalendarRepository } from "./source-repository.js";
 import type { SourceFinancePeriodRepository } from "../../finance/periods/source-repository.js";
 export type FiscalCalendarApiRepository = Pick<
   SourceFiscalCalendarRepository,
-  "companies" | "list" | "detail" | "create" | "generate"
+  "companies" | "list" | "detail" | "create" | "generate" | "initialize"
 >;
 export type FinancePeriodApiRepository = Pick<SourceFinancePeriodRepository, "change">;
 export function createFiscalCalendarRouter(
@@ -76,6 +77,21 @@ export function createFiscalCalendarRouter(
           input,
           key,
           currentRequestContext().correlationId,
+        ),
+      ),
+    );
+  });
+  router.post("/master_data/fiscal_calendars/initial_setup", async (req, res) => {
+    const input = initializeFiscalYearSchema.parse(req.body),
+      key = guards(req);
+    res.json(
+      await handle(async () =>
+        deps.calendars.initialize(
+          await loadBankingSessionContext(req, deps, true),
+          input.company_id,
+          key,
+          currentRequestContext().correlationId,
+          input.posting_date,
         ),
       ),
     );

@@ -3,6 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { BankWorkflowControls, emptyBankWorkflowSelection } from "../components/bank-workflow-controls";
 
@@ -947,6 +948,7 @@ export function BankingPaymentEntry({
               onChange={(event) => edit(() => setPostingDate(event.target.value))}
             />
           </Field>
+          <TransactionCurrencyField id="bank-payment-currency" value={selectedBank?.currency ?? ""} hint="Currency follows the selected cash or bank account." />
           <Field label="Value date">
             <Input
               aria-label="Value date"

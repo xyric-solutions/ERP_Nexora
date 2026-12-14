@@ -175,9 +175,11 @@ tenant RLS; API queries additionally enforce company scope and live roles.
 
 ## Vendor returns and refunds
 
-- Open **Purchase → Purchase Returns**, or **Purchase Return** on an approved
-  original Bill. The bill entry checks the selected asset's acquisition source.
-  Use the Vendor Refunds tab to allocate actual posted receipts. Direct
+- Open **Purchase → Purchase Returns → Asset Returns**, or **Asset Return** on an
+  approved original Bill. Choose the vendor and bill, then add the assets going
+  back; each asset becomes its own return draft. From a Bill, only that bill's
+  assets can be added. On the Vendor Refunds tab choose the vendor and the posted
+  bank receipt, enter the amount, then tick the returns it covers. Direct
   bank-acquired assets use the same Purchase-side entry. These operations are
   removed from the Assets menu; asset history retains their original audit and
   journal links. General stock/non-asset Purchase Returns are a separate feature.

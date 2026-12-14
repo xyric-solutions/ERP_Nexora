@@ -1,4 +1,6 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
@@ -661,6 +663,7 @@ export function BankingReconciliationWorkspace({
               onChange={(event) => setPeriodEnd(event.target.value)}
             />
           </Field>
+          <TransactionCurrencyField id="bank-reconciliation-currency" value={options?.bank_accounts.find((account) => account.id === bankAccountId)?.currency ?? ""} hint="Currency follows the selected cash or bank account." />
           <Field label="Statement reference">
             <Input
               aria-label="Statement reference"
@@ -933,7 +936,11 @@ export function BankingReconciliationWorkspace({
             </Field>
           </div>
           <div className="overflow-x-auto">
-            <WorkTable keyboardScroll tableId="app/features/banking/views/banking-reconciliation-live:1" className="w-full min-w-[980px] border-collapse text-sm">
+            <WorkTable
+              keyboardScroll
+              tableId="app/features/banking/views/banking-reconciliation-live:1"
+              className="w-full min-w-[980px] border-collapse text-sm"
+            >
               <thead className="bg-primary text-primary-foreground">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Rec</th>
@@ -1218,6 +1225,22 @@ export function BankingReconciliationWorkspace({
                 adjustment={adjustment}
                 permissions={permissions}
                 busy={busy !== null}
+                onDelete={
+                  !["submitted", "approved"].includes(detail.state) &&
+                  !session?.impersonation &&
+                  permissions.includes("banking.reconciliation_adjustment.update")
+                    ? async () => {
+                        await client.deleteAdjustment(
+                          detail.id,
+                          adjustment.id,
+                          { expected_version: adjustment.version, reason: "Deleted draft reconciliation adjustment." },
+                          csrfToken(),
+                          `delete-${adjustment.id}-${adjustment.version}`,
+                        );
+                        await loadDetail(detail.id);
+                      }
+                    : undefined
+                }
                 onAction={(action) => void adjustmentAction(adjustment, action)}
               />
             ))
@@ -1295,7 +1318,11 @@ function EvidenceTable({ title, columns, children }: { title: string; columns: s
     <section className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
       <h2 className="border-b border-border px-4 py-3 text-section leading-tight font-semibold">{title}</h2>
       <div className="overflow-x-auto">
-        <WorkTable keyboardScroll tableId="app/features/banking/views/banking-reconciliation-live:2" className="w-full min-w-[720px] border-collapse text-sm">
+        <WorkTable
+          keyboardScroll
+          tableId="app/features/banking/views/banking-reconciliation-live:2"
+          className="w-full min-w-[720px] border-collapse text-sm"
+        >
           <thead className="bg-primary text-primary-foreground">
             <tr>
               {columns.map((column) => (
@@ -1318,11 +1345,13 @@ function EvidenceTable({ title, columns, children }: { title: string; columns: s
 }
 
 function AdjustmentRow({
+  onDelete,
   adjustment,
   permissions,
   busy,
   onAction,
 }: {
+  onDelete?: () => Promise<void>;
   adjustment: BankReconciliationAdjustment;
   permissions: string[];
   busy: boolean;
@@ -1341,6 +1370,13 @@ function AdjustmentRow({
       </div>
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline">{adjustment.state}</Badge>
+        {adjustment.state === "draft" && onDelete ? (
+          <DraftDeleteButton
+            label={`Delete draft adjustment ${adjustment.narrative}`}
+            onDelete={onDelete}
+            disabled={busy}
+          />
+        ) : null}
         {adjustment.state === "draft" ? (
           <Button
             type="button"

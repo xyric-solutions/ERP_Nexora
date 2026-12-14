@@ -21,6 +21,7 @@ const context: BankingActorContext = { tenantId: account.tenantId, actor: accoun
 
 function repository(): BankingReconciliationRepository {
   return {
+    delete: vi.fn(),
     setup: vi.fn().mockResolvedValue({
       company_id: "company-a",
       bank_account_id: "bank-a",

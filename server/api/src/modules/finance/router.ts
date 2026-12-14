@@ -99,7 +99,7 @@ export function createFinanceRouter(
       const query = journalOptionsQuerySchema.parse(req.query);
       res.json(
         await handle(async () =>
-          journals.options(await loadBankingSessionContext(req, dependencies), query.company_id),
+          journals.options(await loadBankingSessionContext(req, dependencies), query.company_id, query.currency, query.journal_date),
         ),
       );
     });

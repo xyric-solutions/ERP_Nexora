@@ -1,3 +1,4 @@
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 import type {
   BankTransferDirectoryQuery,
   BankTransferOptionsQuery,
@@ -15,6 +16,7 @@ import type { SourceBankTransferRepository } from "./source-repository.js";
 
 export type BankingTransferRepository = Pick<
   SourceBankTransferRepository,
+  | "delete"
   | "list"
   | "options"
   | "workflowOptions"
@@ -28,6 +30,16 @@ export type BankingTransferRepository = Pick<
   | "reassign"
 >;
 export class BankingTransferService {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return this.repository.delete(context, id, input, key, correlation);
+  }
+
   constructor(private readonly repository: BankingTransferRepository) {}
   list(context: BankingActorContext, query: BankTransferDirectoryQuery) {
     return this.repository.list(context, query);

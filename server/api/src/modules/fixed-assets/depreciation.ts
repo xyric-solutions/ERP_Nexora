@@ -25,7 +25,7 @@ export class AssetDepreciationService {
   async run(client: PoolClient, tenant: string, company: string, id: string, lock = false) {
     const row = (
       await client.query(
-        `select ${projection} from fixed_asset_depreciation_run where tenant_id=$1 and company_id=$2 and id=$3 ${lock ? "for update" : ""}`,
+        `select ${projection} from fixed_asset_depreciation_run where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3 ${lock ? "for update" : ""}`,
         [tenant, company, id],
       )
     ).rows[0];
@@ -34,7 +34,7 @@ export class AssetDepreciationService {
   }
   async runs(client: PoolClient, tenant: string, company: string, offset = 0, limit = 100) {
     const rows = await client.query(
-      `select ${projection} from fixed_asset_depreciation_run where tenant_id=$1 and company_id=$2 order by period_start desc,created_at desc,id limit $3 offset $4`,
+      `select ${projection} from fixed_asset_depreciation_run where deleted_at is null and tenant_id=$1 and company_id=$2 order by period_start desc,created_at desc,id limit $3 offset $4`,
       [tenant, company, limit, offset],
     );
     return rows.rows.map((row) => assetDepreciationRunSchema.parse(row));
@@ -49,7 +49,7 @@ export class AssetDepreciationService {
     if (!period || period.start !== monthStart(period.start) || period.end !== monthEnd(period.start))
       reject("Select a company accounting period covering one complete calendar month.");
     const rows = await client.query(
-      `select ${assetProjection} from fixed_asset_record where tenant_id=$1 and company_id=$2 and ($3::text[] is null or id=any($3)) order by code limit 401 for update`,
+      `select ${assetProjection} from fixed_asset_record where deleted_at is null and tenant_id=$1 and company_id=$2 and ($3::text[] is null or id=any($3)) order by code limit 401 for update`,
       [tenant, company, ids ?? null],
     );
     if (rows.rows.length > 400)
@@ -85,7 +85,7 @@ export class AssetDepreciationService {
         code = await r.code(client, context.tenantId, input.company_id, "DEP");
       const pending = await client.query(
         `select 1 from fixed_asset_depreciation_run r cross join lateral jsonb_array_elements(r.details) d
-          where r.tenant_id=$1 and r.company_id=$2 and r.period_id=$3 and r.state in('draft','submitted','approved')
+          where r.deleted_at is null and r.tenant_id=$1 and r.company_id=$2 and r.period_id=$3 and r.state in('draft','submitted','approved')
             and d->>'asset_id'=any($4::text[]) and coalesce(d->>'skip_reason','')='' limit 1`,
         [
           context.tenantId,
@@ -188,7 +188,7 @@ export class AssetDepreciationService {
           }
           const original = (
             await client.query<{ accounting_event_id: string }>(
-              "select accounting_event_id from fixed_asset_depreciation_run where tenant_id=$1 and company_id=$2 and id=$3",
+              "select accounting_event_id from fixed_asset_depreciation_run where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3",
               [context.tenantId, input.company_id, id],
             )
           ).rows[0]!;

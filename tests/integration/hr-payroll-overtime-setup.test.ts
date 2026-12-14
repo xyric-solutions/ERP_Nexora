@@ -3,11 +3,9 @@ import { describe, it, beforeAll, afterAll, expect } from "vitest";
 import { createDatabasePool, type DatabasePool } from "../../packages/db/src/index.js";
 import { sourceTestTenantId as tenant, ensureSourceAuthorizationFixture } from "./source-security-fixture.js";
 import { createGovernedOvertimeFixture } from "./hr-payroll-overtime-setup-fixture.js";
+import { grantPayrollDraftAuthority } from "./hr-draft-authority-fixture.js";
 import { runActor, runPermissions } from "./hr-payroll-run-fixture.js";
-import {
-  hrOvertimeMoneyWorkspaceSchema,
-  hrPayrollRunWorkspaceSchema,
-} from "../../packages/contracts/src/hr/index.js";
+import { hrOvertimeMoneyWorkspaceSchema, hrPayrollRunWorkspaceSchema } from "../../packages/contracts/src/hr/index.js";
 const url = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL,
   run = url ? describe : describe.skip;
 run("Governed monetary overtime setup", () => {
@@ -248,5 +246,30 @@ run("Governed monetary overtime setup", () => {
     await f.decide(a.id, "arrangement", "approve", "r06.checker");
     await f.calculate();
     expect((await f.repo.getPayrollRunWorkspace(runActor(), f.query)).employees[0]!.net).toBe("31375.0000");
+  });
+  it("lets the maker discard policy and arrangement drafts without releasing or erasing evidence", async () => {
+    const f = await fixture(),
+      p = await f.createPolicy();
+    await grantPayrollDraftAuthority(pool, f.companyId, ["hr.payroll.setup.manage", "hr.payroll.salary.manage"]);
+    await expect(f.decide(p.id, "policy", "cancel", "r06.checker")).rejects.toMatchObject({ status: 403 });
+    await f.decide(p.id, "policy", "cancel");
+    expect((await f.repo.getOvertimeMoneyWorkspace(runActor(), f.moneyQuery("policy"))).items).toHaveLength(0);
+    expect(
+      (
+        await pool.query(
+          "select status,workflow_version from hr_ot_monetary_policy_version where tenant_id=$1 and id=$2",
+          [tenant, p.id],
+        )
+      ).rows[0],
+    ).toMatchObject({ status: "cancelled", workflow_version: 2 });
+    const p2 = await f.createPolicy({ reference: "REPLACEMENT-" + randomUUID().slice(0, 8).toUpperCase() });
+    await f.release(p2.id);
+    const a = await f.createArrangement(p2.id);
+    await f.decide(a.id, "arrangement", "cancel");
+    expect(
+      (await pool.query("select state from hr_employee_ot_arrangement where tenant_id=$1 and id=$2", [tenant, a.id]))
+        .rows[0]?.state,
+    ).toBe("cancelled");
+    await expect(f.decide(p2.id, "policy", "cancel")).rejects.toMatchObject({ status: 409 });
   });
 });

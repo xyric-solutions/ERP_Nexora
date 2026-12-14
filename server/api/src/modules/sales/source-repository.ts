@@ -114,16 +114,25 @@ export class SourceSalesRepository {
     ).rows;
     const linked = (
       await client.query(
-        "select id,code,kind,state from sales_document where tenant_id=$1 and company_id=$2 and(source_id=$3 or template_id=$3 or id=$4) order by document_date,code limit 100",
+        "select id,code,kind,state from sales_document d where tenant_id=$1 and company_id=$2 and(source_id=$3 or template_id=$3 or id=$4) and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete') order by document_date,code limit 100",
         [tenant, company, id, record.source_id],
       )
     ).rows;
     return salesDetailSchema.parse({ record, events, linked });
   }
   get(context: ReferenceMasterContext, company: string, id: string) {
-    return this.transaction(context, company, "sales.document.read", false, (client) =>
-      this.detail(client, context.tenantId, company, id),
-    );
+    return this.transaction(context, company, "sales.document.read", false, async (client) => {
+      if (
+        (
+          await client.query(
+            "select 1 from sales_document_audit where tenant_id=$1 and company_id=$2 and document_id=$3 and action='delete'",
+            [context.tenantId, company, id],
+          )
+        ).rowCount
+      )
+        fail("The commercial document was not found in this company.", "SALES_NOT_FOUND", 404);
+      return this.detail(client, context.tenantId, company, id);
+    });
   }
   /** With `exactIdentifier` (lower case), only documents whose code equals it, ignoring case. */
   list(context: ReferenceMasterContext, raw: SalesQuery, exactIdentifier?: string) {
@@ -144,7 +153,7 @@ export class SourceSalesRepository {
         exactIdentifier ?? null,
       ];
       const filter =
-        "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\') and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6)" +
+        "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete') and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\') and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6)" +
         " and($7::date is null or d.document_date>=$7) and($8::date is null or d.document_date<=$8)" +
         " and($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC') and($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')" +
         " and($11::text is null or lower(d.code)=$11)";
@@ -180,7 +189,8 @@ export class SourceSalesRepository {
       const created =
         "d.created_at>=$3::date::timestamp at time zone $5 and d.created_at<($4::date+1)::timestamp at time zone $5";
       const dated = "d.document_date between $3::date and $4::date";
-      const scope = "d.tenant_id=$1 and d.company_id=$2 and d.kind='order'";
+      const scope =
+        "d.tenant_id=$1 and d.company_id=$2 and d.kind='order' and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete')";
       const params = [context.tenantId, company, from, to, timeZone];
       const counts = (
         await client.query<{ created: number; dated: number }>(
@@ -570,29 +580,34 @@ export class SourceSalesRepository {
   }
   action(context: ReferenceMasterContext, id: string, raw: SalesAction, key: string, correlation: string) {
     const input = salesActionSchema.parse(raw);
-    return this.transaction(context, input.company_id, "sales.document.read", true, (client) =>
-      this.idempotent(client, context, input.company_id, key, { id, ...input }, async () => {
-        await client.query("select id from sales_document where(tenant_id,company_id,id)=($1,$2,$3) for update", [
-          context.tenantId,
-          input.company_id,
-          id,
-        ]);
-        const source = await loadSalesSource(client, context.tenantId, input.company_id, id);
-        const before = await this.snapshot(client, context.tenantId, input.company_id, id);
-        await changeSalesState(client, context, source, input);
-        await this.audit(
-          client,
-          context,
-          input.company_id,
-          id,
-          source.version + 1,
-          input.action,
-          input.reason,
-          before,
-          correlation,
-        );
-        return this.detail(client, context.tenantId, input.company_id, id);
-      }),
+    return this.transaction(
+      context,
+      input.company_id,
+      input.action === "delete" ? "sales.document.create" : "sales.document.read",
+      true,
+      (client) =>
+        this.idempotent(client, context, input.company_id, key, { id, ...input }, async () => {
+          await client.query("select id from sales_document where(tenant_id,company_id,id)=($1,$2,$3) for update", [
+            context.tenantId,
+            input.company_id,
+            id,
+          ]);
+          const source = await loadSalesSource(client, context.tenantId, input.company_id, id);
+          const before = await this.snapshot(client, context.tenantId, input.company_id, id);
+          await changeSalesState(client, context, source, input);
+          await this.audit(
+            client,
+            context,
+            input.company_id,
+            id,
+            source.version + 1,
+            input.action,
+            input.reason,
+            before,
+            correlation,
+          );
+          return this.detail(client, context.tenantId, input.company_id, id);
+        }),
     );
   }
   derive(context: ReferenceMasterContext, id: string, raw: SalesDerivedDraftInput) {

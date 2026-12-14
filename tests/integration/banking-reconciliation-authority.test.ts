@@ -295,6 +295,213 @@ run("Bank Reconciliation governed repository", () => {
     }
   });
 
+  it("deletes only authorized in-progress work, retains evidence and releases reservations", async () => {
+    const input = {
+      company_id: companyId,
+      bank_account_id: bankAccountId,
+      method: "statement_import" as const,
+      import_id: importId,
+      reconciliation_date: postingDate,
+      statement_date: postingDate,
+      period_start: postingDate,
+      period_end: postingDate,
+      statement_reference: statementReference,
+      opening_statement_balance: "0.00000000",
+      closing_statement_balance: "100.00000000",
+    };
+    const created = await reconciliations.create(maker, input, `delete-create-${suffix}`, "delete-create");
+    const detail = await reconciliations.get(maker, created.id);
+    expect(detail.matches.some((match) => match.state === "confirmed")).toBe(true);
+    const request = { expected_version: detail.version, reason: "Unfinished reconciliation no longer required" };
+    await expect(
+      reconciliations.delete(actor("r06.checker", []), created.id, request, `no-permission-${suffix}`, "delete-test"),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      reconciliations.delete(
+        actor("r06.checker", ["banking.reconciliation.match"]),
+        created.id,
+        request,
+        `forged-permission-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "COMPANY_ACCESS_DENIED" });
+    await expect(
+      reconciliations.delete(
+        { ...maker, realActorId: "r06.checker" },
+        created.id,
+        request,
+        `impersonation-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "IMPERSONATION_RESTRICTED" });
+    await expect(
+      reconciliations.delete(
+        { ...maker, tenantId: "other-tenant" },
+        created.id,
+        request,
+        `wrong-tenant-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      reconciliations.delete(
+        maker,
+        created.id,
+        { ...request, expected_version: detail.version + 1 },
+        `stale-delete-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "RECONCILIATION_VERSION_CONFLICT" });
+    const before = await pool.query(
+      "select (select count(*) from journal_entry) journals,(select count(*) from accounting_event) events",
+    );
+    const removed = await reconciliations.delete(maker, created.id, request, `delete-${suffix}`, "delete-test");
+    expect(removed).toMatchObject({ id: created.id, deleted: true, version: detail.version + 1, replayed: false });
+    await expect(
+      reconciliations.delete(maker, created.id, request, `delete-${suffix}`, "delete-replay"),
+    ).resolves.toMatchObject({ ...removed, replayed: true });
+    await expect(
+      reconciliations.delete(
+        maker,
+        created.id,
+        { ...request, reason: "Different deletion" },
+        `delete-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(reconciliations.get(maker, created.id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      reconciliations.submit(
+        maker,
+        created.id,
+        { expected_version: removed.version },
+        `delete-submit-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(
+      (await reconciliations.list(maker, { company_id: companyId, limit: 50 })).items.some(
+        (row) => row.id === created.id,
+      ),
+    ).toBe(false);
+    const retained = await pool.query(
+      "select deleted_by,delete_reason from bank_reconciliation where tenant_id=$1 and id=$2",
+      [sourceTestTenantId, created.id],
+    );
+    expect(retained.rows[0]).toMatchObject({ deleted_by: maker.actor.userId, delete_reason: request.reason });
+    expect(
+      (
+        await pool.query(
+          "select count(*)::int count from bank_reconciliation_event where tenant_id=$1 and reconciliation_id=$2 and event_type='deleted'",
+          [sourceTestTenantId, created.id],
+        )
+      ).rows[0].count,
+    ).toBe(1);
+    expect(
+      (
+        await pool.query("select state from bank_reconciliation_match where tenant_id=$1 and reconciliation_id=$2", [
+          sourceTestTenantId,
+          created.id,
+        ])
+      ).rows.every((row) => row.state === "rejected"),
+    ).toBe(true);
+    await expect(
+      pool.query(
+        "update bank_reconciliation set deleted_at=null,deleted_by=null,delete_reason=null,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and id=$2",
+        [sourceTestTenantId, created.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query("delete from bank_reconciliation where tenant_id=$1 and id=$2", [sourceTestTenantId, created.id]),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    // Literal draft worksheets are eligible, in addition to in-progress work.
+    const draftId = `delete-draft-${suffix}`;
+    await pool.query(
+      `insert into bank_reconciliation select (jsonb_populate_record(null::bank_reconciliation,to_jsonb(r)||jsonb_build_object('id',$3::text,'state','draft','row_version',1,'deleted_at',null,'deleted_by',null,'delete_reason',null))).* from bank_reconciliation r where tenant_id=$1 and id=$2`,
+      [sourceTestTenantId, created.id, draftId],
+    );
+    await expect(
+      reconciliations.delete(
+        maker,
+        draftId,
+        { ...request, expected_version: 1 },
+        `draft-delete-${suffix}`,
+        "delete-test",
+      ),
+    ).resolves.toMatchObject({ id: draftId, deleted: true, version: 2 });
+
+    // Reuse both the imported statement and the same bank/period after deletion.
+    const replacement = await reconciliations.create(maker, input, `replacement-${suffix}`, "delete-test");
+    const replacementDetail = await reconciliations.get(maker, replacement.id);
+    expect(replacementDetail.matches.some((match) => match.state === "confirmed")).toBe(true);
+    const match = replacementDetail.matches[0]!;
+    const unmatched = await reconciliations.unmatch(
+      maker,
+      replacement.id,
+      match.id,
+      { expected_version: replacementDetail.version, reason: "Prepare draft adjustment" },
+      `draft-adjustment-unmatch-${suffix}`,
+      "delete-test",
+    );
+    const adjustmentId = `delete-adjustment-${suffix}`;
+    await pool.query(
+      `insert into bank_reconciliation_adjustment(tenant_id,company_id,id,reconciliation_id,statement_line_id,kind,offset_nominal_id,narrative,direction,amount,currency,state,created_by)
+      values($1,$2,$3,$4,$5,'other',$6,'Draft adjustment for deletion','money_in',100,'USD','draft',$7)`,
+      [
+        sourceTestTenantId,
+        companyId,
+        adjustmentId,
+        replacement.id,
+        match.statement_line_id,
+        counterLedgerId,
+        maker.actor.userId,
+      ],
+    );
+    await pool.query(
+      "update bank_reconciliation_adjustment set state='submitted',submitted_by=$3,submitted_at=clock_timestamp(),row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and id=$2",
+      [sourceTestTenantId, adjustmentId, maker.actor.userId],
+    );
+    await expect(
+      reconciliations.delete(
+        maker,
+        replacement.id,
+        { expected_version: unmatched.reconciliation_version, reason: request.reason },
+        `processed-adjustment-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "RECONCILIATION_ADJUSTMENTS_LOCKED" });
+    await pool.query(
+      "update bank_reconciliation_adjustment set state='draft',submitted_by=null,submitted_at=null,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and id=$2",
+      [sourceTestTenantId, adjustmentId],
+    );
+    await reconciliations.delete(
+      maker,
+      replacement.id,
+      { expected_version: unmatched.reconciliation_version, reason: request.reason },
+      `replacement-delete-${suffix}`,
+      "delete-test",
+    );
+    expect(
+      (
+        await pool.query(
+          "select deleted_at is not null deleted,state from bank_reconciliation_adjustment where tenant_id=$1 and id=$2",
+          [sourceTestTenantId, adjustmentId],
+        )
+      ).rows[0],
+    ).toEqual({ deleted: true, state: "draft" });
+    await expect(
+      pool.query(
+        "update bank_reconciliation_adjustment set deleted_at=null,row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and id=$2",
+        [sourceTestTenantId, adjustmentId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    const after = await pool.query(
+      "select (select count(*) from journal_entry) journals,(select count(*) from accounting_event) events",
+    );
+    expect(after.rows).toEqual(before.rows);
+  }, 60_000);
+
   it("captures, exactly matches, submits and independently approves without posting", async () => {
     const accountingBefore = await pool.query<{ count: string }>(
       "select count(*)::text as count from accounting_event where tenant_id=$1",
@@ -384,6 +591,15 @@ run("Bank Reconciliation governed repository", () => {
     );
     expect(submitted.state).toBe("submitted");
     await expect(
+      reconciliations.delete(
+        maker,
+        reconciliationId,
+        { expected_version: submitted.version, reason: "Cannot delete submitted work" },
+        `submitted-delete-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "RECONCILIATION_NOT_DELETABLE" });
+    await expect(
       reconciliations.decide(
         maker,
         reconciliationId,
@@ -421,6 +637,15 @@ run("Bank Reconciliation governed repository", () => {
       `correlation-reconciliation-approve-${suffix}`,
     );
     expect(approved.state).toBe("approved");
+    await expect(
+      reconciliations.delete(
+        maker,
+        reconciliationId,
+        { expected_version: approved.version, reason: "Cannot delete approved work" },
+        `approved-delete-${suffix}`,
+        "delete-test",
+      ),
+    ).rejects.toMatchObject({ code: "RECONCILIATION_NOT_DELETABLE" });
     detail = await reconciliations.get(checker, reconciliationId);
     expect(detail.state).toBe("approved");
 

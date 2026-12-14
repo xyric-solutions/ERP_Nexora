@@ -226,4 +226,26 @@ run("Connected company Performance lifecycle", () => {
     });
     await expect(f.act(r.id, "submit_review")).rejects.toMatchObject({ status: 409 });
   });
+  it("cancels draft reviews and outcomes with history and permits replacement drafts", async () => {
+    const f = await ready(),
+      r = await f.review();
+    await f.act(r.id, "cancel_review");
+    expect((await f.read("reviews")).items).toHaveLength(0);
+    const replacement = await f.review();
+    await f.act(replacement.id, "submit_review");
+    await f.act(replacement.id, "publish_review", "r06.checker");
+    await expect(f.act(replacement.id, "cancel_review")).rejects.toMatchObject({ status: 403 });
+    const outcome = await f.outcome(replacement.id);
+    await f.act(outcome.id, "cancel_outcome");
+    expect((await f.read("outcomes")).items).toHaveLength(0);
+    expect((await f.outcome(replacement.id)).id).not.toBe(outcome.id);
+    expect(
+      (
+        await pool.query("select state from hr_performance_record where tenant_id=$1 and id=any($2::text[])", [
+          tenant,
+          [r.id, outcome.id],
+        ])
+      ).rows.every((r) => r.state === "cancelled"),
+    ).toBe(true);
+  });
 });

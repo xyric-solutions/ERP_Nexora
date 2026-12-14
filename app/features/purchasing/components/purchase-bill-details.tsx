@@ -2,6 +2,7 @@
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkFormLayout } from "@/shared/ui/work-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import type { ReactNode } from "react";
 import {
@@ -27,7 +28,6 @@ export function PurchaseBillDetailsForm({
   disabled,
   sourceField,
   onChange,
-  allowSupplierDefaults = false,
 }: {
   input: SavePurchaseRequest;
   options: ProcurementOptions;
@@ -36,7 +36,6 @@ export function PurchaseBillDetailsForm({
   disabled: boolean;
   sourceField: ReactNode;
   onChange: (patch: Partial<SavePurchaseRequest>) => void;
-  allowSupplierDefaults?: boolean;
 }) {
   const billDate = input.bill_date ?? input.document_date;
   let schedule: ReturnType<typeof billPaymentSchedule> = [],
@@ -71,7 +70,7 @@ export function PurchaseBillDetailsForm({
             disabled={disabled}
             className="m-0 grid min-w-0 content-start gap-3 border-0 bg-muted/30 p-4 lg:col-span-2 lg:border-r lg:border-solid lg:border-border"
           >
-            <h2 className="m-0 mb-1 text-section leading-tight font-semibold">Supplier and bill reference</h2>
+            <h2 className="m-0 mb-1 text-section leading-tight font-semibold">Supplier and source</h2>
             <Field label="Supplier *">
               <Input
                 readOnly
@@ -84,14 +83,6 @@ export function PurchaseBillDetailsForm({
                 rows={3}
                 className="min-h-20! resize-y"
                 value={supplier ? supplierMailingAddress(supplier) : ""}
-              />
-            </Field>
-            <Field label="Supplier invoice reference *">
-              <Input
-                required
-                maxLength={128}
-                value={input.reference}
-                onChange={(event) => onChange({ reference: event.target.value })}
               />
             </Field>
             {sourceField}
@@ -111,6 +102,21 @@ export function PurchaseBillDetailsForm({
                   onChange={(event) => update({ document_date: event.target.value })}
                 />
               </Field>
+              <TransactionCurrencyField
+                id="purchase-bill-currency"
+                value={input.currency}
+                options={options.currencies}
+                disabled={disabled}
+                onChange={(currency) => onChange({ currency })}
+              />
+              <Field label="Supplier invoice reference *">
+                <Input
+                  required
+                  maxLength={128}
+                  value={input.reference}
+                  onChange={(event) => onChange({ reference: event.target.value })}
+                />
+              </Field>
               <Field label="Bill date *">
                 <Input
                   required
@@ -122,23 +128,12 @@ export function PurchaseBillDetailsForm({
               <Field label="Payment term">
                 <NativeSelect
                   className={purchaseSelectClass}
-                  value={
-                    input.payment_term === undefined && allowSupplierDefaults
-                      ? "supplier_default"
-                      : (input.payment_term ?? "")
-                  }
+                  value={input.payment_term ?? ""}
                   onChange={(event) => {
-                    if (event.target.value === "supplier_default") {
-                      update({ payment_term: undefined, due_date: null });
-                      return;
-                    }
                     const term = billPaymentTermSchema.safeParse(event.target.value);
                     update({ payment_term: term.success ? term.data : null });
                   }}
                 >
-                  {allowSupplierDefaults && (
-                    <option value="supplier_default">Use reviewed supplier financial terms</option>
-                  )}
                   <option value="">Specific due date</option>
                   {billPaymentTerms.map((term) => (
                     <option key={term.value} value={term.value}>
@@ -150,28 +145,10 @@ export function PurchaseBillDetailsForm({
               <Field label="Due date">
                 <Input
                   type="date"
-                  readOnly={!!input.payment_term || (allowSupplierDefaults && input.payment_term === undefined)}
+                  readOnly={!!input.payment_term}
                   value={schedule.at(-1)?.due_date ?? input.due_date ?? ""}
                   onChange={(event) => update({ due_date: event.target.value || null })}
                 />
-              </Field>
-              <Field label="Currency *">
-                <NativeSelect
-                  required
-                  className={purchaseSelectClass}
-                  value={input.currency}
-                  onChange={(event) => onChange({ currency: event.target.value })}
-                >
-                  <option value="">Select currency</option>
-                  {options.currencies.map((currency) => (
-                    <option key={currency.code} value={currency.code}>
-                      {currency.code} · {currency.name}
-                    </option>
-                  ))}
-                  {input.currency && !options.currencies.some((currency) => currency.code === input.currency) ? (
-                    <option value={input.currency}>{input.currency} · saved currency</option>
-                  ) : null}
-                </NativeSelect>
               </Field>
             </div>
             {schedule.length > 1 ? (

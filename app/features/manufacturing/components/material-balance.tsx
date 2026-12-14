@@ -42,8 +42,16 @@ function ScopedMaterialBalanceCell({
       {balance ? (
         <>
           <span>{balance.category}</span>
-          <span>{balance.on_hand === null ? "Select warehouse" : `${balance.on_hand} ${balance.unit} on hand`}</span>
-          <span className="text-xs text-muted-foreground">As of {balance.as_of} · no reservation</span>
+          {warehouse ? (
+            <>
+              <span>
+                {balance.on_hand === null ? "Select warehouse" : `${balance.on_hand} ${balance.unit} on hand`}
+              </span>
+              <span className="text-xs text-muted-foreground">As of {balance.as_of} · no reservation</span>
+            </>
+          ) : (
+            <span className="text-xs text-muted-foreground">{balance.unit}</span>
+          )}
         </>
       ) : (
         <span>{product ? "Loading balance…" : "Select material"}</span>

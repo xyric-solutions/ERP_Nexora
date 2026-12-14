@@ -53,7 +53,7 @@ export function ProductUnitSelect({
   const choices = data?.product === product ? data.choices : null;
   const selected = choices?.items.find((c) => c.unit.id === (value ?? choices.base.id));
   let equivalent = "";
-  if (selected && choices) {
+  if (selected && choices && selected.unit.id !== choices.base.id) {
     try {
       const result = convertUnitQuantity(quantity, selected, 4);
       equivalent = `${result.exact ? "" : "Approximately "}${result.quantity} ${choices.base.name}${result.exact ? "" : "; exceeds base precision"}`;
@@ -65,7 +65,7 @@ export function ProductUnitSelect({
     <div className="min-w-0 space-y-1">
       <NativeSelect
         aria-label={label}
-        className={productSelectClass}
+        className={surface === "transfers" ? undefined : productSelectClass}
         disabled={disabled || !choices}
         value={selected?.unit.id ?? ""}
         onChange={(e) => {
@@ -76,7 +76,9 @@ export function ProductUnitSelect({
         {!selected ? <option value="">{fallback || "Loading units…"}</option> : null}
         {choices?.items.map((c) => (
           <option key={c.unit.id} value={c.unit.id}>
-            {c.unit.name} ({c.unit.symbol})
+            {c.unit.name.toLowerCase() === c.unit.symbol.toLowerCase()
+              ? c.unit.name
+              : `${c.unit.name} (${c.unit.symbol})`}
           </option>
         ))}
       </NativeSelect>

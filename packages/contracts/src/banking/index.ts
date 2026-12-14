@@ -847,8 +847,12 @@ export const decideBankTransferRequestSchema = z
     action: z.enum(["approve", "reject"]),
     expected_version: z.number().int().positive(),
     reason: bankTransferReason.optional(),
+    post_on_approval: z.boolean().optional(),
   })
   .superRefine((value, context) => {
+    if (value.action !== "approve" && value.post_on_approval) {
+      context.addIssue({ code: "custom", path: ["post_on_approval"], message: "Only approval can post a transfer." });
+    }
     if (value.action === "reject" && value.reason === undefined) {
       context.addIssue({ code: "custom", path: ["reason"], message: "A rejection reason is required." });
     }

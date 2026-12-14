@@ -36,6 +36,9 @@ export class FixedAssetsService {
       assetWorkspaceSchema.parse({
         assets: await r.directory(client, context.tenantId, query),
         events: await this.lifecycle.filteredEvents(client, context.tenantId, query),
+        ...(query.event_type
+          ? { event_summary: await this.lifecycle.eventSummary(client, context.tenantId, query) }
+          : {}),
         runs: await this.depreciation.runs(client, context.tenantId, query.company_id, query.offset, query.limit),
       }),
     );

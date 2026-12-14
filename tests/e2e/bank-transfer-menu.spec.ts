@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 const banks = [
   { id: "bank-usd", account_name: "Operating USD", currency: "USD" },
@@ -46,7 +47,7 @@ for (const theme of ["light", "dark"] as const) {
               },
             },
           });
-        if (path === "/api/v1/banking/companies")
+        if (path === "/api/v1/banking/companies" || path === "/api/v1/auth/companies")
           return route.fulfill({
             json: {
               items: [{ id: "company-one", code: "ONE", name: "Example Services Company" }],
@@ -122,6 +123,56 @@ for (const theme of ["light", "dark"] as const) {
           ).toBeVisible();
         } else {
           await expect(page.getByLabel("Exchange rate", { exact: true })).toHaveCount(0);
+          const table = page.getByRole("region", { name: "Transfer lines", exact: true }).getByRole("table");
+          await expect(table.getByRole("columnheader")).toHaveText([
+            "Date *",
+            "From Bank *",
+            "Ref. No.",
+            "Mode",
+            "To Bank *",
+            "Details",
+            "Amount *",
+            "Bank charges",
+            "Actions",
+          ]);
+          await page.getByRole("button", { name: "+ Add bank charge", exact: true }).click();
+          await page.getByLabel("Bank charge", { exact: true }).fill("12.50");
+          await page.getByLabel("Amount", { exact: true }).fill("1000");
+          const boxes = await Promise.all(
+            [
+              page.getByLabel("Transfer line date", { exact: true }),
+              page.getByRole("combobox", { name: "From Bank", exact: true }),
+              page.getByLabel("Transfer reference number", { exact: true }),
+              page.getByLabel("Transfer mode", { exact: true }),
+              page.getByRole("combobox", { name: "To Bank", exact: true }),
+              page.getByLabel("Details", { exact: true }),
+              page.getByLabel("Amount", { exact: true }),
+              page.getByLabel("Bank charge", { exact: true }),
+            ].map((control) => control.boundingBox()),
+          );
+          for (const box of boxes) {
+            expect(box).not.toBeNull();
+            expect(Math.abs(box!.y - boxes[0]!.y)).toBeLessThanOrEqual(1);
+            expect(Math.abs(box!.height - boxes[0]!.height)).toBeLessThanOrEqual(1);
+          }
+          const row = table.locator("tbody tr").first();
+          await expect(row.locator("td").nth(6).getByLabel("Amount", { exact: true })).toHaveValue("1,000");
+          await expect(row.locator("td").nth(7).getByLabel("Bank charge", { exact: true })).toHaveValue("12.50");
+          expect(
+            await page
+              .getByLabel("Transfer line date", { exact: true })
+              .evaluate((element) => element.scrollWidth - element.clientWidth),
+          ).toBeLessThanOrEqual(1);
+          await page.getByLabel("Bank charge", { exact: true }).scrollIntoViewIfNeeded();
+          await page.screenshot({ path: `tmp/bank-transfer-columns/${theme}-${width}-charge.png`, fullPage: true });
+          await page.getByRole("button", { name: "Remove charge", exact: true }).click();
+          await expect(page.getByLabel("Bank charge", { exact: true })).toHaveCount(0);
+          await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("1,000");
+          await page.getByRole("button", { name: "+ Add bank charge", exact: true }).click();
+          await expect(page.getByLabel("Bank charge", { exact: true })).toHaveValue("0");
+          expect(
+            (await new AxeBuilder({ page }).include('[aria-label="Transfer lines"]').analyze()).violations,
+          ).toEqual([]);
         }
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
         await page.screenshot({

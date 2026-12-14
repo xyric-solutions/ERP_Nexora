@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { taxSnapshotSchema } from "./taxes.js";
 import { billPaymentTermSchema } from "../procurement/bill-payment-terms.js";
+import { bankReceiptMethodSchema } from "../banking/index.js";
 
 const id = z.string().trim().min(1).max(128);
 const amount = z.string().regex(/^(0|[1-9]\d{0,29})(\.\d{1,8})?$/);
@@ -110,6 +111,7 @@ export const subledgerSettlementSchema = z.strictObject({
   bank_account_id: id,
   payment_currency: currency,
   payment_amount: amount,
+  receipt_method: bankReceiptMethodSchema.optional(),
   bank_fee: amount.default("0"),
   tax_definition_id: id.optional(),
   conversion_rate: z

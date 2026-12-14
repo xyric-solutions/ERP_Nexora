@@ -1,3 +1,4 @@
+import { financialDraftDeletionCase } from "./financial-draft-deletion-cases.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -429,6 +430,28 @@ run("Bank Revaluation preview and draft authority", () => {
       await bootstrap.query(`drop database if exists ${isolatedDatabase}`);
       await bootstrap.end();
     }
+  });
+
+  financialDraftDeletionCase({
+    table: "bank_revaluation",
+    childTable: "bank_revaluation_line",
+    childKey: "revaluation_id",
+    pool: () => pool,
+    actor: () => actorContext(),
+    create: () =>
+      repository.create(
+        actorContext(),
+        {
+          company_id: companyId,
+          currency: foreignCurrency,
+          revaluation_date: cutoffDate,
+          approver_user_id: "r06.checker",
+        },
+        randomUUID(),
+        randomUUID(),
+      ),
+    remove: (actor, id, input, key) => repository.delete(actor, id, input, key, randomUUID()),
+    read: (id) => repository.get(actorContext(), id),
   });
 
   it("returns only live company-scoped independent approvers for the draft form", async () => {

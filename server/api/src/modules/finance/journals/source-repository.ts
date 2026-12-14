@@ -25,9 +25,9 @@ import type {
 } from "@nexora/contracts";
 import type { Pool, PoolClient } from "pg";
 import { writeApprovalOverrideEvent, ApprovalOverrideWriterError } from "../../security/approval-override-writer.js";
-import { resolveCompanyBaseCurrency, CompanyCurrencyAuthorityError } from "../currencies/company-authority.js";
+import { resolveCompanyBaseCurrency, resolveCompanyCurrencyAuthority, CompanyCurrencyAuthorityError } from "../currencies/company-authority.js";
 import { SourceFinancePostingRepository } from "../posting/source-repository.js";
-import { resolveFinancePostingPeriod, FinancePostingService } from "../posting/service.js";
+import { resolveFinancePostingPeriod, FinancePostingService, parseFinanceDecimal, convertFinanceAmountToBase } from "../posting/service.js";
 import { FinancePostingError, createFinanceTransactionClient } from "../posting/types.js";
 
 export interface FinanceJournalActorContext {
@@ -56,6 +56,11 @@ interface ManualRow {
   reference_number: string | null;
   base_currency: string;
   base_decimal_places: number;
+  transaction_currency: string | null;
+  transaction_decimal_places: number | null;
+  exchange_rate_id: string | null;
+  exchange_rate_value: string | null;
+  exchange_rate_date: string | null;
   state: "draft" | "submitted" | "posted" | "reversed";
   row_version: string;
   maker_user_id: string;
@@ -119,6 +124,12 @@ const baseRate = "1.000000000000000000";
 function dateText(value: string): string {
   return value.slice(0, 10);
 }
+function journalCurrency(row: ManualRow): string {
+  return row.transaction_currency ?? row.base_currency;
+}
+function journalDecimalPlaces(row: ManualRow): number {
+  return row.transaction_decimal_places ?? row.base_decimal_places;
+}
 function dateTime(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
@@ -143,7 +154,7 @@ function scaled(value: string, decimalPlaces: number): bigint {
     throw new FinanceJournalError(
       400,
       "JOURNAL_CURRENCY_SCALE_INVALID",
-      "A Journal amount exceeds the company base-currency scale.",
+      "A Journal amount exceeds the transaction currency scale.",
     );
   return (
     BigInt(whole) * 10n ** BigInt(amountScale) + BigInt((fraction + "0".repeat(amountScale)).slice(0, amountScale))
@@ -168,6 +179,16 @@ function validateLines(lines: readonly { debit: string; credit: string }[], deci
       "JOURNAL_UNBALANCED",
       "Journal debits and credits must be equal and greater than zero.",
     );
+}
+function validateConvertedLines(lines: readonly {debit: string; credit: string}[], rateValue: string, sourceScale: number, baseScale: number) {
+  const rate = parseFinanceDecimal(rateValue, {fractionalDigits: 18, integerDigits: 20, allowZero: false}).scaled;
+  let debit = 0n, credit = 0n;
+  for (const line of lines) {
+    debit += convertFinanceAmountToBase(scaled(line.debit, sourceScale), rate, baseScale);
+    credit += convertFinanceAmountToBase(scaled(line.credit, sourceScale), rate, baseScale);
+  }
+  if (debit !== credit || debit <= 0n)
+    throw new FinanceJournalError(400, "JOURNAL_BASE_UNBALANCED", "Converted base-currency debits and credits must balance and be greater than zero.");
 }
 function requirePermission(context: FinanceJournalActorContext, permission: string) {
   if (context.actor.tenantId !== context.tenantId || !context.actor.permissions.includes(permission))
@@ -359,7 +380,8 @@ export class SourceFinanceJournalRepository {
         `select id,company_id,draft_number,journal_date::text,reference_number,base_currency,base_decimal_places,
               state,row_version::text,maker_user_id,submitted_at,rejection_reason,approval_note,
               accounting_event_id,journal_entry_id,reversal_accounting_event_id,reversal_journal_entry_id,
-              recurring_template_id
+              recurring_template_id,transaction_currency,transaction_decimal_places,
+              exchange_rate_id,exchange_rate_value::text,exchange_rate_date::text
          from manual_journal where tenant_id=$1 and id=$2${suffix}`,
         [context.tenantId, id],
       )
@@ -460,9 +482,23 @@ export class SourceFinanceJournalRepository {
         409,
         "JOURNAL_NOMINAL_INVALID",
         mode === "manual"
-          ? "Every line must use an active eligible company nominal. Bank nominals must use the company base currency."
+          ? "Every line must use an active eligible company nominal. Bank nominals must use the Journal currency."
           : "Every recurring line must use an active ordinary postable company nominal.",
       );
+  }
+
+  private async assertJournalRate(client: PoolClient, context: FinanceJournalActorContext, row: ManualRow, lines: readonly {debit: string; credit: string}[]) {
+    const authority = await resolveCompanyCurrencyAuthority(client, {
+      tenantId: context.tenantId, companyId: row.company_id,
+      sourceCurrency: journalCurrency(row), effectiveOnOrBefore: dateText(row.journal_date),
+    });
+    const rate = (value: string) => parseFinanceDecimal(value, {fractionalDigits: 18, integerDigits: 20, allowZero: false}).scaled;
+    if (authority.baseCurrency !== row.base_currency || authority.sourceDecimalPlaces !== journalDecimalPlaces(row) ||
+        authority.rateId !== row.exchange_rate_id || authority.rateEffectiveDate !== row.exchange_rate_date ||
+        rate(authority.rateValue) !== rate(row.exchange_rate_value ?? baseRate)) {
+      throw new FinanceJournalError(409, "JOURNAL_RATE_CHANGED", "The company exchange rate changed. Reopen and save the draft for a fresh review before submitting or posting.");
+    }
+    validateConvertedLines(lines, authority.rateValue, authority.sourceDecimalPlaces, authority.baseDecimalPlaces);
   }
 
   private async existingEvent(
@@ -575,7 +611,7 @@ export class SourceFinanceJournalRepository {
     };
   }
 
-  async options(context: FinanceJournalActorContext, companyId?: string): Promise<JournalOptions> {
+  async options(context: FinanceJournalActorContext, companyId?: string, selectedCurrency?: string, journalDate?: string): Promise<JournalOptions> {
     requirePermission(context, "finance.journal.read");
     return this.transaction(context, async (client) => {
       const companies = await client.query<{ id: string; code: string; name: string }>(
@@ -596,6 +632,30 @@ export class SourceFinanceJournalRepository {
         };
       await this.scoped(client, context, companyId, "finance.journal.read");
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, companyId);
+      const currencyDirectory = await client.query<{code: string; name: string; decimal_places: number}>(
+        `select standard.code,standard.name,standard.decimal_places::integer
+           from company_currency enabled
+           join currency standard on standard.tenant_id=enabled.tenant_id and standard.code=enabled.currency_code
+          where enabled.tenant_id=$1 and enabled.company_id=$2 and enabled.status='active' and standard.status='active'
+          order by enabled.is_base desc,standard.code limit 200`,
+        [context.tenantId, companyId],
+      );
+      const transactionCurrency = selectedCurrency ?? base.code;
+      const transaction = currencyDirectory.rows.find((item) => item.code === transactionCurrency);
+      if (!transaction) throw new FinanceJournalError(409, "JOURNAL_CURRENCY_INACTIVE", "Select an active company currency.");
+      let rateSnapshot: JournalOptions["rate_snapshot"] = null;
+      let rateError: string | null = null;
+      if (transactionCurrency === base.code) {
+        rateSnapshot = {rate_id: null, source_currency: base.code, target_currency: base.code, rate: baseRate, effective_date: null};
+      } else if (journalDate) {
+        try {
+          const authority = await resolveCompanyCurrencyAuthority(client, {tenantId: context.tenantId, companyId, sourceCurrency: transactionCurrency, effectiveOnOrBefore: journalDate, lock: false});
+          rateSnapshot = {rate_id: authority.rateId, source_currency: transactionCurrency, target_currency: authority.baseCurrency, rate: authority.rateValue, effective_date: authority.rateEffectiveDate};
+        } catch (error) {
+          if (!(error instanceof CompanyCurrencyAuthorityError) || error.code !== "COMPANY_CURRENCY_RATE_MISSING") throw error;
+          rateError = error.message;
+        }
+      }
       const nominals = await client.query<{
         id: string;
         code: string;
@@ -623,13 +683,18 @@ export class SourceFinanceJournalRepository {
                ))
            )
          order by account.code,account.id limit 2000`,
-        [context.tenantId, companyId, base.code],
+        [context.tenantId, companyId, transactionCurrency],
       );
       return {
         companies: companies.rows,
         selected_company_id: companyId,
         base_currency: base.code,
         decimal_places: base.decimalPlaces,
+        selected_currency: transactionCurrency,
+        transaction_decimal_places: transaction.decimal_places,
+        currencies: currencyDirectory.rows,
+        rate_snapshot: rateSnapshot,
+        rate_error: rateError,
         nominals: nominals.rows,
       };
     });
@@ -650,7 +715,7 @@ export class SourceFinanceJournalRepository {
         `select * from (
           select journal.id,journal.company_id,journal.draft_number as display_number,journal.journal_date::text,
                  journal.reference_number,'manual'::text as source,'Manual Journal'::text as source_label,
-                 journal.state,journal.base_currency as currency,
+                 journal.state,coalesce(journal.transaction_currency,journal.base_currency) as currency,
                  coalesce((select sum(line.debit)::text from manual_journal_line line where line.tenant_id=journal.tenant_id and line.journal_id=journal.id),'0') as total,
                  journal.row_version::integer as version,journal.maker_user_id,journal.submitted_at,
                  true as can_open_owner_workflow
@@ -708,7 +773,8 @@ export class SourceFinanceJournalRepository {
         await client.query<ManualRow>(
           `select id,company_id,draft_number,journal_date::text,reference_number,base_currency,base_decimal_places,state,row_version::text,
                 maker_user_id,submitted_at,rejection_reason,approval_note,accounting_event_id,journal_entry_id,
-                reversal_accounting_event_id,reversal_journal_entry_id,recurring_template_id
+                reversal_accounting_event_id,reversal_journal_entry_id,recurring_template_id,
+                transaction_currency,transaction_decimal_places,exchange_rate_id,exchange_rate_value::text,exchange_rate_date::text
            from manual_journal where tenant_id=$1 and id=$2`,
           [context.tenantId, id],
         )
@@ -723,7 +789,7 @@ export class SourceFinanceJournalRepository {
             where event.tenant_id=$1 and event.journal_id=$2 order by event.occurred_at,event.id`,
           [context.tenantId, id],
         );
-        const total = lines.reduce((sum, line) => sum + scaled(line.debit, manual.base_decimal_places), 0n);
+        const total = lines.reduce((sum, line) => sum + scaled(line.debit, journalDecimalPlaces(manual)), 0n);
         const canUpdate =
           manual.state === "draft" &&
           (await this.hasScoped(client, context, manual.company_id, "finance.journal.update"));
@@ -749,13 +815,22 @@ export class SourceFinanceJournalRepository {
           source: "manual",
           source_label: manual.recurring_template_id ? "Recurring Journal Draft" : "Manual Journal",
           state: manual.state,
-          currency: manual.base_currency,
-          total: formattedScaled(total, manual.base_decimal_places),
+          currency: journalCurrency(manual),
+          total: formattedScaled(total, journalDecimalPlaces(manual)),
           version: Number(manual.row_version),
           maker_user_id: manual.maker_user_id,
           submitted_at: manual.submitted_at ? dateTime(manual.submitted_at) : null,
           can_open_owner_workflow: true,
           base_decimal_places: manual.base_decimal_places,
+          base_currency: manual.base_currency,
+          transaction_decimal_places: journalDecimalPlaces(manual),
+          rate_snapshot: {
+            rate_id: manual.exchange_rate_id,
+            source_currency: journalCurrency(manual),
+            target_currency: manual.base_currency,
+            rate: manual.exchange_rate_value ?? baseRate,
+            effective_date: manual.exchange_rate_date,
+          },
           ...(["draft", "submitted"].includes(manual.state)
             ? {
                 posting_eligibility: await this.eligibility(client, context.tenantId, {
@@ -878,13 +953,19 @@ export class SourceFinanceJournalRepository {
       if (replay) return this.replayMutation(replay, "created", hash);
       await this.scoped(client, context, input.company_id, "finance.journal.create");
       const base = await resolveCompanyBaseCurrency(client, context.tenantId, input.company_id);
-      validateLines(input.lines, base.decimalPlaces);
+      const transactionCurrency = input.currency ?? base.code;
+      const authority = await resolveCompanyCurrencyAuthority(client, {
+        tenantId: context.tenantId, companyId: input.company_id, sourceCurrency: transactionCurrency,
+        effectiveOnOrBefore: input.journal_date,
+      });
+      validateLines(input.lines, authority.sourceDecimalPlaces);
+      validateConvertedLines(input.lines, authority.rateValue, authority.sourceDecimalPlaces, authority.baseDecimalPlaces);
       await this.assertNominals(
         client,
         context.tenantId,
         input.company_id,
         input.lines.map((line) => line.account_id),
-        base.code,
+        transactionCurrency,
         "manual",
       );
       const year = Number(input.journal_date.slice(0, 4));
@@ -899,8 +980,9 @@ export class SourceFinanceJournalRepository {
       const id = `manual-journal-${randomUUID()}`,
         number = `MJ-${year}-${sequence.padStart(6, "0")}`;
       await client.query(
-        `insert into manual_journal(tenant_id,company_id,id,draft_number,journal_date,reference_number,base_currency,base_decimal_places,maker_user_id)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          `insert into manual_journal(tenant_id,company_id,id,draft_number,journal_date,reference_number,base_currency,base_decimal_places,maker_user_id,
+             transaction_currency,transaction_decimal_places,exchange_rate_id,exchange_rate_value,exchange_rate_date)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [
           context.tenantId,
           input.company_id,
@@ -911,6 +993,11 @@ export class SourceFinanceJournalRepository {
           base.code,
           base.decimalPlaces,
           context.actor.userId,
+          transactionCurrency,
+          authority.sourceDecimalPlaces,
+          authority.rateId,
+          authority.rateValue,
+          authority.rateEffectiveDate,
         ],
       );
       for (const [index, line] of input.lines.entries())
@@ -974,19 +1061,36 @@ export class SourceFinanceJournalRepository {
         throw new FinanceJournalError(409, "JOURNAL_NOT_DRAFT", "Only a draft Journal can be updated.");
       if (Number(row.row_version) !== input.expected_version)
         throw new FinanceJournalError(412, "JOURNAL_PRECONDITION_FAILED", "The Journal version changed.");
-      validateLines(input.lines, row.base_decimal_places);
+      const transactionCurrency = input.currency ?? journalCurrency(row);
+      if (row.recurring_template_id && transactionCurrency !== row.base_currency)
+        throw new FinanceJournalError(409, "JOURNAL_RECURRING_CURRENCY_INVALID", "Recurring Journal drafts use the company base currency.");
+      const authority = await resolveCompanyCurrencyAuthority(client, {
+        tenantId: context.tenantId, companyId: row.company_id, sourceCurrency: transactionCurrency,
+        effectiveOnOrBefore: input.journal_date,
+      });
+      validateLines(input.lines, authority.sourceDecimalPlaces);
+      validateConvertedLines(input.lines, authority.rateValue, authority.sourceDecimalPlaces, authority.baseDecimalPlaces);
       await this.assertNominals(
         client,
         context.tenantId,
         row.company_id,
         input.lines.map((line) => line.account_id),
-        row.base_currency,
+        transactionCurrency,
         "manual",
       );
       await client.query(`delete from manual_journal_line where tenant_id=$1 and journal_id=$2`, [
         context.tenantId,
         id,
       ]);
+      const next = Number(row.row_version) + 1;
+      await client.query(
+        `update manual_journal set journal_date=$3,reference_number=$4,row_version=$5,
+          updated_at=greatest(clock_timestamp(),updated_at+interval '1 microsecond'),
+          transaction_currency=$6,transaction_decimal_places=$7,exchange_rate_id=$8,exchange_rate_value=$9,exchange_rate_date=$10
+          where tenant_id=$1 and id=$2`,
+        [context.tenantId, id, input.journal_date, input.reference_number ?? null, next,
+         transactionCurrency, authority.sourceDecimalPlaces, authority.rateId, authority.rateValue, authority.rateEffectiveDate],
+      );
       for (const [index, line] of input.lines.entries())
         await client.query(
           `insert into manual_journal_line(tenant_id,company_id,journal_id,id,line_number,account_id,description,debit,credit,dimensions)
@@ -1004,11 +1108,6 @@ export class SourceFinanceJournalRepository {
             JSON.stringify(line.dimensions),
           ],
         );
-      const next = Number(row.row_version) + 1;
-      await client.query(
-        `update manual_journal set journal_date=$3,reference_number=$4,row_version=$5,updated_at=clock_timestamp() where tenant_id=$1 and id=$2`,
-        [context.tenantId, id, input.journal_date, input.reference_number ?? null, next],
-      );
       const audit = await this.insertEvent(client, {
         context,
         journalId: id,
@@ -1111,13 +1210,14 @@ export class SourceFinanceJournalRepository {
       const lines = await this.lines(client, context.tenantId, id);
       if (lines.length < 2)
         throw new FinanceJournalError(400, "JOURNAL_LINES_REQUIRED", "At least two Journal lines are required.");
-      validateLines(lines, row.base_decimal_places);
+      validateLines(lines, journalDecimalPlaces(row));
+      await this.assertJournalRate(client, context, row, lines);
       await this.assertNominals(
         client,
         context.tenantId,
         row.company_id,
         lines.map((line) => line.account_id),
-        row.base_currency,
+        journalCurrency(row),
         "manual",
       );
       const next = Number(row.row_version) + 1;
@@ -1205,13 +1305,14 @@ export class SourceFinanceJournalRepository {
         };
       }
       const lines = await this.lines(client, context.tenantId, id);
-      validateLines(lines, row.base_decimal_places);
+      validateLines(lines, journalDecimalPlaces(row));
+      await this.assertJournalRate(client, context, row, lines);
       await this.assertNominals(
         client,
         context.tenantId,
         row.company_id,
         lines.map((line) => line.account_id),
-        row.base_currency,
+        journalCurrency(row),
         "manual",
       );
       const preparerActorIds = await this.preparerActorIds(client, context, id);
@@ -1253,16 +1354,16 @@ export class SourceFinanceJournalRepository {
         sourceId: id,
         eventType: "manual_journal_posted",
         externalIdempotencyKey: key,
-        transactionCurrency: row.base_currency,
+        transactionCurrency: journalCurrency(row),
         postingDate: dateText(row.journal_date),
-        exchangeRateId: null,
-        exchangeRateValue: baseRate,
+        exchangeRateId: row.exchange_rate_id,
+        exchangeRateValue: row.exchange_rate_value ?? baseRate,
         payloadHashMaterial: { manual_journal_id: id, row_version: input.expected_version },
         ...(overrideId ? { auditRef: overrideId } : {}),
         lines: lines.map((line) => ({
           accountId: line.account_id,
-          debit: formattedScaled(scaled(line.debit, row.base_decimal_places), row.base_decimal_places),
-          credit: formattedScaled(scaled(line.credit, row.base_decimal_places), row.base_decimal_places),
+          debit: formattedScaled(scaled(line.debit, journalDecimalPlaces(row)), journalDecimalPlaces(row)),
+          credit: formattedScaled(scaled(line.credit, journalDecimalPlaces(row)), journalDecimalPlaces(row)),
           dimensions: line.dimensions,
           description: line.description,
         })),
@@ -1345,7 +1446,7 @@ export class SourceFinanceJournalRepository {
         sourceId: id,
         eventType: "manual_journal_reversed",
         externalIdempotencyKey: key,
-        transactionCurrency: row.base_currency,
+        transactionCurrency: journalCurrency(row),
         payloadHashMaterial: { manual_journal_id: id, row_version: input.expected_version, reason: input.reason },
         originalEventType: "manual_journal_posted",
         originalAccountingEventId: row.accounting_event_id,

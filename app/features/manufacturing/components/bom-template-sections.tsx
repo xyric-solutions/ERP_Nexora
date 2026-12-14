@@ -80,20 +80,6 @@ export function BomTemplateSections({
               onChange={(e) => change((c) => ({ ...c, template_name: e.target.value }))}
             />
           </LabeledField>
-          <LabeledField label="Default material warehouse">
-            <ManufacturingLookup
-              company={company}
-              surface="boms"
-              kind="warehouse"
-              label="Default material warehouse"
-              value={input.warehouse_id ?? ""}
-              selectedLabel={label(input.warehouse_id)}
-              onChange={(choice) => {
-                if (choice) onKnown(choice.id, choice.label);
-                change((c) => ({ ...c, warehouse_id: choice?.id ?? null }));
-              }}
-            />
-          </LabeledField>
           <LabeledField label="Estimate currency">
             <ManufacturingLookup
               company={company}
@@ -107,6 +93,9 @@ export function BomTemplateSections({
           </LabeledField>
           <p className="m-0 self-center text-sm text-muted-foreground">
             Estimated charges use the selected company currency. Actual costs require posted source evidence.
+          </p>
+          <p className="m-0 text-sm text-muted-foreground sm:col-span-2">
+            This BOM applies to all company warehouses. Select the material warehouse in Production Planning.
           </p>
         </CardContent>
       </Card>
@@ -176,8 +165,7 @@ export function BomTemplateSections({
               <tr>
                 <th>Product / Services</th>
                 <th>Description</th>
-                <th>Category / stock in hand</th>
-                <th>Warehouse</th>
+                <th>Category</th>
                 <th>Unit</th>
                 <th>BOM quantity</th>
                 <th>Per output unit</th>
@@ -215,25 +203,7 @@ export function BomTemplateSections({
                     />
                   </td>
                   <td>
-                    <MaterialBalanceCell
-                      company={company}
-                      product={line.product_id}
-                      warehouse={line.warehouse_id ?? input.warehouse_id}
-                    />
-                  </td>
-                  <td>
-                    <ManufacturingLookup
-                      company={company}
-                      surface="boms"
-                      kind="warehouse"
-                      label={`Material warehouse ${index + 1}`}
-                      value={line.warehouse_id ?? ""}
-                      selectedLabel={label(line.warehouse_id)}
-                      onChange={(choice) => {
-                        if (choice) onKnown(choice.id, choice.label);
-                        setLine(index, { warehouse_id: choice?.id ?? null });
-                      }}
-                    />
+                    <MaterialBalanceCell company={company} product={line.product_id} />
                   </td>
                   <td>
                     <ManufacturingUnitSelect

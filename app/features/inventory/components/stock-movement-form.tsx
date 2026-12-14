@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
@@ -50,10 +51,12 @@ const sources: Partial<Record<Kind, StockLookupQuery["kind"]>> = {
 const emptyLine = () => ({ product_id: "", warehouse_id: "", quantity: "", value: "", variance_reason: "" });
 export function StockMovementForm({
   company,
+  currency,
   onCreated,
   onDirtyChange,
 }: {
   company: string;
+  currency?: string;
   onCreated: (record: StockOperation) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -219,6 +222,10 @@ export function StockMovementForm({
           <LabeledField label="Posting date">
             <Input type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
           </LabeledField>
+          <TransactionCurrencyField id="stock-movement-currency" value={currency ?? ""} hint="Stock costs use the company functional currency." />
+          <LabeledField label="Reference">
+            <Input value={reference} maxLength={160} onChange={(event) => setReference(event.target.value)} />
+          </LabeledField>
           {sources[kind] ? (
             <StockLookup
               key={kind}
@@ -262,9 +269,7 @@ export function StockMovementForm({
               />
             </LabeledField>
           ) : null}
-          <LabeledField label="Reference">
-            <Input value={reference} maxLength={160} onChange={(event) => setReference(event.target.value)} />
-          </LabeledField>
+
         </div>
         {kind === "manufacturing_charge" ? (
           <div className="grid gap-3">

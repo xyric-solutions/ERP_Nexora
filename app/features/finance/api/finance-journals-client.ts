@@ -24,8 +24,8 @@ function query(input: Record<string, string | number | boolean | undefined>) {
 
 export class FinanceJournalsClient {
   constructor(private readonly api: NexoraApiClient) {}
-  options(companyId?: string) {
-    return this.api.getJournalOptions(query({ company_id: companyId }));
+  options(companyId?: string, currency?: string, journalDate?: string) {
+    return this.api.getJournalOptions(query({ company_id: companyId, currency, journal_date: journalDate }));
   }
   list(input: JournalDirectoryQuery) {
     return this.api.listJournals(query(input));

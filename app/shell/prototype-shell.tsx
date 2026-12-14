@@ -72,7 +72,7 @@ const legacyJournalPageIds = new Set([
 const navigationPageId = (moduleId: string, pageId: string) =>
   moduleId === "assets" && ["add-asset", "asset-detail", "asset-acquisition", "capitalisation"].includes(pageId)
     ? "assets"
-    : moduleId === "purchases" && ["purchase-bill-returns", "purchase-refunds"].includes(pageId)
+    : moduleId === "purchases" && ["purchase-bill-returns", "purchase-asset-returns", "purchase-refunds"].includes(pageId)
       ? "purchase-returns"
       : moduleId === "inventory"
         ? pageId === "stock-movements"

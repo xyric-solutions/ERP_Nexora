@@ -1,5 +1,6 @@
 "use client";
 
+import { HrConfirmDeleteButton } from "../components/hr-confirm-delete-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
@@ -197,7 +198,12 @@ function OfferEditor({
           ).map(([key, type, title]) => (
             <label key={key} className="grid content-start gap-1.5 text-sm">
               {title}
-              <NativeSelect required className={selectClass} value={terms[key]} onChange={(e) => field(key, e.target.value)}>
+              <NativeSelect
+                required
+                className={selectClass}
+                value={terms[key]}
+                onChange={(e) => field(key, e.target.value)}
+              >
                 <option value="">Select {title.toLowerCase()}</option>
                 {masters
                   .filter((item) => item.type === type)
@@ -307,7 +313,13 @@ function OfferDecisionForm({
       ) : null}
       <label className="grid content-start gap-1.5 text-sm" htmlFor="offer-decision-reason">
         {action === "approve" ? "Approval note" : action === "submit" ? "Submission note" : "Reason"}
-        <Textarea id="offer-decision-reason" maxLength={1000} value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} />
+        <Textarea
+          id="offer-decision-reason"
+          maxLength={1000}
+          value={reason}
+          disabled={busy}
+          onChange={(e) => setReason(e.target.value)}
+        />
       </label>
     </WorkForm>
   );
@@ -443,7 +455,13 @@ export function HrOfferManagementWorkspace({ onNavigate }: { onNavigate?: Naviga
     if (editor !== "new" || !companyId) return;
     let cancelled = false;
     client
-      .applications({ companyId, stage: "selected", availableForOffer: true, search: appQuery || undefined, limit: 100 })
+      .applications({
+        companyId,
+        stage: "selected",
+        availableForOffer: true,
+        search: appQuery || undefined,
+        limit: 100,
+      })
       .then((r) => {
         if (!cancelled) {
           setApplications(r.items);
@@ -712,7 +730,12 @@ export function HrOfferManagementWorkspace({ onNavigate }: { onNavigate?: Naviga
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <WorkTable paging={false} tableId="app/features/hr/views/hr-offer-management-workspace:1" className="w-full min-w-160 border-collapse text-left text-sm" aria-label="Offer register">
+            <WorkTable
+              paging={false}
+              tableId="app/features/hr/views/hr-offer-management-workspace:1"
+              className="w-full min-w-160 border-collapse text-left text-sm"
+              aria-label="Offer register"
+            >
               <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-3">Candidate</th>
@@ -814,12 +837,32 @@ export function HrOfferManagementWorkspace({ onNavigate }: { onNavigate?: Naviga
           ) : (
             <>
               {allowed
-                .filter((a) => a !== "submit" && a !== "approve")
+                .filter((a) => a !== "submit" && a !== "approve" && !(a === "withdraw" && detail.state === "draft"))
                 .map((a) => (
                   <Button key={a} variant="outline" disabled={busy} onClick={() => setDecision(a)}>
                     {actions[a]}
                   </Button>
                 ))}
+              {detail.state === "draft" && canEdit && (
+                <HrConfirmDeleteButton
+                  label="Delete offer draft"
+                  title="Delete this offer draft?"
+                  description="The draft offer will be withdrawn. Its terms and audit history are retained."
+                  disabled={busy}
+                  onConfirm={async () => {
+                    const success = await run({
+                      action: "withdraw",
+                      company_id: detail.company_id,
+                      expected_version: detail.version,
+                      reason: "Delete unused offer draft",
+                      evidence_reference: "",
+                      approve_range_exception: false,
+                    });
+                    if (success) setSelectedId("");
+                    return success;
+                  }}
+                />
+              )}
               {detail.state === "draft" && canEdit ? (
                 <HrEditButton
                   label="Edit draft terms"

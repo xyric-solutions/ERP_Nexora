@@ -13,7 +13,10 @@ const prettierConfig = await resolveConfig(clientPath);
 
 const openApi = `${JSON.stringify(buildOpenApiDocument(), null, 2)}\n`;
 const client = await format(
-  `import type {BusinessNatureDirectory,BusinessSetupInput,BusinessSetupResult,BusinessSetupStatus,SystemChartMappingResult,SystemChartMappingRequest} from "@nexora/contracts";
+  `import type {ForgotPasswordRequest,ForgotPasswordResponse,ResetPasswordRequest,ResetPasswordResponse} from "@nexora/contracts";
+import type {BusinessNatureDirectory,BusinessSetupInput,BusinessSetupResult,BusinessSetupStatus,SystemChartMappingResult,SystemChartMappingRequest} from "@nexora/contracts";
+import type {DeleteFinancialDraftRequest,DeleteSubledgerDraftRequest,FinancialDraftDeletionResult} from "@nexora/contracts";
+import type {DeleteStockTransferInput,StockTransferDeletion,ManufacturingDraftDeleteInput,ManufacturingDraftDeleteResult,BudgetDraftDeleteInput,BudgetDraftDeleteResult,AssetDraftDeleteInput,AssetDraftDeleteResult} from "@nexora/contracts";
 import type {AssetOptions,AssetWorkspace,AssetDashboard,AssetSources,AssetDetail,AssetCategoryInput,AssetCategory,AssetCreate,FixedAsset,AssetUpdate,AssetAction,AssetEventInput,AssetEvent,AssetEventAction,AssetDepreciationInput,AssetDepreciationRun,AssetDepreciationAction,AssetAttachment,AssetAttachmentInput,AssetCompanyPolicyInput,AssetCompanyPolicy,AssetValuation} from "@nexora/contracts";
 import type {AssetJournalDirectory,TaxInput,TaxUpdate,TaxStatus,TaxDirectory,TaxDetail,TaxOptions,TaxConfiguration,TaxConfigurationInput} from "@nexora/contracts";
 import type {BudgetOptions,BudgetDirectory,BudgetDetail,BudgetReport,BudgetDrill,BudgetPlanInput,BudgetVersionInput,BudgetVersionUpdate,BudgetAction,BudgetGenerate,BudgetModelInput,BudgetModel,BudgetApplyModel,BudgetPolicyInput,BudgetPolicy,BudgetRequestInput,BudgetRequestAction,BudgetRequest,BudgetImport,BudgetCommentInput,BudgetSourceControl} from "@nexora/contracts";
@@ -38,7 +41,7 @@ import type {
   ProductCategoryInput,ProductCategoryDirectory,ProductCategoryMutation,
   RequirementsPreview,
   MaterialBalance,
-  WarehouseInput,Warehouse,WarehouseDirectory,WarehouseMutation,StockTransferInput,StockTransfer,StockTransferDirectory,StockTransferMutation,InventorySurface,
+  WarehouseInput,Warehouse,WarehouseDirectory,WarehouseMutation,StockTransferInput,StockTransfer,StockTransferDirectory,StockTransferMutation,TransferAvailability,TransferAttachment,TransferAttachmentDirectory,InventorySurface,
   Product,ProductInput,ProductDirectory,ProductMutation,InventoryCompanies,InventoryOptions,ProductLookupDirectory,
   FleetCompanies,FleetLookupDirectory,FleetVehicleInput,FleetVehicle,FleetVehicleDirectory,FleetVehicleMutation,FleetToolInput,FleetToolList,FleetToolMutation,FleetDriverInput,FleetDriver,FleetDriverDirectory,FleetDriverMutation,FleetFuelEntryInput,FleetFuelDirectory,FleetFuelMutation,FleetMaintenanceInput,FleetMaintenanceDirectory,FleetMaintenanceMutation,FleetFuelEfficiencyReport,
   ManufacturingSurface,ManufacturingCompanies,ManufacturingLookupDirectory,BomInput,Bom,BomDirectory,BomMutation,ProductionPlanInput,ProductionPlan,ProductionPlanDirectory,ProductionPlanMutation,ConvertProductionPlanInput,ConvertProductionPlanResult,ManufacturingOrderInput,ManufacturingOrder,ManufacturingOrderDirectory,ManufacturingOrderMutation,ManufacturingOrderAction,
@@ -139,6 +142,8 @@ CreateHrLocalization,HrLocalizationDecision,HrLocalizationWorkspace,CreateHrOver
   BankStatementImportDetail,
   BankStatementUploadFields,
   BankStatementImportMutationResult,
+  DeleteBankStatementImportRequest,
+  BankStatementImportDeletionResult,
   BankStatementMappingProfileDirectory,
   BankStatementMappingProfile,
   CreateBankStatementMappingProfileRequest,
@@ -148,6 +153,8 @@ CreateHrLocalization,HrLocalizationDecision,HrLocalizationWorkspace,CreateHrOver
   ValidateBankStatementImportRequest,
   FinalizeBankStatementImportRequest,
   BankReconciliationDirectory,
+  DeleteBankReconciliationRequest,
+  BankReconciliationDeletionResult,
   BankReconciliationDetail,
   BankReconciliationSetup,
   BankReconciliationAdjustment,
@@ -449,6 +456,12 @@ export class NexoraApiClient {
   loginWithPassword(payload: PasswordLoginRequest): Promise<PasswordLoginResponse> {
     return this.request("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) });
   }
+  forgotPassword(payload:ForgotPasswordRequest):Promise<ForgotPasswordResponse>{
+    return this.request('/api/v1/auth/forgot-password',{method:'POST',body:JSON.stringify(payload)});
+  }
+  resetPassword(payload:ResetPasswordRequest):Promise<ResetPasswordResponse>{
+    return this.request('/api/v1/auth/reset-password',{method:'POST',body:JSON.stringify(payload)});
+  }
   selectTenant(payload: SelectTenantRequest): Promise<AuthenticationCompletionResponse> {
     return this.request("/api/v1/auth/select-tenant", { method: "POST", body: JSON.stringify(payload) });
   }
@@ -505,6 +518,17 @@ export class NexoraApiClient {
   getWarehouse(id:string,company:string):Promise<Warehouse>{return this.request(\`/api/v1/inventory/warehouses/\${encodeURIComponent(id)}?company_id=\${encodeURIComponent(company)}\`);}
   saveWarehouse(id:string|null,payload:WarehouseInput,csrf:string,key:string):Promise<WarehouseMutation>{return this.request(\`/api/v1/inventory/warehouses\${id?"/"+encodeURIComponent(id):""}\`,{method:id?"PATCH":"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key,...(id?{"if-match":\`"\${payload.expected_version}"\`}:{})},body:JSON.stringify(payload)});}
   listStockTransfers(query:string):Promise<StockTransferDirectory>{return this.request(\`/api/v1/inventory/transfers\${query}\`);}
+  deleteDraftStockTransfer(id:string,payload:DeleteStockTransferInput,csrf:string,key:string):Promise<StockTransferDeletion>{return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteProductionPlan(id:string,payload:ManufacturingDraftDeleteInput,csrf:string,key:string):Promise<ManufacturingDraftDeleteResult>{return this.request(\`/api/v1/manufacturing/plans/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteManufacturingOrder(id:string,payload:ManufacturingDraftDeleteInput,csrf:string,key:string):Promise<ManufacturingDraftDeleteResult>{return this.request(\`/api/v1/manufacturing/orders/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteBudgetVersion(id:string,payload:BudgetDraftDeleteInput,csrf:string,key:string):Promise<BudgetDraftDeleteResult>{return this.request(\`/api/v1/budget/versions/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteFixedAsset(id:string,payload:AssetDraftDeleteInput,csrf:string,key:string):Promise<AssetDraftDeleteResult>{return this.request(\`/api/v1/assets/records/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteFixedAssetEvent(id:string,payload:AssetDraftDeleteInput,csrf:string,key:string):Promise<AssetDraftDeleteResult>{return this.request(\`/api/v1/assets/events/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteFixedAssetDepreciation(id:string,payload:AssetDraftDeleteInput,csrf:string,key:string):Promise<AssetDraftDeleteResult>{return this.request(\`/api/v1/assets/depreciation/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  getTransferAvailability(query:string):Promise<TransferAvailability>{return this.request(\`/api/v1/inventory/transfers/availability\${query}\`);}
+  listTransferAttachments(id:string,company:string):Promise<TransferAttachmentDirectory>{return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}/attachments?company_id=\${encodeURIComponent(company)}\`);}
+  uploadTransferAttachment(id:string,company:string,file:File,csrf:string,key:string):Promise<TransferAttachment>{const body=new FormData();body.set("file",file);return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}/attachments?company_id=\${encodeURIComponent(company)}\`,{method:"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key},body});}
+  downloadTransferAttachment(id:string,attachment:string,company:string):Promise<Blob>{return this.request(\`/api/v1/inventory/transfers/\${encodeURIComponent(id)}/attachments/\${encodeURIComponent(attachment)}/content?company_id=\${encodeURIComponent(company)}\`,undefined,'blob');}
   getFixedAssetOptions(company:string):Promise<AssetOptions>{return this.request(\`/api/v1/assets/options?company_id=\${encodeURIComponent(company)}\`);}
   saveFixedAssetCompanyPolicy(payload:AssetCompanyPolicyInput,csrf:string,key:string):Promise<AssetCompanyPolicy>{return this.request('/api/v1/assets/policies',{method:'POST',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':'"'+payload.expected_version+'"'},body:JSON.stringify(payload)});}
   classifyFixedAssetNominal(id:string,payload:{company_id:string;expected_version:number;active:boolean;reason:string},csrf:string,key:string):Promise<{account_id:string;active:boolean;version:number}>{return this.request('/api/v1/assets/nominals/'+encodeURIComponent(id)+'/classification',{method:'POST',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':'"'+payload.expected_version+'"'},body:JSON.stringify(payload)});}
@@ -669,6 +693,7 @@ export class NexoraApiClient {
   }
   listFinanceHierarchy(query:string):Promise<import("@nexora/contracts").FinanceHierarchyDirectory>{ return this.request(\`/api/v1/finance/hierarchy\${query}\`); }
   listFiscalCalendarCompanies():Promise<BankingCompanyDirectory>{return this.request("/api/v1/master_data/fiscal_calendars/options");}
+  initializeFiscalYear(companyId:string,postingDate:string,csrf:string,key:string):Promise<import("@nexora/contracts").FiscalCalendarDetail>{return this.request("/api/v1/master_data/fiscal_calendars/initial_setup",{method:"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key},body:JSON.stringify({company_id:companyId,posting_date:postingDate})});}
   listFiscalCalendars(query:string):Promise<import("@nexora/contracts").FiscalCalendarDirectory>{return this.request(\`/api/v1/master_data/fiscal_calendars\${query}\`);}
   getFiscalCalendar(id:string,company:string):Promise<import("@nexora/contracts").FiscalCalendarDetail>{return this.request(\`/api/v1/master_data/fiscal_calendars/\${encodeURIComponent(id)}?company_id=\${encodeURIComponent(company)}\`);}
   createFiscalCalendar(payload:import("@nexora/contracts").CreateFiscalCalendar,csrf:string,key:string):Promise<import("@nexora/contracts").FiscalCalendarDetail>{return this.request("/api/v1/master_data/fiscal_calendars",{method:"POST",headers:{"x-csrf-token":csrf,"idempotency-key":key},body:JSON.stringify(payload)});}
@@ -901,6 +926,15 @@ export class NexoraApiClient {
     return this.request("/api/v1/banking/statement_imports", { method: "POST", headers: { "x-csrf-token": csrfToken, "idempotency-key": idempotencyKey }, body });
   }
   getBankStatementImport(importId: string): Promise<BankStatementImportDetail> { return this.request(\`/api/v1/banking/statement_imports/\${encodeURIComponent(importId)}\`); }
+  deleteBankPayment(id:string,payload:DeleteFinancialDraftRequest,csrf:string,key:string):Promise<FinancialDraftDeletionResult>{return this.request(\`/api/v1/banking/payments/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteBankReceipt(id:string,payload:DeleteFinancialDraftRequest,csrf:string,key:string):Promise<FinancialDraftDeletionResult>{return this.request(\`/api/v1/banking/receipts/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteBankTransfer(id:string,payload:DeleteFinancialDraftRequest,csrf:string,key:string):Promise<FinancialDraftDeletionResult>{return this.request(\`/api/v1/banking/transfers/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteBankRevaluation(id:string,payload:DeleteFinancialDraftRequest,csrf:string,key:string):Promise<FinancialDraftDeletionResult>{return this.request(\`/api/v1/banking/revaluations/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteSubledgerDraft(id:string,payload:DeleteSubledgerDraftRequest,csrf:string,key:string):Promise<FinancialDraftDeletionResult>{return this.request(\`/api/v1/finance/subledger/operations/\${encodeURIComponent(id)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteBankReconciliationAdjustment(id:string,adjustmentId:string,payload:DeleteFinancialDraftRequest,csrf:string,key:string):Promise<BankReconciliationAdjustmentMutationResult>{return this.request(\`/api/v1/banking/reconciliations/\${encodeURIComponent(id)}/adjustments/\${encodeURIComponent(adjustmentId)}\`,{method:'DELETE',headers:{'x-csrf-token':csrf,'idempotency-key':key,'if-match':\`"\${payload.expected_version}"\`},body:JSON.stringify(payload)});}
+  deleteBankStatementImport(importId: string, payload: DeleteBankStatementImportRequest, csrfToken: string, idempotencyKey: string): Promise<BankStatementImportDeletionResult> {
+    return this.request(\`/api/v1/banking/statement_imports/\${encodeURIComponent(importId)}\`, { method: "DELETE", headers: { "x-csrf-token": csrfToken, "idempotency-key": idempotencyKey, "if-match": \`"\${payload.expected_version}"\` }, body: JSON.stringify(payload) });
+  }
   updateBankStatementImportMapping(importId: string, payload: UpdateBankStatementImportMappingRequest, csrfToken: string, idempotencyKey: string): Promise<BankStatementImportMutationResult> {
     return this.request(\`/api/v1/banking/statement_imports/\${encodeURIComponent(importId)}/mapping\`, { method: "PATCH", headers: { "x-csrf-token": csrfToken, "idempotency-key": idempotencyKey, "if-match": \`"\${payload.expected_version}"\` }, body: JSON.stringify(payload) });
   }
@@ -958,6 +992,9 @@ export class NexoraApiClient {
   }
   reverseBankReconciliationAdjustment(reconciliationId: string, adjustmentId: string, payload: ReverseBankReconciliationAdjustmentRequest, csrfToken: string, idempotencyKey: string): Promise<BankReconciliationAdjustmentMutationResult> {
     return this.request(\`/api/v1/banking/reconciliations/\${encodeURIComponent(reconciliationId)}/adjustments/\${encodeURIComponent(adjustmentId)}/reverse\`, { method: "POST", headers: { "x-csrf-token": csrfToken, "idempotency-key": idempotencyKey, "if-match": \`"\${payload.expected_version}"\` }, body: JSON.stringify(payload) });
+  }
+  deleteBankReconciliation(reconciliationId: string, payload: DeleteBankReconciliationRequest, csrfToken: string, idempotencyKey: string): Promise<BankReconciliationDeletionResult> {
+    return this.request(\`/api/v1/banking/reconciliations/\${encodeURIComponent(reconciliationId)}\`, { method: "DELETE", headers: { "x-csrf-token": csrfToken, "idempotency-key": idempotencyKey, "if-match": \`"\${payload.expected_version}"\` }, body: JSON.stringify(payload) });
   }
   submitBankReconciliation(reconciliationId: string, payload: SubmitBankReconciliationRequest, csrfToken: string, idempotencyKey: string): Promise<BankReconciliationMutationResult> {
     return this.request(\`/api/v1/banking/reconciliations/\${encodeURIComponent(reconciliationId)}/submit\`, { method: "POST", headers: { "x-csrf-token": csrfToken, "idempotency-key": idempotencyKey, "if-match": \`"\${payload.expected_version}"\` }, body: JSON.stringify(payload) });

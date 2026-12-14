@@ -618,7 +618,7 @@ run("Finance Journal staging hardening", () => {
             where tenant_id=$1 and journal_id=$2 and account_id=$4`,
           [sourceTestTenantId, deletable.id, foreignBankNominal.id, bankNominal.id],
         ),
-      ).rejects.toThrow("Bank nominals must use the company base currency");
+      ).rejects.toThrow("Bank nominals must use the Journal currency");
       await triggerClient.query("rollback");
     } finally {
       await triggerClient.query("rollback").catch(() => undefined);
@@ -647,6 +647,53 @@ run("Finance Journal staging hardening", () => {
         .filter((item) => item.currency === "EUR")
         .every((item) => Number(item.ledger_balance) === 0),
     ).toBe(true);
+    // A foreign-currency cash/bank nominal uses its existing account identity.
+    // Original amounts and the company-owned effective rate survive posting/reversal.
+    const missingFx = await journalRepository.options(maker, companyId, "EUR", "2026-10-10");
+    expect(missingFx.nominals.some((item) => item.id === foreignBankNominal.id)).toBe(true);
+    expect(missingFx.nominals.some((item) => item.id === bankNominal.id)).toBe(false);
+    expect(missingFx.rate_snapshot).toBeNull();
+    expect(missingFx.rate_error).toContain("No active company exchange rate");
+    const fxInput = {...createInput, currency: "EUR", journal_date: "2026-10-10", lines: [
+      {...createInput.lines[0]!, account_id: foreignBankNominal.id, debit: "10.00"},
+      {...createInput.lines[1]!, credit: "10.00"},
+    ]};
+    await expect(journalRepository.create(maker, fxInput, `fx-missing-${suffix}`, `fx-missing-${suffix}`))
+      .rejects.toMatchObject({code: "COMPANY_CURRENCY_RATE_MISSING"});
+    const insertRate = (id: string, rate: string, date: string) => pool.query(
+      `insert into currency_rate(id,tenant_id,company_id,source_currency,target_currency,rate,effective_date,status,row_version,created_by,reason,updated_at)
+       values($1,$2,$3,'EUR','USD',$4,$5,'active',1,'r06.maker','Disposable Journal FX test',clock_timestamp())`,
+      [id, sourceTestTenantId, companyId, rate, date],
+    );
+    await insertRate(`journal-fx-rate-${suffix}`, "1.25", "2026-10-01");
+    await expect(journalRepository.create(maker, {...fxInput, lines: [
+      {...fxInput.lines[0]!, debit: "0.04"},
+      {...fxInput.lines[1]!, credit: "0.02"},
+      {...fxInput.lines[1]!, credit: "0.02"},
+    ]}, `fx-rounding-${suffix}`, `fx-rounding-${suffix}`))
+      .rejects.toMatchObject({code: "JOURNAL_BASE_UNBALANCED"});
+    const fx = await journalRepository.create(maker, fxInput, `fx-create-${suffix}`, `fx-create-${suffix}`);
+    expect(await journalRepository.get(maker, fx.id)).toMatchObject({currency: "EUR", base_currency: "USD", total: "10.00", rate_snapshot: {rate: "1.250000000000000000"}});
+    expect(await journalRepository.create(maker, fxInput, `fx-create-${suffix}`, `fx-create-${suffix}`)).toMatchObject({id: fx.id, replayed: true});
+    await expect(journalRepository.create(maker, {...fxInput, lines: createInput.lines}, `fx-wrong-bank-${suffix}`, `fx-wrong-bank-${suffix}`))
+      .rejects.toMatchObject({code: "JOURNAL_NOMINAL_INVALID"});
+    await expect(journalRepository.create(maker, {...fxInput, lines: fxInput.lines.map((line) => ({...line, debit: line.debit === "0" ? "0" : "10.001", credit: line.credit === "0" ? "0" : "10.001"}))}, `fx-scale-${suffix}`, `fx-scale-${suffix}`))
+      .rejects.toMatchObject({code: "JOURNAL_CURRENCY_SCALE_INVALID"});
+    await insertRate(`journal-fx-rate-new-${suffix}`, "1.30", "2026-10-02");
+    await expect(journalRepository.submit(maker, fx.id, {expected_version: 1}, `fx-stale-${suffix}`, `fx-stale-${suffix}`))
+      .rejects.toMatchObject({code: "JOURNAL_RATE_CHANGED"});
+    await journalRepository.update(maker, fx.id, {...fxInput, expected_version: 1}, `fx-refresh-${suffix}`, `fx-refresh-${suffix}`);
+    await journalRepository.submit(maker, fx.id, {expected_version: 2}, `fx-submit-${suffix}`, `fx-submit-${suffix}`);
+    const fxPosted = await journalRepository.decide(checker, fx.id, {expected_version: 3, action: "post", confirmed: true}, `fx-post-${suffix}`, `fx-post-${suffix}`);
+    const fxLines = await pool.query(`select account_id,currency,debit::text,credit::text,base_debit::text,base_credit::text from journal_line where tenant_id=$1 and journal_id=$2 order by debit desc`, [sourceTestTenantId, fxPosted.ledger_journal_id]);
+    expect(fxLines.rows[0]).toMatchObject({account_id: foreignBankNominal.id, currency: "EUR", debit: "10.00000000", base_debit: "13.00000000"});
+    expect(fxLines.rows[1]).toMatchObject({currency: "EUR", credit: "10.00000000", base_credit: "13.00000000"});
+    expect(await journalRepository.decide(checker, fx.id, {expected_version: 3, action: "post", confirmed: true}, `fx-post-${suffix}`, `fx-post-${suffix}`)).toMatchObject({replayed: true});
+    await insertRate(`journal-fx-rate-later-${suffix}`, "1.40", "2026-10-15");
+    const fxReversed = await journalRepository.reverse(maker, fx.id, {expected_version: 4, reversal_date: "2026-10-31", reason: "Disposable FX reversal"}, `fx-reverse-${suffix}`, `fx-reverse-${suffix}`);
+    const reversedFx = await pool.query(`select currency,credit::text,base_credit::text from journal_line where tenant_id=$1 and journal_id=$2 and account_id=$3`, [sourceTestTenantId, fxReversed.ledger_journal_id, foreignBankNominal.id]);
+    expect(reversedFx.rows[0]).toMatchObject({currency: "EUR", credit: "10.00000000", base_credit: "13.00000000"});
+
     const recurring = await journalRepository.createRecurring(
       maker,
       {

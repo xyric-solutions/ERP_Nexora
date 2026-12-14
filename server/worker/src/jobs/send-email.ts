@@ -1,9 +1,10 @@
 import type { EmailSender } from "../email/smtp.js";
 import { renderAccountCreatedEmail, renderPasswordResetEmail, type RenderedEmail } from "../email/templates.js";
+import { renderPasswordRecoveryEmail, renderPasswordChangedEmail } from "../email/templates.js";
 
 export const SEND_EMAIL_JOB = "send-email";
 
-export type EmailTemplateKind = "account_created" | "password_reset";
+export type EmailTemplateKind = "account_created" | "password_reset" | "password_recovery" | "password_changed";
 
 /**
  * One leased credential email. The store clears the encrypted payload once delivery is terminal.
@@ -18,6 +19,8 @@ export interface EmailOutboxRecord {
     organisationName: string;
     temporaryPassword: string;
     loginUrl: string;
+    resetUrl?: string;
+    expiresAt?: string;
   };
   /** Attempts already made before this one. */
   attempts: number;
@@ -57,6 +60,8 @@ export function defaultEmailBackoffMs(attempt: number): number {
 
 export function renderOutboxEmail(record: EmailOutboxRecord): RenderedEmail {
   const input = { ...record.variables, email: record.recipient };
+  if (record.template === "password_recovery") return renderPasswordRecoveryEmail(input);
+  if (record.template === "password_changed") return renderPasswordChangedEmail(input);
   return record.template === "account_created" ? renderAccountCreatedEmail(input) : renderPasswordResetEmail(input);
 }
 

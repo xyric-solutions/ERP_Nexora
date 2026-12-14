@@ -33,7 +33,9 @@ describe("Consolidated Purchase workflow", () => {
       "Suppliers",
     ]);
     expect(pages.map((page) => page.id)).toEqual([
-      ...purchaseSteps.flatMap((step) => (step.kind === "bill" ? [step.page, "purchase-returns"] : [step.page])),
+      ...purchaseSteps
+        .filter((step) => step.kind !== "return")
+        .flatMap((step) => (step.kind === "bill" ? [step.page, "purchase-returns"] : [step.page])),
       "suppliers",
     ]);
     expect(prototypeModules.some((module) => module.id === "suppliers")).toBe(false);

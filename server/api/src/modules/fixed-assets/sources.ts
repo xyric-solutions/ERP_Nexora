@@ -27,7 +27,7 @@ export async function acquisitionSources(
     left join finance_subledger_item i on i.tenant_id=j.tenant_id and i.company_id=j.company_id and i.journal_id=j.id and i.side='payable' and i.kind='invoice'
     left join finance_party_directory p on p.tenant_id=i.tenant_id and p.company_id=i.company_id and p.id=i.party_id
     left join procurement_document d on d.tenant_id=i.tenant_id and d.company_id=i.company_id and d.id=i.source_document_id and d.state='approved' and d.kind='bill'
-    left join lateral(select sum(amount) as amount from fixed_asset_acquisition r where r.tenant_id=l.tenant_id and r.company_id=j.company_id and r.source_line_id=l.id) reserved on true
+    left join lateral(select sum(amount) as amount from fixed_asset_acquisition r join fixed_asset_record registered on (registered.tenant_id,registered.company_id,registered.id)=(r.tenant_id,r.company_id,r.asset_id) and registered.deleted_at is null where r.tenant_id=l.tenant_id and r.company_id=j.company_id and r.source_line_id=l.id) reserved on true
     where j.tenant_id=$1 and j.company_id=$2 and j.status='posted' and l.base_debit>l.base_credit
       and a.type='asset' and not a.reconciliation_required and (bp.id is not null or (i.id is not null and d.id is not null and p.source_supplier_id=d.supplier_id))
       and (i.id is null or not exists(select 1 from finance_subledger_operation r where r.tenant_id=i.tenant_id and r.company_id=i.company_id and r.state='posted' and r.type='reversal' and r.payload->>'operation_id'=i.operation_id))
@@ -45,7 +45,7 @@ export async function hasAssetJournalReferences(client: PoolClient, tenant: stri
   ]);
   const row = (
     await client.query<{ referenced: boolean }>(
-      `select exists(select 1 from fixed_asset_acquisition a join journal_line l on l.tenant_id=a.tenant_id and l.id=a.source_line_id where a.tenant_id=$1 and a.company_id=$2 and l.journal_id=$3)
+      `select exists(select 1 from fixed_asset_acquisition a join fixed_asset_record registered on (registered.tenant_id,registered.company_id,registered.id)=(a.tenant_id,a.company_id,a.asset_id) and registered.deleted_at is null join journal_line l on l.tenant_id=a.tenant_id and l.id=a.source_line_id where a.tenant_id=$1 and a.company_id=$2 and l.journal_id=$3)
     or exists(select 1 from fixed_asset_event where tenant_id=$1 and company_id=$2 and state='posted' and (journal_id=$3 or preview->>'linked_journal_id'=$3))
     or exists(select 1 from fixed_asset_depreciation_run where tenant_id=$1 and company_id=$2 and state in ('posted','reversed') and (journal_id=$3 or reversal_journal_id=$3)) as referenced`,
       [tenant, company, journal],
