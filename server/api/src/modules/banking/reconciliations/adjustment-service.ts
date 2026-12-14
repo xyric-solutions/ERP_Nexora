@@ -1,4 +1,5 @@
 import type {
+  DeleteFinancialDraftRequest,
   BankReconciliationAdjustment,
   BankReconciliationAdjustmentMutationResult,
   CreateBankReconciliationAdjustmentRequest,
@@ -12,6 +13,14 @@ import type {
 import type { BankingActorContext } from "../source-repository.js";
 
 export interface BankReconciliationAdjustmentRepository {
+  delete(
+    context: BankingActorContext,
+    reconciliationId: string,
+    adjustmentId: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ): Promise<BankReconciliationAdjustmentMutationResult>;
   get(
     context: BankingActorContext,
     reconciliationId: string,
@@ -67,6 +76,16 @@ export interface BankReconciliationAdjustmentRepository {
 }
 
 export class BankReconciliationAdjustmentService {
+  delete(
+    context: BankingActorContext,
+    reconciliationId: string,
+    adjustmentId: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return this.repository.delete(context, reconciliationId, adjustmentId, input, key, correlation);
+  }
   constructor(private readonly repository: BankReconciliationAdjustmentRepository) {}
 
   get(context: BankingActorContext, reconciliationId: string, adjustmentId: string) {

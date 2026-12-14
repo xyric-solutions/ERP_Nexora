@@ -207,7 +207,7 @@ export class LearningDevelopment {
         (await canManageSelfService(client, c, r.company_id, r.employee_id)),
       independent = await this.independent(client, c, r);
     if (r.kind === "programme") {
-      if (r.state === "draft" && rights.manage) actions.push("update");
+      if (r.state === "draft" && rights.manage) actions.push("update", "cancel");
       if (r.state === "draft" && rights.manage && independent) actions.push("activate");
       if (r.state === "active" && rights.manage) actions.push("archive");
     }
@@ -329,7 +329,7 @@ export class LearningDevelopment {
       const projection = async (rows: Row[], actions = true) =>
         Promise.all(rows.map((r) => this.dto(client, c, r, rights, today, actions)));
       const base =
-          "r.tenant_id=$1 and r.company_id=$2 and r.kind=$3 and($4::text is null or r.employee_id=$4 or r.kind='programme' and r.state='active' or r.kind='session' and exists(select 1 from hr_learning_record p where p.tenant_id=r.tenant_id and p.parent_id=r.id and p.kind='participation' and p.employee_id=$4)) and($5='all' or r.state=$5) and($6='' or concat_ws(' ',r.terms->>'name',r.terms->>'title',r.id,e.first_name,e.last_name,e.employee_number) ilike '%'||$6||'%')",
+          "r.tenant_id=$1 and r.company_id=$2 and r.kind=$3 and($4::text is null or r.employee_id=$4 or r.kind='programme' and r.state='active' or r.kind='session' and exists(select 1 from hr_learning_record p where p.tenant_id=r.tenant_id and p.parent_id=r.id and p.kind='participation' and p.employee_id=$4)) and(($5='all' and r.state<>'cancelled') or r.state=$5) and($6='' or concat_ws(' ',r.terms->>'name',r.terms->>'title',r.id,e.first_name,e.last_name,e.employee_number) ilike '%'||$6||'%')",
         args = [c.tenantId, q.company_id, kinds[q.section], employee, q.state, q.search];
       const rows = (
           await client.query<Row>(
@@ -551,9 +551,10 @@ export class LearningDevelopment {
         if (input.action === "create" || input.action === "update") {
           const terms = { ...input.terms };
           if (terms.kind === "programme") {
-            terms.code = target?.terms.kind === "programme"
-              ? target.terms.code
-              : await allocateHrCode(client, c.tenantId, company, "programme", terms.code);
+            terms.code =
+              target?.terms.kind === "programme"
+                ? target.terms.code
+                : await allocateHrCode(client, c.tenantId, company, "programme", terms.code);
           }
           if (input.action === "create" && (input.id || input.expected_version !== 0))
             conflict("New records require version zero and no existing ID.");
@@ -770,6 +771,13 @@ export class LearningDevelopment {
               },
             });
             return { id: after.id, version: after.version, status: after.state, before: null, after };
+          } else if (r.kind === "programme" && input.action === "cancel" && r.state === "draft") {
+            const linked = await client.query(
+              "select 1 from hr_learning_record where tenant_id=$1 and company_id=$2 and id<>$3 and (programme_id=$3 or terms->'prerequisite_ids' ? $3) limit 1",
+              [c.tenantId, company, r.id],
+            );
+            if (linked.rowCount) conflict("The programme is referenced by learning records or prerequisites.");
+            state = "cancelled";
           } else if (r.kind === "programme" && input.action === "activate" && r.state === "draft") {
             if (r.terms.kind !== "programme") conflict("Review programme terms.");
             for (const id of r.terms.prerequisite_ids) await this.programme(client, c, company, id);

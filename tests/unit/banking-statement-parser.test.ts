@@ -82,6 +82,59 @@ describe("bounded Bank Statement parser", () => {
     ).rejects.toMatchObject<Partial<BankStatementFileError>>({ code: "BANK_STATEMENT_RECORD_LIMIT" });
   });
 
+  it.each(["worksheets/sheet1.xml", "/xl/worksheets/sheet1.xml"])(
+    "resolves the worksheet target %s",
+    async (worksheetTarget) => {
+      const result = await parseBankStatementFile(
+        stream(
+          createMinimalXlsx({
+            rows: [
+              ["Date", "Payment"],
+              ["04/12/2026", "10"],
+            ],
+            worksheetTarget,
+          }),
+        ),
+        { format: "xlsx", worksheet: "Statement", headerRow: 1 },
+      );
+      expect(result.rows).toHaveLength(1);
+    },
+  );
+
+  it.each(["../../outside.xml", "/outside.xml", "/../xl/worksheets/sheet1.xml"])(
+    "rejects unsafe worksheet target %s",
+    async (worksheetTarget) => {
+      await expect(
+        parseBankStatementFile(
+          stream(
+            createMinimalXlsx({
+              rows: [["Date"]],
+              worksheetTarget,
+            }),
+          ),
+          { format: "xlsx", worksheet: "Statement", headerRow: 1 },
+        ),
+      ).rejects.toMatchObject({ code: "BANK_STATEMENT_XLSX_UNSAFE" });
+    },
+  );
+
+  it("ignores styled or empty Excel rows without renumbering populated rows", async () => {
+    const result = await parseBankStatementFile(
+      stream(
+        createMinimalXlsx({
+          rows: [
+            ["Date", "Payment"],
+            ["", ""],
+            ["04/12/2026", "10"],
+            [" ", ""],
+          ],
+        }),
+      ),
+      { format: "xlsx", worksheet: "Statement", headerRow: 1 },
+    );
+    expect(result.rows).toEqual([{ sourceRowNumber: 3, values: { Date: "04/12/2026", Payment: "10" } }]);
+  });
+
   it("reads one bounded XLSX sheet and returns cached formula values without execution", async () => {
     const workbook = createMinimalXlsx({
       rows: [

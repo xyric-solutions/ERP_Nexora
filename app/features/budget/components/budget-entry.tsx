@@ -1,4 +1,5 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
@@ -173,6 +174,7 @@ export function BudgetEntry({
           <BudgetField label="Version name">
             <Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} required />
           </BudgetField>
+          <TransactionCurrencyField id="budget-version-currency" value={options.currency} hint="Budget amounts use the company base currency." />
           <BudgetField label="Purpose">
             <NativeSelect
               className={workSelectClass}

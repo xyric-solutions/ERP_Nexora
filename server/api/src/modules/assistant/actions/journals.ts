@@ -180,7 +180,7 @@ export const journalCreate: ActionDefinition = {
   ],
   form: {
     schema: createJournalRequestSchema,
-    set: { company_id: "The company in use." },
+    set: { company_id: "The company in use.", currency: "Defaults to the company's base currency." },
   },
   problem: journalBalance,
   totals: journalTotals,

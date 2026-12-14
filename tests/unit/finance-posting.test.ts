@@ -253,6 +253,7 @@ function originalMultiCurrencyPosting(): ReturnType<typeof originalPosting> {
 function repository(overrides: Partial<FinancePostingRepository> = {}): FinancePostingRepository {
   const calls: string[] = [];
   const value = {
+    checkBankFunds: vi.fn(async () => true),
     validatePostingReferences: vi.fn(async () => undefined),
     assertTenantContext: vi.fn(async () => true),
     lockSource: vi.fn(async () => {
@@ -336,6 +337,13 @@ function callsOf(value: FinancePostingRepository): string[] {
 }
 
 describe("Finance posting fixed-scale arithmetic", () => {
+  it("rejects an unfunded bank posting before recording an accounting event", async () => {
+    const backing = repository({ checkBankFunds: vi.fn(async () => false) });
+    await expect(new FinancePostingService(backing).post(client, command())).rejects.toMatchObject({
+      code: "BANK_INSUFFICIENT_FUNDS",
+    });
+    expect(backing.insertEvent).not.toHaveBeenCalled();
+  });
   it.each([
     ["finance_subledger_control_required", "FINANCE_SUBLEDGER_CONTROL_REQUIRED"],
     ["finance_dimension_reference", "FINANCE_DIMENSION_INVALID"],
@@ -345,7 +353,10 @@ describe("Finance posting fixed-scale arithmetic", () => {
         throw Object.assign(new Error("Private database details"), { code: "23514", constraint });
       }),
     });
-    await expect(new FinancePostingService(backing).post(client, command())).rejects.toMatchObject({ status: 409, code });
+    await expect(new FinancePostingService(backing).post(client, command())).rejects.toMatchObject({
+      status: 409,
+      code,
+    });
     expect(backing.insertEvent).not.toHaveBeenCalled();
   });
 
@@ -499,10 +510,7 @@ describe("FinancePostingService", () => {
     const source = repository({ loadOriginalPosting: vi.fn(async () => originalPosting()) });
 
     await expect(
-      new FinancePostingService(source).reverse(
-        client,
-        reversalCommand({ postingDate: "2026-10-17" }),
-      ),
+      new FinancePostingService(source).reverse(client, reversalCommand({ postingDate: "2026-10-17" })),
     ).rejects.toMatchObject<Partial<FinancePostingError>>({
       status: 409,
       code: "FINANCE_REVERSAL_DATE_INVALID",

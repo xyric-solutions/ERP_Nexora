@@ -12,7 +12,8 @@ describe("HR production readiness", () => {
 
     await expect(check()).rejects.toThrow("current HR foundation migration");
     expect(query.mock.calls[0]?.[0]).toContain("hr_record_code_counter");
-    expect(query.mock.calls[0]?.[0]).toContain("module_name='hr' and version>=133");
+    expect(query.mock.calls[0]?.[0]).toContain("hr_employee_proposed_salary");
+    expect(query.mock.calls[0]?.[0]).toContain("module_name='hr' and version>=158");
   });
 
   it("passes only when every required relation and migration is available", async () => {

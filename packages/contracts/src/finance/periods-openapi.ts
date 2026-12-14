@@ -6,6 +6,7 @@ import {
   fiscalCalendarDirectorySchema,
   generateFiscalPeriodsSchema,
   changeFiscalPeriodsSchema,
+  initializeFiscalYearSchema,
 } from "./periods.js";
 export function fiscalCalendarPaths() {
   const json = (s: z.ZodType) => z.toJSONSchema(s, { target: "openapi-3.0" });
@@ -59,6 +60,9 @@ export function fiscalCalendarPaths() {
     requestBody: { required: true, content: { "application/json": { schema: json(schema) } } },
   });
   return {
+    "/master_data/fiscal_calendars/initial_setup": {
+      post: mutate("initializeFiscalYear", [], initializeFiscalYearSchema),
+    },
     "/master_data/fiscal_calendars/options": {
       get: read("listFiscalCalendarCompanies", [], bankingCompanyDirectorySchema),
     },

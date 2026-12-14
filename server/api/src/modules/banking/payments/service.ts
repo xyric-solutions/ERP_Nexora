@@ -1,3 +1,4 @@
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 import type {
   BankWorkflowOptionQuery,
   ReassignBankApproverRequest,
@@ -16,9 +17,20 @@ import type { BankingActorContext } from "../source-repository.js";
 import type { SourceBankPaymentRepository } from "./source-repository.js";
 
 export class BankingPaymentService {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return this.repository.delete(context, id, input, key, correlation);
+  }
+
   constructor(
     private readonly repository: Pick<
       SourceBankPaymentRepository,
+      | "delete"
       | "list"
       | "options"
       | "workflowOptions"

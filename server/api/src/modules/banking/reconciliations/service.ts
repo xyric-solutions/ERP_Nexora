@@ -1,5 +1,7 @@
 import type {
   BankReconciliationDetail,
+  BankReconciliationDeletionResult,
+  DeleteBankReconciliationRequest,
   BankReconciliationDirectory,
   BankReconciliationDirectoryQuery,
   BankReconciliationMatchMutationResult,
@@ -19,6 +21,13 @@ import type {
 import type { BankingActorContext } from "../source-repository.js";
 
 export interface BankingReconciliationRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteBankReconciliationRequest,
+    idempotencyKey: string,
+    correlationId: string,
+  ): Promise<BankReconciliationDeletionResult>;
   setup(context: BankingActorContext, query: BankReconciliationSetupQuery): Promise<BankReconciliationSetup>;
   list(context: BankingActorContext, query: BankReconciliationDirectoryQuery): Promise<BankReconciliationDirectory>;
   get(context: BankingActorContext, id: string): Promise<BankReconciliationDetail>;
@@ -76,6 +85,16 @@ export interface BankingReconciliationRepository {
 
 export class BankingReconciliationService {
   constructor(private readonly repository: BankingReconciliationRepository) {}
+
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteBankReconciliationRequest,
+    idempotencyKey: string,
+    correlationId: string,
+  ) {
+    return this.repository.delete(context, id, input, idempotencyKey, correlationId);
+  }
 
   setup(context: BankingActorContext, query: BankReconciliationSetupQuery) {
     return this.repository.setup(context, query);

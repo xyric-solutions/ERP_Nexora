@@ -331,8 +331,6 @@ export async function canonicalSales(
     if (tax && tax.treatment !== "output")
       fail("Sales recognition requires a governed output-tax definition.", "SALES_TAX_CONTEXT_INVALID");
     if (tax) tax.source_item_id = lineId;
-    else if (input.no_tax_reason.length < 3)
-      readiness.push(`Line ${index + 1}: select a governed tax or record the approved untaxed treatment reason.`);
     const snapshot: CanonicalSalesLine["product"] = product
       ? { ...product, invoice_policy: sourceLine?.invoice_policy ?? product.invoice_policy }
       : {

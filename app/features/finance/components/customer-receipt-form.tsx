@@ -1,46 +1,33 @@
 "use client";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
-import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { decimal, decimalText, type SubledgerOperation, type SubledgerWorkspace } from "@nexora/contracts";
-import { useSession } from "@/lib/session/session-provider";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  bankReceiptMethodSchema,
+  decimal,
+  decimalText,
+  type BankReceiptMethod,
+  type SubledgerOperation,
+  type SubledgerWorkspace,
+} from "@nexora/contracts";
+import { receiptMethodLabels, receiptMethodOptions } from "@/shared/constants/receipt-methods";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { WorkForm } from "@/shared/ui/work-form";
+import { LabeledField as ReceiptField } from "@/shared/ui/labeled-field";
 import { workSelectClass } from "@/shared/ui/work-table";
 
 export type ReceiptSaveAction = "print" | "new" | "close";
-
-/** Explicit inline rows keep all three groups aligned at desktop widths. */
-function ReceiptField({
-  label,
-  children,
-  wide = false,
-}: {
-  label: string;
-  children: ReactElement<{ id?: string }>;
-  wide?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div
-      className={`grid min-w-0 gap-1.5 sm:items-start sm:gap-x-3 ${wide ? "sm:grid-cols-[9rem_minmax(0,1fr)]" : "sm:grid-cols-[6.5rem_minmax(0,1fr)]"}`}
-    >
-      <label htmlFor={id} className="pt-2.5 text-sm leading-tight text-foreground">
-        {label}
-      </label>
-      {cloneElement(children, { id })}
-    </div>
-  );
-}
 
 type Props = {
   data: SubledgerWorkspace;
   party: string;
   bank: string;
+  mode: BankReceiptMethod | "";
   date: string;
   reference: string;
   amount: string;
@@ -52,6 +39,7 @@ type Props = {
   contextFields: ReactNode;
   onParty: (value: string) => void;
   onBank: (value: string) => void;
+  onMode: (value: BankReceiptMethod | "") => void;
   onDate: (value: string) => void;
   onReference: (value: string) => void;
   onAmount: (value: string) => void;
@@ -64,24 +52,7 @@ type Props = {
 };
 
 export function CustomerReceiptForm(props: Props) {
-  const { api } = useSession();
   const { data, party, bank, amount, allocations, busy } = props;
-  const [address, setAddress] = useState<{ party: string; value: string } | null>(null);
-  useEffect(() => {
-    if (!party) return;
-    let active = true;
-    api.getCustomerMaster(party, data.company_id).then(
-      (customer) => {
-        if (active) setAddress({ party, value: customer.address });
-      },
-      () => {
-        if (active) setAddress({ party, value: "Mailing address could not be loaded." });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [api, data.company_id, party]);
   const selectedBank = data.banks.find((item) => item.id === bank);
   const items = party
     ? data.items.filter((item) => item.party_id === party && !/^0(?:\.0*)?$/.test(item.outstanding))
@@ -134,6 +105,7 @@ export function CustomerReceiptForm(props: Props) {
     <>
       <WorkForm
         aria-label="Customer receipt form"
+        fieldLayout="stacked"
         data-receipt-form
         className="grid min-w-0 gap-5 rounded-md border border-border bg-card px-3 pb-5 pt-0 sm:px-4 [&[data-receipt-form]_thead_th]:bg-primary! [&[data-receipt-form]_thead_th]:text-primary-foreground! [&[data-receipt-form]>h2]:text-2xl! [&[data-receipt-form]>h2]:font-normal! [&[data-receipt-form]_footer_button]:rounded-full! [&[data-receipt-form]_footer_select]:rounded-full!"
         onSubmit={(event) => {
@@ -145,98 +117,106 @@ export function CustomerReceiptForm(props: Props) {
         }}
       >
         <h2 className="m-0 border-b border-border py-3 text-section leading-tight font-semibold">Add Receipts</h2>
-        <fieldset disabled={busy} className="m-0 grid min-w-0 gap-5 border-0 p-0 lg:grid-cols-[1.25fr_1fr_1.15fr]">
-          <div className="grid content-start gap-3">
-            <ReceiptField label="Customer *">
-              <NativeSelect
-                required
-                className={workSelectClass}
-                value={party}
-                onChange={(event) => props.onParty(event.target.value)}
-              >
-                <option value="">Select customer</option>
-                {data.parties
-                  .filter((item) => item.kind === "customer")
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.code} / {item.name}
-                    </option>
-                  ))}
-              </NativeSelect>
-            </ReceiptField>
-            <ReceiptField label="Mailing Address">
-              <Textarea
-                readOnly
-                className="min-h-24! bg-muted!"
-                value={!party ? "" : address?.party === party ? address.value : "Loading mailing address..."}
-              />
-            </ReceiptField>
-          </div>
-          <div className="grid content-start gap-3">
-            <ReceiptField label="Bank *">
-              <NativeSelect
-                aria-label="Bank account"
-                required
-                className={workSelectClass}
-                value={bank}
-                onChange={(event) => props.onBank(event.target.value)}
-              >
-                <option value="">Select bank</option>
-                {data.banks.map((item) => (
+        <fieldset
+          disabled={busy}
+          className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <ReceiptField label="Customer *">
+            <NativeSelect
+              required
+              className={workSelectClass}
+              value={party}
+              onChange={(event) => props.onParty(event.target.value)}
+            >
+              <option value="">Select customer</option>
+              {data.parties
+                .filter((item) => item.kind === "customer")
+                .map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} / {item.currency}
+                    {item.code} / {item.name}
                   </option>
                 ))}
-              </NativeSelect>
-            </ReceiptField>
-            <ReceiptField label="Date *">
-              <Input required type="date" value={props.date} onChange={(event) => props.onDate(event.target.value)} />
-            </ReceiptField>
-            <ReceiptField label="Amount *">
-              <Input
-                required
-                inputMode="decimal"
-                className="text-right tabular-nums"
-                placeholder="0.00"
-                value={amount}
-                onChange={(event) => props.onAmount(event.target.value)}
-              />
-            </ReceiptField>
-            <ReceiptField label="WHT Rate">
-              <NativeSelect className={workSelectClass} disabled>
-                <option>Select WHT Rate</option>
-              </NativeSelect>
-            </ReceiptField>
-          </div>
-          <div className="grid content-start gap-3">
-            <ReceiptField label="Mode" wide>
-              <NativeSelect className={workSelectClass} disabled title={unavailable}>
-                <option>Select Mode</option>
-              </NativeSelect>
-            </ReceiptField>
-            <ReceiptField label="Ref. No." wide>
-              <Input
-                maxLength={160}
-                value={props.reference}
-                onChange={(event) => props.onReference(event.target.value)}
-              />
-            </ReceiptField>
-            <ReceiptField label="Unallocated Balance" wide>
-              <Input
-                readOnly
-                className="bg-muted! text-right tabular-nums"
-                value={!bank && !amount ? "0.00" : unallocated}
-                title={
-                  unallocated === "\u2014"
-                    ? "Calculated on draft review for cross-currency allocations."
-                    : "Allocate the full amount before saving."
-                }
-              />
-            </ReceiptField>
-            <ReceiptField label="Additional WHT" wide>
-              <Input disabled value="0.00" className="text-right" title={unavailable} />
-            </ReceiptField>
-          </div>
+            </NativeSelect>
+          </ReceiptField>
+          <ReceiptField label="Bank *">
+            <NativeSelect
+              aria-label="Bank account"
+              required
+              className={workSelectClass}
+              value={bank}
+              onChange={(event) => props.onBank(event.target.value)}
+            >
+              <option value="">Select bank</option>
+              {data.banks.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} / {item.currency}
+                </option>
+              ))}
+            </NativeSelect>
+          </ReceiptField>
+          <ReceiptField label="Mode">
+            <NativeSelect
+              className={workSelectClass}
+              value={props.mode}
+              disabled={!props.canManage}
+              onChange={(event) =>
+                props.onMode(event.target.value ? bankReceiptMethodSchema.parse(event.target.value) : "")
+              }
+            >
+              <option value="">Select Mode</option>
+              {receiptMethodOptions.map((method) => (
+                <option key={method.value} value={method.value}>
+                  {method.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </ReceiptField>
+          <ReceiptField label="Date *">
+            <Input required type="date" value={props.date} onChange={(event) => props.onDate(event.target.value)} />
+          </ReceiptField>
+          <TransactionCurrencyField
+            id="customer-receipt-currency"
+            className="gap-1.5 [&_label]:text-xs [&_label]:leading-tight"
+            value={selectedBank?.currency ?? ""}
+            hint="Currency follows the selected cash or bank account."
+          />
+          <ReceiptField label="Ref. No.">
+            <Input
+              maxLength={160}
+              value={props.reference}
+              onChange={(event) => props.onReference(event.target.value)}
+            />
+          </ReceiptField>
+          <ReceiptField label="Amount *">
+            <Input
+              required
+              inputMode="decimal"
+              className="text-right tabular-nums"
+              placeholder="0.00"
+              value={amount}
+              onChange={(event) => props.onAmount(event.target.value)}
+            />
+          </ReceiptField>
+          <ReceiptField label="WHT Rate">
+            <NativeSelect className={workSelectClass} disabled>
+              <option>Select WHT Rate</option>
+            </NativeSelect>
+          </ReceiptField>
+          <ReceiptField label="Unallocated Balance">
+            <Input
+              readOnly
+              className="bg-muted! text-right tabular-nums"
+              value={!bank && !amount ? "0.00" : unallocated}
+              title={
+                unallocated === "\u2014"
+                  ? "Calculated on draft review for cross-currency allocations."
+                  : "Allocate the full amount before saving."
+              }
+            />
+          </ReceiptField>
+          <ReceiptField label="Additional WHT">
+            <Input disabled value="0.00" className="text-right" title={unavailable} />
+          </ReceiptField>
         </fieldset>
         <div className="min-w-0 overflow-x-auto">
           <NativeTable
@@ -358,9 +338,6 @@ export function CustomerReceiptForm(props: Props) {
         <details className="text-sm print:hidden">
           <summary className="w-fit cursor-pointer text-muted-foreground">Accounting options</summary>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
-            <ReceiptField label="Currency">
-              <Input readOnly value={selectedBank?.currency ?? ""} placeholder="Selected from bank" />
-            </ReceiptField>
             <ReceiptField label="Bank fee">
               <Input
                 required
@@ -461,6 +438,12 @@ export function CustomerReceiptForm(props: Props) {
                 </dd>
                 <dt>Reference</dt>
                 <dd>{printedInput.reference}</dd>
+                {printedInput.receipt_method ? (
+                  <>
+                    <dt>Mode</dt>
+                    <dd>{receiptMethodLabels[printedInput.receipt_method]}</dd>
+                  </>
+                ) : null}
               </dl>
               <NativeTable className="w-full border-collapse text-sm">
                 <thead>

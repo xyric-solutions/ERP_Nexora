@@ -4,18 +4,26 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable, WorkPagination } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   BankStatementImportDirectory,
   BankStatementImportOptions,
   BankStatementImportSummary,
 } from "@nexora/contracts";
-import { Eye, Plus, Search, X } from "lucide-react";
+import { Eye, Plus, Search, Trash2, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api/generated";
 import { useSession } from "@/lib/session/session-provider";
 import { BankingApiClient } from "../api/banking-client";
@@ -54,11 +62,47 @@ function stateLabel(state: BankStatementImportSummary["state"]) {
 }
 
 export function BankingStatementImportRegister({ onAddNew, onOpen }: BankingStatementImportRegisterProps) {
-  const { api, session } = useSession();
+  const { api, session, csrfToken } = useSession();
   const client = useMemo(() => new BankingApiClient(api), [api]);
   const permissions = session?.user.permissions ?? [];
   const canRead = permissions.includes("banking.statement_import.read");
   const canCreate = permissions.includes("banking.statement_import.create") && !session?.impersonation;
+  const canDelete = permissions.includes("banking.statement_import.update") && !session?.impersonation;
+  const [pendingDelete, setPendingDelete] = useState<{ record: BankStatementImportSummary; key: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteLock = useRef(false);
+
+  async function deleteDraft() {
+    if (!pendingDelete || !canDelete || deleteLock.current) return;
+    deleteLock.current = true;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await client.deleteStatementImport(
+        pendingDelete.record.id,
+        { expected_version: pendingDelete.record.version, reason: "Deleted draft statement import." },
+        csrfToken(),
+        pendingDelete.key,
+      );
+      setRecords((current) => current.filter((record) => record.id !== pendingDelete.record.id));
+      setSelected((current) => {
+        const next = new Set(current);
+        next.delete(pendingDelete.record.id);
+        return next;
+      });
+      setPendingDelete(null);
+    } catch (caught) {
+      setDeleteError(
+        caught instanceof ApiError
+          ? errorMessage(caught)
+          : "The draft statement could not be deleted. Check your connection and retry.",
+      );
+    } finally {
+      deleteLock.current = false;
+      setDeleting(false);
+    }
+  }
 
   const [noCompany, setNoCompany] = useState(false);
   const [companyId, setCompanyId] = useState("");
@@ -286,13 +330,17 @@ export function BankingStatementImportRegister({ onAddNew, onOpen }: BankingStat
               Clear
             </Button>
           </div>
-
         </WorkForm>
       </section>
 
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="overflow-x-auto">
-          <WorkTable keyboardScroll paging={false} tableId="app/features/banking/views/banking-statement-import-register:1" className="w-full min-w-[980px] border-collapse text-sm">
+          <WorkTable
+            keyboardScroll
+            paging={false}
+            tableId="app/features/banking/views/banking-statement-import-register:1"
+            className="w-full min-w-[980px] border-collapse text-sm"
+          >
             <thead className="bg-primary text-primary-foreground">
               <tr>
                 <th className="w-12 px-3 py-1.5 text-center">
@@ -346,24 +394,89 @@ export function BankingStatementImportRegister({ onAddNew, onOpen }: BankingStat
                     </Badge>
                   </td>
                   <td className="px-3 py-1.5 text-center">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Open statement ${record.statement_reference}`}
-                      onClick={() => onOpen(record.id)}
-                    >
-                      <Eye aria-hidden="true" className="size-4" />
-                      View
-                    </Button>
+                    <div className="flex items-center justify-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Open statement ${record.statement_reference}`}
+                        onClick={() => onOpen(record.id)}
+                      >
+                        <Eye aria-hidden="true" className="size-4" />
+                        View
+                      </Button>
+                      {canDelete && record.state === "draft" ? (
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Delete draft statement ${record.statement_reference}`}
+                          title={`Delete draft statement ${record.statement_reference}`}
+                          onClick={() => {
+                            setDeleteError("");
+                            setPendingDelete({ record, key: `web-bank-statement-delete-${crypto.randomUUID()}` });
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </WorkTable>
         </div>
-        <WorkPagination size={pageSize} start={firstRow} end={lastRow} total={nextCursor ? undefined : lastRow} hasMore={!!nextCursor} page={pageIndex} previous={pageIndex > 0} next={!!nextCursor} busy={loading} onSizeChange={(size) => void changePageSize(size)} onPrevious={() => void previousPage()} onNext={() => void nextPage()} />
+        <WorkPagination
+          size={pageSize}
+          start={firstRow}
+          end={lastRow}
+          total={nextCursor ? undefined : lastRow}
+          hasMore={!!nextCursor}
+          page={pageIndex}
+          previous={pageIndex > 0}
+          next={!!nextCursor}
+          busy={loading}
+          onSizeChange={(size) => void changePageSize(size)}
+          onPrevious={() => void previousPage()}
+          onNext={() => void nextPage()}
+        />
       </section>
+      <Dialog
+        open={!!pendingDelete}
+        onOpenChange={(open) => {
+          if (!open && !deleteLock.current) setPendingDelete(null);
+        }}
+      >
+        <DialogContent showCloseButton={!deleting}>
+          <DialogHeader>
+            <DialogTitle>Delete draft statement?</DialogTitle>
+            <DialogDescription>
+              Remove {pendingDelete?.record.statement_reference} from the register? Its source file and audit history
+              will be retained. Bank transactions will remain unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError ? (
+            <Alert variant="destructive">
+              <AlertTitle>Draft statement could not be deleted</AlertTitle>
+              <AlertDescription>{deleteError}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={deleting} onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting || !canDelete}
+              onClick={() => void deleteDraft()}
+            >
+              {deleting ? "Deleting…" : "Delete draft statement"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

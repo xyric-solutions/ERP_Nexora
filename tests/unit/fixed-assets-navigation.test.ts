@@ -18,7 +18,7 @@ describe("Fixed Assets workpage navigation", () => {
 
   it("moves return bookmarks into Purchase without falling back to an unrelated page", () => {
     for (const [oldPage, nextPage] of [
-      ["asset-return", "purchase-returns"],
+      ["asset-return", "purchase-asset-returns"],
       ["asset-refund", "purchase-refunds"],
     ]) {
       const target = findPrototypePage("assets", oldPage);

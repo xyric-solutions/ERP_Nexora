@@ -1,5 +1,6 @@
 "use client";
 
+import { HrConfirmDeleteButton } from "../components/hr-confirm-delete-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkOffsetPagination, WorkTable } from "@/shared/ui/work-table";
 import { WorkForm } from "@/shared/ui/work-form";
@@ -21,14 +22,7 @@ import { HrApiClient } from "../api/hr-client";
 import { HrDeleteButton } from "../components/hr-icon-buttons";
 import { HrFormRows, HrRecordCodeField } from "../components/hr-create-form";
 import { HrRecordDrawer } from "../components/hr-record-drawer";
-import {
-  Field,
-  State,
-  panel,
-  selectClass,
-  useAttendanceRead,
-  localDate,
-} from "../components/hr-workspace-controls";
+import { Field, State, panel, selectClass, useAttendanceRead, localDate } from "../components/hr-workspace-controls";
 import {
   HR_DEFAULT_REASON,
   createHrPayrollRecordSchema,
@@ -321,7 +315,7 @@ function RecordEditor({
     const parsed = createHrPayrollRecordSchema.safeParse(input);
     if (!parsed.success) {
       setError(parsed.error.issues.map((i) => i.message).join(" "));
-      return;
+      return false;
     }
     if (await save(parsed.data, (key) => client.createPayrollRecord(parsed.data, csrf(), key))) onClose();
   }
@@ -330,159 +324,159 @@ function RecordEditor({
       <WorkForm className="grid gap-5" onSubmit={submit}>
         <fieldset disabled={busy} className="m-0! min-w-0 border-0! p-0!">
           <HrFormRows>
-          <HrRecordCodeField
-            kind={kinds[section]}
-            companyId={company}
-            value={null}
-            id="hr-payroll-record-code"
-            label={section === "loans" ? "Loan reference" : "Code"}
-          />
-          {["components", "structures"].includes(section) && field("name", "Name", "text", section !== "structures")}
-          {["salaries", "adjustments", "loans"].includes(section) && (
-            <div className="grid min-w-0 content-start gap-2 text-sm font-medium">
-              <label htmlFor="hr-payroll-employee">Employee</label>
-              <SearchableSelect
-                id="hr-payroll-employee"
-                label="Employee"
-                value={form.employee_id}
-                placeholder="Choose employee"
-                searchPlaceholder="Search by name or employee number…"
-                loading={available.loading && !options}
-                required
-                search={typedEmployee}
-                onSearchChange={setTypedEmployee}
-                options={(options?.employees ?? []).map((e) => ({ value: e.id, label: e.label }))}
-                onValueChange={(v) => change("employee_id", v)}
-              />
-            </div>
-          )}
-          {section === "components" && (
-            <>
+            <HrRecordCodeField
+              kind={kinds[section]}
+              companyId={company}
+              value={null}
+              id="hr-payroll-record-code"
+              label={section === "loans" ? "Loan reference" : "Code"}
+            />
+            {["components", "structures"].includes(section) && field("name", "Name", "text", section !== "structures")}
+            {["salaries", "adjustments", "loans"].includes(section) && (
+              <div className="grid min-w-0 content-start gap-2 text-sm font-medium">
+                <label htmlFor="hr-payroll-employee">Employee</label>
+                <SearchableSelect
+                  id="hr-payroll-employee"
+                  label="Employee"
+                  value={form.employee_id}
+                  placeholder="Choose employee"
+                  searchPlaceholder="Search by name or employee number…"
+                  loading={available.loading && !options}
+                  required
+                  search={typedEmployee}
+                  onSearchChange={setTypedEmployee}
+                  options={(options?.employees ?? []).map((e) => ({ value: e.id, label: e.label }))}
+                  onValueChange={(v) => change("employee_id", v)}
+                />
+              </div>
+            )}
+            {section === "components" && (
+              <>
+                <Pick
+                  title="Component type"
+                  value={form.component_kind}
+                  change={(v) => {
+                    change("component_kind", v);
+                    change("account_id", "");
+                  }}
+                  options={enumOptions(["earning", "deduction"])}
+                />
+                <Pick
+                  title="Calculation method"
+                  value={form.method}
+                  change={(v) => change("method", v)}
+                  options={enumOptions(["fixed", "formula"])}
+                />
+                {form.method === "formula" && (
+                  <div className="space-y-2">
+                    {field("formula", "Formula")}
+                    <p className="text-xs text-muted-foreground">
+                      Use brackets for generated component codes, for example [PAY-001] * 0.1.
+                    </p>
+                  </div>
+                )}
+                {field("position", "Calculation order", "number")}
+                <Pick
+                  title="Posting account"
+                  value={form.account_id}
+                  change={(v) => change("account_id", v)}
+                  options={(options?.accounts ?? []).filter(
+                    (a) => a.type === (form.component_kind === "earning" ? "expense" : "liability"),
+                  )}
+                />
+                <Pick
+                  title="Tax treatment"
+                  value={form.taxable}
+                  change={(v) => change("taxable", v)}
+                  options={[
+                    { id: "true", label: "Taxable" },
+                    { id: "false", label: "Exempt" },
+                  ]}
+                />
+                <Pick
+                  title="Attendance proration"
+                  value={form.prorated}
+                  change={(v) => change("prorated", v)}
+                  options={[
+                    { id: "true", label: "Prorate by paid days" },
+                    { id: "false", label: "Full amount" },
+                  ]}
+                />
+              </>
+            )}
+            {section === "structures" && (
+              <>
+                {field("currency_code", "Currency (ISO code)", "text", false)}
+                {field("description", "Description", "text", false)}
+              </>
+            )}
+            {section === "salaries" && (
+              <>
+                <Pick
+                  title="Salary structure"
+                  value={form.structure_id}
+                  change={(v) => {
+                    change("structure_id", v);
+                    const currency = options?.structures.find((s) => s.id === v)?.currency_code;
+                    if (currency) change("currency_code", currency);
+                  }}
+                  options={(options?.structures ?? []).filter((s) => s.currency_code)}
+                />
+                <Pick
+                  title="Replaces approved salary"
+                  required={false}
+                  value={form.supersedes_id}
+                  change={(v) => change("supersedes_id", v)}
+                  options={records
+                    .filter(
+                      (r) =>
+                        r.employee_id === form.employee_id &&
+                        ["approved", "effective"].includes(r.status) &&
+                        !r.details.closed_by_successor_id,
+                    )
+                    .map((r) => ({ id: r.id, label: r.reference + " · " + r.effective_from }))}
+                />
+                {field("effective_from", "Effective from", "date")}
+                {field("effective_to", "Effective to", "date", false)}
+                <Pick
+                  title="Compensation model"
+                  value={form.compensation_type}
+                  change={(v) => change("compensation_type", v)}
+                  options={enumOptions(["fixed", "contractual", "hourly"])}
+                />
+                <Pick
+                  title="Payment basis"
+                  value={form.payment_basis}
+                  change={(v) => change("payment_basis", v)}
+                  options={enumOptions(["hourly", "daily", "weekly", "monthly", "annual", "custom"])}
+                />
+                {field("currency_code", "Currency (ISO code)")}
+              </>
+            )}
+            {["adjustments", "loans"].includes(section) && (
               <Pick
-                title="Component type"
-                value={form.component_kind}
-                change={(v) => {
-                  change("component_kind", v);
-                  change("account_id", "");
-                }}
-                options={enumOptions(["earning", "deduction"])}
-              />
-              <Pick
-                title="Calculation method"
-                value={form.method}
-                change={(v) => change("method", v)}
-                options={enumOptions(["fixed", "formula"])}
-              />
-              {form.method === "formula" && (
-                <div className="space-y-2">
-                  {field("formula", "Formula")}
-                  <p className="text-xs text-muted-foreground">
-                    Use brackets for generated component codes, for example [PAY-001] * 0.1.
-                  </p>
-                </div>
-              )}
-              {field("position", "Calculation order", "number")}
-              <Pick
-                title="Posting account"
-                value={form.account_id}
-                change={(v) => change("account_id", v)}
-                options={(options?.accounts ?? []).filter(
-                  (a) => a.type === (form.component_kind === "earning" ? "expense" : "liability"),
+                title={section === "loans" ? "Recovery component" : "Pay component"}
+                value={form.component_id}
+                change={(v) => change("component_id", v)}
+                options={(options?.components ?? []).filter(
+                  (c) => section !== "loans" || (c.kind === "deduction" && c.method === "fixed"),
                 )}
               />
-              <Pick
-                title="Tax treatment"
-                value={form.taxable}
-                change={(v) => change("taxable", v)}
-                options={[
-                  { id: "true", label: "Taxable" },
-                  { id: "false", label: "Exempt" },
-                ]}
-              />
-              <Pick
-                title="Attendance proration"
-                value={form.prorated}
-                change={(v) => change("prorated", v)}
-                options={[
-                  { id: "true", label: "Prorate by paid days" },
-                  { id: "false", label: "Full amount" },
-                ]}
-              />
-            </>
-          )}
-          {section === "structures" && (
-            <>
-              {field("currency_code", "Currency (ISO code)", "text", false)}
-              {field("description", "Description", "text", false)}
-            </>
-          )}
-          {section === "salaries" && (
-            <>
-              <Pick
-                title="Salary structure"
-                value={form.structure_id}
-                change={(v) => {
-                  change("structure_id", v);
-                  const currency = options?.structures.find((s) => s.id === v)?.currency_code;
-                  if (currency) change("currency_code", currency);
-                }}
-                options={(options?.structures ?? []).filter((s) => s.currency_code)}
-              />
-              <Pick
-                title="Replaces approved salary"
-                required={false}
-                value={form.supersedes_id}
-                change={(v) => change("supersedes_id", v)}
-                options={records
-                  .filter(
-                    (r) =>
-                      r.employee_id === form.employee_id &&
-                      ["approved", "effective"].includes(r.status) &&
-                      !r.details.closed_by_successor_id,
-                  )
-                  .map((r) => ({ id: r.id, label: r.reference + " · " + r.effective_from }))}
-              />
-              {field("effective_from", "Effective from", "date")}
-              {field("effective_to", "Effective to", "date", false)}
-              <Pick
-                title="Compensation model"
-                value={form.compensation_type}
-                change={(v) => change("compensation_type", v)}
-                options={enumOptions(["fixed", "contractual", "hourly"])}
-              />
-              <Pick
-                title="Payment basis"
-                value={form.payment_basis}
-                change={(v) => change("payment_basis", v)}
-                options={enumOptions(["hourly", "daily", "weekly", "monthly", "annual", "custom"])}
-              />
-              {field("currency_code", "Currency (ISO code)")}
-            </>
-          )}
-          {["adjustments", "loans"].includes(section) && (
-            <Pick
-              title={section === "loans" ? "Recovery component" : "Pay component"}
-              value={form.component_id}
-              change={(v) => change("component_id", v)}
-              options={(options?.components ?? []).filter(
-                (c) => section !== "loans" || (c.kind === "deduction" && c.method === "fixed"),
-              )}
-            />
-          )}
-          {section === "adjustments" && (
-            <>
-              {field("effective_month", "Payroll month (first day)", "date")}
-              {field("amount", "Amount")}
-            </>
-          )}
-          {section === "loans" && (
-            <>
-              {field("currency_code", "Currency (ISO code)")}
-              {field("principal", "Principal")}
-              {field("start_month", "First recovery month (first day)", "date")}
-              {field("instalment_count", "Number of instalments", "number")}
-            </>
-          )}
+            )}
+            {section === "adjustments" && (
+              <>
+                {field("effective_month", "Payroll month (first day)", "date")}
+                {field("amount", "Amount")}
+              </>
+            )}
+            {section === "loans" && (
+              <>
+                {field("currency_code", "Currency (ISO code)")}
+                {field("principal", "Principal")}
+                {field("start_month", "First recovery month (first day)", "date")}
+                {field("instalment_count", "Number of instalments", "number")}
+              </>
+            )}
           </HrFormRows>
         </fieldset>
         {section === "structures" && (
@@ -491,10 +485,7 @@ function RecordEditor({
             {items.map((item, index) => {
               const method = options?.components.find((c) => c.id === item.component_id)?.method;
               return (
-                <div
-                  className="grid min-w-0 gap-3 rounded-lg border border-border bg-background p-3"
-                  key={index}
-                >
+                <div className="grid min-w-0 gap-3 rounded-lg border border-border bg-background p-3" key={index}>
                   <Pick
                     title={"Component " + (index + 1)}
                     required={false}
@@ -570,6 +561,7 @@ function RecordEditor({
 }
 function RecordDetail({
   onNavigate,
+  actorId,
   record,
   section,
   permissions,
@@ -580,6 +572,7 @@ function RecordDetail({
   close,
 }: {
   onNavigate: Navigate;
+  actorId: string;
   record: HrPayrollItem;
   section: HrPayrollSection;
   permissions: string[];
@@ -612,18 +605,23 @@ function RecordDetail({
       actions.push("confirm_disbursement");
     if (record.status === "draft" && canManage) actions.push("submit");
     if (record.status === "submitted" && canApprove) actions.push("approve", "reject");
-    if (["draft", "submitted"].includes(record.status) && canManage && section !== "adjustments")
+    if (
+      (record.status === "draft" || (record.status === "submitted" && section !== "adjustments")) &&
+      canManage &&
+      record.created_by === actorId
+    )
       actions.push("cancel");
   }
-  const chosen = actions.includes(action) ? action : actions[0];
-  async function decide(e: React.FormEvent) {
-    e.preventDefault();
+  const selectableActions = actions.filter((a) => a !== "cancel" || record.status !== "draft");
+  const chosen = selectableActions.includes(action) ? action : selectableActions[0];
+  async function decide(e: React.FormEvent | null, forcedAction?: "cancel") {
+    e?.preventDefault();
     const parsed = hrPayrollRecordActionSchema.safeParse({
       company_id: record.details.company_id,
       section,
       expected_version: record.version,
       source_hash: record.source_hash,
-      action: chosen,
+      action: forcedAction ?? chosen,
       reason,
       confirm_override: chosen === "confirm_disbursement" ? false : override,
       ...(chosen === "confirm_disbursement"
@@ -632,14 +630,17 @@ function RecordDetail({
     });
     if (!parsed.success) {
       setError(parsed.error.issues.map((i) => i.message).join(" "));
-      return;
+      return false;
     }
     if (
       await save({ ...parsed.data, id: record.id }, (key) =>
         client.actOnPayrollRecord(record.id, parsed.data, csrf(), key),
       )
-    )
+    ) {
       close();
+      return true;
+    }
+    return false;
   }
   return (
     <section className={panel + " border-primary/30"} aria-label="Payroll record detail">
@@ -651,6 +652,15 @@ function RecordDetail({
             <State value={record.status} />
           </div>
         </div>
+        {record.status === "draft" && actions.includes("cancel") && (
+          <HrConfirmDeleteButton
+            label="Delete draft"
+            title="Delete this Payroll draft?"
+            description="Its source terms and audit history will be retained."
+            disabled={busy}
+            onConfirm={() => decide(null, "cancel")}
+          />
+        )}
       </header>
       <div className="mt-5">
         <HrDetailList>
@@ -743,15 +753,10 @@ function RecordDetail({
               title="Action"
               value={chosen}
               change={(v) => setAction(v as HrPayrollRecordAction["action"])}
-              options={enumOptions(actions)}
+              options={enumOptions(selectableActions)}
             />
             <Field title={decisionNote[chosen]}>
-              <Textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={500}
-                disabled={busy}
-              />
+              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} disabled={busy} />
             </Field>
           </div>
           {chosen === "confirm_disbursement" && (
@@ -899,12 +904,20 @@ function PayrollRecordRows({
   const columns = rowColumns(section);
   return (
     <div className="min-w-0 overflow-x-auto rounded-lg border border-border bg-card">
-      <WorkTable paging={false} tableId={`app/features/hr/views/hr-payroll-workspace:${section}`} className="w-full text-left text-sm">
+      <WorkTable
+        paging={false}
+        tableId={`app/features/hr/views/hr-payroll-workspace:${section}`}
+        className="w-full text-left text-sm"
+      >
         <caption className="sr-only">Payroll records</caption>
         <thead className="border-b border-border bg-muted/60">
           <tr>
             {columns.map((c) => (
-              <th key={c.title} scope="col" className={`${hrCell} font-semibold ${c.className?.match(/max-\w+:hidden/)?.[0] ?? ""}`}>
+              <th
+                key={c.title}
+                scope="col"
+                className={`${hrCell} font-semibold ${c.className?.match(/max-\w+:hidden/)?.[0] ?? ""}`}
+              >
                 {c.title}
               </th>
             ))}
@@ -1088,6 +1101,7 @@ export function HrPayrollWorkspace({
         >
           <RecordDetail
             onNavigate={onNavigate}
+            actorId={session?.user.id ?? ""}
             key={selected.id}
             record={{ ...selected, details: { ...selected.details, company_id: company } }}
             section={section}
@@ -1167,7 +1181,20 @@ export function HrPayrollWorkspace({
         </div>
       )}
       {records.data && (
-        <WorkOffsetPagination busy={!!(busy || records.loading)} total={records.data.total} offset={offset} size={workPageSize} previousDisabled={!!(offset === 0 || busy || records.loading)} nextDisabled={!!(offset + workPageSize >= records.data.total || busy || records.loading)} onSizeChange={(size) => { setWorkPageSize(size); setOffset(0); }} onPrevious={() => setOffset((v) => Math.max(0, v - workPageSize))} onNext={() => setOffset((v) => v + workPageSize)} />
+        <WorkOffsetPagination
+          busy={!!(busy || records.loading)}
+          total={records.data.total}
+          offset={offset}
+          size={workPageSize}
+          previousDisabled={!!(offset === 0 || busy || records.loading)}
+          nextDisabled={!!(offset + workPageSize >= records.data.total || busy || records.loading)}
+          onSizeChange={(size) => {
+            setWorkPageSize(size);
+            setOffset(0);
+          }}
+          onPrevious={() => setOffset((v) => Math.max(0, v - workPageSize))}
+          onNext={() => setOffset((v) => v + workPageSize)}
+        />
       )}
       {section === "components" && company && (
         <details className={panel}>

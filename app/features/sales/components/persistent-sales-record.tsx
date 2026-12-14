@@ -83,11 +83,18 @@ export function PersistentSalesRecord({
     }
   }
   function act(action: SalesAction["action"]) {
+    const actionReason =
+      reason.trim() ||
+      (action === "approve"
+        ? `Approved ${salesLabels[record.kind].single.toLowerCase()}.`
+        : action === "submit"
+          ? "Submitted for named reviewer approval."
+          : "");
     void perform(action, async (key) => {
       setDetail(
         await api.actOnSalesDocument(
           record.id,
-          { company_id: record.company_id, expected_version: record.version, action, reason },
+          { company_id: record.company_id, expected_version: record.version, action, reason: actionReason },
           csrfToken(),
           key,
         ),
@@ -117,6 +124,7 @@ export function PersistentSalesRecord({
     });
   }
   const ready = !busy && reason.trim().length >= 3;
+  const approvalReady = !busy && (!reason.trim() || reason.trim().length >= 3);
   const commercial = record.state === "approved",
     posted = record.posting_state === "posted",
     invoice = record.kind === "invoice",
@@ -201,18 +209,18 @@ export function PersistentSalesRecord({
           </Button>
         ) : null}
         {maker && ["draft", "rejected"].includes(record.state) && record.approver_id ? (
-          <Button type="button" disabled={!ready} onClick={() => act("submit")}>
+          <Button type="button" disabled={!approvalReady} onClick={() => act("submit")}>
             Submit for approval
           </Button>
         ) : null}
         {maker && record.state === "draft" && !record.approver_id ? (
-          <Button type="button" disabled={!ready} onClick={() => act("approve")}>
+          <Button type="button" disabled={!approvalReady} onClick={() => act("approve")}>
             {record.kind === "order" ? "Confirm order" : physical ? "Confirm delivery / return" : "Approve"}
           </Button>
         ) : null}
         {reviewer && record.state === "submitted" ? (
           <>
-            <Button type="button" disabled={!ready} onClick={() => act("approve")}>
+            <Button type="button" disabled={!approvalReady} onClick={() => act("approve")}>
               Approve
             </Button>
             <Button type="button" variant="outline" disabled={!ready} onClick={() => act("reject")}>
@@ -392,7 +400,7 @@ export function PersistentSalesRecord({
             <StatusPill status={salesStateLabel(record.posting_state)} />
           </ReadField>
           <ReadField label="Created by">{record.maker_name}</ReadField>
-          <ReadField label="Approver">{record.approver_name ?? "Creator confirmation"}</ReadField>
+          <ReadField label="Approver">{record.approver_name ?? `${record.maker_name} · Creator approval`}</ReadField>
           <ReadField label="Outstanding">
             {record.outstanding === null ? "Not posted" : money(record.outstanding)}
           </ReadField>
@@ -478,10 +486,7 @@ export function PersistentSalesRecord({
       </Card>
       <Card title="Review and controls">
         <div className="grid gap-3 p-4 sm:grid-cols-2">
-          <Field
-            label="Action reason"
-            hint="Record the reason before approval, cancellation or accounting preparation."
-          >
+          <Field label="Action reason" hint="Optional for approval or submission. Required for other actions.">
             <Textarea
               aria-label="Action reason"
               value={reason}

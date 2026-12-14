@@ -2,6 +2,7 @@
 
 
 import { NativeSelect } from "@/components/ui/native-select";
+import type { ReactNode } from "react";
 /**
  * Money fields shared by every Receipts form (receipt, customer payment,
  * return receipt, return payment) and the batch sheets: amount, date,
@@ -24,12 +25,14 @@ export function PaymentFields({
   onChange,
   showAmount = true,
   amountHint,
+  currencyField,
 }: {
   payment: Pick<MoneyInput, "type" | "amount" | "date" | "method" | "account" | "reference">;
   errors: FieldErrors;
   onChange: (patch: Partial<MoneyInput>) => void;
   showAmount?: boolean;
   amountHint?: string;
+  currencyField?: ReactNode;
 }) {
   const incoming = isIncoming(payment.type);
   return (
@@ -47,6 +50,15 @@ export function PaymentFields({
       <Field label="Date" required error={errors.date}>
         <Input type="date" value={payment.date} aria-invalid={Boolean(errors.date)} onChange={(event) => onChange({ date: event.target.value })} />
       </Field>
+      {currencyField}
+      <Field label="Reference / transaction ID" required={payment.method !== "Cash"} error={errors.reference}>
+        <Input
+          value={payment.reference}
+          placeholder={payment.method === "Cheque" ? "Cheque number" : "e.g. IBFT 88231"}
+          aria-invalid={Boolean(errors.reference)}
+          onChange={(event) => onChange({ reference: event.target.value })}
+        />
+      </Field>
       <Field label="Payment method" required error={errors.method}>
         <NativeSelect className={selectClass} value={payment.method} onChange={(event) => onChange({ method: event.target.value })}>
           {RECEIPT_METHODS.map((method) => <option key={method}>{method}</option>)}
@@ -59,14 +71,6 @@ export function PaymentFields({
           </NativeSelect>
         </Field>
       ) : null}
-      <Field label="Reference / transaction ID" required={payment.method !== "Cash"} error={errors.reference}>
-        <Input
-          value={payment.reference}
-          placeholder={payment.method === "Cheque" ? "Cheque number" : "e.g. IBFT 88231"}
-          aria-invalid={Boolean(errors.reference)}
-          onChange={(event) => onChange({ reference: event.target.value })}
-        />
-      </Field>
     </>
   );
 }

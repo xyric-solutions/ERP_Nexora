@@ -230,6 +230,11 @@ export const stockTransferCreate: ActionDefinition = {
     set: {
       company_id: "The company in use.",
       expected_version: "Only for changes to an existing transfer.",
+      from_location_id: "Optional. Set in the Stock Transfer form when needed.",
+      from_project_id: "Optional. Set in the Stock Transfer form when needed.",
+      to_location_id: "Optional. Set in the Stock Transfer form when needed.",
+      to_project_id: "Optional. Set in the Stock Transfer form when needed.",
+      "lines.details": "Optional line details are entered in the Stock Transfer form.",
     },
   },
   problem(values) {

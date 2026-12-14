@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deleteFinancialDraftRequestSchema, financialDraftDeletionResultSchema } from "../finance/draft-deletion.js";
 
 import {
   approveBankRevaluationRequestSchema,
@@ -176,6 +177,10 @@ export function bankRevaluationPaths() {
       },
     },
     "/banking/revaluations/{revaluationId}": {
+      delete: {
+        ...mutation("deleteBankRevaluation", deleteFinancialDraftRequestSchema, "Draft deleted"),
+        responses: response("Draft deleted; financial evidence retained", financialDraftDeletionResultSchema),
+      },
       get: {
         operationId: "getBankRevaluation",
         security: [{ cookieAuth: [] }],

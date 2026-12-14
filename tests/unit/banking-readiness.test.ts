@@ -14,7 +14,7 @@ describe("Banking production readiness", () => {
     expect(query.mock.calls[0]?.[0]).toContain("bank_reconciliation_manual_selection");
     expect(query.mock.calls[0]?.[0]).toContain("bank_reconciliation_manual_selection_event");
     expect(query.mock.calls[0]?.[0]).toContain("bank_revaluation_reversal_schedule");
-    expect(query.mock.calls[0]?.[0]).toContain("module_name='finance' and version>=30");
+    expect(query.mock.calls[0]?.[0]).toContain("module_name='finance' and version>=48");
     expect(query.mock.calls[0]?.[0]).toContain("module_name='platform' and version>=11");
     expect(query.mock.calls[0]?.[0]).toContain("module_name='security' and version>=19");
   });

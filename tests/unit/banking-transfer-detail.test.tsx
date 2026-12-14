@@ -8,25 +8,28 @@ const harness = vi.hoisted(() => ({
   api: {
     getBankTransfer: vi.fn(),
     decideBankTransfer: vi.fn(),
+    postBankTransfer: vi.fn(),
   },
+  permissions: ["banking.transfer.read", "banking.transfer.approve", "platform.approval.override"],
 }));
 
-vi.mock("@/lib/session/session-provider", () => ({
-  useSession: () => ({
-    api: harness.api,
-    csrfToken: () => "csrf-token",
-    loading: false,
-    session: {
-      tenant_id: "tenant-1",
-      user: {
-        id: "shoaib-1",
-        email: "shoaib@example.test",
-        roles: ["super_administrator"],
-        permissions: ["banking.transfer.read", "banking.transfer.approve", "platform.approval.override"],
-      },
+vi.mock("@/lib/session/session-provider", () => {
+  const session = {
+    tenant_id: "tenant-1",
+    user: {
+      id: "shoaib-1",
+      email: "shoaib@example.test",
+      roles: ["super_administrator"],
+      permissions: harness.permissions,
     },
-  }),
-}));
+  };
+  return {
+    useSession: () => {
+      session.user.permissions = harness.permissions;
+      return { api: harness.api, csrfToken: () => "csrf-token", loading: false, session };
+    },
+  };
+});
 
 import { BankingTransferDetail } from "../../app/features/banking/views/banking-transfer-detail.js";
 
@@ -43,6 +46,7 @@ async function settle() {
 
 describe("BankingTransferDetail", () => {
   beforeEach(() => {
+    harness.permissions = ["banking.transfer.read", "banking.transfer.approve", "platform.approval.override"];
     harness.api.getBankTransfer.mockResolvedValue({
       id: "bank-transfer-123e4567-e89b-42d3-a456-426614174000",
       company_id: "company-1",
@@ -138,5 +142,106 @@ describe("BankingTransferDetail", () => {
       expect.stringMatching(/^web-bank-transfer-approve-/),
     );
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("requests atomic posting when the approver also has posting authority", async () => {
+    harness.permissions.push("banking.transfer.post");
+    harness.api.decideBankTransfer.mockResolvedValue({ state: "posted", version: 4 });
+    const onBack = vi.fn();
+    await act(async () =>
+      root.render(<BankingTransferDetail transferId="transfer-1" onBack={onBack} onEdit={vi.fn()} />),
+    );
+    await settle();
+    const approve = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Approve & Post",
+    );
+    expect(approve).toBeDefined();
+    await act(async () => approve?.click());
+    await settle();
+    expect(harness.api.decideBankTransfer).toHaveBeenCalledWith(
+      expect.any(String),
+      { action: "approve", expected_version: 2, post_on_approval: true },
+      "csrf-token",
+      expect.stringMatching(/^web-bank-transfer-approve-/),
+    );
+    expect(harness.api.postBankTransfer).not.toHaveBeenCalled();
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("keeps delegated maker approval separate when posting separation still applies", async () => {
+    harness.permissions.push("banking.transfer.post");
+    const detail = await harness.api.getBankTransfer();
+    harness.api.getBankTransfer.mockResolvedValue({
+      ...detail,
+      super_admin_override_allowed: false,
+      delegated_self_approval_allowed: true,
+    });
+    await act(async () =>
+      root.render(<BankingTransferDetail transferId="transfer-1" onBack={vi.fn()} onEdit={vi.fn()} />),
+    );
+    await settle();
+    expect(container.textContent).not.toContain("Approve & Post");
+    const approve = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Approve & Close",
+    );
+    expect(approve).toBeDefined();
+    await act(async () => approve?.click());
+    await settle();
+    expect(harness.api.decideBankTransfer.mock.calls[0]?.[1]).toEqual({ action: "approve", expected_version: 2 });
+  });
+
+  it("keeps an unsuccessful combined decision open and retries with the same key", async () => {
+    harness.permissions.push("banking.transfer.post");
+    harness.api.decideBankTransfer.mockRejectedValue(new Error("Insufficient bank funds"));
+    const onBack = vi.fn();
+    await act(async () =>
+      root.render(<BankingTransferDetail transferId="transfer-1" onBack={onBack} onEdit={vi.fn()} />),
+    );
+    await settle();
+    const approve = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Approve & Post",
+    );
+    await act(async () => approve?.click());
+    await settle();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Waiting for approval");
+    expect(container.textContent).toContain("The Transfer action failed safely.");
+    await act(async () => approve?.click());
+    await settle();
+    expect(harness.api.decideBankTransfer.mock.calls[0]?.[3]).toBe(harness.api.decideBankTransfer.mock.calls[1]?.[3]);
+  });
+
+  it("explains why approved transfers have no balance impact and posts only on request", async () => {
+    const detail = await harness.api.getBankTransfer();
+    harness.permissions.push("banking.transfer.post");
+    harness.api.getBankTransfer.mockResolvedValue({ ...detail, state: "approved", version: 3 });
+    harness.api.postBankTransfer.mockImplementation(async () => {
+      harness.api.getBankTransfer.mockResolvedValue({
+        ...detail,
+        state: "posted",
+        version: 4,
+        journal_entry_number: "JE-001",
+      });
+      return { id: detail.id, state: "posted", version: 4 };
+    });
+    await act(async () =>
+      root.render(<BankingTransferDetail transferId={detail.id} onBack={vi.fn()} onEdit={vi.fn()} />),
+    );
+    await settle();
+    expect(container.textContent).toContain("Bank balances have not been updated");
+    expect(harness.api.postBankTransfer).not.toHaveBeenCalled();
+    const post = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Post Transfer and Update Balances",
+    );
+    await act(async () => post?.click());
+    await settle();
+    expect(harness.api.postBankTransfer).toHaveBeenCalledWith(
+      detail.id,
+      { expected_version: 3 },
+      "csrf-token",
+      expect.stringMatching(/^web-bank-transfer-post-/),
+    );
+    expect(container.textContent).not.toContain("Bank balances have not been updated");
+    expect(container.textContent).toContain("JE-001");
   });
 });

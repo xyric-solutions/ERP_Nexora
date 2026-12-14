@@ -418,7 +418,17 @@ describe("BankingTransferEntry", () => {
     expect(container.querySelectorAll('[aria-label="Details"]')).toHaveLength(1);
     expect(container.querySelector('[aria-label="Details"]')?.tagName).toBe("TEXTAREA");
     expect(container.querySelector('[aria-label="Bank charge"]')).toBeNull();
-    expect(container.querySelector("thead")?.textContent).not.toContain("Bank charge");
+    expect([...container.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
+      "Date *",
+      "From Bank *",
+      "Ref. No.",
+      "Mode",
+      "To Bank *",
+      "Details",
+      "Amount *",
+      "Bank charges",
+      "Actions",
+    ]);
     change("From Bank", "bank-a");
     expect(container.textContent).toContain("Control: 1010 · Bank USD");
     change("To Bank", "bank-b");
@@ -429,6 +439,11 @@ describe("BankingTransferEntry", () => {
     );
     await act(async () => addCharge?.click());
     change("Bank charge", "2.50");
+    const amountCell = container.querySelector('[aria-label="Amount"]')?.closest("td");
+    const chargeCell = container.querySelector('[aria-label="Bank charge"]')?.closest("td");
+    expect(chargeCell).not.toBe(amountCell);
+    expect(chargeCell?.cellIndex).toBe(7);
+    expect(container.querySelector("tfoot tr")?.children).toHaveLength(3);
     const save = [...container.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Save Draft",
     );
@@ -451,6 +466,29 @@ describe("BankingTransferEntry", () => {
       expect.stringMatching(/^web-bank-transfer-create-/),
     );
     expect(onOpen).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
+  });
+
+  it("clears a removed optional bank charge without changing the transfer amount", async () => {
+    await act(async () => root.render(<BankingTransferEntry onBack={vi.fn()} onOpen={vi.fn()} />));
+    await settleWorkflow();
+    change("From Bank", "bank-a");
+    change("To Bank", "bank-b");
+    change("Amount", "250.00");
+    const button = (label: string) =>
+      [...container.querySelectorAll("button")].find((item) => item.textContent?.trim() === label)!;
+    await act(async () => button("+ Add bank charge").click());
+    change("Bank charge", "2.50");
+    await act(async () => button("Remove charge").click());
+    expect(container.querySelector('[aria-label="Bank charge"]')).toBeNull();
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Amount"]')?.value).toBe("250.00");
+    await act(async () => button("Save Draft").click());
+    expect(harness.api.createBankTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [expect.objectContaining({ source_amount: "250.00", bank_charge_amount: "0" })],
+      }),
+      "csrf-token",
+      expect.any(String),
+    );
   });
 
   it("shows grouped source totals and defers cross-currency calculation to the server", async () => {
@@ -505,7 +543,11 @@ describe("BankingTransferEntry", () => {
     expect(onOpen).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
   });
 
-  it("keeps Super Admin approval explicit, then approves and closes after authoritative revalidation", async () => {
+  it.each([
+    [false, false],
+    [true, false],
+    [true, true],
+  ])("keeps approval explicit, respects posting authority (%s), and retains failures (%s)", async (canPost, fails) => {
     harness.session.user.roles = ["super_administrator"];
     harness.session.user.permissions = [
       "banking.transfer.read",
@@ -514,6 +556,7 @@ describe("BankingTransferEntry", () => {
       "banking.transfer.submit",
       "banking.transfer.approve",
       "platform.approval.override",
+      ...(canPost ? ["banking.transfer.post"] : []),
     ];
     harness.api.listBankWorkflowOptions.mockImplementation(async (_transaction: string, query: string) => {
       const kind = new URLSearchParams(query).get("kind");
@@ -538,11 +581,12 @@ describe("BankingTransferEntry", () => {
     harness.api.decideBankTransfer.mockResolvedValue({
       id: "bank-transfer-123e4567-e89b-42d3-a456-426614174000",
       reference: "TRF-1",
-      state: "approved",
+      state: canPost ? "posted" : "approved",
       version: 3,
       audit_event_id: "audit-3",
       replayed: false,
     });
+    if (fails) harness.api.decideBankTransfer.mockRejectedValue(new Error("Insufficient bank funds"));
     const onBack = vi.fn();
     const onOpen = vi.fn();
     await act(async () => root.render(<BankingTransferEntry onBack={onBack} onOpen={onOpen} />));
@@ -558,7 +602,7 @@ describe("BankingTransferEntry", () => {
     expect((container.querySelector('[aria-label="Approver"]') as HTMLSelectElement).value).toBe("maker-1");
 
     const approve = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Approve & Close",
+      (button) => button.textContent?.trim() === (canPost ? "Approve & Post" : "Approve & Close"),
     );
     expect(approve).toBeDefined();
     await act(async () => approve?.click());
@@ -567,11 +611,21 @@ describe("BankingTransferEntry", () => {
     expect(harness.api.getBankTransfer).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
     expect(harness.api.decideBankTransfer).toHaveBeenCalledWith(
       "bank-transfer-123e4567-e89b-42d3-a456-426614174000",
-      { action: "approve", expected_version: 2 },
+      { action: "approve", expected_version: 2, ...(canPost ? { post_on_approval: true } : {}) },
       "csrf-token",
       expect.stringMatching(/^web-bank-transfer-approve-/),
     );
-    expect(onBack).toHaveBeenCalledOnce();
     expect(onOpen).not.toHaveBeenCalled();
+    if (fails) {
+      expect(onBack).not.toHaveBeenCalled();
+      expect(container.textContent).toContain("Review required");
+      const open = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "Open submitted transfer",
+      );
+      expect(open).toBeDefined();
+      expect(container.textContent).not.toContain("Approve & Post");
+      await act(async () => open?.click());
+      expect(onOpen).toHaveBeenCalledWith("bank-transfer-123e4567-e89b-42d3-a456-426614174000");
+    } else expect(onBack).toHaveBeenCalledOnce();
   });
 });

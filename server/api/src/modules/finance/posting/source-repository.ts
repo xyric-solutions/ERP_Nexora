@@ -1,13 +1,10 @@
 import { randomUUID } from "node:crypto";
-import {applyBudgetPosting,type BudgetPosting} from "../../budget/accounting-bridge.js";
-import {lockBudget} from "../../budget/transaction.js";
+import { applyBudgetPosting, type BudgetPosting } from "../../budget/accounting-bridge.js";
+import { lockBudget } from "../../budget/transaction.js";
 
 import type { QueryResult, QueryResultRow } from "pg";
 
-import {
-  resolveCompanyCurrencyAuthority,
-  type CompanyCurrencyAuthority,
-} from "../currencies/company-authority.js";
+import { resolveCompanyCurrencyAuthority, type CompanyCurrencyAuthority } from "../currencies/company-authority.js";
 import type { FinanceJsonValue, FinanceTransactionClient } from "./types.js";
 
 type FinancePostingClient = FinanceTransactionClient;
@@ -86,6 +83,12 @@ export interface PersistedFinanceLine {
 }
 
 export interface FinancePostingRepository {
+  checkBankFunds(
+    client: FinancePostingClient,
+    tenantId: string,
+    companyId: string,
+    lines: readonly PersistedFinanceLine[],
+  ): Promise<boolean>;
   validatePostingReferences(
     client: FinancePostingClient,
     tenantId: string,
@@ -93,8 +96,8 @@ export interface FinancePostingRepository {
     sourceType: string,
     lines: readonly { accountId: string; dimensions: Readonly<Record<string, string>> }[],
   ): Promise<void>;
-  lockBudget?(client:FinancePostingClient,tenant:string,company:string):Promise<void>;
-  applyBudget?(client:FinancePostingClient,input:BudgetPosting):Promise<void>;
+  lockBudget?(client: FinancePostingClient, tenant: string, company: string): Promise<void>;
+  applyBudget?(client: FinancePostingClient, input: BudgetPosting): Promise<void>;
   assertTenantContext(client: FinancePostingClient, tenantId: string): Promise<boolean>;
   lockSource(client: FinancePostingClient, tenantId: string, sourceType: string, sourceId: string): Promise<void>;
   findEventByKey(
@@ -259,6 +262,42 @@ export async function lockFinanceRateAuthority(
 }
 
 export class SourceFinancePostingRepository implements FinancePostingRepository {
+  async checkBankFunds(
+    client: FinancePostingClient,
+    tenantId: string,
+    companyId: string,
+    lines: readonly PersistedFinanceLine[],
+  ): Promise<boolean> {
+    const accountIds = [...new Set(lines.map((line) => line.accountId))];
+    // Every finance posting locks affected bank accounts in the same order before
+    // reading their ledger positions, so concurrent withdrawals cannot overspend.
+    await client.query(
+      `select id from bank_account where tenant_id=$1 and company_id=$2 and account_id=any($3::text[]) order by id for update`,
+      [tenantId, companyId, accountIds],
+    );
+    const result = await client.query<{ insufficient: boolean }>(
+      `with movement as (
+         select x."accountId" as account_id,x.currency,sum(x.debit::numeric-x.credit::numeric) as amount
+           from jsonb_to_recordset($3::jsonb) as x("accountId" text,currency text,debit text,credit text)
+          group by x."accountId",x.currency
+       ), bank_positions as (
+         select distinct bank.account_id,bank.currency,movement.amount
+           from bank_account bank join movement on movement.account_id=bank.account_id and movement.currency=bank.currency
+          where bank.tenant_id=$1 and bank.company_id=$2 and movement.amount < 0
+       )
+       select exists (
+         select 1 from bank_positions bank
+          where bank.amount + coalesce((
+            select sum(line.debit-line.credit) from journal_line line
+              join journal_entry journal on journal.tenant_id=line.tenant_id and journal.id=line.journal_id
+             where journal.tenant_id=$1 and journal.company_id=$2 and journal.status in ('posted','reversed')
+               and line.account_id=bank.account_id and line.currency=bank.currency
+          ),0) < 0
+       ) as insufficient`,
+      [tenantId, companyId, JSON.stringify(lines)],
+    );
+    return result.rows[0]?.insufficient === false;
+  }
   async validatePostingReferences(
     client: FinancePostingClient,
     tenantId: string,
@@ -273,8 +312,12 @@ export class SourceFinancePostingRepository implements FinancePostingRepository 
       JSON.stringify(lines.map(({ accountId, dimensions }) => ({ accountId, dimensions }))),
     ]);
   }
-  async lockBudget(client:FinancePostingClient,tenant:string,company:string){await lockBudget(client,tenant,company);}
-  async applyBudget(client:FinancePostingClient,input:BudgetPosting){await applyBudgetPosting(client,input);}
+  async lockBudget(client: FinancePostingClient, tenant: string, company: string) {
+    await lockBudget(client, tenant, company);
+  }
+  async applyBudget(client: FinancePostingClient, input: BudgetPosting) {
+    await applyBudgetPosting(client, input);
+  }
   async assertTenantContext(client: FinancePostingClient, tenantId: string): Promise<boolean> {
     const result = await client.query<{ tenant_id: string }>(
       "select current_setting('nexora.tenant_id',true) as tenant_id",

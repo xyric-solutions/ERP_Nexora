@@ -80,6 +80,23 @@ export async function changeSalesState(
       fail("This commercial document cannot be revised in its current state.", "SALES_STATE_CONFLICT");
     state = "draft";
   } else {
+    if (input.action === "delete") {
+      if (state !== "draft") fail("Only a draft commercial document can be deleted.", "SALES_STATE_CONFLICT");
+      if (
+        (
+          await client.query(
+            `select 1 from sales_document where tenant_id=$1 and company_id=$2
+          and (source_id=$3 or template_id=$3) and state<>'cancelled'
+          union all select 1 from inventory_stock_operation where tenant_id=$1 and company_id=$2
+          and sales_document_id=$3 and state not in('cancelled','reversed')
+          union all select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2
+          and sales_document_id=$3 and deleted_at is null limit 1`,
+            [context.tenantId, input.company_id, source.id],
+          )
+        ).rowCount
+      )
+        fail("Resolve the linked documents before deleting this draft.", "SALES_DOCUMENT_LINKED");
+    }
     if (state === "cancelled") fail("This commercial record is already cancelled.", "SALES_STATE_CONFLICT");
     state = "cancelled";
   }

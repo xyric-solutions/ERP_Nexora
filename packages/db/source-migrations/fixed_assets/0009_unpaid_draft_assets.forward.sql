@@ -38,4 +38,4 @@ DECLARE acquisition_total numeric;depreciation_total numeric;impairment_total nu
  RAISE EXCEPTION 'Asset amounts exceed functional currency precision' USING ERRCODE='23514';END IF;
  RETURN NULL;
 END $$;
-INSERT INTO nexora_schema_migration(module_name,version,name) VALUES('fixed_assets',8,'unpaid_draft_assets');
+INSERT INTO nexora_schema_migration(module_name,version,name) VALUES('fixed_assets',9,'unpaid_draft_assets');

@@ -4,6 +4,17 @@ export const loginIdentifierSchema = z.string().trim().min(3).max(254);
 export const tenantIdentifierSchema = z.string().trim().min(1).max(128);
 export const emailAddressSchema = z.email().trim().max(320);
 
+export const forgotPasswordRequestSchema = z.object({ email: emailAddressSchema }).strict();
+export const forgotPasswordResponseSchema = z.object({ status: z.literal("accepted"), message: z.string() });
+export const resetPasswordRequestSchema = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), new_password: z.string().min(8).max(128) })
+  .strict();
+export const resetPasswordResponseSchema = z.object({ status: z.literal("password_reset") });
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+export type ForgotPasswordResponse = z.infer<typeof forgotPasswordResponseSchema>;
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+export type ResetPasswordResponse = z.infer<typeof resetPasswordResponseSchema>;
+
 export const bootstrapAdministratorRequestSchema = z.object({
   loginIdentifier: loginIdentifierSchema,
   displayName: z.string().trim().min(1).max(200),

@@ -171,9 +171,7 @@ export function PersistentSalesForm({
     if (lock.current) return;
     setError("");
     if (draft.approver_id && draft.approver_id === (existing?.record.maker_id ?? session?.user.id)) {
-      setError(
-        "You cannot select the creator as an independent reviewer. Choose Creator approval (no reviewer) in the Approver field, or select another eligible reviewer.",
-      );
+      setError("Choose your name for Creator approval in the Approver field, or select another eligible reviewer.");
       return;
     }
     if (lines.some((line) => !line.charge && !line.input.product_id)) {
@@ -249,6 +247,28 @@ export function PersistentSalesForm({
                 onChange={(event) => update({ document_date: event.target.value })}
               />
             </Field>
+            <PersistentSalesLookup
+              company={company}
+              kind="currency"
+              label="Currency"
+              value={draft.currency}
+              selectedLabel={draft.currency}
+              required
+              disabled={sourceLocked}
+              onChange={(choice) => {
+                update({ currency: choice?.id ?? "" });
+                setPrecision(choice?.decimal_places ?? undefined);
+                setLines((current) => current.map((line) => ({ ...line, input: { ...line.input, unit_price: "" } })));
+              }}
+            />
+            <Field label="Reference">
+              <Input
+                aria-label="Reference"
+                value={draft.reference}
+                maxLength={160}
+                onChange={(event) => update({ reference: event.target.value })}
+              />
+            </Field>
             {kind !== "recurring" ? (
               <PersistentSalesLookup
                 company={company}
@@ -277,20 +297,6 @@ export function PersistentSalesForm({
             ) : (
               <ReadField label="Billing customers">Select the actual customers below.</ReadField>
             )}
-            <PersistentSalesLookup
-              company={company}
-              kind="currency"
-              label="Currency"
-              value={draft.currency}
-              selectedLabel={draft.currency}
-              required
-              disabled={sourceLocked}
-              onChange={(choice) => {
-                update({ currency: choice?.id ?? "" });
-                setPrecision(choice?.decimal_places ?? undefined);
-                setLines((current) => current.map((line) => ({ ...line, input: { ...line.input, unit_price: "" } })));
-              }}
-            />
             <PersistentSalesLookup
               company={company}
               kind="project"
@@ -327,14 +333,6 @@ export function PersistentSalesForm({
                 update({ warehouse_id: choice?.id ?? null });
               }}
             />
-            <Field label="Reference">
-              <Input
-                aria-label="Reference"
-                value={draft.reference}
-                maxLength={160}
-                onChange={(event) => update({ reference: event.target.value })}
-              />
-            </Field>
             {kind === "quotation" ? (
               <Field label="Valid until">
                 <Input
@@ -575,7 +573,7 @@ export function PersistentSalesForm({
             </div>
           ) : (
             <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
-              <Field label="Untaxed treatment reason">
+              <Field label="Untaxed treatment reason (optional)">
                 <Textarea
                   aria-label="Untaxed treatment reason"
                   value={draft.no_tax_reason}

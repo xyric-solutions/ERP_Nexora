@@ -2,10 +2,13 @@ import { Readable } from "node:stream";
 
 import busboy from "busboy";
 import { Router, type Request } from "express";
+import { deleteFinancialDraftRequestSchema } from "@nexora/contracts";
 import { z } from "zod";
 
 import {
   bankStatementFileFormatSchema,
+  deleteBankReconciliationRequestSchema,
+  deleteBankStatementImportRequestSchema,
   bankStatementImportDirectoryQuerySchema,
   bankStatementImportOptionsQuerySchema,
   bankStatementMappingProfileDirectoryQuerySchema,
@@ -233,6 +236,23 @@ export function createBankStatementReconciliationRouter(
     res.type(template.contentType).send(template.body);
   });
 
+  router.delete("/statement_imports/:id", async (req, res) => {
+    const context = await mutationContext(req);
+    const input = deleteBankStatementImportRequestSchema.parse(req.body);
+    verifyVersionPrecondition(req, input.expected_version, "statement import");
+    const result = await handle(async () =>
+      statements.delete(
+        context,
+        identifier.parse(req.params.id),
+        input,
+        idempotencyKey(req),
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", etag(result.version));
+    res.json(result);
+  });
+
   router.get("/statement_imports", async (req, res) => {
     const query = bankStatementImportDirectoryQuerySchema.parse({
       ...req.query,
@@ -396,6 +416,23 @@ export function createBankStatementReconciliationRouter(
     res.json(result);
   });
 
+  router.delete("/reconciliations/:id", async (req, res) => {
+    const context = await mutationContext(req);
+    const input = deleteBankReconciliationRequestSchema.parse(req.body);
+    verifyVersionPrecondition(req, input.expected_version, "reconciliation");
+    const result = await handle(async () =>
+      reconciliations.delete(
+        context,
+        identifier.parse(req.params.id),
+        input,
+        idempotencyKey(req),
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", etag(result.version));
+    res.json(result);
+  });
+
   router.post("/reconciliations", async (req, res) => {
     const context = await mutationContext(req);
     const input = createBankReconciliationRequestSchema.parse(req.body);
@@ -534,6 +571,24 @@ export function createBankStatementReconciliationRouter(
       ),
     );
     res.setHeader("etag", etag(result.version));
+    res.json(result);
+  });
+
+  router.delete("/reconciliations/:id/adjustments/:adjustmentId", async (req, res) => {
+    const context = await mutationContext(req);
+    const input = deleteFinancialDraftRequestSchema.parse(req.body);
+    verifyVersionPrecondition(req, input.expected_version, "adjustment");
+    const result = await handle(() =>
+      adjustments.delete(
+        context,
+        identifier.parse(req.params.id),
+        identifier.parse(req.params.adjustmentId),
+        input,
+        idempotencyKey(req),
+        currentRequestContext().correlationId,
+      ),
+    );
+    res.setHeader("etag", etag(result.adjustment.version));
     res.json(result);
   });
 

@@ -8,6 +8,7 @@ import {
   type HrLocalizationRecord,
 } from "../../packages/contracts/src/hr/index.js";
 import { SourceHrRepository } from "../../server/api/src/modules/hr/source-repository.js";
+import { grantPayrollDraftAuthority } from "./hr-draft-authority-fixture.js";
 import { createPayrollRunFixture, runActor, runPermissions } from "./hr-payroll-run-fixture.js";
 import { createStatutoryFixture } from "./hr-payroll-statutory-fixture.js";
 import { ensureSourceAuthorizationFixture, sourceTestTenantId as tenant } from "./source-security-fixture.js";
@@ -368,5 +369,64 @@ const url = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL;
     expect(w.options.jurisdictions.every((j) => j.country_code === "PK")).toBe(true);
     const empty = await repo.getPayrollLocalization(runActor(), { ...query(f, "legal_profile"), country_code: "ZZ" });
     expect(empty.options.jurisdictions).toEqual([]);
+  });
+  it("retains maker-deleted statutory draft evidence and authorizes retries", async () => {
+    const f = await fixture();
+    await grantPayrollDraftAuthority(pool, f.companyId, ["hr.payroll.setup.read"]);
+    const created = await create(f, {
+      kind: "payroll_configuration",
+      effective_from: f.month,
+      effective_to: null,
+      currency_code: "PKR",
+      payroll_frequency: "monthly",
+    });
+    const r = await row(f, "payroll_configuration", created.id),
+      input = {
+        company_id: f.companyId,
+        action: "cancel" as const,
+        expected_version: r.version,
+        source_hash: r.source_hash,
+        confirm_override: false,
+        reason: "Delete unused statutory setup draft",
+      },
+      key = randomUUID();
+    const other = await fixture();
+    await grantPayrollDraftAuthority(pool, other.companyId, ["hr.payroll.setup.manage"]);
+    await expect(repo.decidePayrollLocalization(runActor(), r.id, input, key, "draft-delete")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      repo.decidePayrollLocalization(runActor("r06.checker"), r.id, input, key, "draft-delete"),
+    ).rejects.toMatchObject({ status: 403 });
+    await grantPayrollDraftAuthority(pool, f.companyId, ["hr.payroll.setup.manage"]);
+    await expect(
+      repo.decidePayrollLocalization(
+        runActor(),
+        r.id,
+        { ...input, expected_version: r.version + 1 },
+        key,
+        "draft-delete",
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await repo.decidePayrollLocalization(runActor(), r.id, input, key, "draft-delete")).status).toBe(
+      "cancelled",
+    );
+    expect((await repo.decidePayrollLocalization(runActor(), r.id, input, key, "draft-delete")).replayed).toBe(true);
+    await pool.query(
+      "delete from security_role_scope_grant where tenant_id=$1 and permission_key='hr.payroll.setup.manage' and scope_kind='company' and scope_value=$2",
+      [tenant, f.companyId],
+    );
+    await expect(repo.decidePayrollLocalization(runActor(), r.id, input, key, "draft-delete")).rejects.toMatchObject({
+      status: 403,
+    });
+    expect((await repo.getPayrollLocalization(runActor(), query(f, "payroll_configuration"))).items).toHaveLength(0);
+    expect(
+      (await repo.getPayrollLocalization(runActor(), { ...query(f, "payroll_configuration"), state: "cancelled" }))
+        .items[0]?.id,
+    ).toBe(r.id);
+    expect(
+      (await pool.query("select 1 from company_payroll_configuration where tenant_id=$1 and id=$2", [tenant, r.id]))
+        .rowCount,
+    ).toBe(0);
   });
 });

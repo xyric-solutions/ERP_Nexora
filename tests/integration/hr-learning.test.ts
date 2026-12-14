@@ -364,4 +364,25 @@ const url = process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL;
     expect((await f.row(p.id)).version).toBe(3);
     expect((await f.row(c.id)).version).toBe(2);
   });
+  it("removes unused programme drafts while retaining versioned evidence and published protection", async () => {
+    const f = await fixture(),
+      draft = await f.act({
+        action: "create",
+        expected_version: 0,
+        terms: { ...f.programmeTerms, code: "DELETE-" + randomUUID().slice(0, 8) },
+        reason: "Create unused programme draft for deletion",
+      });
+    await f.transition(draft.id, "cancel");
+    expect((await f.row(draft.id)).state).toBe("cancelled");
+    expect((await f.read()).items.some((r) => r.id === draft.id)).toBe(false);
+    expect(
+      (
+        await pool.query("select action from hr_learning_event where tenant_id=$1 and record_id=$2 order by version", [
+          tenant,
+          draft.id,
+        ])
+      ).rows.map((r) => r.action),
+    ).toContain("cancel");
+    await expect(f.transition(f.programme.id, "cancel")).rejects.toMatchObject({ status: 409 });
+  });
 });

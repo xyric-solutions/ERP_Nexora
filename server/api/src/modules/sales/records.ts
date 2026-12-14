@@ -22,7 +22,7 @@ export const salesSourceProjection = `jsonb_build_object(
  'project_id',d.project_id,'location_id',d.location_id,'warehouse_id',d.warehouse_id,'approver_id',d.approver_id,
  'reference',d.details->>'reference','notes',d.details->>'notes','no_tax_reason',d.details->>'no_tax_reason',
  'discount_amount',d.details->>'discount_amount','payment_term',d.details->'payment_term','valid_until',d.details->'valid_until',
- 'recurrence',d.details->'recurrence','readiness',d.details->'readiness',
+ 'recurrence',d.details->'recurrence','readiness',sales_configuration_readiness(d.details),
  'net_amount',d.net_amount::text,'tax_amount',d.tax_amount::text,'total_amount',d.total_amount::text,
  'exchange_rate_id',d.exchange_rate_id,'exchange_rate',d.exchange_rate::text,'exchange_rate_date',d.exchange_rate_date::text,
  'created_at',d.created_at::text,'updated_at',d.updated_at::text,'lines',${lines})`;
@@ -103,7 +103,7 @@ export const salesDocumentSelect = `select ${salesSourceProjection}||jsonb_build
     left join sales_document source on(source.tenant_id,source.company_id,source.id)=(d.tenant_id,d.company_id,d.source_id)
     join security_user_account maker on(maker.tenant_id,maker.id)=(d.tenant_id,d.maker_id)
     left join security_user_account approver on(approver.tenant_id,approver.id)=(d.tenant_id,d.approver_id)
-    left join finance_subledger_operation financial on(financial.tenant_id,financial.company_id,financial.sales_document_id)=(d.tenant_id,d.company_id,d.id)
+    left join finance_subledger_operation financial on(financial.tenant_id,financial.company_id,financial.sales_document_id)=(d.tenant_id,d.company_id,d.id) and financial.deleted_at is null
     left join finance_subledger_item item on(item.tenant_id,item.company_id,item.sales_document_id)=(d.tenant_id,d.company_id,d.id)
     left join lateral(select sum(e.foreign_delta)::text outstanding from finance_subledger_item_event e where(e.tenant_id,e.company_id,e.item_id)=(item.tenant_id,item.company_id,item.id))balance on true
     left join lateral(select o.id,o.state from inventory_stock_operation o where(o.tenant_id,o.company_id,o.sales_document_id)=(d.tenant_id,d.company_id,d.id) and o.state<>'cancelled' order by o.created_at desc,o.id limit 1)stock on true

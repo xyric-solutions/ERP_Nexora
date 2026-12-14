@@ -16,20 +16,13 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { LabeledField } from "@/shared/ui/labeled-field";
 import { useActionFeedback } from "@/shared/ui/action-feedback";
 import { ProductLookup } from "./product-lookup";
-import {
-  emptyProduct,
-  productError,
-  productSelectClass,
-  productTabs,
-  fieldTab,
-  type ProductTab,
-} from "../model/products";
+import { emptyProduct, productError, productTabs, fieldTab, type ProductTab } from "../model/products";
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-4 border-t border-border pt-5 first:border-t-0 first:pt-0">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+      <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
     </section>
   );
 }
@@ -231,6 +224,7 @@ export function ProductForm({
     );
   return (
     <WorkForm
+      fieldLayout="stacked"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -260,24 +254,26 @@ export function ProductForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <div className="min-w-0 space-y-5">
+      <div className="grid min-w-0 gap-5">
         <fieldset disabled={saving || !canSave} className="m-0 min-w-0 border-0 p-0">
-          <section className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,15rem)]">
-            {field(
-              "name",
-              "Product name *",
-              <Input
-                maxLength={200}
-                value={input.name}
-                placeholder="e.g. 5 Way Valve"
-                onChange={(e) => change("name", e.target.value)}
-                aria-invalid={!!issues.name}
-              />,
-            )}
+          <section className="grid min-w-0 items-start gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              {field(
+                "name",
+                "Product name *",
+                <Input
+                  maxLength={200}
+                  value={input.name}
+                  placeholder="e.g. 5 Way Valve"
+                  onChange={(e) => change("name", e.target.value)}
+                  aria-invalid={!!issues.name}
+                />,
+              )}
+            </div>
             <LabeledField label="Product code">
               <Input readOnly value={record?.code ?? "Assigned on save"} className="bg-muted" />
             </LabeledField>
-            <div className="flex flex-wrap gap-x-6 gap-y-3 sm:col-span-2">
+            <div className="flex flex-wrap gap-x-6 gap-y-3 sm:col-span-2 xl:col-span-3">
               {(
                 [
                   ["sales_enabled", "Sales"],
@@ -320,7 +316,6 @@ export function ProductForm({
                   "type",
                   "Product type",
                   <NativeSelect
-                    className={productSelectClass}
                     value={input.type}
                     onChange={(e) => {
                       const type = e.target.value === "service" ? "service" : "goods";
@@ -362,7 +357,6 @@ export function ProductForm({
                   "unit",
                   "Unit",
                   <NativeSelect
-                    className={productSelectClass}
                     value={input.unit}
                     onChange={(e) => {
                       const unit = options.units.find((u) => u === e.target.value);
@@ -411,7 +405,6 @@ export function ProductForm({
                   "invoice_policy",
                   "Invoicing policy",
                   <NativeSelect
-                    className={productSelectClass}
                     value={input.invoice_policy}
                     onChange={(e) => change("invoice_policy", e.target.value === "delivered" ? "delivered" : "ordered")}
                   >
@@ -423,7 +416,6 @@ export function ProductForm({
                   "status",
                   "Status",
                   <NativeSelect
-                    className={productSelectClass}
                     value={input.status}
                     onChange={(e) => change("status", e.target.value === "inactive" ? "inactive" : "active")}
                   >
@@ -523,11 +515,7 @@ export function ProductForm({
                 {field(
                   "currency",
                   "Currency *",
-                  <NativeSelect
-                    className={productSelectClass}
-                    value={input.currency}
-                    onChange={(e) => change("currency", e.target.value)}
-                  >
+                  <NativeSelect value={input.currency} onChange={(e) => change("currency", e.target.value)}>
                     {!options.currencies.some((c) => c.code === input.currency) ? (
                       <option value={input.currency}>
                         {input.currency ? `${input.currency} · Inactive` : "Select currency"}
@@ -563,7 +551,6 @@ export function ProductForm({
                 <div key={index} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
                   <LabeledField label={`Packaging unit ${index + 1}`}>
                     <NativeSelect
-                      className={productSelectClass}
                       value={rule.unit_id}
                       disabled={saving || !canSave}
                       onChange={(e) =>

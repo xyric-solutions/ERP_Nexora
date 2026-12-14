@@ -81,7 +81,7 @@ export class Performance {
   }
   private required(command: HrPerformanceCommand) {
     if (command.action === "save") return command.terms.kind === "review" ? "review" : "manage";
-    if (["approve_goal", "submit_review"].includes(command.action)) return "review";
+    if (["approve_goal", "submit_review", "cancel_review"].includes(command.action)) return "review";
     if (["publish_review", "approve_outcome", "return_outcome"].includes(command.action)) return "publish";
     return "manage";
   }
@@ -197,12 +197,16 @@ export class Performance {
       if (await can("manage")) result.push("cancel_goal");
     }
     if (r.kind === "review") {
+      if (r.state === "draft" && r.created_by === c.actor.userId && (await can("review"))) result.push("cancel_review");
       if (r.state === "draft" && (await can("review")) && !(await this.self(client, c, r.employee_id)))
         result.push("submit_review");
       if (r.state === "submitted" && (await can("publish", true))) result.push("publish_review", "return_review");
     }
     if (r.kind === "outcome") {
-      if (r.state === "draft" && (await can("manage"))) result.push("submit_outcome");
+      if (r.state === "draft" && (await can("manage"))) {
+        result.push("submit_outcome");
+        if (r.created_by === c.actor.userId) result.push("cancel_outcome");
+      }
       if (r.state === "submitted" && (await can("publish", true))) result.push("approve_outcome", "return_outcome");
       if (r.state === "approved" && (await can("manage"))) result.push("complete_outcome");
     }
@@ -508,8 +512,8 @@ export class Performance {
       await this.permission(client, c, q.company_id);
       const cycles = (
         await client.query(
-          `select *,created_at::text,updated_at::text from hr_performance_record where tenant_id=$1 and company_id=$2 and kind='cycle' order by hr_performance_record.created_at desc,hr_performance_record.id desc limit 101`,
-          [c.tenantId, q.company_id],
+          `select *,created_at::text,updated_at::text from hr_performance_record where tenant_id=$1 and company_id=$2 and kind='cycle' and ($3='all' or ($3='cancelled' and state='cancelled') or ($3='active' and state<>'cancelled')) order by hr_performance_record.created_at desc,hr_performance_record.id desc limit 101`,
+          [c.tenantId, q.company_id, q.state ?? "active"],
         )
       ).rows as Row[];
       const cycle = q.cycle_id ? await this.load(client, c, q.company_id, q.cycle_id) : cycles[0];
@@ -517,8 +521,8 @@ export class Performance {
       const rows = cycle
         ? ((
             await client.query(
-              `select r.*,concat_ws(' · ',e.employee_number,concat_ws(' ',e.first_name,e.middle_name,e.last_name)) as employee_name,r.created_at::text,r.updated_at::text from hr_performance_record r left join employee e on e.tenant_id=r.tenant_id and e.id=r.employee_id where r.tenant_id=$1 and r.company_id=$2 and(r.parent_id=$3 or r.parent_id in(select id from hr_performance_record where tenant_id=$1 and company_id=$2 and parent_id=$3 and kind='review')) order by r.created_at desc,r.id desc limit 2001`,
-              [c.tenantId, q.company_id, cycle.id],
+              `select r.*,concat_ws(' · ',e.employee_number,concat_ws(' ',e.first_name,e.middle_name,e.last_name)) as employee_name,r.created_at::text,r.updated_at::text from hr_performance_record r left join employee e on e.tenant_id=r.tenant_id and e.id=r.employee_id where r.tenant_id=$1 and r.company_id=$2 and ($4='all' or ($4='cancelled' and r.state='cancelled') or ($4='active' and r.state<>'cancelled')) and(r.parent_id=$3 or r.parent_id in(select id from hr_performance_record where tenant_id=$1 and company_id=$2 and parent_id=$3 and kind='review')) order by r.created_at desc,r.id desc limit 2001`,
+              [c.tenantId, q.company_id, cycle.id, q.state ?? "active"],
             )
           ).rows as Row[])
         : [];
@@ -697,7 +701,7 @@ export class Performance {
         if (input.action === "close_cycle") {
           const unfinished = (
             await client.query(
-              `select 1 from hr_performance_record r where r.tenant_id=$1 and r.company_id=$2 and((r.parent_id=$3 and r.kind='goal' and r.state<>'cancelled' and not exists(select 1 from hr_performance_record v where v.tenant_id=r.tenant_id and v.parent_id=r.parent_id and v.employee_id=r.employee_id and v.kind='review' and v.state='published'))or(r.parent_id=$3 and r.kind='review' and(r.state<>'published' or not exists(select 1 from hr_performance_record o where o.tenant_id=r.tenant_id and o.parent_id=r.id and o.kind='outcome' and o.state='closed')))) limit 1`,
+              `select 1 from hr_performance_record r where r.tenant_id=$1 and r.company_id=$2 and((r.parent_id=$3 and r.kind='goal' and r.state<>'cancelled' and not exists(select 1 from hr_performance_record v where v.tenant_id=r.tenant_id and v.parent_id=r.parent_id and v.employee_id=r.employee_id and v.kind='review' and v.state='published'))or(r.parent_id=$3 and r.kind='review' and r.state<>'cancelled' and(r.state<>'published' or not exists(select 1 from hr_performance_record o where o.tenant_id=r.tenant_id and o.parent_id=r.id and o.kind='outcome' and o.state='closed')))) limit 1`,
               [c.tenantId, input.company_id, old!.id],
             )
           ).rowCount;
@@ -709,6 +713,16 @@ export class Performance {
             today = (await client.query("select current_date::text as today")).rows[0].today;
           if (cycle.terms.end_date > today) fail("Reviews can be submitted or published only after the cycle ends.");
         }
+        if (
+          ["cancel_review", "cancel_outcome"].includes(input.action) &&
+          (
+            await client.query(
+              "select 1 from hr_performance_record where tenant_id=$1 and company_id=$2 and parent_id=$3 and state<>'cancelled' union all select 1 from hr_learning_record where tenant_id=$1 and company_id=$2 and (terms->>'outcome_id'=$3 or terms->>'goal_id'=$3) and state not in('cancelled','withdrawn','voided') limit 1",
+              [c.tenantId, input.company_id, old!.id],
+            )
+          ).rowCount
+        )
+          fail("Resolve dependent Performance or Learning records first.");
         const allowed = await this.allowed(client, c, old!);
         if (!allowed.includes(input.action))
           deny("This action is unavailable for your current role, actor or record state.");
@@ -719,6 +733,8 @@ export class Performance {
           approve_goal: "approved",
           revise_goal: "draft",
           cancel_goal: "cancelled",
+          cancel_review: "cancelled",
+          cancel_outcome: "cancelled",
           submit_review: "submitted",
           publish_review: "published",
           return_review: "draft",

@@ -33,7 +33,7 @@ export class AssetLifecycleService {
   async event(client: PoolClient, tenant: string, company: string, id: string, lock = false) {
     const row = (
       await client.query(
-        `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.tenant_id=$1 and e.company_id=$2 and e.id=$3 ${lock ? "for update of e" : ""}`,
+        `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and e.id=$3 ${lock ? "for update of e" : ""}`,
         [tenant, company, id],
       )
     ).rows[0];
@@ -50,12 +50,12 @@ export class AssetLifecycleService {
     type?: AssetEventInput["type"],
   ) {
     const rows = await client.query(
-      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.tenant_id=$1 and e.company_id=$2 and ($3::text is null or e.asset_id=$3) and ($6::text is null or e.type=$6) order by e.event_date desc,e.created_at desc,e.id limit $4 offset $5`,
+      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and ($3::text is null or e.asset_id=$3) and ($6::text is null or e.type=$6) order by e.event_date desc,e.created_at desc,e.id limit $4 offset $5`,
       [tenant, company, asset ?? null, limit, offset, type ?? null],
     );
     return rows.rows.map((row) => assetEventSchema.parse(row));
   }
-  async filteredEvents(client: PoolClient, tenant: string, query: AssetQuery) {
+  private eventFilters(tenant: string, query: AssetQuery, includeState: boolean) {
     const { where, parameters } = this.repository.assetScope(tenant, query),
       conditions = [`exists(select 1 from fixed_asset_record where ${where} and id=e.asset_id)`];
     const add = (sql: string, value: string) => {
@@ -63,15 +63,40 @@ export class AssetLifecycleService {
       conditions.push(sql.replace("?", `$${parameters.length}`));
     };
     if (query.event_type) add("e.type=?", query.event_type);
+    if (includeState && query.event_state) add("e.state=?", query.event_state);
     if (query.event_from) add("e.event_date>=?", query.event_from);
     if (query.event_to) add("e.event_date<=?", query.event_to);
     if (query.verification_exceptions)
       conditions.push(
         "e.type='verification' and e.state='posted' and e.input->>'result'<>'verified' and not exists(select 1 from fixed_asset_event newer where newer.tenant_id=e.tenant_id and newer.company_id=e.company_id and newer.asset_id=e.asset_id and newer.type='verification' and newer.state='posted' and (newer.event_date,newer.created_at,newer.id)>(e.event_date,e.created_at,e.id))",
       );
+    return { conditions, parameters };
+  }
+  /** Register KPI totals across all pages; the state filter is ignored so every state card stays visible. */
+  async eventSummary(client: PoolClient, tenant: string, query: AssetQuery) {
+    const { conditions, parameters } = this.eventFilters(tenant, query, false);
+    const row = (
+      await client.query<{
+        total: number;
+        draft: number;
+        submitted: number;
+        approved: number;
+        rejected: number;
+        posted: number;
+        amount: string;
+        posted_amount: string;
+      }>(
+        `select count(*)::int as total,count(*) filter (where e.state='draft')::int as draft,count(*) filter (where e.state='submitted')::int as submitted,count(*) filter (where e.state='approved')::int as approved,count(*) filter (where e.state='rejected')::int as rejected,count(*) filter (where e.state='posted')::int as posted,coalesce(sum((e.preview->>'amount')::numeric),0)::text as amount,coalesce(sum((e.preview->>'amount')::numeric) filter (where e.state='posted'),0)::text as posted_amount from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and ${conditions.join(" and ")}`,
+        parameters,
+      )
+    ).rows[0]!;
+    return row;
+  }
+  async filteredEvents(client: PoolClient, tenant: string, query: AssetQuery) {
+    const { conditions, parameters } = this.eventFilters(tenant, query, true);
     parameters.push(query.limit, query.offset);
     const rows = await client.query(
-      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.tenant_id=$1 and e.company_id=$2 and ${conditions.join(" and ")} order by e.event_date desc,e.created_at desc,e.id limit $${parameters.length - 1} offset $${parameters.length}`,
+      `select ${assetEventProjection} from fixed_asset_event e join fixed_asset_record a on a.tenant_id=e.tenant_id and a.company_id=e.company_id and a.id=e.asset_id where e.deleted_at is null and a.deleted_at is null and e.tenant_id=$1 and e.company_id=$2 and ${conditions.join(" and ")} order by e.event_date desc,e.created_at desc,e.id limit $${parameters.length - 1} offset $${parameters.length}`,
       parameters,
     );
     return rows.rows.map((row) => assetEventSchema.parse(row));

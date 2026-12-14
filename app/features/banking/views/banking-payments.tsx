@@ -1,14 +1,11 @@
 "use client";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  BankPaymentOptions,
-  BankPaymentState,
-  BankPaymentSummary,
-} from "@nexora/contracts";
+import type { BankPaymentOptions, BankPaymentState, BankPaymentSummary } from "@nexora/contracts";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,7 +89,7 @@ function stateVariant(state: BankPaymentState): "default" | "secondary" | "destr
 }
 
 export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPaymentsProps) {
-  const { api, session, loading: sessionLoading } = useSession();
+  const { api, session, loading: sessionLoading, csrfToken } = useSession();
   const client = useMemo(() => new BankingApiClient(api), [api]);
   const canRead = session?.user.permissions.includes("banking.payment.read") ?? false;
   const canCreate = session?.user.permissions.includes("banking.payment.create") ?? false;
@@ -234,9 +231,17 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
   useEffect(() => {
     if (!companyId || !canRead) return;
     const timer = window.setTimeout(() => void load(), 0);
-    const onReturn=()=>{if(document.visibilityState==="visible")void load();};
-    window.addEventListener("focus",onReturn);document.addEventListener("visibilitychange",onReturn);
-    return () => {window.clearTimeout(timer);directoryRequest.current++;window.removeEventListener("focus",onReturn);document.removeEventListener("visibilitychange",onReturn);};
+    const onReturn = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.clearTimeout(timer);
+      directoryRequest.current++;
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
   }, [canRead, companyId, load]);
 
   if (sessionLoading) {
@@ -421,17 +426,35 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
 
         {rows.length > 0 ? (
           <div className="overflow-x-auto">
-            <WorkTable keyboardScroll continuation={{cursor:nextCursor,hasMore:!!(nextCursor),busy:!!(loading || loadingMore),loadMore:() => void load(nextCursor ?? undefined, true)}} tableId="app/features/banking/views/banking-payments:1" className="w-full min-w-[1120px] border-collapse text-left text-sm">
+            <WorkTable
+              keyboardScroll
+              continuation={{
+                cursor: nextCursor,
+                hasMore: !!nextCursor,
+                busy: !!(loading || loadingMore),
+                loadMore: () => void load(nextCursor ?? undefined, true),
+              }}
+              tableId="app/features/banking/views/banking-payments:1"
+              className="w-full min-w-[1120px] border-collapse text-left text-sm"
+            >
               <caption className="sr-only">Persisted bank payments for the selected company</caption>
               <thead className="bg-muted/50 text-xs uppercase tracking-[0.08em] text-muted-foreground">
                 <tr>
-                  {["Reference", "Dates", "Bank account", "Narration", "Currency", "Lines", "Total", "State"].map(
-                    (heading) => (
-                      <th key={heading} className="border-b border-border px-4 py-1.5 font-semibold" scope="col">
-                        {heading}
-                      </th>
-                    ),
-                  )}
+                  {[
+                    "Reference",
+                    "Dates",
+                    "Bank account",
+                    "Narration",
+                    "Currency",
+                    "Lines",
+                    "Total",
+                    "State",
+                    "Actions",
+                  ].map((heading) => (
+                    <th key={heading} className="border-b border-border px-4 py-1.5 font-semibold" scope="col">
+                      {heading}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -471,6 +494,24 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
                     <td className="px-4 py-1.5">
                       <Badge variant={stateVariant(payment.state)}>{label(payment.state)}</Badge>
                     </td>
+                    <td className="px-4 py-1.5">
+                      {payment.state === "draft" &&
+                      session?.user.permissions.includes("banking.payment.update") &&
+                      !session.impersonation ? (
+                        <DraftDeleteButton
+                          label={`Delete draft payment ${payment.reference}`}
+                          onDelete={async () => {
+                            await client.deletePayment(
+                              payment.id,
+                              { expected_version: payment.version, reason: "Deleted draft payment." },
+                              csrfToken(),
+                              `delete-${payment.id}-${payment.version}`,
+                            );
+                            setRows((current) => current.filter((record) => record.id !== payment.id));
+                          }}
+                        />
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -482,7 +523,6 @@ export function BankingPayments({ onOpenPayment, onCreatePayment }: BankingPayme
           <span aria-live="polite">
             Showing {rows.length} persisted payment{rows.length === 1 ? "" : "s"}
           </span>
-
         </footer>
       </section>
     </div>

@@ -1,5 +1,11 @@
 # Remaining UI migration checklist
 
+## 2026-12-14 - PR #19 merge resolution
+
+- Fixed Assets keeps the draft deletion controls and the shared select for linking posted payment evidence. Purchasing keeps the optional preferred supplier and the dedicated asset return and vendor refund forms. Assistant currency and fiscal citations use the consolidated Finance and Configuration routes. No stylesheets were retired.
+- Chrome passed 18 fixture checks at 390, 768 and 1440 px in light and dark mode. The checks opened and cancelled both asset transaction forms, verified that empty drafts could not be saved, and selected and cleared a preferred supplier. Results and screenshots are under `tmp/pr-19-browser/`.
+- The theme audit found no direct exceptions in feature views. The Sales document and HR payslip print styles account for the shared-source candidates. Resume the AI migration with the secondary governance views.
+
 ## 2026-12-14 - Responsive Chatboard layout
 
 - The Chatboard uses more of the ERP workspace, grows to 1,472 px on large desktops, and keeps messages and the composer in a shared, centered content area. The history rail, header, and composer use less space. New chat, Rename and Delete use the compact shared button size and retain 44 px touch targets on coarse pointers.
@@ -9738,3 +9744,1003 @@ Remaining / resume point:
   were explicitly approved and implemented with zero rounding tolerance, existing
   permissions and immutable audit evidence; `/register` remains the existing
   tenant-signup prototype.
+
+## 2026-12-03 - Sales approval and optional tax
+
+- Updated `persistent-sales-record.tsx` so approval and submission work with an
+  empty action note; the API receives a standard audit reason. Explicit notes
+  retain validation. Rejection, cancellation, correction and accounting still
+  require an entered reason. Creator and assigned-reviewer authority is preserved.
+- Updated the Sales form and lookup: the creator option includes the signed-in
+  user's name (including Super Admin), other eligible reviewers display their
+  names, and untaxed treatment notes are labelled optional. Selecting the creator
+  retains the existing unassigned-reviewer path; independent self review is blocked.
+- Removed mandatory untaxed notes from Sales normalization. Sales migration 0006
+  retains tax snapshot/amount validation while permitting zero-tax lines without
+  a note. Its readiness helper ignores only the exact retired tax warning on
+  existing documents, without changing records, versions or audit snapshots.
+  Stock/Finance posting controls and selected-tax resolution remain unchanged.
+- Verification passed: `npm.cmd run typecheck`, `npm.cmd run build:web`, the four
+  Sales unit suites (44 tests), changed-file ESLint, theme audit write/check,
+  `git diff --check`, and all six `sales-form-layout.spec.ts` browser scenarios at
+  390/768/1440px in light/dark mode. Browser evidence is under
+  `tmp/sales-approval/browser/`, using API transport fixtures and a fresh build
+  served on port 3214; the first run was stopped after detecting the old build
+  still served on port 3200. No stylesheets were added or retired.
+- The standard Sales integration command is blocked during fixture setup by two
+  existing runtime migration 0003 files. A test-only directory filter under
+  `tmp/sales-approval/` excludes `0003_password_recovery_email.forward.sql` while
+  retaining all Sales migrations. The isolated command
+  `npx.cmd vitest run --config tmp/sales-approval/vitest.integration.config.mts tests/integration/sales-persistence.test.ts`
+  passes all 25 PostgreSQL scenarios, including creator/named untaxed approval,
+  historical readiness, taxed accounting/credits, authorization and immutable audit.
+  The unrelated runtime migration files were not changed.
+- Safe resume: resolve the runtime migration numbering conflict, then apply Sales
+  migration 0006 before deploying/restarting the updated API and web. No existing
+  business database was migrated and no financial document was posted by this work.
+
+### Local activation follow-up
+
+- The initial handoff changed source only. The user was still reaching older
+  pinned builds: web from `tmp/purchase-request-columns/current-release/source`
+  and API from `tmp/bank-balance-posting/release/source`.
+- Created `tmp/sales-approval-live/release/source` from those active releases,
+  preserving their Purchase and Banking fixes, and overlaid only the five Sales
+  source files and Sales migration 0006. Built API and web successfully with
+  `powershell -NoProfile -ExecutionPolicy Bypass -File tmp/sales-approval-live/build.ps1`.
+- Applied only Sales migration 0006 through `migrateSourceModule(..., 'sales',
+  {throughVersion: 6})` using the existing protected local runtime configuration.
+  Confirmed the Sales business-record count and digest did not change. This
+  bypasses the unrelated runtime migration-number conflict without editing it.
+- Switched local web port 3000 and API port 4000 to this release and updated
+  `tmp/latest-local-runtime/start.ps1` so restart uses the same release. Build ID:
+  `_6JoMl5FJ-g90848G3o-V`. Preview ports 3254/4054 were stopped after verification.
+- Verified `node tmp/sales-approval-live/verify-browser.mjs http://127.0.0.1:3000`
+  (four light/dark desktop/mobile cases). The fixtures use actual QTN-001 details
+  read locally; browser writes are intercepted. Approval is enabled with an empty
+  note, sends the standard audit reason, and the dropdown shows Shoaib by name.
+- Verified `node tmp/sales-approval-live/verify-live.mjs`: served Sales bundle hash
+  matches the new build, all 20 API readiness checks pass, unauthenticated Sales
+  requests remain 401. `verify-quotation.mjs` validates actual QTN-001 approval,
+  zero tax, full database constraints and an audit entry inside a rolled-back
+  transaction. QTN-001 remains draft version 1; no business approval was committed.
+- The live independent-reviewer directory is empty: Shoaib is currently the only
+  available creator-approval option. Other accounts must already have active
+  company access and Sales approval permission to appear as independent reviewers.
+- Evidence and restart/rollback metadata: `tmp/sales-approval-live/`. Users should
+  refresh `http://localhost:3000`; the unrelated old test server on 3200 was left
+  untouched. No remote deployment, permission grant or financial posting occurred.
+
+### Second local activation follow-up
+
+- Replaced the remaining stale web listener on port 3200 (old process 19984)
+  with the same verified Sales release used on 3000. Both local web addresses
+  now serve the updated dropdown and approval button.
+- Found a separate live transport failure: the API allowed origins on port 3000
+  but returned no CORS approval headers for localhost/127.0.0.1 port 3200.
+  Updated only the local release configuration helper to append those two exact
+  loopback origins, retaining the existing allowlist, cookies and CSRF checks.
+  Restarted API 4000 and refreshed the local launcher runtime metadata.
+- `node tmp/sales-approval-live/verify-browser.mjs http://127.0.0.1:3200` passes
+  all four light/dark desktop/mobile cases. The workflow requests are fixtures;
+  no business approval was committed by the browser checks.
+- `node tmp/sales-approval-live/verify-origins.mjs --check` passes real API
+  preflight checks for both hostname forms on 3000/3200. An unrelated external
+  origin still receives no allow-origin header.
+- `node tmp/sales-approval-live/verify-transport.mjs` passes four real browser
+  cross-origin POST checks against API 4000 without mocked transport: each
+  receives a readable 401 response with no session, proving CORS works while
+  authentication remains enforced. `verify-live.mjs` and rolled-back actual
+  QTN-001 approval/database-constraint validation also pass after restart.
+- Preview API 4054 was stopped. Evidence is under `tmp/sales-approval-live/`.
+  Port 3200 is no longer an old test build; both 3000 and 3200 are now supported
+  local web listeners. Refresh any browser tab that has older JavaScript loaded.
+
+## 2026-12-03 - Purchase request field alignment and unit labels
+
+- Purchase request Approver now uses `LabeledField`, matching the date fields'
+  label spacing, control height and single-column width. Payment forms retain
+  their existing horizontal Approver layout, eligibility and selection behavior.
+- `ProductUnitSelect` shows a unit name once when its symbol only differs in
+  capitalization (for example `Kg`). The redundant base-unit quantity below the
+  selector is hidden; genuine conversions from another unit retain their quantity
+  and precision feedback. Unit IDs, API contracts and selection callbacks remain
+  unchanged. No stylesheets were added or retired.
+- Verification passed: `npm.cmd run build`, final `npm.cmd run build:web`,
+  `npm.cmd run test:unit -- tests/unit/product-unit-select.test.tsx tests/unit/purchase-document-form.test.tsx`
+  (34 tests), changed-file ESLint, Prettier, theme audit write/check, the Impeccable
+  detector (no findings) and `git diff --check`.
+- Browser geometry and interaction checks passed at 1440/768/390px in light/dark
+  themes on the fresh preview and both activated local web addresses (3000/3200).
+  They verify equal field dimensions, desktop/tablet alignment, a single `Kg`
+  label, aligned Unit/Quantity controls, selection, deletion, no page overflow and
+  no JavaScript errors. API transport fixtures prevent business writes.
+- Both local web listeners now use the verified standalone build
+  `x11HJLoTlR9HpwiBy6M_i` under `tmp/purchase-field-alignment/runtime`.
+  The latest local launcher selects that web runtime; the API launcher and API
+  process were preserved. All 20 real API readiness checks remain `ok`.
+- Evidence, startup helper and previous listener metadata are under
+  `tmp/purchase-field-alignment/`, with browser results in `3000/` and `3200/`.
+  Safe resume: refresh either local web address. The unrelated duplicate runtime
+  migration version 3 remains outstanding; this UI change needs no migration.
+
+## 2026-12-03 - Compact RFQ product lines
+
+- Updated `purchase-document-form.tsx`: Request for Quotation now shares the
+  Purchase Request five-column layout (Product code/name, Description, Unit,
+  Quantity, Actions). Removed RFQ line account, unit price, tax and line discount
+  controls. Purchase Order and Bill pricing/account controls remain available.
+- Shared Purchase line delete actions now use the existing Trash2 icon and
+  icon-sized Button with an accessible Delete line label/title. Preserved the
+  last-line guard, row deletion callback, source line/unit identities, budget
+  dimensions, inherited nominal/amount/tax/discount data, document totals,
+  document-level adjustments, approval workflows and print attributes. No CSS
+  files were added or retired and no API/schema/posting behavior changed.
+- Added RFQ save/deletion regression coverage and moved the existing editable
+  line-price/discount calculation scenario to Order, where those controls remain.
+  `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx tests/unit/product-unit-select.test.tsx`
+  passes 35 tests. `npm.cmd run typecheck`, `npm.cmd run build:web`, targeted
+  ESLint, Prettier check, theme audit write/check and `git diff --check` pass.
+- `playwright test tests/e2e/purchase-flow-layout.spec.ts --workers=1` passes all
+  ten scenarios on the packaged production build: RFQ at 390/768/1440 in both
+  themes and the existing linked Bill/Receipt workflows. The initial new fixture
+  incorrectly returned the request-only expected_version field; it was corrected
+  and the entire suite rerun successfully. RFQ cases verify five visible columns,
+  keyboard scrolling, icon deletion, last-line guard, and saved data preservation.
+- Packaged the verified standalone web runtime under `tmp/rfq-line-cleanup/`,
+  switched both local web listeners (3000/3200), and updated only the web branch
+  of `tmp/latest-local-runtime/start.ps1`. Build ID: `Gn1EJNQzb5HUDG5E_qCoT`.
+  Desktop/light on 3000 and mobile/dark on 3200 each pass an additional live
+  browser smoke test. API 4000, database records and financial posting were not
+  changed. Browser writes are fixtures; no business document was saved by testing.
+- Evidence: `tmp/rfq-line-cleanup/{browser,live-3000,live-3200}/`; rollback metadata
+  and the previous launcher are retained beside the packaged runtime. The latest
+  existing approver alignment and product-unit selector behavior were preserved.
+  Safe resume: use this local web release on either port; the API remains on the
+  existing Bank approve/post release. Refresh any tab holding the previous bundle.
+
+## 2026-12-03 - Purchase Order columns and calculated line amounts
+
+- Updated `purchase-document-form.tsx`: removed the PO line account override and
+  placed Unit before Quantity. PO columns are Product code/name, Description,
+  Unit, Quantity, Unit price, Discount, Tax %, Amount, Actions. Line discount has
+  its own column. Existing RFQ/Request layouts and Bill account controls remain.
+- The read-only line Amount uses `purchaseTotals(...).lines[index].total`, the
+  existing exact-decimal calculation shared with the server. It includes line
+  discount, allocated document discount, tax and rounding, excludes separate
+  charges, and displays an em dash on incomplete/invalid document amounts.
+  Existing product/source/unit/account references, save contracts, document
+  adjustments, tax lookup controls, deletion guards and print data were preserved.
+- Verification passed: `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx tests/unit/purchase-amounts.test.ts tests/unit/product-unit-select.test.tsx`
+  (52 tests), `npm.cmd run typecheck`, `npm.cmd run build:web`, changed-file ESLint,
+  Prettier checks, theme audit write/check and `git diff --check`.
+- `playwright test tests/e2e/purchase-flow-layout.spec.ts --workers=1` passes 16
+  scenarios: PO and RFQ at 390/768/1440px in light/dark and existing linked
+  Bill/Receipt flows. Checks cover nine PO columns, no account selector, separate
+  discount cell, live amount recalculation/invalid input, saved references and
+  amounts, source unit order, row deletion, keyboard scrolling and page overflow.
+  Axe on the PO form reports no violations.
+- Activated the packaged standalone web build on both local ports 3000/3200 and
+  updated the web launcher branch to `tmp/po-line-layout/start.ps1`. Build ID:
+  `GJv4fYLm40Wvxdd4dbUvs`. Additional desktop/light (3000) and mobile/dark (3200)
+  PO browser checks pass, including `(12 × 12.50 - 2.50) + 10% tax = USD 162.25`.
+  Evidence and rollback metadata: `tmp/po-line-layout/`. Browser requests use
+  fixtures; no live business document, account assignment or posting was changed.
+- No new CSS, dependencies, database migration, contract change or API deployment
+  was needed. API 4000 stays on its existing release. The preview on port 3266
+  was stopped after validation; refresh existing tabs to load the new web bundle.
+
+## 2026-12-03 - Bill columns and automatic purchase accounting
+
+- Bills now reuse the Order's nine-column presentation: Product code/name,
+  Description, Unit, Quantity, Unit price, Discount, Tax %, Amount, Actions.
+  Discount has its own cell; Amount uses the shared `purchaseTotals` line total,
+  including line discount, allocated document discount, tax and rounding.
+- Removed the Bill line nominal-account selector. Existing account IDs remain
+  in saved inputs and the server's account resolution is unchanged. Asset category
+  selection and asset-registration controls remain available. Source locks on
+  Bill unit price, discount and tax, tax lookup controls, quantity editing, budget
+  dimensions, lifecycle actions, printable data and existing RFQ/Order work were
+  preserved. No API, migration, dependency or stylesheet change was needed.
+- Passed `npm.cmd run build` (typecheck and production build),
+  `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx tests/unit/product-unit-select.test.tsx`
+  (37 tests), changed-file ESLint, Prettier check, theme audit write/check,
+  Impeccable detector (no findings), and `git diff --check`.
+- `playwright test tests/e2e/purchase-flow-layout.spec.ts --workers=1` passed all
+  18 fixture-based scenarios against the packaged production build. Six Bill
+  cases cover 390/768/1440px in light/dark, the nine columns, separate Discount,
+  calculated Amount, hidden account control, inherited locks, accessibility,
+  responsive scrolling and linked Bill/Receipt navigation. The unit regression
+  also verifies recalculation, invalid input and preservation of a hidden account
+  on save. No browser test writes reached a business API.
+- Activated standalone build `WTMPH3jIA7xebOoAcL5Xs` on local ports 3000/3200;
+  all six Bill cases passed again on each address. Updated only the local web
+  launcher to `tmp/bill-line-layout/start.ps1`. API 4000 was preserved and its 20
+  readiness checks remain `ok`. Evidence, source baseline and rollback metadata
+  are under `tmp/bill-line-layout/`; the temporary preview on 3265 was stopped.
+  Safe resume: refresh either local web address to load the new bundle.
+
+## 2026-12-04 - Delete in-progress Bank Reconciliations
+
+- Added an Actions column and accessible trash button to the live reconciliation
+  register. Only `in_progress` rows expose Delete to users with the existing
+  `banking.reconciliation.match` management permission, outside impersonation.
+  A shared Dialog confirms the action, retains the row on failure and reuses the
+  idempotency key on retry. Draft, submitted and approved rows have no delete action.
+- Added documented `DELETE /api/v1/banking/reconciliations/{id}` contracts,
+  generated client, feature adapter, service and repository support. The API
+  enforces authentication, company/tenant permission, CSRF/origin, If-Match,
+  idempotency and current lifecycle state. Submitted or processed adjustments
+  prevent deletion. No posted journal or bank transaction is removed.
+- Finance migration 0046 adds deletion metadata and database guards. Reconciliation
+  headers, captured populations, selections, matches, draft adjustments and audit
+  history are retained. Provisional matches are rejected and draft adjustments
+  retired atomically so the imported statement and period can be reused. Deleted
+  evidence cannot be mutated or restored through ordinary writes. Banking API
+  readiness now requires Finance 0046. No stylesheet or dependency was added.
+- Passed `npm.cmd run build`, generated API `npm.cmd run api:check`, targeted
+  ESLint/Prettier checks, theme audit write/check, Impeccable detector (no findings),
+  and `git diff --check`. Reconciliation unit command
+  `npm.cmd run test:unit -- tests/unit/banking-reconciliation tests/unit/banking-statement-reconciliation-api-router.test.ts tests/unit/bank-reconciliation`
+  passes 45 tests across 10 files.
+- The standard integration command fails during setup on the existing duplicate
+  runtime migration 0003. No migration history was edited. The disposable-database
+  command `npx.cmd vitest run --config tmp/reconciliation-delete/vitest.integration.config.mts tests/integration/banking-reconciliation-authority.test.ts`
+  (with the existing test bootstrap database setting) passes both PostgreSQL
+  scenarios. They verify status/permission/impersonation/version restrictions,
+  deletion replay and conflicting keys, retained immutable evidence, same-import
+  and period reuse, draft-adjustment retention and processed-adjustment rejection,
+  and unchanged journal/accounting-event counts, alongside existing approval tests.
+- `playwright test tests/e2e/bank-reconciliation-delete.spec.ts --workers=1`
+  passes six cases against packaged production build `nOYa87jMkxisGuGpX7rZF`
+  at 390/768/1440px in light/dark. Dialog Axe checks pass. The initial run had an
+  incorrect assertion that used an accessibility query for a background row while
+  its modal was open; the assertion was corrected and the complete suite passed.
+  Browser writes are intercepted fixtures. Evidence: `tmp/reconciliation-delete/browser-final/`.
+- Activated after the reported delete failure: correlation reference
+  `c163bda2-78f0-473f-8524-67975cb1b69c` identifies a DELETE returning generic 404
+  from the previous API release, whose router lacks the new deletion endpoint.
+  Refreshed the Finance-45 snapshot, verified the prepared artifact/migration
+  hashes, applied only Finance 0046 and compared all 13 table checksums. Existing
+  reconciliation, statement, journal and accounting records remain unchanged.
+- Verified the pinned API on preview 4056, switched API 4000 to
+  `tmp/reconciliation-delete/api-release/source` and updated only the API branch
+  of `tmp/latest-local-runtime/start.ps1`. Both web services retain the latest
+  Bank Transfer delete-icon build and already contain the reconciliation UI.
+  All 20 readiness checks pass. Rollback metadata and verification results are
+  under `tmp/reconciliation-delete/`; the API preview was stopped.
+- Re-ran the 45 focused unit/API tests and `npm.cmd run api:check` successfully.
+  The disposable PostgreSQL integration run initially timed out in its 60-second
+  setup hook; the same command passed both scenarios on retry (58.62 seconds).
+  Six fixture browser cases pass again on web 3000. The requested reconciliation
+  remains in progress and undeleted; retry its Delete action in the live UI.
+
+## 2026-12-04 - Bank Transfer row alignment and separate bank charges
+
+- Updated `banking-transfer-entry.tsx` to top-align the table's body cells,
+  overriding the shared record table's middle alignment. Bank charges now have
+  their own column beside Amount, with the charge input at the same height and
+  top position as Date, From Bank, Reference, Mode, To Bank, Details and Amount.
+  Column widths and horizontal scrolling keep the date and amount fields usable
+  on narrow screens. Exchange-rate and footer spans now cover all nine columns.
+- Preserved optional add/remove charges, source-currency hints, saved charge
+  values, transfer totals, account filtering, permissions, approval and posting
+  safeguards. FX cards and the shared table primitive were left unchanged.
+- Passed transfer unit tests (16), `npm.cmd run typecheck`,
+  `npm.cmd run build:web`, changed-file ESLint, test-file Prettier checks,
+  `node scripts/audit-ui-theme.mjs --write` / `--check` and `git diff --check`.
+  The six fixture-based `bank-transfer-menu.spec.ts` browser cases pass at
+  390/768/1440px in light/dark, covering equal control heights/top positions,
+  separate charge/amount cells, charge removal/reset, date clipping, page
+  overflow, existing FX behavior and Axe accessibility checks on the line table.
+- Activated standalone build `2T11uN2KUMdECOEIFergx` on local ports 3000/3200.
+  Additional desktop/light (3000) and mobile/dark (3200) browser checks passed;
+  the temporary preview on 3273 was stopped after validation.
+  Evidence, release hashes, launcher and rollback metadata are under
+  `tmp/bank-transfer-columns/`. No API deployment, migration or live financial
+  write was performed. Safe resume: refresh either local web address.
+
+## 2026-12-04 - Bank Transfer delete icon
+
+- Replaced the Transfer table's text Delete action with the existing Lucide
+  trash icon and shared Button icon size. Preserved the accessible label,
+  added a tooltip and retained the existing handler and last-line/read-only
+  guards. The separate Bank charges column and row alignment are unchanged.
+- Passed `npm.cmd run test:unit -- tests/unit/banking-transfer-entry.test.tsx`
+  (16 tests), `npm.cmd run build:web` with isolated
+  `NEXT_DIST_DIR=tmp/bank-transfer-delete-icon/build`, changed-file ESLint,
+  theme audit write/check and `git diff --check`. The first shared-output build
+  was stopped for isolation; the isolated production build and type checks passed.
+- The packaged preview verified an icon-only button, accessible label/tooltip,
+  deletion from two rows and protection of the final row, with all business
+  requests intercepted. Build `NoGwlgiCsbcB4XWct19Ev` is running on local ports
+  3000/3200; desktop/light and mobile/dark icon checks passed on both addresses.
+  Evidence and local runtime helpers are under `tmp/bank-transfer-delete-icon/`.
+  The preview on 3273 was stopped. API 4000 and financial data were unchanged.
+
+## 2026-12-04 - Bank statement upload validation and templates
+
+- Moved Statement Ref. No. before the attachment and Upload controls. Missing
+  bank/reference/file validation now names and focuses the field. A chosen Excel
+  attachment remains selected for retry. Explicit Excel/CSV download actions and
+  standard-column, single-bank and transfer direction guidance replace the
+  file-extension-dependent sample action. Shared semantic controls/theme remain.
+- Fixed bounded XLSX parsing for package-absolute worksheet paths, empty formatted
+  rows, native ISO dates and Excel's 1900/1904 serial date systems. Invalid dates,
+  the fictitious 1900 leap day, unsafe paths, ZIP limits and existing authorization,
+  duplicate review, exact monetary calculations and no-posting behavior remain.
+- Evaluated Payment/Receipt nominal account, date, method, reference, description,
+  dimensions and approval requirements, and Transfer bank/currency/direction fields.
+  The upload remains statement evidence rather than a payment/receipt/transfer
+  posting import. Updated the existing statement/reconciliation operations runbook.
+- Prepared outputs/bank-import-20261204/bank-statement-template.xlsx and CSV with
+  standard headers. Excel has a blank Statement worksheet and a separate guide
+  with four synthetic examples. Rendered both sheets and verified a filled
+  disposable copy through the real parser/normalizer: dates, amounts, references
+  and money-in/out directions all passed, with no demo rows in the delivered
+  Statement worksheet. The original bank_feed.xlsx was not supplied.
+- Passed full npm.cmd run build, final isolated npm.cmd run build:web using
+  NEXT_DIST_DIR=tmp/bank-import-template/build, API build, 53 focused import unit
+  tests, 6 budget consumer tests, changed-file ESLint and Prettier, theme audit
+  write/check and git diff --check. Six fixture browser checks passed in light/dark
+  at 1440/768/390px, covering downloads, focus/errors, attachment preservation,
+  multipart request/CSRF, page overflow and Axe. Live-address checks on 3000 and
+  3200 also passed with intercepted financial requests.
+- Activated web build XLR-Zp_hB8dK968J7sCvw on local ports 3000/3200 and the
+  two-module import API overlay on 4000 from the latest active API baseline.
+  API readiness is ok. This batch applied no migrations and imported/posted no
+  bank records. Preview ports 3276/4068 were stopped. Runtime pins, rollback
+  metadata and browser evidence are under tmp/bank-import-template/.
+  Safe resume: refresh the local app, enter the statement reference, fill the
+  template's Statement sheet, select Standard columns, upload and review rows.
+
+## 2026-12-04 - Prefilled bank statement download examples
+
+- The in-app CSV and XLSX download endpoints now include two editable example
+  transactions: Debit/Payment 100.00 and Credit/Receipt 200.00, dated on the UTC
+  download day. Each has a clearly marked example reference and replace-before-
+  upload description. Headers, Standard columns and one positive amount per row
+  remain unchanged. CSV uses `dd/MM/yyyy`; XLSX uses formatted native date cells
+  and numeric amounts, valid with all four supported date-format selections.
+- `DATE_INVALID` now explains that the date is missing/invalid and names the
+  expected text format, with native-date guidance for XLSX. Existing uploaded
+  transaction dates are never guessed or overwritten. Updated the statement
+  operations runbook with format and example-replacement instructions.
+- Passed API TypeScript build, 43 focused service/parser/router unit tests,
+  changed-file ESLint/Prettier and `git diff --check`. Tests round-trip both
+  template formats through the real parser/normalizer and verify both directions,
+  amounts, current dates and absence of tenant data. Independent openpyxl reading
+  confirms three worksheet rows, native Excel dates and numeric debit/credit cells.
+- Activated the one-module statements/service API overlay on 4000 from the
+  existing bank-import-template baseline. All 20 readiness checks pass; both web
+  addresses keep their existing build and use this API for fresh downloads.
+  Reconciliation deletion and the preceding native Excel parser fixes are
+  preserved. No migration, import or accounting write was performed. Evidence,
+  generated verification files and rollback helpers: `tmp/bank-template-examples/`.
+
+## 2026-12-04 - Bank Revaluation exchange-rate boxes and Apply guidance
+
+- Added the missing read-only base-to-selected and selected-to-base rate inputs
+  in `banking-revaluation-workspace.tsx`, using shared Input controls and semantic
+  theme tokens. Rates load from the company-scoped active rate directory, bounded
+  to one result effective on or before the valuation date. The applied server
+  snapshot takes priority; the exact-decimal reciprocal is informational only.
+  Delayed lookups cannot replace rates for a newer selection. Users without rate
+  directory permission still receive the rates through the authorized preview.
+- Added an accessible hint beside Apply identifying missing currency/date,
+  unverified policy or required policy activation. Missing-rate guidance points
+  to Finance / Currencies. Preserved all API contracts, policy controls, draft
+  saving, permissions, approval/posting safeguards and existing working changes.
+  No stylesheet or shared primitive was changed or retired.
+- Passed `npm.cmd run test:unit -- tests/unit/banking-revaluation-workspace.test.tsx
+  tests/unit/bank-revaluation-live-routing.test.ts tests/unit/banking-revaluation-shell.test.tsx`
+  (20 tests), `npm.cmd run typecheck`, and `npm.cmd run build:web` with
+  `NEXT_DIST_DIR=tmp/bank-revaluation-rates/build`. Changed-file ESLint,
+  test-file Prettier checks, theme audit write/check and `git diff --check` passed.
+- All six `bank-revaluation-layout.spec.ts` browser cases passed on the isolated
+  preview and active port 3000 in light/dark at 1440/768/390px, including Axe,
+  disabled Apply guidance, both rates before/after Apply, error/retry, request
+  scope/CSRF/idempotency, draft-only saving, reset and horizontal keyboard scroll.
+  Desktop/light and phone/dark also passed on port 3200. Visually reviewed desktop
+  light and phone dark screenshots under `tmp/bank-revaluation-rates/evidence/`.
+  No new theme exceptions were found.
+- Activated local web build `9Bn9i5NbE1csUruqGRREJ` on ports 3000/3200. Local
+  launchers and rollback metadata remain under `tmp/bank-revaluation-rates/`.
+  API 4000 was not restarted. Browser business requests were intercepted; no
+  company rate, policy, bank record, journal or database migration was written.
+  Safe resume: refresh Nexora, select a currency/date, configure the company
+  gain/loss policy if prompted, then Apply. Rate maintenance stays in the
+  governed Finance / Currencies workflow.
+
+
+## 2026-12-04 - Confirmed deletion of ERP document drafts
+
+- Added shared confirmed trash controls across Banking, Finance subledger, Sales,
+  Purchasing, Stock/transfers, Manufacturing, budget versions, fixed assets and
+  active HR/payroll draft views. Existing employee/requisition/lifecycle/leave,
+  and manual-journal draft deletion/cancellation remains available. Fleet entries
+  and payroll periods have no persisted draft lifecycle; their rules are preserved.
+  API-only HR proposal workflows have draft cancellation where no active view
+  exists. Ordinary masters/configuration retain their existing rules.
+- Preserved company/tenant and maker policies, live permissions, concurrency,
+  idempotency, immutable audit evidence and consumed/posted protections. Failed
+  deletion stays visible for retry; successful deletion refreshes the register.
+  Source reservations can be reused without erasing their historical links.
+  Removed no stylesheet and introduced no new font or palette override.
+- Shared controls changed: `DraftDeleteButton`, `HrConfirmDeleteButton`. Domain
+  registers changed in Banking, budget, Finance, assets, HR, Inventory,
+  Manufacturing, Purchasing and persistent Sales. Asset refresh uses state plus
+  its existing cancellable loading effect. All use semantic Tailwind/shadcn UI.
+- Final typecheck, API build, generated-client check, 23 contract cases,
+  focused domain unit/database suites and production web build passed. All 12
+  final production-preview browser cases passed in light/dark at 1440/768/390px,
+  including eligibility, confirmation/cancel, refusal/retry, version/CSRF, Axe and
+  overflow. Active desktop-light/phone-dark checks cover ports 3000 and 3200.
+  Browser mutations were intercepted. Desktop-light Bank and phone-dark Sales
+  screenshots were visually inspected; evidence is under
+  `tmp/erp-draft-deletion-final/{browser,active-3000,active-3200}/`.
+- Theme audit write/check reports zero direct feature-view font/color exceptions
+  across 141 view source files. Whitespace check passed. Changed-file style
+  comparison found zero introduced lint findings across 152 files; existing HR
+  offer/source lint and HR contracts/source formatting debt remain identical to
+  HEAD. Exact findings are in `tmp/erp-draft-deletion/style-evidence.json`.
+- Applied additive Finance48, Procurement9, Inventory10, Manufacturing6, Sales7,
+  HR157, FixedAssets8 and Budget4. Before/after record counts and digests matched
+  for 254 existing business tables; no deletion events or financial posting were
+  produced by deployment. Active local build is `nHP_dMzwvCgiSmSMGIR6M` on
+  3000/3200; API 4000 is healthy. Pinned manifests, rollback launchers and route
+  evidence are under `tmp/erp-draft-deletion-final/`.
+- Full coverage and exact verification are recorded in
+  `.planning/phases/01-erp-draft-deletion/01-05-SUMMARY.md`. Safe resume: refresh
+  Nexora, open a draft register and use the trash icon. Linked/consumed drafts
+  continue to explain the dependent record that must be handled first. No real
+  company document was deleted for verification.
+
+## 2026-12-04 - Transaction currency headers and existing Cash on Hand
+
+- Manual Journal now uses Date / Currency / Ref. No. Company currency options
+  include USD, AED and PKR. Selecting PKR returns the existing Cash on Hand
+  nominal 230901; no replacement account or historical reclassification is made.
+  Native line amounts, rate evidence, rounded base totals and persisted details
+  follow server currency authority. Changed or missing rates fail visibly.
+- Shared `TransactionCurrencyField` uses semantic Tailwind and shared controls.
+  No stylesheet was added or retired. Existing form callbacks, bank ownership,
+  approval, draft, idempotency and no-posting safeguards were preserved.
+
+| Entry surface | Currency behavior |
+| --- | --- |
+| Manual Journal | Select active company currency; same-currency cash/bank accounts; effective company rate |
+| Recurring Journal | Fixed company base currency |
+| Banking payment, receipt and batch | Fixed selected cash/bank currency |
+| Banking transfer | Source currency display; each line retains destination currency and FX controls |
+| Statement import and reconciliation | Fixed selected bank currency |
+| Revaluation basis | Date precedes existing foreign-currency selector; base currency remains visible and unavailable for revaluation |
+| Persistent and prototype Sales documents | Existing selector moved beside date/reference; source locks retained |
+| Customer receipts and Sales money forms | Existing supported account/transaction currency behavior retained beside date/reference |
+| Purchase request/RFQ/order/receipt/return | Existing selector after document date, before external reference |
+| Purchase bill | Currency after document date, before supplier invoice reference |
+| Purchase payment and batch payment | Existing fixed Payment currency after document date; selected bank remains its authority |
+| Asset registration and lifecycle | Fixed asset/company base currency; original source FX evidence retained |
+| Budget version, stock movement, payroll payment | Fixed workflow/company valuation or payroll currency |
+| Fleet fuel and maintenance costs | Fixed company base currency from the company-scoped Fleet API; supplier billing remains separate |
+
+- Finance49 is additive. Local backup and before/after count/digest evidence are
+  under `tmp/journal-currency/`. All checked financial rows matched across the
+  migration and read-only acceptance. An existing live authorized account loaded
+  options through the real repository; all three currencies and the unchanged PKR
+  cash nominal were returned with a valid company rate. No owner Journal or other
+  financial transaction was created, posted or reversed for verification.
+- Targeted unit suites passed: 193 cases across Journal contracts/actions/forms,
+  Banking payment/receipt/transfer/import/revaluation, Purchase, customer receipts
+  and payroll payment. Purchase's final dedicated-header rerun passed 34 cases.
+  Two real database Journal lifecycle tests passed, including legacy base entries,
+  eligibility, missing/stale rates, scale, base-rounding imbalance, FX posting,
+  replay and original-rate reversal. Full integration bootstrap remains blocked by
+  the pre-existing duplicate runtime migration 0003; the bounded temporary config
+  migrates real domain schemas on disposable port 55433 while retaining runtime2.
+  No financial repository or posting service was mocked in that run.
+- `npm.cmd run typecheck`, API compilation, `npm.cmd run api:check`, seven OpenAPI
+  contract tests, affected-file ESLint, theme audit write/check and whitespace
+  verification passed. Production preview build and responsive browser evidence
+  are under `tmp/journal-currency/`; final activation and browser results follow.
+- The final 193-case form suite passed serially (`--maxWorkers=1
+  --no-file-parallelism`). A simultaneous browser/unit run had hit five-second
+  timeouts and overlapping React `act` cleanup; the clean serial rerun passed
+  without changing application behavior or test timeouts. Nine Fleet contract
+  cases also passed. The Purchase payment browser fixture now supplies an active
+  company and selects a bank before allocating currency-matching bills.
+- Final production build `auNYF0M8HIB5XXrvOjp4N` is active on local ports 3000
+  and 3200; API 4000 reports `journal_currency: ok`. The launcher's stale
+  `$LASTEXITCODE` check initially interrupted activation after successful API
+  startup. The recorded baseline was recovered, the check was corrected, and
+  activation completed with consistent runtime metadata and healthy services.
+- Browser verification passed all 42 distinct preview cases: Revaluation6,
+  Purchase flow18, Purchase payment6, Sales6, Journal4 and Fleet2. Final packaged
+  Journal/Fleet verification passed six cases, including keyboard tab order, all
+  three currency choices, existing PKR Cash on Hand selection, fixed Fleet
+  currency, light/dark desktop/phone layout, no horizontal overflow and Axe.
+  Eight active-port checks passed: six on 3000 (Journal, Fleet, Revaluation)
+  and two Journal checks on 3200. These browser business requests were intercepted.
+  Final Journal desktop-light and phone-dark screenshots were visually reviewed;
+  screenshots are under `tmp/journal-currency/evidence/`.
+- Safe resume: refresh Nexora; in Manual Journal select PKR before choosing
+  Cash on Hand. Use the company's governed Currencies workflow for rate changes.
+  Local migration, pinned manifests, active/previous metadata, logs and backup
+  are retained under `tmp/journal-currency/`. Do not restore the old base-only
+  Journal API after foreign-currency Journal records exist.
+
+## 2026-12-07 - RFQ field alignment and helper removal
+
+- Aligned the Purchase header Currency label spacing with its neighboring date
+  and reference controls. RFQ product cells use top alignment so description,
+  unit and quantity boxes share the same baseline even with additional content.
+- Removed the RFQ-only Budget period & dimensions expander and the duplicate
+  base-quantity text below Unit (for example `1 Kg`). Other Purchase document
+  budget controls and unit evidence remain available. Existing RFQ budget,
+  dimensions, unit snapshots, quantities, source links and saved pricing remain
+  in the document payload. No financial or persistence rules changed.
+- All 34 `purchase-document-form.test.tsx` cases passed with
+  `npm.cmd run test:unit -- tests/unit/purchase-document-form.test.tsx --maxWorkers=1`.
+  Affected-file ESLint, theme audit write/check, mechanical UI scan and
+  `git diff --check` passed. No stylesheet was added or retired and no new
+  typography/color exception was introduced. Browser and activation evidence
+  is retained under `tmp/rfq-box-alignment/`.
+- Final RFQ checks passed in light/dark at 1440/768/390px: header and row control
+  bounds align within one pixel, both helper sections are absent, horizontal
+  keyboard scrolling still works, and draft saving retains source/accounting
+  metadata. Desktop-light and phone-dark screenshots were visually inspected.
+  Production build `S3mmc9OS9zgJlpB5A13Mw` passed before the concurrent tax release.
+- A separate `PurchaseLineTaxSelect` edit arrived during the second build. The
+  broader Order comparison encountered its changed `Tax` header versus the old
+  `Tax %` expectation; that independent UI/test work was left intact. The current
+  shared-source RFQ regression passed (one case, 35 unrelated cases skipped).
+  An older-baseline isolated build was prepared, then cancelled when the parallel
+  release was found to include the completed RFQ changes. No older candidate was
+  activated over the tax work.
+- Active release is `SssKRvcgLNMW9q27dqMOH` from
+  `tmp/purchase-tax-combobox/runtime`. All six RFQ cases passed on port 3000 and
+  desktop-light/phone-dark passed on 3200. API runtime 4000 was unchanged. These
+  browser business requests were intercepted; no owner record was saved or posted.
+  Safe resume: refresh Nexora and reopen the RFQ. Retain the current shared release;
+  do not activate the older RFQ-only snapshot under `tmp/rfq-box-alignment/`.
+
+
+## 2026-12-07 - Purchase line tax combobox and column alignment
+
+- Replaced the stacked tax percentage, external tax search and native tax select
+  in purchase lines with `PurchaseLineTaxSelect`, using the existing shared
+  inline-search `SearchableSelect`. The same visible field searches configured
+  taxes, offers a validated manual percentage and supports No tax. Search text
+  alone does not change the selected tax or calculated amount. Retained saved
+  taxes and inherited/locked Bill and receipt terms remain protected. Existing
+  tax-directory permission and manual-only access rules are preserved.
+- Purchase line tables use the document presentation of the shared Table,
+  explicit top cell alignment, a wider tax column and safe horizontal scrolling.
+  This removes the record-table vertical centering overrides that compounded
+  the stacked-control overlap. Unit/Quantity order, discount/amount columns,
+  product accounting, budget details, totals and delete actions remain intact.
+  No stylesheet, shared primitive, font or palette was changed or retired.
+- Passed `npx.cmd vitest run --config vitest.unit.config.ts
+  tests/unit/purchase-document-form.test.tsx` (36 tests), focused ESLint and
+  Prettier checks for both purchase components and the two test files,
+  `git diff --check`, and theme audit `--write`/`--check` (zero direct feature-view
+  font/color exceptions across 141 view source files). Production
+  `npm.cmd run build:web` passed, including TypeScript, with
+  `NEXT_DIST_DIR=tmp/purchase-tax-combobox/build` and the existing API proxy.
+- Six `purchase-tax-combobox.spec.ts` cases passed on the production preview:
+  light/dark at 1440/768/390px. Checks cover exactly one accessible visible tax
+  input, no separate native select/search, column containment/top alignment,
+  configured/manual/no-tax calculations, independent rows, invalid-rate refusal,
+  Escape restoring selection, Axe and document overflow. Initial strict flow
+  fixture projection and hidden accessibility-input counting were corrected;
+  no production contract or accessibility behavior was relaxed.
+- Desktop-light and phone-dark screenshots were visually reviewed. Browser
+  evidence is under `tmp/purchase-tax-combobox/browser-final/`; active-address
+  smoke evidence is under `active-3000/` and `active-3200/`. All browser business
+  mutations were intercepted; no company tax, purchase or accounting record was
+  written. No API restart or database migration was needed.
+- Activated source-pinned local web build `SssKRvcgLNMW9q27dqMOH` on ports
+  3000/3200 from the latest journal-currency baseline. Rollback starters, prior
+  runtime metadata and hashes are retained in `tmp/purchase-tax-combobox/`.
+  Safe resume: refresh Purchase Order/Bills and use the tax field's arrow or
+  type a tax name/code or percentage, then select the matching option.
+
+
+## 2026-12-07 - Remove supplier-default Bill payment term option
+
+- Removed only the ?Use reviewed supplier financial terms? choice and its
+  obsolete supplier-default selector branch from `purchase-bill-details.tsx`.
+  New Bills explicitly default to Specific due date, with an editable due-date
+  field. Saved explicit terms, all eight remaining scheduled choices, their
+  labels/calculations and the rest of the Bill form remain unchanged. The tax
+  combobox and preceding purchase layout fixes are preserved. No shared style,
+  font, palette, API contract or database migration changed.
+- Passed the affected form and payment-term unit suites (50 tests), scoped
+  ESLint/Prettier, `git diff --check`, theme audit write/check and production
+  `npm.cmd run build:web` including TypeScript, with
+  `NEXT_DIST_DIR=tmp/purchase-bill-term/build`.
+- Four browser cases passed on the production preview in light/dark at
+  1440/390px; desktop-light passed again on active port 3000 and phone-dark on
+  3200. Checks verify exact remaining options, removed-option absence, editable
+  manual dates, unchanged immediate/15-day calculations, contained controls,
+  Axe and overflow. Test setup initially used a wrong route and measured a
+  display-contents wrapper; both fixture/assertion issues were corrected.
+- Visually reviewed the desktop Bill screenshot with the short default label
+  contained in its field. Evidence, pins and rollback helpers are under
+  `tmp/purchase-bill-term/{browser-passed,active-3000,active-3200}/`.
+  Activated local build `30xotBNMH-ckCu1_sCtJD` on 3000/3200. All business
+  requests in browser tests were intercepted; no purchase/financial records
+  were written, and API 4000 was not restarted. Safe resume: refresh Bills.
+
+## 2026-12-07 - Sales receipt register and form alignment
+
+- Sales -> Receipts now opens the existing register/work page, with an
+  authorized Add New action opening the receipt form. Cancel and Save and Close
+  return to the register. Explicit new-entry links and invoice-linked receipt
+  entry continue to open the form directly.
+- Removed Mailing Address and its unnecessary customer-address fetch from
+  `customer-receipt-form.tsx`. Reused the shared stacked `LabeledField` and a
+  responsive equal-width grid (three/two/one columns). Date, Currency and
+  Ref. No. remain consecutive. The bank still controls currency; allocations,
+  exact decimal totals, notes, print, draft saving and approval/posting guards
+  remain unchanged. No stylesheet, API contract or database migration changed.
+- Verification passed:
+  - `npm.cmd run test:unit -- tests/unit/customer-receipt-form.test.tsx tests/unit/bank-currency-settlement.test.tsx --maxWorkers=1 --no-file-parallelism`
+    (20 tests). Updated four older settlement assertions to the already-shared
+    disabled currency dropdown; the initial run exposed those stale assertions.
+  - `npx.cmd eslint app/features/finance/components/customer-receipt-form.tsx app/features/finance/views/multi-currency-workspace.tsx app/features/sales/views/persistent-sales-workspace.tsx tests/unit/customer-receipt-form.test.tsx tests/unit/bank-currency-settlement.test.tsx tests/e2e/sales-form-layout.spec.ts`.
+    Scoped Prettier check, `git diff --check`, theme audit `--write`/`--check`
+    and the Impeccable detector passed (no detector findings).
+  - `npm.cmd run build:web`, with `NEXT_DIST_DIR=tmp/sales-receipt-layout/build`
+    and the existing local API proxy, passed compilation and TypeScript.
+  - `node node_modules/@playwright/test/cli.js test tests/e2e/sales-form-layout.spec.ts --workers=1 --output=tmp/sales-receipt-layout/browser-preview`
+    passed six fixture-backed cases at 390/768/1440px, light/dark, on preview
+    3291. Checked register-first entry, Add New/Cancel, address removal, all ten
+    control widths/heights and row/column alignment, document overflow, exact
+    balances, retry idempotency, Save and New/Print/Close and existing Sales forms.
+    Desktop-light and phone-dark passed again on active ports 3000 and 3200.
+- Visually reviewed desktop-light receipt/register and phone-dark receipt
+  screenshots. Evidence and rollback helpers are under
+  `tmp/sales-receipt-layout/{browser-preview,active-3000,active-3200}/`.
+  Activated build `Oq4AEhmeXSK42DTBSvgxH` on 3000/3200 after checking source
+  pins and preserving the preceding Bill payment-term and tax fixes. Browser
+  business requests were intercepted; no financial records were written and
+  API 4000 was not restarted. Safe resume: refresh Sales -> Receipts.
+- The full source-pin guard passed immediately before activation. A final
+  guard subsequently detected a new, independent edit to
+  `purchase-document-form.tsx`; that later Purchasing work is not in this
+  packaged release. It was preserved without rebuilding or overwriting it.
+  Receipt-only source pins still match the verified active build.
+
+
+## 2026-12-07 - Quantity-focused Receive Products entry
+
+- Receive Products lines now show product identity/read-only description, inherited
+  Unit, editable Quantity and the existing trash action. Unit precedes Quantity.
+  Hidden only on receiving: price, tax, line discount, asset/account/budget controls,
+  conversion helper, additional charges/discount panel and financial totals.
+  Order/Bill/RFQ/Request presentation, document/source fields, notes, approval,
+  source locks and partial-receipt validation remain unchanged.
+- Commercial terms remain in the request model and existing server workflow.
+  The new regression verifies a partial receipt retains account/category/budget
+  fields, source price/tax and unit while allocating source discounts/charges from
+  the existing consumption metadata. No financial calculation or API changed.
+  Description is displayed from the approved order rather than editable on receipt.
+- Changed `purchase-document-form.tsx` and its focused unit/browser tests; no
+  stylesheet, shared primitive, font or palette was changed or retired.
+- Passed `npx.cmd vitest run --config vitest.unit.config.ts
+  tests/unit/purchase-document-form.test.tsx` (38 tests), focused ESLint/Prettier,
+  `git diff --check`, semantic theme audit write/check (zero direct feature-view
+  font/color exceptions across 141 source files), and production
+  `npm.cmd run build:web` including TypeScript, with
+  `NEXT_DIST_DIR=tmp/purchase-receiving-quantity/build`.
+- All six `purchase-receiving-quantity.spec.ts` browser cases passed in light/dark
+  at 1440/768/390px. They verify exact columns/order, only Quantity editable per
+  row, absence of commercial fields/totals, fractional receiving, line removal,
+  last-line protection, Axe and page overflow. Desktop-light and phone-dark also
+  passed on active local ports 3000 and 3200 respectively. Desktop screenshot was
+  visually inspected; evidence is in `tmp/purchase-receiving-quantity/browser/`
+  and `active-3000/`, `active-3200/`.
+- Activated pinned build `rkINIW6Xf0kopd8Pg-Np2` from the latest
+  sales-receipt-layout baseline. Rollback metadata and runtime helpers remain
+  under `tmp/purchase-receiving-quantity/`. Browser writes were intercepted; no
+  real receipt, stock, accounting record or migration was written. API 4000 was
+  not restarted. Safe resume: refresh Receive Products and enter received Qty.
+
+## 2026-12-07 - Persist customer receipt payment modes
+
+- Replaced the disabled Mode placeholder in `customer-receipt-form.tsx` with
+  Bank transfer, Cheque, Cash, Online, Direct debit and Card. Shared labels/options
+  now live in `app/shared/constants/receipt-methods.ts`, also used by Banking
+  receipt entry. Preserved the form grid, currency authority and existing controls.
+- Added optional, enum-validated `receipt_method` to the settlement contract;
+  the existing API validates and stores it in the operation JSON payload and
+  audit input. Generated OpenAPI/client outputs together. Older operations and
+  clients without a mode remain compatible. No migration or posting-rule change
+  was needed. The selected mode appears in saved operation review and draft
+  printing; Save and New/Close and Cancel reset it, while retries preserve it.
+- Passed verification:
+  - `npm.cmd run test:unit -- tests/unit/customer-receipt-form.test.tsx tests/unit/bank-currency-settlement.test.tsx tests/unit/subledger-receipt-mode.test.ts tests/unit/banking-receipt-entry.test.tsx --maxWorkers=1 --no-file-parallelism`
+    (45 tests); `npm.cmd run test:contract -- tests/contract/openapi.test.ts`
+    (7 tests); `npm.cmd run api:check`.
+  - `node node_modules/vitest/vitest.mjs run --config tmp/receipt-payment-mode/vitest.persistence.config.ts --maxWorkers=1 --no-file-parallelism`
+    (6 tests with the existing test bootstrap URL). Each method saved, retried
+    idempotently and reloaded as a draft with no receipt journal. The disposable
+    database was removed. This configuration uses the exact packaged API and
+    its deployed migration set, avoiding an unrelated duplicate runtime 0003 in
+    the working tree. The initial candidate-source harness lacked a root
+    tsconfig; switching it to the actual compiled candidate resolved that setup
+    failure without altering domain checks.
+  - `npm.cmd run build:web` with `NEXT_DIST_DIR=tmp/receipt-payment-mode/build`
+    passed compilation and TypeScript. Scoped ESLint/Prettier, theme audit
+    write/check, `git diff --check` and the UI detector passed (no findings).
+  - Six `sales-form-layout.spec.ts` browser cases passed on preview 3292 in
+    light/dark at 390/768/1440px; desktop-light and phone-dark passed again on
+    active 3000/3200. Checked all mode choices, preserved alignment, mode request
+    payloads, retry/reset behavior, printed Cheque mode and existing Sales flows.
+- Visually reviewed phone-dark receipt and desktop draft-print evidence in
+  `tmp/receipt-payment-mode/browser-preview/`. API candidate 4012 and active
+  API 4000 readiness passed. Activated web build `oiab8lX6OjKjSJ91GlgWj` on
+  3000/3200 and the backward-compatible schema on API 4000. The API package
+  preserves the journal-currency baseline and overlays only the receipt schema;
+  source pins also preserve the newer Receive Products release. Rollback
+  metadata/helpers and active-browser evidence are under
+  `tmp/receipt-payment-mode/`. Browser business mutations were intercepted;
+  actual persistence tests used only the disposable database. Safe resume:
+  refresh Sales -> Receipts, Add New, then select Mode.
+
+## 2026-12-07 - General BOMs and planning warehouse selection
+
+- Removed the default and per-material warehouse controls from
+  `bom-template-sections.tsx`; `bom-form.tsx` no longer carries legacy warehouse
+  values into edits. BOM material rows show category/unit, with stock and shortage
+  checks remaining on warehouse-specific planning. Existing shared styles,
+  quantities, units, estimates, permissions and save behavior are preserved.
+- `template-requirements.ts` saves BOM warehouse references as null and builds
+  new material requirements exclusively from the warehouse selected in planning
+  or direct order entry. Legacy BOM defaults cannot override this choice or
+  block planning after their warehouse becomes unavailable. Existing saved plan
+  and order recipe snapshots are retained; no bulk rewrite or migration ran.
+  Deprecated input fields remain accepted for older clients but are ignored,
+  with this documented in the manufacturing contract/OpenAPI.
+- Verification passed:
+  - `npm.cmd run test:unit -- tests/unit/bom-warehouse-scope.test.tsx tests/unit/bom-template-requirements.test.ts tests/unit/manufacturing-contracts.test.ts --maxWorkers=1 --no-file-parallelism`
+    (21 tests), `npm.cmd run test:contract -- tests/contract/openapi.test.ts`
+    (7 tests), and `npm.cmd run api:check` after generation.
+  - `node node_modules/vitest/vitest.mjs run --config tmp/bom-warehouse-scope/vitest.persistence.config.ts --maxWorkers=1 --no-file-parallelism`
+    (6 integration tests with the existing disposable database bootstrap).
+    Checked null BOM warehouse persistence, one BOM used at two warehouses,
+    material quantities/shortages, invalid warehouse rejection, legacy default
+    isolation, conversion, approval and immutable snapshots. The initial legacy
+    fixture attempts correctly hit version/audit guards; the final regression
+    uses read-only legacy recipe input and normal audited saves, without
+    disabling guards or altering audited records. Test databases were removed.
+    The configuration uses the compiled API candidate and deployed migration
+    set, avoiding the unrelated duplicate working-tree runtime migration 0003.
+  - Contracts/API compilation and `npm.cmd run build:web` passed, including
+    TypeScript, with `NEXT_DIST_DIR=tmp/bom-warehouse-scope/build`. Scoped
+    ESLint/Prettier, theme audit write/check, `git diff --check` and the UI
+    detector passed (no detector findings).
+  - Six `bom-warehouse-scope.spec.ts` browser cases passed on preview 3293:
+    light/dark at 390/768/1440px. Checked warehouse-free legacy BOM editing,
+    warehouse-free save payloads, category display, planning warehouse switching,
+    selected-warehouse save payloads and page overflow. Desktop-light passed
+    again on active 3000 and phone-dark on active 3200. Browser writes were
+    intercepted; database tests used only disposable records.
+- Visually reviewed desktop BOM and phone planning evidence under
+  `tmp/bom-warehouse-scope/browser-preview/`; active evidence is in `active-3000/`
+  and `active-3200/`. Activated web build `klwqKJBLmSBDV8nAVzQLY` on 3000/3200
+  and the isolated manufacturing module update on API 4000, preserving the
+  receipt-mode and preceding releases. Readiness and source pins passed;
+  rollback metadata/helpers remain in `tmp/bom-warehouse-scope/`. Safe resume:
+  refresh Manufacturing, create the general BOM, then select Material warehouse
+  in Production Planning.
+
+## Purchase Return register-first entry (2026-12-10)
+
+- Purchases → Purchase Returns now opens its register (returns, filters and
+  paging) with an **Add Purchase Return** button, matching Bills. The return
+  form opens only from that button, or directly when arriving from a Purchase
+  Bill's Purchase Return action or an asset-specific return link. **Cancel
+  purchase return** closes the form, leaving bill or asset context. Saving a
+  draft closes the form and opens its review.
+- Changed `app/features/fixed-assets/views/fixed-assets-workspace.tsx`: the
+  transfer-only open state is generalized to `entryOpen`/`entryGated`
+  (transfer plus purchase-context returns). Asset Transfer behavior is unchanged;
+  Vendor Refunds and non-purchase lifecycle pages still show their forms inline.
+- Verification: `npm.cmd run typecheck`, `npm.cmd run build:web`, related unit
+  tests (25 passed), scoped ESLint/Prettier, theme audit check and
+  `git diff --check` passed. `tests/e2e/fixed-assets.spec.ts` gained
+  register-first assertions but was not run: it needs the isolated
+  `NEXORA_ASSETS_E2E` stack (web 3299, MinIO 59000), which was not running.
+  Safe resume: run that spec with the documented Chromium command.
+- Follow-up (2026-12-10): Vendor Refunds uses the same register-first entry.
+  It has an **Add Vendor Refund** button and **Cancel vendor refund**; an
+  asset-specific refund link still opens the form directly. The spec asserts
+  both pages; the e2e run is still pending on the isolated stack.
+- Follow-up (2026-12-10): Purchase Returns and Vendor Refunds are now full
+  work pages like Bills. The title has Add Purchase Return / Add Vendor Refund
+  and Export loaded rows top-left. KPI cards show total, drafts, awaiting
+  approval, posted and posted value, plus refund outstanding for refunds. A
+  filter bar has search, status, supplier, date range and Refresh. The register
+  has reference, asset, date, amount, status and actions. Asset-register
+  filters no longer appear on these pages.
+  - API (additive): `assetQuerySchema.event_state` filters lifecycle events;
+    `GET /api/v1/assets/workspace` returns optional `event_summary` (all-page
+    counts by state, total and posted amounts) when `event_type` is given.
+    OpenAPI regenerated; `api:check` passed. The generated client is unchanged
+    because its types come from contracts.
+  - Verification: typecheck, `build`, `api:check`, scoped ESLint/Prettier and
+    theme audit passed. New assertions in `tests/integration/fixed-assets.test.ts`
+    did not run: fixture setup stops on the committed duplicate runtime migration
+    `0003` (`password_recovery_email` / `small_table_statistics`). That is
+    pre-existing and was left untouched. No browser verification yet; the
+    deployed web (3000) and API (4000) builds predate this change.
+  - Safe resume: resolve the runtime 0003 duplicate, run the integration and
+    `NEXORA_ASSETS_E2E` specs, deploy the API before the web build (older API
+    rejects `event_state`), then check both pages at 1440/768/390px light/dark.
+- Local release (2026-12-10): web build `855TOwGWnRgT0CNXAHGl8` is active on
+  3000/3200 from `tmp/purchase-returns-release/runtime`. The API on 4000 is the
+  previous `bom-warehouse-scope` API release plus only the fixed-assets
+  lifecycle/service and contract overlays (no new migrations). Previews
+  4014/3294 passed readiness before activation. Rollback: the previous launcher
+  and runtime pointers are saved in `tmp/purchase-returns-release/previous-*`.
+  The KPI summary query was run read-only on the local PostgreSQL database
+  (no return/refund events exist yet). Browser review of both pages is pending.
+
+## Multi-vendor payment voucher with bill-wise allocation (2026-12-10)
+
+- Phase 2 (implementation) of the multi-vendor payment specification. The
+  existing `multi_payment` (`MVP-`) instruction, its server validation, advisory
+  locks and grouped Finance posting were reused; no tables were added.
+- API/contracts (additive, compatible):
+  - `purchasePaymentEntrySchema` gains optional `wht_tax_definition_id` and
+    `additional_wht_tax_definition_id`. Save/approval resolves each through
+    `resolveTax` (purchases · withholding · settlement) and requires the main
+    rate and both amounts to equal the governed definition.
+  - `procurementOptionsSchema.withholding_taxes` lists active purchases
+    settlement withholding definitions, so buyers without `finance.tax.read`
+    can choose them.
+  - `purchase-bridge.ts` posts each supplier's own definition and falls back to
+    the group-level Finance mapping, so existing vouchers still post and
+    different vendors can use different rates in one journal.
+  - OpenAPI regenerated (`api:check` passes); the generated client is unchanged.
+    On Windows, `api:generate` failed with EPERM because a running process held
+    the outputs; it was run with a preload that copies instead of renames.
+- UI: `multi-vendor-payment-sections.tsx` (vendor cards) and
+  `model/multi-vendor-payment.ts` (pure helpers) replace the flat bill table for
+  `multi_payment` only. Each card has a vendor picker (vendors already in the
+  voucher are disabled), its own outstanding bills (fully paid hidden,
+  previously paid/outstanding shown), Select All with an indeterminate state,
+  partial allocations with inline over-balance errors, gross amount, mode,
+  reference and a per-vendor withholding toggle with governed definitions.
+  Cards collapse without losing data. A voucher summary shows allocations,
+  gross, withholding, net bank payment, vendors and bills. The payment header
+  adds Payment reference. Shared changes: `Checkbox` gains an indeterminate
+  style; `PurchaseRfqSupplier` gains optional `label` and `unavailable`.
+- Preserved: the single-supplier Payment form and its table, the
+  approve-then-post-in-Finance split, server recalculation, reservations and
+  locking, discounts, advances for unallocated gross, and legacy vouchers
+  without per-vendor definitions.
+- Verification: contracts/API `tsc -b`, web `tsc --noEmit`, scoped ESLint,
+  `git diff --check`, `audit-ui-theme --check` (0 exceptions) and
+  `build:web` passed. The purchasing unit suite passed (38/38 for the form when
+  run alone; two unrelated search tests timed out only under the parallel run).
+- Safe resume (Phase 3): unit tests for the helpers and cards; integration
+  tests for per-vendor definitions, different rates, GL/AP postings and
+  concurrency (integration fixtures may still stop on the runtime `0003`
+  duplicate noted above); deploy the API before the web build; then browser
+  checks at 1440/768/390px, light/dark.
+- Purchase Return / Vendor Refund entry form (2026-12-10): the Bill-style
+  `AssetVendorReturnForm` (`app/features/fixed-assets/components/asset-vendor-return-form.tsx`).
+  - Header shows "Purchase Return · New draft · code assigned when saved" with
+    a Draft badge, plus Save Draft and Cancel actions and status steps (Draft,
+    Awaiting approval, Approved, Posted).
+  - Sections: Supplier and source (asset, supplier, Purchase Bill, original
+    acquisition), Dates and credit terms, Returned items table (condition,
+    quantity, cost, depreciation, carrying amount, net vendor credit), and
+    remarks/evidence with totals.
+  - Refunds use Supplier and return, Dates and receipt, and Refund allocation.
+  - The draft state and payload moved into `useAssetLifecycleDraft`, shared
+    with `AssetLifecycleForm`. Other lifecycle pages are unchanged; API payloads
+    and validation are identical. E2E labels updated (Return date, Save Draft).
+  - Unit test `tests/unit/asset-vendor-return-form.test.tsx` passes. A
+    full-suite unit run showed timeouts in unrelated files that pass when
+    re-run alone or with a longer timeout.
+- Phase 3 (verification, 2026-12-10):
+  - New unit tests: `tests/unit/multi-vendor-payment.test.ts` (13: vendor-only
+    bills, fully/partly paid, Select All/none/some, individual selection,
+    manual-gross capping, over-balance errors, WHT on/off, different rates per
+    vendor, advance, governed rates, draft restore, duplicate/empty/no-bill/
+    single-vendor blocking) and `tests/unit/multi-vendor-payment-form.test.tsx`
+    (5: reopen draft with allocations and WHT, collapse/reopen without data
+    loss, Select All/deselect/partial, per-vendor WHT saved with definitions,
+    vendor removal and incomplete-save blocking). All 18 pass.
+  - Full unit suite: 2293 passed, 4 failed. Two purchase-form search tests time
+    out only under the parallel run (38/38 alone); `banking-readiness` and
+    `hr-readiness` expect old migration versions (pre-existing, unrelated).
+  - Integration (written, not run): `purchase-bank-integration.test.ts` gains a
+    per-vendor case (options list definitions, rate mismatch rejected, two
+    vendors at 10% and 5% post one journal: bank credit 56.00, withholding 4.00,
+    both bills settled). The suite cannot start: committed runtime migrations
+    `0003_password_recovery_email` and `0003_small_table_statistics` share
+    version 3. By decision it was left untouched.
+  - e2e `purchase-workflow.spec.ts` now drives vendor sections (Add vendor,
+    vendor picker, Select BILL-xxx, per-vendor WHT) and was not run (same
+    migration blocker).
+  - Browser check not done (browser access declined). A preview of this tree
+    runs on API 4024 / web 3224 via `tmp/mvp-preview/start-preview.ps1`
+    (live 3000/3200/4000 untouched); stop with the PIDs in `pids.json`.
+  - Safe resume: fix the runtime 0003 numbering, run the integration and e2e
+    specs, deploy API before web, then check 1440/768/390px light/dark.
+
+### Runtime migration 0003 duplicate fixed (2026-12-10)
+
+- `runtime/0003_small_table_statistics` renumbered to
+  `runtime/0007_small_table_statistics` (records `('runtime', 7, ...)`).
+  `packages/db/src/source-migrations.ts` now reconciles a ledger that recorded
+  it as version 3: under the module advisory lock, before reading the ledger,
+  it moves that row to version 7 when version 7 is not already present. The
+  local `nexora_local_recovery` ledger holds runtime 1-3 with 3 =
+  `password_recovery_email`, so it is unaffected.
+- `server/worker/src/email-worker.ts` readiness check now names
+  `password_recovery_email` together with runtime version 3.
+- `purchase-bank-integration.test.ts` fixture funds its banks with posted
+  opening journals (bank funds checks from 0e16e34 had made 11 cases fail) and
+  the July-June calendar case grants `finance.period.reopen`.
+- Integration results: `password-recovery` 19/19 (including the new
+  renumbering reconciliation case), `purchase-bank-integration` 16/16
+  (including per-vendor WHT posting: bank 56.00, WHT 4.00, both bills
+  settled), `procurement-workflow` 31/31 (including concurrent payment
+  approval against one bill).
+- `postgres-migrations`: runtime now matches (7). Four cases still fail on
+  stale counts for other modules (budget, finance, fixed_assets, hr,
+  inventory, manufacturing, procurement, sales, security); pre-existing and
+  not changed here.
+- Still pending: e2e `purchase-workflow.spec.ts` and a browser check of the
+  vendor sections at 1440/768/390px light/dark.
+
+### Multi-vendor payment Phase 3 completed (2026-12-11)
+
+- e2e `purchase-workflow.spec.ts`: 15/15 pass on disposable PostgreSQL,
+  including axe and overflow checks at 1440/768/390px light/dark. Stale steps
+  were corrected (requisitions are unpriced since 5844fc0; submit waits for
+  approved sources). Evidence: `tmp/purchase-workflow-evidence/payment-*.png`.
+- Defects found in the browser and fixed: collapsed vendor sections stayed
+  visible and mailing addresses showed twice (no Tailwind preflight, so a
+  display utility outranks `hidden`); the vendor toggle used the native button
+  style (dark contrast failure); the vendor name was squashed on mobile; the
+  toggle lacked a heading; an approved voucher reported its own reservation as
+  an over-allocation.
+- 56 focused unit tests, scoped ESLint, the theme audit and `build:web` pass.
+- The e2e API proxy can occasionally fail with "Route is already handled" when
+  a page navigates mid-request; a rerun passes.
+- Remaining: stale migration-count expectations for other modules
+  (`postgres-migrations`, `banking-readiness`, `hr-readiness`); deploy the API
+  before the web build.
+
+### Multi-vendor payment: date, bank and reference per vendor (2026-12-11)
+
+- The top of the voucher holds only the approver. Each vendor section has its
+  own payment date, bank and payment reference; there is no currency field.
+  The first bank sets the voucher currency and later banks must match it.
+- Entries gain optional `bank_account_id` and `payment_date` (no migration;
+  older vouchers fall back to the voucher bank and date). The voucher date is
+  the latest vendor payment date. The API validates both.
+- Finance still posts one journal, on one date, with one bank credit per bank.
+  A bank fee is refused when a voucher uses more than one bank.
+- Verified: 62 focused unit tests, 48 integration tests
+  (`purchase-bank-integration`, `procurement-workflow`), 15/15 purchase e2e,
+  `api:check`, theme audit and `build:web`.
+- Each vendor's payment amount is entered first; selecting bills spreads it over
+  them, oldest due first, and changing it respreads. 65 unit tests and 15/15 e2e pass.
+
+## Purchase Returns for products (11 Dec 2026)
+
+- Purchases > Purchase Returns now lists product returns (`PRT-001`). The form mirrors the Purchase Bill: vendor, mailing address and bill on the left, dates and references on the right, then products, totals and notes. Picking a product also picks its bill; one return covers one bill.
+- The bill owns price, tax, discount share, nominal and currency. The server caps each quantity at billed minus approved returns. Additional charges are not returned.
+- Asset returns moved to the Asset Returns tab (`purchase-asset-returns`); Vendor Refunds are unchanged.
+- After approval, Finance prepares an `APC` credit note linked to the posted bill. A return never reopens a budget commitment.
+- Migration `procurement/0010_purchase_returns` is required and must be applied before saving a return.
+- Not available yet: the credit note for stock-tracked goods. Finance refuses it until a vendor stock-return movement exists, so returned goods cannot stay on hand at cost.
+- Evidence: `purchase-return.test.ts`, `purchase-bank-integration.test.ts`, and the return case in `tests/e2e/purchase-workflow.spec.ts` (Axe; 1440, 768 and 390 px).

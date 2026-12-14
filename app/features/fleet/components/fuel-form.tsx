@@ -14,6 +14,7 @@ import { fleetError, formatNumber, today } from "../model/fleet";
 import { FleetFormShell } from "./fleet-form-shell";
 import { FleetLookup } from "./fleet-lookup";
 import { useFleetForm } from "./use-fleet-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
 
 /**
  * Fuel entry (meeting 16 Nov 2026): enter the odometer reading and litres added; the fuel average
@@ -22,11 +23,13 @@ import { useFleetForm } from "./use-fleet-form";
  */
 export function FuelForm({
   company,
+  currency,
   vehicleId,
   onClose,
   onDirtyChange,
 }: {
   company: string;
+  currency?: string | null;
   /** Pre-selected when opened from a vehicle's Fuel button. */
   vehicleId: string | null;
   onClose: () => void;
@@ -149,6 +152,7 @@ export function FuelForm({
             onChange={(e) => set("entry_date", e.target.value)}
           />
         </LabeledField>
+        <TransactionCurrencyField id="fleet-fuel-currency" value={currency ?? ""} hint="Company base currency for recorded costs. Supplier billing retains its own workflow." />
         <LabeledField label="Previous reading (km)">
           <Input readOnly value={previous ? formatNumber(previous) : "Choose a vehicle"} />
         </LabeledField>

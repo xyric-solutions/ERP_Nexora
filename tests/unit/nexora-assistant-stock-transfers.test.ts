@@ -195,7 +195,7 @@ async function finish(reply: (text: string) => Promise<AssistantAnswer>, answer:
 }
 
 describe("starting a stock transfer (I3)", () => {
-  it("asks everything the Stock transfers screen does (F8)", () => {
+  it("accounts for every field in the Stock Transfer contract (F8)", () => {
     expect(formCoverage(actionDefinition("stock-transfer.create")!)).toEqual({ missing: [], unknown: [], later: {} });
   });
 

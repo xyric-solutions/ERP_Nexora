@@ -1,8 +1,8 @@
 "use client";
 
-import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, useContext, useId, type ReactElement, type ReactNode } from "react";
 import { cn } from "cn";
-import { useWorkForm } from "./work-surface-context";
+import { useWorkForm, WorkFieldLayoutContext } from "./work-surface-context";
 
 export function LabeledField({
   label,
@@ -19,6 +19,8 @@ export function LabeledField({
 }) {
   const generatedId = useId();
   const inWorkForm = useWorkForm();
+  const fieldLayout = useContext(WorkFieldLayoutContext);
+  const adaptive = inWorkForm && fieldLayout === "adaptive";
   const child = isValidElement(children)
     ? (children as ReactElement<{ id?: string; "aria-describedby"?: string }>)
     : null;
@@ -42,7 +44,7 @@ export function LabeledField({
           id={hintId}
           className={cn(
             "m-0 text-xs font-normal leading-snug text-muted-foreground",
-            inWorkForm && "@[22rem]/work-field:col-start-2",
+            adaptive && "@[22rem]/work-field:col-start-2",
           )}
         >
           {hint}
@@ -52,8 +54,15 @@ export function LabeledField({
   );
 
   return (
-    <div className={cn("grid min-w-0 gap-1.5", inWorkForm && "@container/work-field", className)}>
-      {inWorkForm ? (
+    <div
+      className={cn(
+        "grid min-w-0 gap-1.5",
+        adaptive && "@container/work-field",
+        inWorkForm && fieldLayout === "stacked" && "content-start",
+        className,
+      )}
+    >
+      {adaptive ? (
         <div className="contents @[22rem]/work-field:col-span-full @[22rem]/work-field:grid @[22rem]/work-field:grid-cols-[7rem_minmax(0,1fr)] @[22rem]/work-field:items-center @[22rem]/work-field:gap-x-3 @[22rem]/work-field:gap-y-1.5">
           {content}
         </div>

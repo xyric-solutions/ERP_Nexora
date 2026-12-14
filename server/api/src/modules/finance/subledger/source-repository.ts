@@ -1,3 +1,6 @@
+import { deleteFinancialDraft } from "../../banking/draft-deletion.js";
+import { BankingApiError } from "../../banking/source-repository.js";
+import type { DeleteSubledgerDraftRequest } from "@nexora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
@@ -140,6 +143,21 @@ const customerSummary = `d.id,d.company_id,d.code,p.name,p.tax_id,p.status,d.def
   coalesce(c.email,'') email,coalesce(c.phone,'') phone,coalesce(c.version,0) version`;
 
 export class SourceSubledgerRepository {
+  async deleteDraft(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteSubledgerDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    try {
+      return await deleteFinancialDraft(this.pool, context, "subledger", id, input, key, correlation, input.company_id);
+    } catch (error) {
+      if (error instanceof BankingApiError) throw new SubledgerError(error.status, error.code, error.message);
+      throw error;
+    }
+  }
+
   constructor(
     readonly pool: Pool,
     private readonly finance = new FinancePostingService(),
@@ -1226,7 +1244,7 @@ export class SourceSubledgerRepository {
         and ($8::text is null or sales_document_id=$8
           or payload->>'original_item_id' in(select id from finance_subledger_item where tenant_id=$1 and company_id=$2 and sales_document_id=$8)
           or exists(select 1 from jsonb_array_elements(coalesce(payload->'allocations','[]'::jsonb)) allocation join finance_subledger_item linked on linked.tenant_id=$1 and linked.company_id=$2 and linked.sales_document_id=$8 and linked.id=allocation->>'item_id')
-          or(type='reversal' and payload->>'operation_id' in(select original.id from finance_subledger_operation original where original.tenant_id=$1 and original.company_id=$2 and(original.sales_document_id=$8
+          or(type='reversal' and payload->>'operation_id' in(select original.id from finance_subledger_operation original where original.deleted_at is null and original.tenant_id=$1 and original.company_id=$2 and(original.sales_document_id=$8
             or original.payload->>'original_item_id' in(select id from finance_subledger_item where tenant_id=$1 and company_id=$2 and sales_document_id=$8)
             or exists(select 1 from jsonb_array_elements(coalesce(original.payload->'allocations','[]'::jsonb)) allocation join finance_subledger_item linked on linked.tenant_id=$1 and linked.company_id=$2 and linked.sales_document_id=$8 and linked.id=allocation->>'item_id')))))`;
       const operationValues = [
@@ -1241,13 +1259,13 @@ export class SourceSubledgerRepository {
       ];
       const operations = (
         await client.query<OperationRow>(
-          `select ${operationProjection} from finance_subledger_operation where ${operationFilter} order by created_at desc,id limit $9 offset $10`,
+          `select ${operationProjection} from finance_subledger_operation where deleted_at is null and ${operationFilter} order by created_at desc,id limit $9 offset $10`,
           [...operationValues, query.limit, query.offset],
         )
       ).rows.map((row) => this.operation(row));
       const count = (
         await client.query<{ total: number }>(
-          `select count(*)::integer as total from finance_subledger_operation where ${operationFilter}`,
+          `select count(*)::integer as total from finance_subledger_operation where deleted_at is null and ${operationFilter}`,
           operationValues,
         )
       ).rows[0]!.total;
@@ -1320,7 +1338,7 @@ export class SourceSubledgerRepository {
   private async loadOperation(client: PoolClient, tenant: string, company: string, id: string): Promise<OperationRow> {
     const row = (
       await client.query<OperationRow>(
-        `select ${operationProjection} from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3 for update`,
+        `select ${operationProjection} from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3 for update`,
         [tenant, company, id],
       )
     ).rows[0];
@@ -1344,7 +1362,7 @@ export class SourceSubledgerRepository {
         input.type === "reversal"
           ? (
               await client.query(
-                "select journal_id from finance_subledger_operation where tenant_id=$1 and company_id=$2 and id=$3",
+                "select journal_id from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and id=$3",
                 [context.tenantId, input.company_id, input.operation_id],
               )
             ).rows[0]?.journal_id
@@ -1465,8 +1483,8 @@ export class SourceSubledgerRepository {
           "Later bank activity exists. Use the current posting date or a governed correction.",
           "BANK_DATE_CONFLICT",
         );
-      if (!deferBankCash && dbMinor(position.balance, scale) + cash < -dbMinor(account.overdraft_limit, scale))
-        reject("This payment exceeds the bank's available balance and approved overdraft.", "BANK_INSUFFICIENT_FUNDS");
+      if (!deferBankCash && cash < 0n && dbMinor(position.balance, scale) + cash < 0n)
+        reject("This payment exceeds the bank's available balance.", "BANK_INSUFFICIENT_FUNDS");
     };
     if (input.type === "reversal") {
       const original = await this.loadOperation(client, context.tenantId, input.company_id, input.operation_id);
@@ -1483,7 +1501,7 @@ export class SourceSubledgerRepository {
       if (
         (
           await client.query(
-            "select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2 and state='posted' and type='reversal' and payload->>'operation_id'=$3",
+            "select 1 from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and state='posted' and type='reversal' and payload->>'operation_id'=$3",
             [context.tenantId, input.company_id, original.id],
           )
         ).rowCount
@@ -1600,11 +1618,16 @@ export class SourceSubledgerRepository {
         (input.tax_amount !== undefined || input.tax_account_id || input.kind === "advance")
       )
         reject("A governed tax cannot be combined with manual tax overrides or an advance.");
+      // A purchase return credits the bill's own lines, taxes and nominals.
+      const purchaseReturn = input.side === "payable" && input.kind === "credit_note" && !!input.source_document_id;
       const sourceTaxDocument = input.source_document_id
         ? (
             await client.query<{ lines: unknown; discount_amount: string; additional_charges: unknown; date: string }>(
-              "select lines,discount_amount::text,additional_charges,coalesce(bill_date,document_date)::text as date from procurement_document where tenant_id=$1 and company_id=$2 and id=$3 and kind='bill' and state='approved' for share",
-              [context.tenantId, input.company_id, input.source_document_id],
+              `select d.lines,d.discount_amount::text,d.additional_charges,coalesce((select coalesce(b.bill_date,b.document_date)
+                from procurement_document b where b.tenant_id=d.tenant_id and b.company_id=d.company_id and b.id=d.source_id and d.kind='return'),
+                d.bill_date,d.document_date)::text as date from procurement_document d
+               where d.tenant_id=$1 and d.company_id=$2 and d.id=$3 and d.kind=$4 and d.state='approved' for share of d`,
+              [context.tenantId, input.company_id, input.source_document_id, purchaseReturn ? "return" : "bill"],
             )
           ).rows[0]
         : undefined;
@@ -1661,7 +1684,21 @@ export class SourceSubledgerRepository {
               "TAX_SNAPSHOT_CHANGED",
             );
           tax.source_item_id = line.id;
-          governedTaxes.push(tax);
+          if (purchaseReturn) {
+            const credit = await resolveTax(client, {
+              tenant: context.tenantId,
+              company: input.company_id,
+              definition: line.tax_definition_id,
+              date: sourceTaxDocument!.date,
+              module: "purchases",
+              trigger: "recognition",
+              currency: input.currency,
+              precision: a.sourceDecimalPlaces,
+              basis: decimalText(-units, 2),
+            });
+            credit.source_item_id = line.id;
+            governedTaxes.push(credit);
+          } else governedTaxes.push(tax);
         }
         if (a.sourceDecimalPlaces !== 2 || sourceBasis !== basis)
           reject("The accounting taxable basis must match the approved governed bill's exact line bases.");
@@ -1696,7 +1733,7 @@ export class SourceSubledgerRepository {
       if (
         (
           await client.query(
-            `select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2 and type='revaluation' and state='posted'
+            `select 1 from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and type='revaluation' and state='posted'
         and payload->>'side'=$3 and payload->>'currency'=$4 and operation_date>=$5::date
         and (payload->>'party_id' is null or payload->>'party_id'=$6)
         limit 1`,
@@ -1761,13 +1798,20 @@ export class SourceSubledgerRepository {
             `select d.currency,d.total_amount::text as total
           from procurement_document d join finance_party_directory p
           on p.tenant_id=d.tenant_id and p.company_id=d.company_id and p.source_supplier_id=d.supplier_id
-          where d.tenant_id=$1 and d.company_id=$2 and d.id=$3 and p.id=$4 and d.kind='bill' and d.state='approved'`,
-            [context.tenantId, input.company_id, input.source_document_id, input.party_id],
+          where d.tenant_id=$1 and d.company_id=$2 and d.id=$3 and p.id=$4 and d.kind=$5 and d.state='approved'`,
+            [
+              context.tenantId,
+              input.company_id,
+              input.source_document_id,
+              input.party_id,
+              purchaseReturn ? "return" : "bill",
+            ],
           )
         ).rows[0];
         if (
           input.side !== "payable" ||
-          input.kind !== "invoice" ||
+          (input.kind !== "invoice" && !purchaseReturn) ||
+          (purchaseReturn && (!input.original_item_id || withholding)) ||
           !source ||
           source.currency !== input.currency ||
           decimal(source.total, 8) !== decimal(decimalText(withholding ? basis : positive, a.sourceDecimalPlaces), 8) ||
@@ -1776,7 +1820,19 @@ export class SourceSubledgerRepository {
           decimal(source.total, 8) - decimal(sourceAmounts.net, 8) !==
             decimal(decimalText(withholding ? 0n : tax, a.sourceDecimalPlaces), 8)
         )
-          reject("The source must be this supplier's approved bill with matching currency and amount.");
+          reject("The source must be this supplier's approved bill or return with matching currency and amount.");
+        if (
+          purchaseReturn &&
+          !(
+            await client.query(
+              `select 1 from procurement_document d join finance_subledger_item i
+               on i.tenant_id=d.tenant_id and i.company_id=d.company_id and i.source_document_id=d.source_id
+               where d.tenant_id=$1 and d.company_id=$2 and d.id=$3 and i.id=$4`,
+              [context.tenantId, input.company_id, input.source_document_id, input.original_item_id],
+            )
+          ).rowCount
+        )
+          reject("A purchase return credits its own bill.");
       }
       if (input.original_item_id) {
         if (input.kind !== "credit_note") reject("An original invoice link belongs only to a credit note.");
@@ -1860,7 +1916,7 @@ export class SourceSubledgerRepository {
         }
       } else if (
         input.side === "payable" &&
-        input.kind === "invoice" &&
+        (input.kind === "invoice" || purchaseReturn) &&
         (sourceCharges.length > 0 || sourceTaxLines.length > 0)
       ) {
         if (
@@ -1886,9 +1942,25 @@ export class SourceSubledgerRepository {
           if (line.asset_category_id && !category)
             reject("An approved asset category or its accounting account is no longer active.");
           const unitsAtSource = decimal(sourceAmounts!.lines[lineIndex]!.net, 2),
-            native = decimal(
+            nativeNet = decimal(
               nativePurchaseAmount(decimalText(unitsAtSource, 2), a.sourceDecimalPlaces),
               a.sourceDecimalPlaces,
+            ),
+            native = purchaseReturn ? -nativeNet : nativeNet;
+          if (
+            purchaseReturn &&
+            line.product_id &&
+            (
+              await client.query(
+                "select 1 from inventory_product where tenant_id=$1 and company_id=$2 and id=$3 and type='goods' and coalesce((details->>'track_inventory')::boolean,false)",
+                [context.tenantId, input.company_id, line.product_id],
+              )
+            ).rowCount
+          )
+            // Crediting the supplier without moving the stock would leave returned goods on hand at cost.
+            reject(
+              `${line.product_name ?? line.description} is stock-tracked. Its stock return must be posted before this credit note, and stock returns to vendors are not available yet.`,
+              "PURCHASE_RETURN_STOCK_REQUIRED",
             );
           allocated += native;
           const firstLine = result.lines.length;
@@ -1923,7 +1995,7 @@ export class SourceSubledgerRepository {
               a,
               `${code} ${line.item_code || line.description} ${line.asset_category_id ? "asset acquisition" : "purchase expense"}`,
             );
-          if (native > 0n && line.id)
+          if (native !== 0n && line.id)
             for (const postedLine of result.lines.slice(firstLine))
               postedLine.dimensions = Object.fromEntries(
                 Object.entries({ ...line.dimensions, purchase_line_id: line.id }).filter(
@@ -2448,7 +2520,7 @@ export class SourceSubledgerRepository {
             input.sales_document_id &&
             (
               await client.query(
-                "select 1 from finance_subledger_operation where(tenant_id,company_id,sales_document_id)=($1,$2,$3)",
+                "select 1 from finance_subledger_operation where deleted_at is null and(tenant_id,company_id,sales_document_id)=($1,$2,$3)",
                 [context.tenantId, input.company_id, input.sales_document_id],
               )
             ).rowCount
@@ -2462,7 +2534,7 @@ export class SourceSubledgerRepository {
             input.source_document_id &&
             (
               await client.query(
-                "select 1 from finance_subledger_operation where tenant_id=$1 and company_id=$2 and type='recognition' and payload->>'source_document_id'=$3 limit 1",
+                "select 1 from finance_subledger_operation where deleted_at is null and tenant_id=$1 and company_id=$2 and type='recognition' and payload->>'source_document_id'=$3 limit 1",
                 [context.tenantId, input.company_id, input.source_document_id],
               )
             ).rowCount
@@ -2531,7 +2603,7 @@ export class SourceSubledgerRepository {
             reject("Prepare accounting from an approved Sales invoice or credit.", "SALES_SOURCE_INELIGIBLE");
           const existing = (
             await client.query<OperationRow>(
-              `select ${operationProjection} from finance_subledger_operation where(tenant_id,company_id,sales_document_id)=($1,$2,$3)`,
+              `select ${operationProjection} from finance_subledger_operation where deleted_at is null and(tenant_id,company_id,sales_document_id)=($1,$2,$3)`,
               [context.tenantId, input.company_id, source.id],
             )
           ).rows[0];
@@ -2618,12 +2690,12 @@ export class SourceSubledgerRepository {
           const source = await purchaseSource(client, context.tenantId, input.company_id, documentId);
           if (source.version !== input.expected_version)
             reject("The Purchase source changed. Reload before preparing accounting.", "STALE_VERSION");
-          if (source.state !== "approved" || !["bill", "payment", "multi_payment"].includes(source.kind))
-            reject("Approve a Bill or supplier payment instruction before preparing its accounting.");
+          if (source.state !== "approved" || !["bill", "return", "payment", "multi_payment"].includes(source.kind))
+            reject("Approve a Bill, Purchase Return or supplier payment instruction before preparing its accounting.");
           const linked = (
             await client.query<{ operation_id: string }>(
               `select op.id as operation_id from finance_subledger_operation op left join procurement_accounting_link link on link.tenant_id=op.tenant_id and link.company_id=op.company_id and link.operation_id=op.id
-               where op.tenant_id=$1 and op.company_id=$2 and (link.document_id=$3 or (op.type='recognition' and op.payload->>'source_document_id'=$3))
+               where op.deleted_at is null and op.tenant_id=$1 and op.company_id=$2 and (link.document_id=$3 or (op.type='recognition' and op.payload->>'source_document_id'=$3))
                order by (op.state='posted') desc,(link.document_id is not null) desc,op.created_at,op.id limit 1`,
               [context.tenantId, input.company_id, documentId],
             )
@@ -2644,8 +2716,26 @@ export class SourceSubledgerRepository {
               );
           }
           let payload: SubledgerInput;
-          if (source.kind === "bill") {
+          if (source.kind === "bill" || source.kind === "return") {
             if (!source.supplier_id) reject("The Bill requires a supplier.");
+            const bill =
+              source.kind === "return"
+                ? (
+                    await client.query<{ item_id: string; tax_date: string; tax_account_id: string | null }>(
+                      `select i.id as item_id,coalesce(b.bill_date,b.document_date)::text as tax_date,o.payload->>'tax_account_id' as tax_account_id
+                       from procurement_document d join procurement_document b on(b.tenant_id,b.company_id,b.id)=(d.tenant_id,d.company_id,d.source_id)
+                       join finance_subledger_item i on i.tenant_id=d.tenant_id and i.company_id=d.company_id and i.source_document_id=d.source_id and i.side='payable' and i.kind='invoice'
+                       join finance_subledger_operation o on(o.tenant_id,o.company_id,o.id)=(i.tenant_id,i.company_id,i.operation_id)
+                       where d.tenant_id=$1 and d.company_id=$2 and d.id=$3`,
+                      [context.tenantId, input.company_id, source.id],
+                    )
+                  ).rows[0]
+                : undefined;
+            if (source.kind === "return" && !bill)
+              reject(
+                "Post the accounting of the original purchase bill before crediting this return.",
+                "PURCHASE_RETURN_BILL_NOT_POSTED",
+              );
             const party = await purchaseParty(client, context.tenantId, input.company_id, source.supplier_id);
             const totals = purchaseTotals(source.lines, source);
             const currency = await resolveCompanyCurrencyAuthority(client, {
@@ -2663,18 +2753,19 @@ export class SourceSubledgerRepository {
               type: "recognition",
               side: "payable",
               party_id: party,
-              kind: "invoice",
+              kind: bill ? "credit_note" : "invoice",
+              ...(bill ? { original_item_id: bill.item_id } : {}),
               currency: source.currency,
               amount: nativePurchaseAmount(governed ? totals.net : source.total_amount, currency.sourceDecimalPlaces),
               date: source.bill_date ?? source.document_date,
               due_date: source.due_date ?? source.bill_date ?? source.document_date,
               reference: source.code,
-              reason: `Recognize approved Purchase ${source.code}`,
+              reason: `${bill ? "Credit" : "Recognize"} approved Purchase ${source.code}`,
               source_document_id: source.id,
               ...(!governed && tax > 0n
                 ? {
                     tax_amount: nativePurchaseAmount(decimalText(tax, 8), currency.sourceDecimalPlaces),
-                    tax_account_id: input.tax_account_id,
+                    tax_account_id: input.tax_account_id ?? bill?.tax_account_id ?? undefined,
                   }
                 : {}),
             });
@@ -2714,11 +2805,16 @@ export class SourceSubledgerRepository {
           const id = previous?.id ?? randomUUID(),
             code =
               previous?.code ??
-              (await this.code(client, context.tenantId, input.company_id, source.kind === "bill" ? "API" : "PSET"));
+              (await this.code(
+                client,
+                context.tenantId,
+                input.company_id,
+                source.kind === "bill" ? "API" : source.kind === "return" ? "APC" : "PSET",
+              ));
           const preview = await this.preview(client, context, payload, id, code);
           if (previous) {
             await client.query(
-              "insert into procurement_accounting_link(tenant_id,company_id,document_id,operation_id,source_version,created_by) values($1,$2,$3,$4,$5,$6) on conflict(tenant_id,company_id,document_id) do nothing",
+              "insert into procurement_accounting_link(tenant_id,company_id,document_id,operation_id,source_version,created_by) values($1,$2,$3,$4,$5,$6) on conflict(tenant_id,company_id,operation_id) do nothing",
               [context.tenantId, input.company_id, source.id, id, source.version, context.actor.userId],
             );
             await client.query(

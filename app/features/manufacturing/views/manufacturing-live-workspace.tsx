@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -40,8 +41,8 @@ const stateFilters: Partial<Record<ManufacturingSurface, [string, string][]>> = 
 };
 const columns: Record<ManufacturingSurface, string[]> = {
   boms: ["Code", "Finished product", "Output", "Components", "Updated"],
-  plans: ["Code", "Finished product", "Production quantity", "Status"],
-  orders: ["Code", "Finished product", "Quantity", "Order date", "Source plan", "Status"],
+  plans: ["Code", "Finished product", "Production quantity", "Status", "Actions"],
+  orders: ["Code", "Finished product", "Quantity", "Order date", "Source plan", "Status", "Actions"],
 };
 
 /** Live Bill of Materials, Production Planning and Manufacturing Order pages. */
@@ -58,7 +59,7 @@ export function ManufacturingLiveWorkspace({
 }) {
   const surface = manufacturingLivePages[page] ?? "boms";
   const section = manufacturingSections[surface];
-  const { api, session, loading: sessionLoading } = useSession();
+  const { api, session, csrfToken, loading: sessionLoading } = useSession();
   const editing = page !== section.listPage || !!recordRef;
   const [companies, setCompanies] = useState<ManufacturingCompanies["items"]>([]),
     [companiesLoaded, setCompaniesLoaded] = useState(false),
@@ -380,6 +381,28 @@ export function ManufacturingLiveWorkspace({
                         surface={surface}
                         onOpenOrder={(id) => onNavigate("manufacturing", manufacturingSections.orders.formPage, id)}
                       />
+                      {surface !== "boms" && (
+                        <td className="px-4 py-3">
+                          {"state" in record && record.state === "draft" && canCreate && (
+                            <DraftDeleteButton
+                              label={`Delete draft ${record.code}`}
+                              description="Remove this draft from active records. Its source lines and audit history will be retained."
+                              onDelete={async () => {
+                                const input = {
+                                  company_id: company,
+                                  expected_version: record.version,
+                                  reason: "Draft deleted by user",
+                                };
+                                const key = `manufacturing-delete:${record.id}:${record.version}`;
+                                if (surface === "plans")
+                                  await api.deleteProductionPlan(record.id, input, csrfToken(), key);
+                                else await api.deleteManufacturingOrder(record.id, input, csrfToken(), key);
+                                setRefresh((value) => value + 1);
+                              }}
+                            />
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

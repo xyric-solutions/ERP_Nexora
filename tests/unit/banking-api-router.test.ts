@@ -108,6 +108,58 @@ const paymentCreate = {
   lines: [paymentLine],
 };
 
+describe("draft bank document deletion", () => {
+  it.each(["payments", "receipts", "transfers"] as const)(
+    "requires session, CSRF, idempotency and matching version for %s",
+    async (family) => {
+      const remove = vi.fn(async () => ({
+        id: "draft-1",
+        deleted: true as const,
+        version: 2,
+        audit_event_id: "audit-1",
+        replayed: false,
+      }));
+      const repositories = { payments: {}, receipts: {}, transfers: {}, [family]: { delete: remove } };
+      const app = appForBanking({}, repositories.payments, repositories.receipts, repositories.transfers);
+      const path = `/api/v1/banking/${family}/draft-1`;
+      const input = { expected_version: 1, reason: "Remove unused draft" };
+      expect((await request(app).delete(path).send(input)).status).toBe(401);
+      expect((await request(app).delete(path).set("cookie", "nexora_session=token-banking").send(input)).status).toBe(
+        403,
+      );
+      expect(
+        (
+          await request(app)
+            .delete(path)
+            .set("cookie", "nexora_session=token-banking")
+            .set("x-csrf-token", session.csrfToken)
+            .send(input)
+        ).status,
+      ).toBe(412);
+      expect(
+        (
+          await request(app)
+            .delete(path)
+            .set("cookie", "nexora_session=token-banking")
+            .set("x-csrf-token", session.csrfToken)
+            .set("if-match", '"1"')
+            .send(input)
+        ).status,
+      ).toBe(400);
+      const result = await request(app)
+        .delete(path)
+        .set("cookie", "nexora_session=token-banking")
+        .set("x-csrf-token", session.csrfToken)
+        .set("if-match", '"1"')
+        .set("idempotency-key", "delete-1")
+        .send(input);
+      expect(result.status).toBe(200);
+      expect(result.headers.etag).toBe('"2"');
+      expect(remove).toHaveBeenCalledOnce();
+    },
+  );
+});
+
 describe("Bank workflow option projections", () => {
   for (const kind of ["payments", "receipts"] as const)
     it(`enforces HTTP mutation guards on ${kind} reassignment`, async () => {
@@ -448,7 +500,7 @@ describe("Banking API foundation", () => {
     expect(readinessSource).toContain("to_regclass('public.bank_receipt')");
     expect(readinessSource).toContain("to_regclass('public.bank_receipt_line')");
     expect(readinessSource).toContain("to_regclass('public.bank_receipt_event')");
-    expect(readinessSource).toContain("module_name='finance' and version>=30");
+    expect(readinessSource).toContain("module_name='finance' and version>=48");
     expect(readinessSource).toContain("to_regclass('public.finance_coa_master_change')");
     expect(readinessSource).toContain("to_regclass('public.bank_assignment_intervention')");
     expect(readinessSource).toContain("module_name='platform' and version>=11");

@@ -5,6 +5,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabasePool, migrateSourceSchema, type DatabasePool } from "../../packages/db/src/index.js";
 import { SourceChartTemplateRepository } from "../../server/api/src/modules/finance/templates/source-repository.js";
+import { SourceFinanceJournalRepository } from "../../server/api/src/modules/finance/journals/source-repository.js";
 import {
   SourceFinanceNominalRepository,
   type FinanceNominalActorContext,
@@ -81,6 +82,79 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
     if (disposable) await disposable.close();
     else await pool?.end();
   });
+  it("posts a manual journal through the configured July year without separate Finance-period setup", async () => {
+    const createdCompany = await repo.initializeBusiness(ctx, input("corporate"), randomUUID(), randomUUID());
+    const company = createdCompany.setup.company_id;
+    const journals = new SourceFinanceJournalRepository(pool);
+    const options = await journals.options(ctx, company);
+    const accounts = options.nominals.filter((n) => n.kind === "general" && n.required_dimensions.length === 0);
+    expect(accounts.length).toBeGreaterThanOrEqual(2);
+    const created = await journals.create(
+      ctx,
+      {
+        company_id: company,
+        journal_date: "2026-12-01",
+        reference_number: "Synthetic independent opening entry",
+        lines: [
+          {
+            account_id: accounts[0]!.id,
+            description: "Opening debit",
+            debit: "100000.00",
+            credit: "0",
+            dimensions: {},
+          },
+          {
+            account_id: accounts[1]!.id,
+            description: "Opening credit",
+            debit: "0",
+            credit: "100000.00",
+            dimensions: {},
+          },
+        ],
+      },
+      randomUUID(),
+      randomUUID(),
+    );
+    const submitted = await journals.submit(
+      ctx,
+      created.id,
+      { expected_version: created.version },
+      randomUUID(),
+      randomUUID(),
+    );
+    const postKey = randomUUID();
+    const decision = {
+      action: "post" as const,
+      expected_version: submitted.version,
+      confirmed: true,
+      reason: "Reviewed isolated integration journal",
+    };
+    const posted = await journals.decide(ctx, created.id, decision, postKey, randomUUID());
+    expect(posted.state).toBe("posted");
+    expect(await journals.decide(ctx, created.id, decision, postKey, randomUUID())).toMatchObject({
+      state: "posted",
+      replayed: true,
+    });
+    const entry = (
+      await pool.query(
+        "select p.period_number,p.period_start::text,p.period_end::text from journal_entry j join financial_period p on p.tenant_id=j.tenant_id and p.id=j.period_id where j.tenant_id=$1 and j.id=$2",
+        [tenant, posted.ledger_journal_id],
+      )
+    ).rows[0];
+    expect(entry).toEqual({ period_number: 6, period_start: "2026-12-01", period_end: "2026-12-31" });
+    const balances = (
+      await pool.query(
+        "select account_id,sum(base_debit-base_credit)::numeric(38,2)::text as balance from journal_line where tenant_id=$1 and journal_id=$2 group by account_id",
+        [tenant, posted.ledger_journal_id],
+      )
+    ).rows;
+    expect(new Map(balances.map((b) => [b.account_id, b.balance]))).toEqual(
+      new Map([
+        [accounts[0]!.id, "100000.00"],
+        [accounts[1]!.id, "-100000.00"],
+      ]),
+    );
+  });
   it.each(["it_software", "non_profit", "corporate"])(
     "initializes %s masters and controls without financial postings or bank facilities",
     async (nature) => {
@@ -89,6 +163,23 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
       const created = await repo.initializeBusiness(ctx, request, key, randomUUID());
       companies.set(nature, created);
       const company = created.setup.company_id;
+      const fiscal = (
+        await pool.query(
+          "select id,period_start::text,period_end::text from fiscal_calendar where tenant_id=$1 and company_id=$2",
+          [tenant, company],
+        )
+      ).rows;
+      expect(fiscal).toHaveLength(1);
+      expect(fiscal[0].period_start).toMatch(/-07-01$/);
+      expect(fiscal[0].period_end).toMatch(/-06-30$/);
+      expect(
+        (
+          await pool.query(
+            "select count(*)::int n from financial_period where tenant_id=$1 and company_id=$2 and status='open'",
+            [tenant, company],
+          )
+        ).rows[0].n,
+      ).toBe(12);
       expect(created.setup.business_nature_key).toBe(nature);
       expect((await repo.initializeBusiness(ctx, request, key, randomUUID())).replayed).toBe(true);
       const counts = (
@@ -339,14 +430,15 @@ run("business-nature company accounting initialization in PostgreSQL", () => {
         [tenant, randomUUID(), user, company],
       );
     }
-    await pool.query(
-      "insert into fiscal_calendar(id,tenant_id,company_id,year,period_start,period_end,status) values($1,$2,$3,2026,'2026-01-01','2026-12-31','active')",
-      [`cal-${company}`, tenant, company],
-    );
-    await pool.query(
-      "insert into financial_period(id,tenant_id,company_id,fiscal_calendar_id,period_number,period_start,period_end,status,created_at) values($1,$2,$3,$4,11,'2026-11-01','2026-11-30','open',clock_timestamp())",
-      [`period-${company}`, tenant, company, `cal-${company}`],
-    );
+    // Company setup must supply the posting period without a test-only seed.
+    expect(
+      (
+        await pool.query(
+          "select status from financial_period where tenant_id=$1 and company_id=$2 and date '2026-11-20' between period_start and period_end",
+          [tenant, company],
+        )
+      ).rows,
+    ).toEqual([{ status: "open" }]);
     const subledger = new SourceSubledgerRepository(pool),
       procurement = new SourceProcurementRepository(pool);
     const supplier = (

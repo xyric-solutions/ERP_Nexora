@@ -62,6 +62,7 @@ for (const theme of ["light", "dark"] as const)
             json: {
               status: "authenticated",
               tenant_id: "payment-layout-tenant",
+              active_company: { id: company, code: "PAY", name: "Synthetic payment company" },
               csrf_token: "c".repeat(43),
               idle_expires_at: "2099-01-01T00:00:00Z",
               absolute_expires_at: "2099-01-01T00:00:00Z",
@@ -80,7 +81,7 @@ for (const theme of ["light", "dark"] as const)
               },
             },
           });
-        if (path === "/api/v1/procurement/companies")
+        if (path === "/api/v1/auth/companies" || path === "/api/v1/procurement/companies")
           return route.fulfill({ json: { items: [{ id: company, code: "PAY", name: "Synthetic payment company" }] } });
         if (path === "/api/v1/procurement/options")
           return route.fulfill({
@@ -130,6 +131,10 @@ for (const theme of ["light", "dark"] as const)
       await page.getByLabel("Supplier *", { exact: true }).click();
       await page.getByRole("option", { name: "SUP-001 · Supplier A", exact: true }).click();
       await expect(page.getByLabel("Mailing address", { exact: true })).toHaveValue("Karachi");
+      await page.getByLabel("Bank *", { exact: true }).click();
+      await expect(page.getByRole("option", { name: "Euro bank · EUR", exact: true })).toBeVisible();
+      await expect(page.getByRole("option", { name: /Unsupported currency bank/ })).toHaveCount(0);
+      await page.getByRole("option", { name: "Operating bank · USD", exact: true }).click();
       await expect(page.getByLabel("Include BILL-001", { exact: true })).toBeEnabled();
       await expect(page.getByLabel("Include BILL-002", { exact: true })).toBeDisabled();
       const fullyAllocated = form
@@ -142,10 +147,6 @@ for (const theme of ["light", "dark"] as const)
       await expect(page.getByLabel("Include BILL-003", { exact: true })).toBeEnabled();
       await expect(page.getByLabel("Include BILL-004", { exact: true })).toBeDisabled();
       await expect(page.getByLabel("Include BILL-005", { exact: true })).toHaveCount(0);
-      await page.getByLabel("Bank *", { exact: true }).click();
-      await expect(page.getByRole("option", { name: "Euro bank · EUR", exact: true })).toBeVisible();
-      await expect(page.getByRole("option", { name: /Unsupported currency bank/ })).toHaveCount(0);
-      await page.getByRole("option", { name: "Operating bank · USD", exact: true }).click();
       await page.getByLabel("Include BILL-001", { exact: true }).check();
       await expect(page.getByLabel("Allocate BILL-001", { exact: true })).toHaveValue("100.00");
       await expect(page.getByLabel("Gross payment amount 1", { exact: true })).toHaveValue("100.00");

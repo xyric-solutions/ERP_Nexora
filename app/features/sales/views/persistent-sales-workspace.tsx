@@ -58,7 +58,13 @@ export function PersistentSalesWorkspace({
         onNavigate={onNavigate}
       />
     ) : (
-      <MultiCurrencyWorkspace operational focusedReceipt initialTab="settlement" initialSide="receivable" />
+      <MultiCurrencyWorkspace
+        operational
+        focusedReceipt
+        initialReceiptFormOpen={context.recordRef === "new"}
+        initialTab="settlement"
+        initialSide="receivable"
+      />
     );
   if (context.recordRef === "accounting")
     return <MultiCurrencyWorkspace operational initialTab="documents" initialSide="receivable" />;

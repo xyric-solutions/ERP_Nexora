@@ -47,6 +47,8 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
     const db = await createDisposableSourceDatabase(connection);
     close = db.close;
     f = await setupAssetFixture(db.pool, storage);
+    // Posting checks bank funds, so money must be in the bank before an asset is paid for.
+    await f.bankRefund("2000000", "2026-09-01");
     const acquisition = await f.bankAcquisition();
     sourceReference = acquisition.posted.id;
     const session = (token: string) =>
@@ -121,6 +123,15 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
   test.afterEach(async ({ page }) => {
     await page.unrouteAll({ behavior: "wait" });
   });
+  async function review(page: Page, name: string) {
+    expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+    await mkdir("tmp/fixed-assets/evidence", { recursive: true });
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: `tmp/fixed-assets/evidence/${name}-${width}.png`, fullPage: true });
+    }
+  }
   async function role(page: Page, baseURL: string, value: "maker" | "checker" | "poster") {
     await page.context().addCookies([{ name: "nexora_session", value: `assets-${value}`, url: baseURL }]);
     await page.reload();
@@ -262,27 +273,24 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
         f.company,
       ])
     ).rows[0].count;
-    await page.goto(`/#/purchases/add-purchase-bill/${purchase.source.id}`);
-    await page.getByRole("button", { name: "Purchase Return", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/purchases/purchase-bill-returns/${purchase.source.id}$`));
-    await page.getByLabel("Asset", { exact: true }).selectOption(assetId);
-    await expect(
-      page.getByText(
-        "The selected asset was not acquired from this Purchase Bill. Select an asset from the original bill.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save and preview draft", exact: true })).toBeDisabled();
-    await page.getByLabel("Asset", { exact: true }).selectOption(acquired.id);
-    await expect(page.getByLabel("Original acquisition", { exact: true })).toHaveValue(
-      new RegExp(purchase.source.code),
-    );
-    await page.getByLabel("Effective date", { exact: true }).fill("2026-10-31");
-    await page.getByLabel("Reason / remarks", { exact: true }).fill("Return original supplier acquisition");
-    await page.getByLabel("Net vendor credit (PKR)", { exact: true }).fill("20000");
-    await page.getByLabel("Vendor credit note reference", { exact: true }).fill("BROWSER-CREDIT-001");
-    await page.getByLabel("Posted supplier credit note", { exact: true }).selectOption(credit.id);
-    await page.getByRole("button", { name: "Save and preview draft", exact: true }).click();
+    // This bill has no asset-category line, so its own Asset Return button is not shown; open the same page directly.
+    await page.goto(`/#/purchases/purchase-bill-returns/${purchase.source.id}`);
+    // The bill fixes its own vendor, and only assets bought on that bill are offered.
+    await expect(page.getByLabel("Purchase bill *", { exact: true })).toContainText(purchase.source.code);
+    await expect(page.getByLabel("Vendor *", { exact: true })).toContainText("Asset source supplier");
+    await expect(page.getByLabel("Vendor *", { exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save Draft", exact: true })).toBeDisabled();
+    await page.getByLabel("Add asset to return", { exact: true }).click();
+    await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1);
+    await page.getByRole("option", { name: new RegExp(`^${acquired.code} · `) }).click();
+    await page.getByLabel("Return date *", { exact: true }).fill("2026-10-31");
+    await page.getByLabel("Reason for return / notes *", { exact: true }).fill("Return original supplier acquisition");
+    await expect(page.getByLabel("Line 1 return amount", { exact: true })).toHaveValue("20000.00");
+    await expect(page.getByLabel("Total Return Amount", { exact: true })).toContainText("PKR 20,000.00");
+    await page.getByLabel("Vendor credit reference *", { exact: true }).fill("BROWSER-CREDIT-001");
+    await page.getByLabel("Posted credit note *", { exact: true }).selectOption(credit.id);
+    await review(page, "asset-return");
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     await expect(page.getByRole("button", { name: "Submit event", exact: true })).toBeVisible();
     expect((await f.service.detail(f.maker, f.company, acquired.id)).asset.status).toBe("draft");
     expect(
@@ -296,9 +304,54 @@ test.describe("PostgreSQL Fixed Assets browser acceptance", () => {
     await page.getByRole("button", { name: "Close review", exact: true }).click();
     await page.getByRole("tab", { name: "Vendor Refunds", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Vendor Refunds", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Vendor *", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Add Vendor Refund", exact: true }).click();
+    await expect(page.getByLabel("Bank receipt *", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel vendor refund", exact: true }).click();
+    await page.getByRole("tab", { name: "Asset Returns", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Asset Returns", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Add Asset Return", exact: true }).click();
+    await expect(page.getByLabel("Purchase bill *", { exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Cancel asset return", exact: true }).click();
+    await expect(page.getByLabel("Vendor *", { exact: true })).toHaveCount(0);
     await page.goto(`/#/assets/asset-return/${acquired.id}`);
-    await expect(page.getByRole("heading", { name: "Purchase Return", exact: true })).toBeVisible();
-    await expect(page.getByLabel("Asset", { exact: true })).toHaveValue(acquired.id);
+    await expect(page.getByRole("heading", { name: "Asset Returns", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Assets to return", { exact: true })).toContainText(acquired.code);
+    // The vendor's other assets finish loading before the test ends.
+    await expect(page.getByLabel("Add asset to return", { exact: true })).toContainText("No more assets to return");
+  });
+
+  test("records a partial vendor refund against a posted asset return like a payment", async ({ page }) => {
+    const asset = await f.register((await f.bankAcquisition()).line, "250000", "REFUND-BROWSER");
+    const returned = await f.postEvent(
+      f.event(asset, "return", {
+        amount: "250000",
+        credit_note_reference: "REFUND-BROWSER-CREDIT",
+        refund_receivable_account_id: f.accounts.refund,
+        condition: "damaged",
+      }),
+    );
+    const receipt = await f.bankRefund("100000");
+    await page.goto("/#/purchases/purchase-refunds");
+    await page.getByRole("button", { name: "Add Vendor Refund", exact: true }).click();
+    await page.getByLabel("Vendor *", { exact: true }).click();
+    await page.getByRole("option", { name: /Asset source supplier$/ }).click();
+    await page.getByLabel("Refund amount *", { exact: true }).fill("100000");
+    await page.getByLabel(`Include ${returned.code}`, { exact: true }).click();
+    await expect(page.getByLabel(`Refund ${returned.code}`, { exact: true })).toHaveValue("100000.00");
+    await expect(page.getByText("Unallocated balance: 0.00", { exact: true })).toBeVisible();
+    await page.getByLabel("Bank receipt *", { exact: true }).click();
+    await page.getByRole("option", { name: /· 100000\.0/ }).click();
+    await page.getByLabel("Ref. No.", { exact: true }).fill("TRX-100");
+    await page.getByLabel("Notes / business purpose *", { exact: true }).fill("First part of the refund");
+    await review(page, "vendor-refund");
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Submit event", exact: true })).toBeVisible();
+    const events = (await f.service.detail(f.maker, f.company, asset.id)).events;
+    expect(events.find((event) => event.type === "refund")).toMatchObject({
+      state: "draft",
+      input: { return_event_id: returned.id, receipt_line_id: receipt.line, amount: "100000.00" },
+    });
   });
 
   for (const theme of ["light", "dark"])

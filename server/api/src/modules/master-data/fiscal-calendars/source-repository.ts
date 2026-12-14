@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { initializeCompanyFiscalYear } from "./initial-setup.js";
 import type { Pool, PoolClient } from "pg";
 import {
   bankingCompanyDirectorySchema,
@@ -59,6 +60,54 @@ export async function loadFiscalCalendarDetail(c: PoolClient, ctx: CalendarConte
 }
 export class SourceFiscalCalendarRepository {
   constructor(private readonly pool: Pool) {}
+  initialize(ctx: CalendarContext, company: string, key: string, correlation: string, postingDate?: string) {
+    return calendarTransaction(
+      this.pool,
+      ctx,
+      async (client) => {
+        await requireCalendarPermission(client, ctx, company, "platform.fiscal_calendar.create", true);
+        await requireCalendarPermission(client, ctx, company, "finance.period.reopen");
+        await requireCalendarPermission(client, ctx, company, "platform.fiscal_calendar.read");
+        await requireCalendarPermission(client, ctx, company, "platform.accounting_period.read");
+        return calendarIdempotency(
+          client,
+          ctx,
+          "/api/v1/master_data/fiscal_calendars/initial_setup",
+          { company_id: company, posting_date: postingDate },
+          key,
+          (value) => fiscalCalendarDetailSchema.parse(value),
+          async () => {
+            const setup = (
+              await client.query<{ month: number | null }>(
+                `select coalesce(s.financial_year_start_month,t.financial_year_start_month) as month
+           from organization_unit c join tenant t on t.id=c.tenant_id
+           left join finance_company_business_setup s on s.tenant_id=c.tenant_id and s.company_id=c.id
+           where c.tenant_id=$1 and c.id=$2 and c.type='company' and c.status='active' for share of c,t`,
+                [ctx.tenantId, company],
+              )
+            ).rows[0];
+            if (!setup?.month)
+              throw new FiscalCalendarError(
+                409,
+                "FISCAL_SETUP_REQUIRED",
+                "Choose a financial-year start month in company setup.",
+              );
+            const id = await initializeCompanyFiscalYear(
+              client,
+              ctx,
+              company,
+              setup.month,
+              correlation,
+              new Date(),
+              postingDate,
+            );
+            return loadFiscalCalendarDetail(client, ctx, company, id);
+          },
+        );
+      },
+      true,
+    );
+  }
   companies(ctx: CalendarContext) {
     return calendarTransaction(this.pool, ctx, async (c) => {
       if (!ctx.actor.permissions.includes("platform.fiscal_calendar.read"))
@@ -101,6 +150,7 @@ export class SourceFiscalCalendarRepository {
       ctx,
       async (c) => {
         await requireCalendarPermission(c, ctx, input.company_id, "platform.fiscal_calendar.create", true);
+        await requireCalendarPermission(c, ctx, input.company_id, "finance.period.reopen");
         await requireCalendarPermission(c, ctx, input.company_id, "platform.fiscal_calendar.read");
         await requireCalendarPermission(c, ctx, input.company_id, "platform.accounting_period.read");
         return calendarIdempotency(
@@ -143,6 +193,7 @@ export class SourceFiscalCalendarRepository {
       ctx,
       async (c) => {
         await requireCalendarPermission(c, ctx, input.company_id, "platform.fiscal_calendar.create", true);
+        await requireCalendarPermission(c, ctx, input.company_id, "finance.period.reopen");
         await requireCalendarPermission(c, ctx, input.company_id, "platform.fiscal_calendar.read");
         await requireCalendarPermission(c, ctx, input.company_id, "platform.accounting_period.read");
         return calendarIdempotency(
@@ -217,7 +268,7 @@ export class SourceFiscalCalendarRepository {
     for (const month of months) {
       const period = { id: `financial-period-${randomUUID()}`, version: 1 };
       await c.query(
-        "insert into financial_period(tenant_id,company_id,id,fiscal_calendar_id,period_number,period_start,period_end,status,created_at) values($1,$2,$3,$4,$5,$6,$7,'soft_close',clock_timestamp())",
+        "insert into financial_period(tenant_id,company_id,id,fiscal_calendar_id,period_number,period_start,period_end,status,created_at) values($1,$2,$3,$4,$5,$6,$7,'open',clock_timestamp())",
         [
           ctx.tenantId,
           calendar.company_id,
@@ -228,7 +279,7 @@ export class SourceFiscalCalendarRepository {
           month.period_end,
         ],
       );
-      await calendarAudit(c, ctx, calendar, period, "period_created", null, "soft_close", null, correlation);
+      await calendarAudit(c, ctx, calendar, period, "period_created", null, "open", null, correlation);
     }
   }
 }

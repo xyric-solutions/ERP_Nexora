@@ -108,6 +108,7 @@ export interface AppDependencies {
   registrationService?: TenantAuthRouterDependencies["registration"];
   tenantSelectionService?: TenantSelectionApiService;
   passwordChangeService?: PasswordChangeApiService;
+  passwordRecoveryService?: TenantAuthRouterDependencies["passwordRecovery"];
   sessionService?: TenantSessionApiService;
   /** Lists the companies a user can choose after sign-in. */
   sessionCompanies?: SessionCompanyApiService;
@@ -883,6 +884,7 @@ export function createApp(dependencies: AppDependencies): Express {
       ...(dependencies.registrationService ? { registration: dependencies.registrationService } : {}),
       ...(dependencies.tenantSelectionService ? { tenantSelection: dependencies.tenantSelectionService } : {}),
       ...(dependencies.passwordChangeService ? { passwordChanges: dependencies.passwordChangeService } : {}),
+      ...(dependencies.passwordRecoveryService ? { passwordRecovery: dependencies.passwordRecoveryService } : {}),
       ...(dependencies.sessionService ? { sessions: dependencies.sessionService } : {}),
       ...(dependencies.sessionCompanies ? { companies: dependencies.sessionCompanies } : {}),
       secureCookies: dependencies.config.nodeEnv === "production",

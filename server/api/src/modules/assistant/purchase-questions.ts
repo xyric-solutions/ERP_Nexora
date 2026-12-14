@@ -8,7 +8,13 @@ import {
 } from "@nexora/contracts";
 import type { BankingActorContext } from "../banking/source-repository.js";
 import { readableDate } from "./actions/fields.js";
-import { purchaseDecider, purchaseKindOfPrefix, purchaseKinds } from "./actions/purchase-steps.js";
+import {
+  isPurchaseStepDocument,
+  purchaseDecider,
+  purchaseKindOfPrefix,
+  purchaseKinds,
+  type PurchaseStepKind,
+} from "./actions/purchase-steps.js";
 import { formatAmount } from "./aggregates.js";
 import { companyToday, type AssistantSources } from "./records.js";
 
@@ -24,7 +30,7 @@ import { companyToday, type AssistantSources } from "./records.js";
 
 type Purchases = NonNullable<AssistantSources["purchases"]>;
 type Document = Awaited<ReturnType<NonNullable<Purchases["get"]>>>;
-type Kind = Document["kind"];
+type Kind = PurchaseStepKind;
 
 const unavailable: AssistantAnswer = { status: "unavailable", message: assistantUnavailableMessage };
 const said = (
@@ -186,6 +192,7 @@ async function pending(
   // The oldest waiting first (of up to 100 of each kind read).
   const rows = (await Promise.all(withSome.map((entry) => purchases.list(context, query(entry.kind, 100)))))
     .flatMap((page) => page.items)
+    .filter(isPurchaseStepDocument)
     .sort(byDate);
   const shown = rows.slice(0, listed);
   const summary =
@@ -222,12 +229,12 @@ async function waitingForMe(
       purchases.list(context, purchaseQuerySchema.parse({ company_id: company, kind, state: "submitted", limit: 100 })),
     ),
   );
-  const waiting = pages.flatMap((page) => page.items);
+  const waiting = pages.flatMap((page) => page.items).filter(isPurchaseStepDocument);
   // The assigned approver of an RFQ, order, receipt or bill is its request's: read each to know it.
   const read = await Promise.all(
     waiting.slice(0, readForApprover).map((record) => purchases.get!(context, company, record.id)),
   );
-  const mineOnly = read.filter((record) => purchaseDecider(record).id === me).sort(byDate);
+  const mineOnly = read.filter(isPurchaseStepDocument).filter((record) => purchaseDecider(record).id === me).sort(byDate);
   const partial = waiting.length > readForApprover || pages.some((page) => page.next_cursor);
   if (!mineOnly.length)
     return said(
@@ -317,7 +324,7 @@ async function flowOf(
   code: string,
 ): Promise<AssistantAnswer> {
   const record = await byCode(purchases, context, company, code);
-  if (!record) return help(`I couldn't find ${code}. Check the code and ask again.`);
+  if (!record || !isPurchaseStepDocument(record)) return help(`I couldn't find ${code}. Check the code and ask again.`);
   const today = await companyToday(sources, context, company);
   const head = `${record.code} (${purchaseKinds[record.kind].noun}${record.supplier_name ? `, ${record.supplier_name}` : ""}, ${amountOf(record)}, ${stateWords[record.state] ?? record.state})`;
   const evidence = [evidenceOf(record, `${capital(stateWords[record.state] ?? record.state)} · ${amountOf(record)}`)];
@@ -384,17 +391,10 @@ function descendants(flow: PurchaseFlow, id: string) {
 /** Per order line: ordered, received and billed (approved receipts and bills, as Purchases counts them). */
 function orderProgress(
   order: Document,
-  children: readonly {
-    kind: Kind;
-    code: string;
-    state: string;
-    currency: string;
-    total_amount: string;
-    document_date: string;
-  }[],
+  children: readonly PurchaseFlow["items"][number][],
 ) {
   const used = (kind: "receipt" | "bill", id: string) =>
-    (order.source_consumption?.[kind].lines ?? [])
+    (order.source_consumption?.[kind]?.lines ?? [])
       .filter((line) => line.source_line_id === id)
       .reduce((total, line) => total + scaled(line.quantity, 4), 0n);
   const lines = order.lines.map((line) => {
@@ -419,7 +419,7 @@ function orderProgress(
       `${index + 1}. ${line.description}: ordered ${quantity(ordered)} ${line.uom}, received ${quantity(received)}, billed ${quantity(billed)}`,
   );
   const documents = groupedItems(
-    children.filter((item) => item.kind === "receipt" || item.kind === "bill") as PurchaseFlow["items"],
+    children.filter((item) => item.kind === "receipt" || item.kind === "bill"),
   );
   return [
     status,

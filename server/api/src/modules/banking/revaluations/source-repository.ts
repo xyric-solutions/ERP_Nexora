@@ -1,3 +1,5 @@
+import { deleteFinancialDraft } from "../draft-deletion.js";
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 
 import { evaluateApprovalActor } from "@nexora/auth";
@@ -291,6 +293,16 @@ function authorityError(error: CompanyCurrencyAuthorityError): BankingApiError {
 }
 
 export class SourceBankRevaluationRepository implements BankingRevaluationRepository {
+  delete(
+    context: BankingActorContext,
+    id: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ) {
+    return deleteFinancialDraft(this.pool, context, "revaluation", id, input, key, correlation);
+  }
+
   constructor(
     private readonly pool: Pool,
     private readonly finance = new FinancePostingService(),
@@ -435,7 +447,7 @@ export class SourceBankRevaluationRepository implements BankingRevaluationReposi
            left join bank_revaluation_reversal_schedule schedule
              on schedule.tenant_id=revaluation.tenant_id and schedule.company_id=revaluation.company_id
             and schedule.revaluation_id=revaluation.id
-          where revaluation.tenant_id=$1 and revaluation.id=$2${lock ? " for update of revaluation" : ""}`,
+          where revaluation.deleted_at is null and revaluation.tenant_id=$1 and revaluation.id=$2${lock ? " for update of revaluation" : ""}`,
         [context.tenantId, id],
       )
     ).rows[0];
@@ -774,7 +786,7 @@ export class SourceBankRevaluationRepository implements BankingRevaluationReposi
          join bank_revaluation_reversal_schedule schedule
            on schedule.tenant_id=previous.tenant_id and schedule.company_id=previous.company_id
           and schedule.revaluation_id=previous.id
-        where previous.tenant_id=$1 and previous.company_id=$2 and previous.currency=$3
+        where previous.deleted_at is null and previous.tenant_id=$1 and previous.company_id=$2 and previous.currency=$3
           and previous.state='posted' and previous.revaluation_date<$4::date
           and schedule.scheduled_date<=$4::date and schedule.state<>'posted'
         order by previous.revaluation_date,previous.id limit 1 for share of previous,schedule`,
@@ -1250,7 +1262,7 @@ export class SourceBankRevaluationRepository implements BankingRevaluationReposi
     return this.transaction(context, false, async (client) => {
       await this.scoped(client, context, "banking.revaluation.read", query.company_id);
       const values: unknown[] = [context.tenantId, query.company_id];
-      const where = ["revaluation.tenant_id=$1", "revaluation.company_id=$2"];
+      const where = ["revaluation.deleted_at is null and revaluation.tenant_id=$1", "revaluation.company_id=$2"];
       const add = (clause: (position: number) => string, value: unknown) => {
         values.push(value);
         where.push(clause(values.length));

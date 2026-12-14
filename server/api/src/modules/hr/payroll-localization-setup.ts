@@ -1,4 +1,5 @@
 import { allocateNewHrCode } from "./record-codes.js";
+import { requireHrCompanyPermission } from "./company-authority.js";
 import {
   isJurisdictionSetup,
   requireJurisdictionSetupAuthority,
@@ -59,7 +60,7 @@ export class PayrollLocalizationSetup {
   private async map(client: PoolClient, c: HrActorContext, r: Row): Promise<HrLocalizationRecord> {
     const actions: HrLocalizationRecord["allowed_actions"] = [];
     if (r.state === "draft" && r.created_by === c.actor.userId && has(c, permission(String(r.kind), "manage")))
-      actions.push("submit");
+      actions.push("submit", "cancel");
     if (
       r.state === "submitted" &&
       has(c, permission(String(r.kind), "approve")) &&
@@ -137,8 +138,8 @@ export class PayrollLocalizationSetup {
       if (isJurisdictionSetup(q.kind)) await requireJurisdictionSetupAuthority(client, c, q.company_id, "read");
       const rows = (
         await client.query(
-          `select *,count(*) over()::int as total_count from hr_payroll_localization_request where tenant_id=$1 and company_id=$2 and kind=$3 order by created_at desc,id collate "C" limit $4 offset $5`,
-          [c.tenantId, q.company_id, q.kind, q.limit, q.offset],
+          `select *,count(*) over()::int as total_count from hr_payroll_localization_request where tenant_id=$1 and company_id=$2 and kind=$3 and ($6='all' or ($6='cancelled' and state='cancelled') or ($6='active' and state<>'cancelled')) order by created_at desc,id collate "C" limit $4 offset $5`,
+          [c.tenantId, q.company_id, q.kind, q.limit, q.offset, q.state ?? "active"],
         )
       ).rows;
       // Keep fingerprints independent of pagination metadata.
@@ -154,8 +155,8 @@ export class PayrollLocalizationSetup {
         Number(
           (
             await client.query(
-              "select count(*)::int as n from hr_payroll_localization_request where tenant_id=$1 and company_id=$2 and kind=$3",
-              [c.tenantId, q.company_id, q.kind],
+              "select count(*)::int as n from hr_payroll_localization_request where tenant_id=$1 and company_id=$2 and kind=$3 and ($4='all' or ($4='cancelled' and state='cancelled') or ($4='active' and state<>'cancelled'))",
+              [c.tenantId, q.company_id, q.kind, q.state ?? "active"],
             )
           ).rows[0].n,
         );
@@ -607,7 +608,7 @@ export class PayrollLocalizationSetup {
         if (!row) throw new HrApiError(404, "HR_LOCALIZATION_NOT_FOUND", "The statutory setup request was not found.");
         this.access(c, row.kind);
         if (row.kind === "pack_release" && !has(c, "platform.localization.activate")) deny();
-        const required = permission(row.kind, input.action === "submit" ? "manage" : "approve");
+        const required = permission(row.kind, ["submit", "cancel"].includes(input.action) ? "manage" : "approve");
         if (!has(c, required)) deny();
         const before = await this.map(client, c, row);
         if (before.version !== input.expected_version || before.source_hash !== input.source_hash)
@@ -622,7 +623,7 @@ export class PayrollLocalizationSetup {
         if (!before.allowed_actions.includes(input.action)) fail("This decision is unavailable for the current state.");
         const t = before.terms;
         let override: string | null = null;
-        if (input.action === "submit") {
+        if (input.action === "submit" || input.action === "cancel") {
           if (row.created_by !== c.actor.userId) deny();
         } else {
           const subjects =
@@ -673,9 +674,16 @@ export class PayrollLocalizationSetup {
             idempotencyKey: key,
           });
         }
-        if (input.action !== "reject") await this.validate(client, c, input.company_id, t);
+        if (input.action !== "reject" && input.action !== "cancel") await this.validate(client, c, input.company_id, t);
         if (input.action === "approve" && t.kind !== "pack_release") await this.materialize(client, c, row, t);
-        const state = input.action === "submit" ? "submitted" : input.action === "approve" ? "approved" : "rejected";
+        const state =
+          input.action === "cancel"
+            ? "cancelled"
+            : input.action === "submit"
+              ? "submitted"
+              : input.action === "approve"
+                ? "approved"
+                : "rejected";
         const after = (
           await client.query(
             `update hr_payroll_localization_request set state=$4,version=version+1,submitted_by=case when $4='submitted' then $5 else submitted_by end,submitted_at=case when $4='submitted' then now() else submitted_at end,decided_by=case when $4 in('approved','rejected') then $5 else null end,decided_at=case when $4 in('approved','rejected') then clock_timestamp() else null end where tenant_id=$1 and company_id=$2 and id=$3 returning *`,
@@ -695,16 +703,24 @@ export class PayrollLocalizationSetup {
       async (client) => {
         const r = (
           await client.query(
-            "select kind from hr_payroll_localization_request where tenant_id=$1 and company_id=$2 and id=$3",
+            "select kind,created_by from hr_payroll_localization_request where tenant_id=$1 and company_id=$2 and id=$3",
             [c.tenantId, input.company_id, id],
           )
         ).rows[0];
+        if (input.action === "cancel" && r) {
+          this.access(c, r.kind);
+          if (!has(c, permission(r.kind, "manage")) || r.created_by !== c.actor.userId) deny();
+          await requireHrCompanyPermission(client, c, input.company_id, permission(r.kind, "manage"));
+          if (r.kind === "pack_release" && !has(c, "platform.localization.activate")) deny();
+          if (r.kind === "pack_release")
+            await requireHrCompanyPermission(client, c, input.company_id, "platform.localization.activate");
+        }
         if (r && isJurisdictionSetup(r.kind))
           await requireJurisdictionSetupAuthority(
             client,
             c,
             input.company_id,
-            input.action === "submit" ? "manage" : "approve",
+            ["submit", "cancel"].includes(input.action) ? "manage" : "approve",
           );
       },
     );

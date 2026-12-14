@@ -73,7 +73,10 @@ export function PersistentSalesLookup({
     .filter((choice) => kind !== "approver" || choice.id !== session?.user.id)
     .map((choice) => ({
       value: choice.id,
-      label: `${choice.code} · ${choice.name}${kind === "product" && choice.quantity !== null ? ` · ${choice.quantity} ${choice.unit ?? ""} posted` : ""}${choice.tax_rate ? ` · ${choice.tax_rate}%` : ""}`,
+      label:
+        kind === "approver"
+          ? choice.name
+          : `${choice.code} · ${choice.name}${kind === "product" && choice.quantity !== null ? ` · ${choice.quantity} ${choice.unit ?? ""} posted` : ""}${choice.tax_rate ? ` · ${choice.tax_rate}%` : ""}`,
     }));
   if (value && !options.some((option) => option.value === value))
     options.unshift({
@@ -81,7 +84,11 @@ export function PersistentSalesLookup({
       label: selectedLabel || value,
       disabled: kind === "approver" && value === session?.user.id,
     });
-  if (!required) options.unshift({ value: "", label: kind === "approver" ? "Creator approval (no reviewer)" : "None" });
+  if (!required)
+    options.unshift({
+      value: "",
+      label: kind === "approver" ? `${session?.user.display_name || "Creator"} · Creator approval` : "None",
+    });
   return (
     <div className="grid min-w-0 content-start gap-1.5">
       <span className={tableCell ? "sr-only" : "text-sm font-medium leading-tight text-foreground"}>

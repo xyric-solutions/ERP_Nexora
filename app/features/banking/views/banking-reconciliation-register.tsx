@@ -3,7 +3,8 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { WorkTable } from "@/shared/ui/work-table";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import type {
   BankReconciliationDirectory,
   BankReconciliationState,
@@ -13,6 +14,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api/generated";
 import { useSession } from "@/lib/session/session-provider";
 import { BankingApiClient } from "../api/banking-client";
@@ -53,9 +62,14 @@ function formatAmount(amount: string, currency: string) {
 }
 
 export function BankingReconciliationRegister({ onAction, onOpen }: BankingReconciliationRegisterProps) {
-  const { api, session } = useSession();
+  const { api, session, csrfToken } = useSession();
   const client = useMemo(() => new BankingApiClient(api), [api]);
   const canRead = session?.user.permissions.includes("banking.reconciliation.read") ?? false;
+  const canDelete = !!session?.user.permissions.includes("banking.reconciliation.match") && !session?.impersonation;
+  const [pendingDelete, setPendingDelete] = useState<{ record: BankReconciliationSummary; key: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteLock = useRef(false);
+  const [deleteError, setDeleteError] = useState("");
   const [noCompany, setNoCompany] = useState(false);
   const [companyId, setCompanyId] = useState("");
   const [bankAccountId, setBankAccountId] = useState("");
@@ -68,6 +82,32 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  async function deleteReconciliation() {
+    if (!pendingDelete || !canDelete || deleteLock.current) return;
+    deleteLock.current = true;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await client.deleteReconciliation(
+        pendingDelete.record.id,
+        { expected_version: pendingDelete.record.version, reason: "Deleted unsubmitted reconciliation." },
+        csrfToken(),
+        pendingDelete.key,
+      );
+      setRecords((current) => current.filter((record) => record.id !== pendingDelete.record.id));
+      setPendingDelete(null);
+    } catch (caught) {
+      setDeleteError(
+        caught instanceof ApiError
+          ? errorMessage(caught)
+          : "The reconciliation could not be deleted. Check your connection and retry.",
+      );
+    } finally {
+      deleteLock.current = false;
+      setDeleting(false);
+    }
+  }
 
   async function loadDirectory(input: {
     selectedCompanyId: string;
@@ -308,7 +348,17 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
         </div>
 
         <div className="overflow-x-auto">
-          <WorkTable keyboardScroll continuation={{cursor:nextCursor,hasMore:!!(nextCursor),busy:!!(loading),loadMore:() => void loadMore()}} tableId="app/features/banking/views/banking-reconciliation-register:1" className="w-full min-w-[1050px] border-collapse text-sm">
+          <WorkTable
+            keyboardScroll
+            continuation={{
+              cursor: nextCursor,
+              hasMore: !!nextCursor,
+              busy: !!loading,
+              loadMore: () => void loadMore(),
+            }}
+            tableId="app/features/banking/views/banking-reconciliation-register:1"
+            className="w-full min-w-[1050px] border-collapse text-sm"
+          >
             <thead className="bg-primary text-primary-foreground">
               <tr>
                 <th className="px-3 py-1.5 text-left font-medium">Reconciliation</th>
@@ -319,19 +369,20 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
                 <th className="px-3 py-1.5 text-right font-medium">Difference</th>
                 <th className="px-3 py-1.5 text-right font-medium">Open items</th>
                 <th className="px-3 py-1.5 text-left font-medium">Status</th>
+                <th className="px-3 py-1.5 text-center font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading && records.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
                     Loading reconciliations…
                   </td>
                 </tr>
               ) : null}
               {!loading && records.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
                     No reconciliation records match the current filters. Import a statement or start a new
                     reconciliation.
                   </td>
@@ -373,6 +424,25 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
                       {bankReconciliationStateLabel(record.state)}
                     </Badge>
                   </td>
+                  <td className="px-3 py-1.5 text-center">
+                    {canDelete && ["draft", "in_progress"].includes(record.state) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Delete reconciliation ${record.statement_reference}`}
+                        title="Delete draft or in-progress reconciliation"
+                        disabled={loading || deleting}
+                        onClick={() => {
+                          setDeleteError("");
+                          setPendingDelete({ record, key: crypto.randomUUID() });
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                      </Button>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -380,9 +450,43 @@ export function BankingReconciliationRegister({ onAction, onOpen }: BankingRecon
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
           <span>{records.length} reconciliation record(s) loaded</span>
-
         </div>
       </section>
+      <Dialog
+        open={!!pendingDelete}
+        onOpenChange={(open) => {
+          if (!open && !deleteLock.current) setPendingDelete(null);
+        }}
+      >
+        <DialogContent showCloseButton={!deleting}>
+          <DialogHeader>
+            <DialogTitle>Delete reconciliation?</DialogTitle>
+            <DialogDescription>
+              Remove {pendingDelete?.record.statement_reference} from the register? Its audit history will be retained.
+              Bank transactions will remain unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError ? (
+            <Alert variant="destructive">
+              <AlertTitle>Reconciliation could not be deleted</AlertTitle>
+              <AlertDescription>{deleteError}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={deleting} onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting || !canDelete}
+              onClick={() => void deleteReconciliation()}
+            >
+              {deleting ? "Deleting…" : "Delete reconciliation"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -399,7 +503,9 @@ function Summary({
   warning?: boolean;
 }) {
   return (
-    <article className={`rounded-lg border bg-card p-4 ${warning ? "border-[var(--nx-warning-border)]/50" : "border-border"}`}>
+    <article
+      className={`rounded-lg border bg-card p-4 ${warning ? "border-[var(--nx-warning-border)]/50" : "border-border"}`}
+    >
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <strong className="mt-1 block text-xl font-semibold tabular-nums">{value}</strong>
       <small className="mt-1 block text-xs text-muted-foreground">{detail}</small>

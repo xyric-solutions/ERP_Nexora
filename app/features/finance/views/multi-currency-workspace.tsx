@@ -1,6 +1,10 @@
 "use client";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { NativeSelect } from "@/components/ui/native-select";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
+import type { BankReceiptMethod } from "@nexora/contracts";
+import { receiptMethodLabels } from "@/shared/constants/receipt-methods";
 import { Table as NativeTable } from "@/components/ui/table";
 import {
   cloneElement,
@@ -97,6 +101,7 @@ type WorkspaceProps = {
   operational?: boolean;
   embedded?: boolean;
   focusedReceipt?: boolean;
+  initialReceiptFormOpen?: boolean;
   initialTab?: Tab;
   initialSide?: Side;
   initialReport?: SubledgerReport["report"];
@@ -114,7 +119,7 @@ export function MultiCurrencyWorkspace(props: WorkspaceProps) {
   const { activeCompany } = useSession();
   return (
     <CompanyCurrencyWorkspace
-      key={`${activeCompany?.id}:${props.initialSide}:${props.initialTab}:${props.initialReport}:${props.sourceDocumentId}:${props.salesDocumentId}:${props.initialPartyId}:${props.focusedReceipt}`}
+      key={`${activeCompany?.id}:${props.initialSide}:${props.initialTab}:${props.initialReport}:${props.sourceDocumentId}:${props.salesDocumentId}:${props.initialPartyId}:${props.focusedReceipt}:${props.initialReceiptFormOpen}`}
       {...props}
     />
   );
@@ -124,6 +129,7 @@ function CompanyCurrencyWorkspace({
   operational = false,
   embedded = false,
   focusedReceipt = false,
+  initialReceiptFormOpen = false,
   initialTab = "balances",
   initialSide = "receivable",
   initialReport = "statement",
@@ -199,7 +205,8 @@ function CompanyCurrencyWorkspace({
   function companyTaxContext() {
     return !!activeCompany && !!session?.user.permissions.includes("finance.tax.read");
   }
-  const [receiptFormOpen, setReceiptFormOpen] = useState(true);
+  const [receiptFormOpen, setReceiptFormOpen] = useState(initialReceiptFormOpen || !!salesDocumentId);
+  const [receiptMethod, setReceiptMethod] = useState<BankReceiptMethod | "">("");
   const receiptRequest = useRef<{ body: string; key: string } | null>(null);
   const [bankId, setBankId] = useState(""),
     [paymentAmount, setPaymentAmount] = useState("");
@@ -666,6 +673,7 @@ function CompanyCurrencyWorkspace({
         party_id: partyId,
         bank_account_id: bankId,
         payment_amount: paymentAmount,
+        ...(receiptMethod ? { receipt_method: receiptMethod } : {}),
         ...(settlementTax ? { tax_definition_id: settlementTax } : {}),
         bank_fee: bankFee,
         ...(dealRate ? { conversion_rate: dealRate, conversion_reference: dealReference } : {}),
@@ -773,6 +781,13 @@ function CompanyCurrencyWorkspace({
       <Field label="Posting date">
         <Input type="date" value={operationDate} onChange={(event) => setOperationDate(event.target.value)} required />
       </Field>
+      <TransactionCurrencyField
+        id="subledger-transaction-currency"
+        value={tab === "settlement" || (tab === "documents" && kind === "advance") ? paymentCurrency : currency}
+        options={data?.currencies ?? []}
+        onChange={tab === "settlement" || (tab === "documents" && kind === "advance") || Boolean(sourceBill || salesDocumentId) ? undefined : (value) => {setCurrency(value); setAllocations({}); setOffset(0); setReport(null);}}
+        hint={tab === "settlement" || (tab === "documents" && kind === "advance") ? "Currency follows the selected cash or bank account." : undefined}
+      />
       <Field label="Reference">
         <Input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} />
       </Field>
@@ -932,7 +947,7 @@ function CompanyCurrencyWorkspace({
               {partyOptions}
             </NativeSelect>
           </Field>
-          {!(operational && (tab === "settlement" || (tab === "documents" && kind === "advance"))) && (
+          {!["documents", "settlement", "revaluation"].includes(tab) && (
             <Field label="Original currency">
               <NativeSelect
                 className={workSelectClass}
@@ -1308,9 +1323,6 @@ function CompanyCurrencyWorkspace({
                       {bankOptions}
                     </NativeSelect>
                   </Field>
-                  <Field label="Transaction currency">
-                    <Input readOnly value={paymentCurrency} placeholder="Select a bank account" />
-                  </Field>
                   <label htmlFor="advance-monetary" className="flex items-center gap-2 text-sm">
                     <Checkbox
                       id="advance-monetary"
@@ -1365,8 +1377,8 @@ function CompanyCurrencyWorkspace({
           {receiptPage && !receiptFormOpen && (
             <header className="flex items-center justify-between gap-3">
               <h1 className="text-page leading-tight font-semibold">Receipts</h1>
-              <Button type="button" onClick={() => setReceiptFormOpen(true)}>
-                Add Receipt
+              <Button type="button" disabled={busy || !canManage} onClick={() => setReceiptFormOpen(true)}>
+                Add New
               </Button>
             </header>
           )}
@@ -1375,6 +1387,7 @@ function CompanyCurrencyWorkspace({
               data={data}
               party={partyId}
               bank={bankId}
+              mode={receiptMethod}
               date={operationDate}
               reference={reference}
               amount={paymentAmount}
@@ -1391,6 +1404,7 @@ function CompanyCurrencyWorkspace({
                 setReport(null);
               }}
               onBank={selectBank}
+              onMode={setReceiptMethod}
               onDate={setOperationDate}
               onReference={setReference}
               onAmount={setPaymentAmount}
@@ -1402,6 +1416,7 @@ function CompanyCurrencyWorkspace({
                 if (operation && action !== "print") {
                   setPartyId(initialPartyId ?? "");
                   setBankId("");
+                  setReceiptMethod("");
                   setPaymentAmount("");
                   setBankFee("0");
                   setReason("");
@@ -1416,6 +1431,7 @@ function CompanyCurrencyWorkspace({
                 setReceiptFormOpen(false);
                 setPartyId("");
                 setBankId("");
+                setReceiptMethod("");
                 setPaymentAmount("");
                 setBankFee("0");
                 setReason("");
@@ -1448,9 +1464,6 @@ function CompanyCurrencyWorkspace({
                   >
                     {bankOptions}
                   </NativeSelect>
-                </Field>
-                <Field label="Payment currency">
-                  <Input readOnly value={paymentCurrency} placeholder="Selected automatically from the bank" />
                 </Field>
                 <Field label="Payment amount before bank fee">
                   <Input
@@ -1987,6 +2000,24 @@ function CompanyCurrencyWorkspace({
                       canPost={canPost}
                       canRegisterAssets={permissions.has("assets.asset.create")}
                       actor={session?.user.id ?? ""}
+                      remove={
+                        !session?.impersonation
+                          ? async () => {
+                              await api.deleteSubledgerDraft(
+                                operation.id,
+                                {
+                                  company_id: company,
+                                  expected_version: operation.version,
+                                  reason: "Deleted draft financial operation.",
+                                },
+                                csrfToken(),
+                                `delete-${operation.id}-${operation.version}`,
+                              );
+                              await load();
+                              setMessage("Draft financial operation deleted.");
+                            }
+                          : undefined
+                      }
                       act={(action) =>
                         void perform(
                           () =>
@@ -2086,6 +2117,7 @@ function OperationRow({
   actor,
   act,
   reverse,
+  remove,
 }: {
   operation: SubledgerOperation;
   accounts: SubledgerWorkspace["accounts"];
@@ -2097,6 +2129,7 @@ function OperationRow({
   actor: string;
   act: (action: "submit" | "approve" | "reject" | "post") => void;
   reverse: () => void;
+  remove?: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -2131,6 +2164,13 @@ function OperationRow({
         <td className="p-3 text-xs">{operation.journal_id ?? "Unposted"}</td>
         <td className="p-3">
           <div className="flex flex-wrap gap-1">
+            {operation.state === "draft" && canManage && actor === operation.maker_id && remove && (
+              <DraftDeleteButton
+                label={`Delete draft financial operation ${operation.code}`}
+                onDelete={remove}
+                disabled={busy}
+              />
+            )}
             {["draft", "rejected"].includes(operation.state) && canManage && actor === operation.maker_id && (
               <Button type="button" size="sm" disabled={busy} onClick={() => act("submit")}>
                 Submit
@@ -2186,6 +2226,9 @@ function OperationRow({
             <p className="mb-2 text-sm font-medium">
               {operation.input.reason} · {operation.input.reference || "No external reference"}
             </p>
+            {operation.input.type === "settlement" && operation.input.receipt_method ? (
+              <p className="mb-2 text-sm">Mode: {receiptMethodLabels[operation.input.receipt_method]}</p>
+            ) : null}
             {operation.preview && (
               <>
                 <div className="mb-3 flex flex-wrap gap-4 text-sm">

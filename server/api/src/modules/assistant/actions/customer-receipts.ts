@@ -425,6 +425,7 @@ const receiptCreate: ActionDefinition = {
       company_id: "The company in use.",
       type: "settlement: a customer receipt is Finance's settlement of the customer's invoices.",
       side: "receivable: the customer's side.",
+      receipt_method: "Optional; omitted in chat. Choose a method in Sales › Receipts when needed.",
       payment_currency:
         "The bank account's currency (Finance sets it from the account); only invoices in it are offered.",
       tax_definition_id: "Withholding is not taken on customer receipts (the Receipts screen says the same).",

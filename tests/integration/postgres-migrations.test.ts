@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 import { createDatabasePool } from "../../packages/db/src/pool.js";
 import {
@@ -38,21 +39,64 @@ describe("production PostgreSQL source migrations", () => {
     await expect(migrateSourceSchema(pool)).resolves.toEqual([]);
     await expect(inspectSourceMigrationState(pool)).resolves.toEqual({
       platform: 14,
-      security: 33,
+      security: 34,
       workflow: 1,
       master_data: 2,
-      finance: 45,
-      procurement: 8,
-      inventory: 7,
-      manufacturing: 5,
-      sales: 5,
-      hr: 156,
-      fixed_assets: 8,
-      budget: 3,
+      finance: 49,
+      procurement: 10,
+      inventory: 10,
+      manufacturing: 6,
+      sales: 7,
+      hr: 158,
+      fixed_assets: 9,
+      budget: 4,
       fleet: 2,
-      runtime: 6,
+      runtime: 7,
     });
   });
+
+  it.each(["main", "PR branch"])("upgrades the original %s migration ledger", async (branch) => {
+    const database = `migration_collision_${randomUUID().replaceAll("-", "")}`;
+    const upgradeUrl = new URL(suiteDatabaseUrl);
+    upgradeUrl.pathname = `/${database}`;
+    await pool.query(`create database ${database}`);
+    const upgrade = createDatabasePool(upgradeUrl.toString());
+    try {
+      for (const moduleName of [
+        "platform", "security", "workflow", "master_data", "finance", "procurement", "inventory", "manufacturing", "sales",
+      ]) {
+        await migrateSourceModule(upgrade, moduleName);
+      }
+      const main = branch === "main";
+      await migrateSourceModule(upgrade, "hr", { throughVersion: main ? 157 : 155 });
+      await migrateSourceModule(upgrade, "fixed_assets", { throughVersion: main ? 8 : 7 });
+      if (!main) {
+        const migrationRoot = new URL("../../packages/db/source-migrations/", import.meta.url);
+        const salary = await readFile(new URL("hr/0158_employee_proposed_salary.forward.sql", migrationRoot), "utf8");
+        const assets = await readFile(new URL("fixed_assets/0009_unpaid_draft_assets.forward.sql", migrationRoot), "utf8");
+        await upgrade.query(salary.replace("'hr',158,'employee_proposed_salary'", "'hr',156,'employee_proposed_salary'"));
+        await upgrade.query(assets.replace("'fixed_assets',9,'unpaid_draft_assets'", "'fixed_assets',8,'unpaid_draft_assets'"));
+      }
+
+      await migrateSourceSchema(upgrade);
+      const ledger = await upgrade.query(
+        `select module_name, version, name from nexora_schema_migration
+          where (module_name = 'hr' and version >= 156) or (module_name = 'fixed_assets' and version >= 8)
+          order by module_name, version`,
+      );
+      expect(ledger.rows).toEqual([
+        { module_name: "fixed_assets", version: 8, name: "draft_deletion" },
+        { module_name: "fixed_assets", version: 9, name: "unpaid_draft_assets" },
+        { module_name: "hr", version: 156, name: "requisition_organization_projects" },
+        { module_name: "hr", version: 157, name: "audited_document_draft_cancellation" },
+        { module_name: "hr", version: 158, name: "employee_proposed_salary" },
+      ]);
+      await expect(migrateSourceSchema(upgrade)).resolves.toEqual([]);
+    } finally {
+      await upgrade.end();
+      await pool.query(`drop database ${database}`);
+    }
+  }, 60_000);
 
   it("keeps small reference tables analysed with a low auto-analyze threshold", async () => {
     const tables = await pool.query<{ relname: string; reloptions: string[] | null }>(
@@ -91,6 +135,7 @@ describe("production PostgreSQL source migrations", () => {
         { version: 31, name: "organisation_registration" },
         { version: 32, name: "shared_organisation_login" },
         { version: 33, name: "registration_email_lookup" },
+        { version: 34, name: "password_recovery" },
       ]);
       await expect(migrateSourceSchema(upgrade)).resolves.toEqual([]);
     } finally {
@@ -110,11 +155,11 @@ describe("production PostgreSQL source migrations", () => {
       await migrateSourceSchema(fresh);
       await expect(inspectSourceMigrationState(fresh)).resolves.toMatchObject({
         platform: 14,
-        security: 33,
-        finance: 45,
-        budget: 3,
+        security: 34,
+        finance: 49,
+        budget: 4,
         fleet: 2,
-        manufacturing: 5,
+        manufacturing: 6,
       });
       const columns = await fresh.query<{ column_name: string }>(
         `select column_name from information_schema.columns
@@ -362,19 +407,19 @@ describe("production PostgreSQL source migrations", () => {
        order by module_name`,
     );
     expect(result.rows).toEqual([
-      { module_name: "budget", migration_count: "3", latest: 3 },
-      { module_name: "finance", migration_count: "45", latest: 45 },
-      { module_name: "fixed_assets", migration_count: "8", latest: 8 },
+      { module_name: "budget", migration_count: "4", latest: 4 },
+      { module_name: "finance", migration_count: "49", latest: 49 },
+      { module_name: "fixed_assets", migration_count: "9", latest: 9 },
       { module_name: "fleet", migration_count: "2", latest: 2 },
-      { module_name: "hr", migration_count: "156", latest: 156 },
-      { module_name: "inventory", migration_count: "7", latest: 7 },
-      { module_name: "manufacturing", migration_count: "5", latest: 5 },
+      { module_name: "hr", migration_count: "158", latest: 158 },
+      { module_name: "inventory", migration_count: "10", latest: 10 },
+      { module_name: "manufacturing", migration_count: "6", latest: 6 },
       { module_name: "master_data", migration_count: "2", latest: 2 },
       { module_name: "platform", migration_count: "14", latest: 14 },
-      { module_name: "procurement", migration_count: "8", latest: 8 },
-      { module_name: "runtime", migration_count: "6", latest: 6 },
-      { module_name: "sales", migration_count: "5", latest: 5 },
-      { module_name: "security", migration_count: "33", latest: 33 },
+      { module_name: "procurement", migration_count: "10", latest: 10 },
+      { module_name: "runtime", migration_count: "7", latest: 7 },
+      { module_name: "sales", migration_count: "7", latest: 7 },
+      { module_name: "security", migration_count: "34", latest: 34 },
       { module_name: "workflow", migration_count: "1", latest: 1 },
     ]);
     const bankingMigrations = await pool.query<{ module_name: string; version: number; name: string }>(

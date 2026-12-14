@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { DeleteFinancialDraftRequest } from "@nexora/contracts";
 
 import { evaluateApprovalActor } from "@nexora/auth";
 import {
@@ -170,6 +171,52 @@ const hash = (value: unknown) =>
     .digest("hex");
 
 export class SourceBankReconciliationAdjustmentRepository implements BankReconciliationAdjustmentRepository {
+  async delete(
+    context: BankingActorContext,
+    reconciliationId: string,
+    adjustmentId: string,
+    input: DeleteFinancialDraftRequest,
+    key: string,
+    correlation: string,
+  ): Promise<BankReconciliationAdjustmentMutationResult> {
+    this.claim(context, "banking.reconciliation_adjustment.update");
+    return this.transaction(context, async (client) => {
+      const parent = await this.reconciliation(client, context, reconciliationId);
+      await this.scoped(client, context, "banking.reconciliation_adjustment.update", parent.company_id);
+      return this.idempotent(
+        client,
+        context,
+        `/api/v1/banking/reconciliations/${reconciliationId}/adjustments/${adjustmentId}/delete`,
+        input,
+        key,
+        async () => {
+          this.requireOpen(parent);
+          const row = await this.adjustment(client, context, parent, adjustmentId);
+          this.version(row.row_version, input.expected_version);
+          if (row.state !== "draft")
+            throw new BankingApiError(409, "ADJUSTMENT_NOT_DRAFT", "Only a draft adjustment may be deleted.");
+          await client.query(
+            "select set_config('nexora.deletion_reason',$1,true),set_config('nexora.correlation_id',$2,true)",
+            [input.reason, correlation],
+          );
+          await client.query(
+            "update bank_reconciliation_adjustment set deleted_at=clock_timestamp(),row_version=row_version+1,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and id=$4",
+            [context.tenantId, parent.company_id, parent.id, row.id],
+          );
+          const event = (
+            await client.query<{ id: string }>(
+              "select id from financial_draft_deletion_event where tenant_id=$1 and company_id=$2 and document_type='bank_reconciliation_adjustment' and document_id=$3",
+              [context.tenantId, parent.company_id, row.id],
+            )
+          ).rows[0];
+          if (!event)
+            throw new BankingApiError(500, "DRAFT_AUDIT_MISSING", "Deletion audit evidence was not recorded.");
+          const updatedParent = await this.recalculate(client, context, parent);
+          return this.result(updatedParent, { ...row, row_version: Number(row.row_version) + 1 }, event.id);
+        },
+      );
+    });
+  }
   constructor(
     private readonly pool: Pool,
     private readonly finance: FinancePostingService = new FinancePostingService(),
@@ -306,7 +353,7 @@ export class SourceBankReconciliationAdjustmentRepository implements BankReconci
            from bank_reconciliation reconciliation
            join currency on currency.tenant_id=reconciliation.tenant_id
                         and currency.code=reconciliation.currency and currency.status='active'
-          where reconciliation.tenant_id=$1 and reconciliation.id=$2
+          where reconciliation.tenant_id=$1 and reconciliation.id=$2 and reconciliation.deleted_at is null
           for update of reconciliation`,
         [context.tenantId, id],
       )
@@ -329,7 +376,7 @@ export class SourceBankReconciliationAdjustmentRepository implements BankReconci
              on nominal.tenant_id=adjustment.tenant_id and nominal.company_id=adjustment.company_id
             and nominal.id=adjustment.offset_nominal_id
           where adjustment.tenant_id=$1 and adjustment.company_id=$2
-            and adjustment.reconciliation_id=$3 and adjustment.id=$4
+            and adjustment.reconciliation_id=$3 and adjustment.id=$4 and adjustment.deleted_at is null
           for update of adjustment`,
         [context.tenantId, reconciliation.company_id, reconciliation.id, id],
       )
@@ -626,7 +673,7 @@ export class SourceBankReconciliationAdjustmentRepository implements BankReconci
     const adjustmentCount = (
       await client.query<{ count: string }>(
         `select count(*)::text as count from bank_reconciliation_adjustment
-          where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and state<>'reversed'`,
+          where tenant_id=$1 and company_id=$2 and reconciliation_id=$3 and state<>'reversed' and deleted_at is null`,
         [context.tenantId, reconciliation.company_id, reconciliation.id],
       )
     ).rows[0]?.count;

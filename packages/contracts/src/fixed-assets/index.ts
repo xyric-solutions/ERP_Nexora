@@ -309,6 +309,7 @@ export const assetQuerySchema = z.strictObject({
   event_type: z
     .enum(["transfer", "maintenance", "verification", "impairment", "disposal", "return", "refund"])
     .optional(),
+  event_state: z.enum(["draft", "submitted", "approved", "rejected", "posted"]).optional(),
   source_id: id.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
   offset: z.coerce.number().int().min(0).max(1000000).default(0),
@@ -617,9 +618,21 @@ export const assetDirectorySchema = z.strictObject({
   total: z.number().int(),
   next_offset: z.number().int().nullable(),
 });
+/** Totals for every lifecycle event matching the filters (all pages), used by register KPI cards. */
+export const assetEventSummarySchema = z.strictObject({
+  total: z.number().int().nonnegative(),
+  draft: z.number().int().nonnegative(),
+  submitted: z.number().int().nonnegative(),
+  approved: z.number().int().nonnegative(),
+  rejected: z.number().int().nonnegative(),
+  posted: z.number().int().nonnegative(),
+  amount: amount,
+  posted_amount: amount,
+});
 export const assetWorkspaceSchema = z.strictObject({
   assets: assetDirectorySchema,
   events: z.array(assetEventSchema),
+  event_summary: assetEventSummarySchema.optional(),
   runs: z.array(assetDepreciationRunSchema),
 });
 export const assetDashboardSchema = z.strictObject({
@@ -707,3 +720,17 @@ export type AssetDashboard = z.infer<typeof assetDashboardSchema>;
 export type AssetSources = z.infer<typeof assetSourcesSchema>;
 export type AssetAttachment = z.infer<typeof assetAttachmentSchema>;
 export type AssetAttachmentInput = z.infer<typeof assetAttachmentInputSchema>;
+
+/** Draft removal retains the document and its immutable audit evidence. */
+export const assetDraftDeleteInputSchema = z.strictObject({
+  company_id: z.string().trim().min(1).max(128),
+  expected_version: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  reason: z.string().trim().min(3).max(500),
+});
+export const assetDraftDeleteResultSchema = z.strictObject({
+  id: z.string().min(1),
+  deleted: z.literal(true),
+  version: z.number().int().positive(),
+});
+export type AssetDraftDeleteInput = z.infer<typeof assetDraftDeleteInputSchema>;
+export type AssetDraftDeleteResult = z.infer<typeof assetDraftDeleteResultSchema>;

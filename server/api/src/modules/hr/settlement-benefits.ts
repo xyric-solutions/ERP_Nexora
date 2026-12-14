@@ -310,13 +310,13 @@ export class SettlementBenefits {
     client: PoolClient,
     c: HrActorContext,
     r: Row,
-  ): Promise<Array<"submit_rule" | "approve_rule" | "reject_rule">> {
+  ): Promise<Array<"submit_rule" | "approve_rule" | "reject_rule" | "cancel_rule">> {
     if (
       r.state === "draft" &&
       r.created_by === c.actor.userId &&
       (await can(client, c, r.company_id, "hr.employment_lifecycle_policy.manage"))
     )
-      return ["submit_rule"];
+      return ["submit_rule", "cancel_rule"];
     if (
       r.state === "submitted" &&
       ![r.created_by, r.submitted_by].includes(c.actor.userId) &&
@@ -332,8 +332,8 @@ export class SettlementBenefits {
         await permission(client, c, q.company_id, k);
       const rows = (
         await client.query(
-          "select r.*,(select decimal_places from currency where tenant_id=r.tenant_id and code=r.terms->>'currency') money_scale from hr_settlement_benefit_rule r where r.tenant_id=$1 and r.company_id=$2 order by r.created_at desc,r.id desc limit $3 offset $4",
-          [c.tenantId, q.company_id, q.limit, q.offset],
+          "select r.*,(select decimal_places from currency where tenant_id=r.tenant_id and code=r.terms->>'currency') money_scale from hr_settlement_benefit_rule r where r.tenant_id=$1 and r.company_id=$2 and ($5='all' or ($5='cancelled' and r.state='cancelled') or ($5='active' and r.state<>'cancelled')) order by r.created_at desc,r.id desc limit $3 offset $4",
+          [c.tenantId, q.company_id, q.limit, q.offset, q.state ?? "active"],
         )
       ).rows;
       return {
@@ -365,8 +365,8 @@ export class SettlementBenefits {
         ),
         total: (
           await client.query(
-            "select count(*)::int n from hr_settlement_benefit_rule where tenant_id=$1 and company_id=$2",
-            [c.tenantId, q.company_id],
+            "select count(*)::int n from hr_settlement_benefit_rule where tenant_id=$1 and company_id=$2 and ($3='all' or ($3='cancelled' and state='cancelled') or ($3='active' and state<>'cancelled'))",
+            [c.tenantId, q.company_id, q.state ?? "active"],
           )
         ).rows[0].n,
         limit: q.limit,
@@ -600,7 +600,12 @@ export class SettlementBenefits {
           !(await this.allowed(client, c, before)).includes(input.action)
         )
           fail("This rule changed or the decision is unavailable.");
-        const state = { submit_rule: "submitted", approve_rule: "approved", reject_rule: "rejected" }[input.action];
+        const state = {
+          submit_rule: "submitted",
+          approve_rule: "approved",
+          reject_rule: "rejected",
+          cancel_rule: "cancelled",
+        }[input.action];
         await client.query(
           "update hr_settlement_benefit_rule set state=$3,version=version+1,submitted_by=case when $3='submitted' then $4 else submitted_by end,decided_by=case when $3 in('approved','rejected') then $4 else null end,reason=$5,updated_at=clock_timestamp() where tenant_id=$1 and id=$2",
           [c.tenantId, id, state, c.actor.userId, input.reason],

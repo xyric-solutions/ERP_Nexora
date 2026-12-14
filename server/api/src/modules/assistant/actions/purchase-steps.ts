@@ -46,7 +46,7 @@ import {
  */
 type Source = z.infer<typeof assistantSourceSchema>;
 type Document = Awaited<ReturnType<NonNullable<ActionContext["sources"]["purchases"]>["get"]>>;
-export type PurchaseStepKind = PurchaseKind;
+export type PurchaseStepKind = Exclude<PurchaseKind, "return">;
 type Act = "submit" | "approve" | "reject" | "cancel";
 
 export const purchaseKinds: Record<
@@ -73,6 +73,10 @@ export const purchaseKinds: Record<
     screen: "Multi-vendor Payments",
   },
 };
+export const isPurchaseStepDocument = <T extends { kind: PurchaseKind }>(
+  record: T,
+): record is T & { kind: PurchaseStepKind } => record.kind !== "return";
+
 export const purchaseKindOfPrefix = (code: string): PurchaseStepKind | undefined =>
   (Object.keys(purchaseKinds) as PurchaseStepKind[]).find(
     (kind) => purchaseKinds[kind].prefix === code.split("-")[0]!.toUpperCase(),
@@ -119,7 +123,7 @@ export async function findPurchase(
   action: ActionContext,
   kind: PurchaseStepKind,
   identifier: string,
-): Promise<Document | undefined> {
+): Promise<PurchaseTarget["record"] | undefined> {
   const code = identifier.trim().toUpperCase();
   const found = await purchases(action).list(
     action.context,
@@ -127,7 +131,9 @@ export async function findPurchase(
     code.toLowerCase(),
   );
   const match = found.items.filter((item) => item.code.toUpperCase() === code);
-  return match.length === 1 ? await purchases(action).get(action.context, action.company, match[0]!.id) : undefined;
+  if (match.length !== 1) return undefined;
+  const record = await purchases(action).get(action.context, action.company, match[0]!.id);
+  return isPurchaseStepDocument(record) && record.kind === kind ? record : undefined;
 }
 
 /** Who made it, as Purchases counts makers: its creator and whoever saved or submitted it. */
@@ -159,12 +165,13 @@ export async function purchaseSelfApproval(action: ActionContext): Promise<boole
 }
 
 interface PurchaseTarget {
-  record: Document;
+  record: Document & { kind: PurchaseStepKind };
   selfApprove: boolean;
 }
 
 /** What the current user may do to it now, as Purchases decides it. */
 export function purchaseAllowed(record: Document, action: ActionContext, selfApprove: boolean): Act[] {
+  if (!isPurchaseStepDocument(record)) return [];
   const me = action.context.actor.userId;
   const allowed: Act[] = [];
   const decider = deciderOf(record).id;
@@ -191,7 +198,7 @@ const partyOf = (record: Document) =>
       ? `${record.invited_supplier_ids.length} invited supplier${record.invited_supplier_ids.length === 1 ? "" : "s"}`
       : (record.supplier_name ?? (record.kind === "request" ? "no supplier yet" : "—"));
 
-function purchaseTarget(record: Document, selfApprove: boolean): ActionTarget {
+function purchaseTarget(record: PurchaseTarget["record"], selfApprove: boolean): ActionTarget {
   const info = purchaseKinds[record.kind];
   const decider = deciderOf(record);
   const facts = [
@@ -242,6 +249,7 @@ export function purchaseAfterApproval(record: Document, posting?: PurchasePostin
 
 async function purchaseReadBack(action: ActionContext, id: string): Promise<ReadBack> {
   const record = await purchases(action).get(action.context, action.company, id);
+  if (!isPurchaseStepDocument(record)) throw new Error("This purchase document is unavailable in the assistant.");
   const info = purchaseKinds[record.kind];
   const posting = await purchasePostingOf(action, record);
   const allowed = [

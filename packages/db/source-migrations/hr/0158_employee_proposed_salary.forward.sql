@@ -1,4 +1,4 @@
--- HR156: the salary proposed when an employee draft is prepared.
+-- HR158: the salary proposed when an employee draft is prepared.
 --
 -- It is a proposal only: Payroll never reads it, nothing is paid from it, and the governed salary
 -- assignment (structure, approval, effective dates) is still made in Payroll. It is kept apart from
@@ -31,4 +31,4 @@ CREATE TRIGGER hr_employee_proposed_salary_immutable BEFORE UPDATE OR DELETE ON 
 FOR EACH ROW EXECUTE FUNCTION reject_hr_immutable_mutation();
 
 INSERT INTO nexora_schema_migration(module_name,version,name)
-VALUES ('hr',156,'employee_proposed_salary');
+VALUES ('hr',158,'employee_proposed_salary');

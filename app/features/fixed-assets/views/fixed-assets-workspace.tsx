@@ -1,5 +1,6 @@
 "use client";
 import { NativeSelect } from "@/components/ui/native-select";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AssetCategory,
@@ -27,6 +28,9 @@ import { AssetAttachments } from "../components/asset-attachments";
 import { AssetDetailEditor } from "../components/asset-detail-editor";
 import { AssetGroupReport, assetGroupReports } from "../components/asset-group-report";
 import { AssetLifecycleForm, lifecycleLabels } from "../components/asset-lifecycle-form";
+import { AssetVendorReturnForm } from "../components/asset-vendor-return-form";
+import { VendorRefundForm } from "../components/vendor-refund-form";
+import type { VendorDraft } from "../components/use-vendor-document";
 import { Field, Select, Section, moneyLabel, today } from "../components/asset-fields";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -160,13 +164,17 @@ function CompanyAssets({
     [message, setMessage] = useState(""),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
+    [eventState, setEventState] = useState(""),
     [categoryFilter, setCategoryFilter] = useState(""),
     [supplierFilter, setSupplierFilter] = useState(""),
     [offset, setOffset] = useState(0),
     [limit, setLimit] = useState(25),
     [categoryEdit, setCategoryEdit] = useState<AssetCategory | undefined>(),
     [categoryOpen, setCategoryOpen] = useState(false),
-    [transferOpen, setTransferOpen] = useState(page === "asset-transfer" && !!recordRef),
+    [entryOpen, setEntryOpen] = useState(
+      (page === "asset-transfer" && !!recordRef) ||
+        (!!purchaseContext && ["asset-return", "asset-refund"].includes(page) && (!!recordRef || !!purchaseBillId)),
+    ),
     [period, setPeriod] = useState(""),
     [depreciationSelection, setDepreciationSelection] = useState<string[]>([]),
     [eventFrom, setEventFrom] = useState(""),
@@ -187,12 +195,16 @@ function CompanyAssets({
   const purchaseSourceMismatch =
     !!purchaseBillId && !!selectedDetail && selectedDetail.source?.purchase_document_id !== purchaseBillId;
   const detail = purchaseSourceMismatch ? null : selectedDetail;
+  const [reloadVersion, setReloadVersion] = useState(0);
   const token = useRef(0),
     type = lifecyclePages[page],
     isReport = ["asset-reports", "asset-lease-reports", "asset-register-report", "asset-depreciation-report"].includes(
       page,
     ),
-    registration = ["add-asset", "asset-acquisition"].includes(page);
+    registration = ["add-asset", "asset-acquisition"].includes(page),
+    // Transfers, Purchase Returns and Vendor Refunds open on their register; the entry form is opened on demand.
+    purchaseRegister = !!purchaseContext && (type === "return" || type === "refund"),
+    entryGated = type === "transfer" || purchaseRegister;
   const eventType = type ?? (isReport ? reportEvents[report] : undefined),
     query = useCallback(
       (at = offset) =>
@@ -206,6 +218,7 @@ function CompanyAssets({
           ...(status ? { status } : {}),
           ...(categoryFilter ? { category_id: categoryFilter } : {}),
           ...(eventType ? { event_type: eventType } : {}),
+          ...(eventType && eventState ? { event_state: eventState } : {}),
           ...(report === "Verification Exceptions" ? { verification_exceptions: "true" } : {}),
           ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
           ...(eventFrom ? { event_from: eventFrom } : {}),
@@ -233,6 +246,7 @@ function CompanyAssets({
         sort,
         categoryFilter,
         eventType,
+        eventState,
         eventFrom,
         eventTo,
         from,
@@ -284,7 +298,7 @@ function CompanyAssets({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [load]);
+  }, [load, reloadVersion]);
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
@@ -509,6 +523,26 @@ function CompanyAssets({
                 <Button size="sm" variant="outline" onClick={() => goto("asset-detail", row.id)}>
                   Open {row.code}
                 </Button>
+                {row.status === "draft" && can("edit") && (
+                  <DraftDeleteButton
+                    label={`Delete draft ${row.code}`}
+                    disabled={busy}
+                    description="Remove this registration from active assets and release its acquisition reservation. Source evidence and audit history will be retained."
+                    onDelete={async () => {
+                      await api.deleteFixedAsset(
+                        row.id,
+                        { company_id: company, expected_version: row.version, reason: "Draft deleted by user" },
+                        csrfToken(),
+                        `asset-delete:${row.id}:${row.version}`,
+                      );
+                      if (selected === row.id) {
+                        setSelected("");
+                        setDetail(null);
+                      }
+                      setReloadVersion((value) => value + 1);
+                    }}
+                  />
+                )}
               </td>
             </tr>
           ))}
@@ -530,13 +564,24 @@ function CompanyAssets({
       <>
         <WorkTable
           tableId={`asset-events-${eventType ?? "all"}`}
-          label={eventType === "transfer" ? "Asset transfers" : "Asset lifecycle transactions"}
-          tools={false}
+          label={
+            purchaseRegister
+              ? eventType === "refund"
+                ? "Vendor refunds"
+                : "Asset returns"
+              : eventType === "transfer"
+                ? "Asset transfers"
+                : "Asset lifecycle transactions"
+          }
+          tools={purchaseRegister}
           paging={false}
         >
           <thead>
             <tr>
-              {["Reference", "Asset", "Type", "Date", "Amount", "Status", "Result", "Actions"].map((label) => (
+              {(purchaseRegister
+                ? ["Reference", "Asset", "Date", "Amount", "Status", "Actions"]
+                : ["Reference", "Asset", "Type", "Date", "Amount", "Status", "Result", "Actions"]
+              ).map((label) => (
                 <th key={label}>{label}</th>
               ))}
             </tr>
@@ -550,27 +595,66 @@ function CompanyAssets({
                     {event.asset_code}
                   </Button>
                 </td>
-                <td>{lifecycleLabels[event.type]}</td>
+                {!purchaseRegister && <td>{lifecycleLabels[event.type]}</td>}
                 <td>{event.date}</td>
                 <td>{moneyLabel(event.preview.amount, dp)}</td>
-                <td>{event.state}</td>
                 <td>
-                  {event.input.type === "verification"
-                    ? event.input.result.replaceAll("_", " ")
-                    : event.input.type === "maintenance"
-                      ? event.input.maintenance_status.replaceAll("_", " ")
-                      : "—"}
+                  {purchaseRegister ? (
+                    <Badge variant="outline" className="capitalize">
+                      {event.state}
+                    </Badge>
+                  ) : (
+                    event.state
+                  )}
                 </td>
+                {!purchaseRegister && (
+                  <td>
+                    {event.input.type === "verification"
+                      ? event.input.result.replaceAll("_", " ")
+                      : event.input.type === "maintenance"
+                        ? event.input.maintenance_status.replaceAll("_", " ")
+                        : "—"}
+                  </td>
+                )}
                 <td>
-                  <Button size="sm" variant="outline" onClick={() => setReviewEvent(event)}>
-                    Review {event.code}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Review ${event.code}`}
+                    onClick={() => setReviewEvent(event)}
+                  >
+                    {purchaseRegister ? "Open" : `Review ${event.code}`}
                   </Button>
+                  {event.state === "draft" && can(lifecyclePermissions[event.type]) && (
+                    <DraftDeleteButton
+                      label={`Delete draft ${event.code}`}
+                      disabled={busy}
+                      onDelete={async () => {
+                        await api.deleteFixedAssetEvent(
+                          event.id,
+                          { company_id: company, expected_version: event.version, reason: "Draft deleted by user" },
+                          csrfToken(),
+                          `asset-event-delete:${event.id}:${event.version}`,
+                        );
+                        setReviewEvent(null);
+                        setReloadVersion((value) => value + 1);
+                      }}
+                    />
+                  )}
                 </td>
               </tr>
             ))}
             {!workspace?.events.length && (
               <tr>
-                <td colSpan={8}>No lifecycle transactions on this page.</td>
+                <td colSpan={purchaseRegister ? 6 : 8}>
+                  {!purchaseRegister
+                    ? "No lifecycle transactions on this page."
+                    : loading
+                      ? "Loading records…"
+                      : eventType === "refund"
+                        ? "No vendor refunds match these filters. Use Add Vendor Refund to record one."
+                        : "No asset returns match these filters. Use Add Asset Return to start one."}
+                </td>
               </tr>
             )}
           </tbody>
@@ -595,6 +679,142 @@ function CompanyAssets({
       </>
     );
   }
+  function cancelEntry() {
+    onDirtyChange?.(false);
+    setEntryOpen(false);
+    setSelected("");
+    if (type === "transfer") goto("asset-transfer");
+    else if (purchaseBillId || recordRef)
+      onNavigate("purchases", type === "refund" ? "purchase-refunds" : "purchase-asset-returns");
+  }
+  async function saveLifecycleDraft(input: AssetEventInput, key: string) {
+    const result = await perform(
+      () => api.createFixedAssetEvent(input, csrfToken(), key),
+      "Lifecycle draft prepared. Review it before submission.",
+    );
+    setReviewEvent(result);
+    if (entryGated) setEntryOpen(false);
+    onDirtyChange?.(false);
+  }
+  /** One lifecycle draft per asset; a retry after a failure resends only the lines not yet stored. */
+  async function saveVendorDrafts(drafts: VendorDraft[], onSaved: (assetId: string) => void) {
+    const results = await perform(
+      async () => {
+        const saved: AssetEvent[] = [];
+        for (const { input, key } of drafts) {
+          saved.push(await api.createFixedAssetEvent(input, csrfToken(), key));
+          if (drafts.length > 1) onSaved(input.asset_id);
+        }
+        return saved;
+      },
+      drafts.length > 1
+        ? `${drafts.length} drafts saved. Open each one to review and submit it.`
+        : "Draft saved. Review it before submission.",
+    );
+    setEntryOpen(false);
+    setSelected("");
+    onDirtyChange?.(false);
+    if (results.length === 1) setReviewEvent(results[0]!);
+  }
+  /** Asset Returns / Vendor Refunds work page: KPI cards, filter bar and the register, like Bills. */
+  function purchaseRegisterView() {
+    const summary = workspace?.event_summary,
+      refund = eventType === "refund",
+      count = (value: number | undefined) => (summary ? String(value ?? 0) : "—"),
+      kpis: [string, string][] = [
+        [refund ? "Vendor refunds" : "Asset returns", count(summary?.total)],
+        ["Drafts", count(summary?.draft)],
+        ["Awaiting approval", summary ? String(summary.submitted + summary.approved) : "—"],
+        ["Posted", count(summary?.posted)],
+        [
+          refund ? "Refunded (posted)" : "Returned value (posted)",
+          summary ? moneyLabel(summary.posted_amount, dp) : "—",
+        ],
+        ...(refund && dashboard
+          ? ([["Refund outstanding", moneyLabel(dashboard.refund_outstanding, dp)]] as [string, string][])
+          : []),
+      ];
+    const resetPage = () => setOffset(0);
+    return (
+      <>
+        <section
+          aria-label={refund ? "Vendor refund summary" : "Asset return summary"}
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+        >
+          {kpis.map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-border bg-card p-4">
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <p className="mt-2 text-xl font-semibold tabular-nums">{value}</p>
+            </div>
+          ))}
+        </section>
+        <section
+          aria-label={refund ? "Vendor refund filters" : "Asset return filters"}
+          className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+        >
+          <Field label="Search">
+            <Input
+              value={search}
+              placeholder="Asset code, name or serial"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Status">
+            <Select
+              value={eventState}
+              placeholder="All statuses"
+              items={["draft", "submitted", "approved", "rejected", "posted"].map((id) => ({
+                id,
+                name: id[0]!.toUpperCase() + id.slice(1),
+              }))}
+              onChange={(e) => {
+                setEventState(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Supplier">
+            <Select
+              value={supplierFilter}
+              placeholder="All suppliers"
+              items={options?.suppliers ?? []}
+              onChange={(e) => {
+                setSupplierFilter(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Date from">
+            <Input
+              type="date"
+              value={eventFrom}
+              onChange={(e) => {
+                setEventFrom(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Field label="Date to">
+            <Input
+              type="date"
+              value={eventTo}
+              onChange={(e) => {
+                setEventTo(e.target.value);
+                resetPage();
+              }}
+            />
+          </Field>
+          <Button variant="outline" disabled={busy || loading} onClick={() => setReloadVersion((value) => value + 1)}>
+            Refresh
+          </Button>
+        </section>
+        {eventsTable()}
+      </>
+    );
+  }
   const title =
     page === "assets-dashboard"
       ? "Fixed Assets"
@@ -607,7 +827,7 @@ function CompanyAssets({
             : purchaseContext
               ? page === "asset-refund"
                 ? "Vendor Refunds"
-                : "Purchase Return"
+                : "Asset Returns"
               : page === "asset-transfer"
                 ? "Transfer and Assignment"
                 : type
@@ -632,15 +852,56 @@ function CompanyAssets({
     );
   return (
     <div className="min-w-0 space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header
+        className={`flex flex-wrap items-start justify-between gap-3${purchaseRegister ? " border-b border-border pb-3" : ""}`}
+      >
         <div>
-          <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
+          {!purchaseRegister && (
+            <p className="text-xs text-muted-foreground">Base currency: {options?.base_currency}</p>
+          )}
           <h1 className="text-page leading-tight font-semibold">{title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Posted acquisition evidence, asset responsibility, and governed lifecycle accounting.
+            {purchaseRegister
+              ? type === "refund"
+                ? "Vendor refunds and credits received against posted asset returns."
+                : "Assets returned to suppliers against their original Purchase Bills."
+              : "Posted acquisition evidence, asset responsibility, and governed lifecycle accounting."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {purchaseRegister && !entryOpen && (
+            <>
+              <Button
+                variant="outline"
+                disabled={!workspace?.events.length}
+                onClick={() =>
+                  exportCsv(type === "refund" ? "vendor-refunds-page.csv" : "asset-returns-page.csv", [
+                    ["Reference", "Asset", "Date", "Amount", "Status"],
+                    ...(workspace?.events ?? []).map((event) => [
+                      event.code,
+                      event.asset_code,
+                      event.date,
+                      event.preview.amount,
+                      event.state,
+                    ]),
+                  ])
+                }
+              >
+                Export loaded rows
+              </Button>
+              {type && can(lifecyclePermissions[type]) && (
+                <Button
+                  disabled={busy || loading}
+                  onClick={() => {
+                    setSelected("");
+                    setEntryOpen(true);
+                  }}
+                >
+                  {type === "refund" ? "Add Vendor Refund" : "Add Asset Return"}
+                </Button>
+              )}
+            </>
+          )}
           {page === "asset-classes" && can("categories") && (
             <Button
               disabled={busy || loading || categoryOpen}
@@ -655,10 +916,10 @@ function CompanyAssets({
           {page === "assets" && can("create") && <Button onClick={() => goto("add-asset")}>Add New Asset</Button>}
           {page === "asset-transfer" && can("transfer") && (
             <Button
-              disabled={busy || loading || transferOpen}
+              disabled={busy || loading || entryOpen}
               onClick={() => {
                 setSelected("");
-                setTransferOpen(true);
+                setEntryOpen(true);
               }}
             >
               Asset Transfer
@@ -666,19 +927,6 @@ function CompanyAssets({
           )}
         </div>
       </header>
-      {purchaseBillId && (
-        <p className="text-sm text-muted-foreground">
-          Choose an asset acquired from this Purchase Bill. Its original acquisition is checked before saving a return
-          draft. Use Find asset to locate its code or serial number.
-        </p>
-      )}
-      {purchaseSourceMismatch && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            The selected asset was not acquired from this Purchase Bill. Select an asset from the original bill.
-          </AlertDescription>
-        </Alert>
-      )}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -892,6 +1140,7 @@ function CompanyAssets({
         ))}
       {options &&
         !registration &&
+        !purchaseRegister &&
         page !== "asset-classes" &&
         page !== "asset-policies" &&
         page !== "assets-dashboard" && (
@@ -983,42 +1232,50 @@ function CompanyAssets({
         )}
       {options && type && (
         <>
-          {can(lifecyclePermissions[type]) && (type !== "transfer" || transferOpen) ? (
+          {can(lifecyclePermissions[type]) && (!entryGated || entryOpen) ? (
             <>
-              <AssetLifecycleForm
-                key={`${type}:${detail?.asset.id ?? ""}`}
-                company={company}
-                type={type}
-                options={options}
-                assets={assetChoices}
-                detail={detail}
-                sources={sources.items}
-                busy={busy}
-                onSelect={setSelected}
-                onDirtyChange={onDirtyChange}
-                onSave={async (input, key) => {
-                  if (purchaseBillId && detail?.source?.purchase_document_id !== purchaseBillId)
-                    throw new Error("Select an asset acquired from the original Purchase Bill.");
-                  const result = await perform(
-                    () => api.createFixedAssetEvent(input, csrfToken(), key),
-                    "Lifecycle draft prepared. Review it before submission.",
-                  );
-                  setReviewEvent(result);
-                  if (type === "transfer") setTransferOpen(false);
-                  onDirtyChange?.(false);
-                }}
-              />
-              {type === "transfer" && (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    onDirtyChange?.(false);
-                    setTransferOpen(false);
-                    setSelected("");
-                    goto("asset-transfer");
-                  }}
-                >
+              {purchaseRegister && type === "return" ? (
+                <AssetVendorReturnForm
+                  key={`return:${purchaseBillId ?? detail?.asset.id ?? ""}`}
+                  company={company}
+                  options={options}
+                  assets={assetChoices}
+                  initial={detail}
+                  purchaseBillId={purchaseBillId}
+                  busy={busy}
+                  onDirtyChange={onDirtyChange}
+                  onSave={saveVendorDrafts}
+                  onCancel={cancelEntry}
+                />
+              ) : purchaseRegister && type === "refund" ? (
+                <VendorRefundForm
+                  key={`refund:${detail?.asset.id ?? ""}`}
+                  company={company}
+                  options={options}
+                  assets={assetChoices}
+                  initial={detail}
+                  busy={busy}
+                  onDirtyChange={onDirtyChange}
+                  onSave={saveVendorDrafts}
+                  onCancel={cancelEntry}
+                />
+              ) : (
+                <AssetLifecycleForm
+                  key={`${type}:${detail?.asset.id ?? ""}`}
+                  company={company}
+                  type={type}
+                  options={options}
+                  assets={assetChoices}
+                  detail={detail}
+                  sources={sources.items}
+                  busy={busy}
+                  onSelect={setSelected}
+                  onDirtyChange={onDirtyChange}
+                  onSave={saveLifecycleDraft}
+                />
+              )}
+              {entryGated && !purchaseRegister && (
+                <Button variant="outline" disabled={busy} onClick={cancelEntry}>
                   Cancel transfer
                 </Button>
               )}
@@ -1026,7 +1283,7 @@ function CompanyAssets({
           ) : !can(lifecyclePermissions[type]) ? (
             <p>Your account can review this workflow but cannot prepare transactions.</p>
           ) : null}
-          {eventsTable()}
+          {purchaseRegister ? !entryOpen && purchaseRegisterView() : eventsTable()}
         </>
       )}
       {page === "depreciation-run" && options && (
@@ -1136,6 +1393,22 @@ function CompanyAssets({
                     <Button size="sm" variant="outline" onClick={() => setReviewRun(run)}>
                       Review {run.code}
                     </Button>
+                    {run.state === "draft" && !run.lifecycle_event_id && can("depreciate") && (
+                      <DraftDeleteButton
+                        label={`Delete draft ${run.code}`}
+                        disabled={busy}
+                        onDelete={async () => {
+                          await api.deleteFixedAssetDepreciation(
+                            run.id,
+                            { company_id: company, expected_version: run.version, reason: "Draft deleted by user" },
+                            csrfToken(),
+                            `asset-run-delete:${run.id}:${run.version}`,
+                          );
+                          setReviewRun(null);
+                          setReloadVersion((value) => value + 1);
+                        }}
+                      />
+                    )}
                   </td>
                 </tr>
               ))}

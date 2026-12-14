@@ -26,7 +26,7 @@ import {
   type ReadBack,
   type RecordChoice,
 } from "./fields.js";
-import { purchaseAllowed, purchaseKinds, purchaseSelfApproval } from "./purchase-steps.js";
+import { purchaseAllowed, purchaseKinds, purchaseSelfApproval, type PurchaseStepKind } from "./purchase-steps.js";
 
 /**
  * Phase P (P2): the purchase documents made from an approved one, as the Purchases screen's
@@ -87,7 +87,7 @@ interface Open {
 /** Per order line: still to receive, or received and not billed yet. */
 function openOnOrder(order: Document, side: Side): Map<string, bigint> {
   const used = (kind: Side, id: string) =>
-    (order.source_consumption?.[kind].lines ?? [])
+    (order.source_consumption?.[kind]?.lines ?? [])
       .filter((line) => line.source_line_id === id)
       .reduce((total, line) => total + scaled(line.quantity, 4), 0n);
   return new Map(
@@ -276,7 +276,7 @@ function openSourceField(side: Side): ActionField {
 // ——— The drafts ———
 
 const draftReadBack =
-  (kind: PurchaseKind) =>
+  (kind: PurchaseStepKind) =>
   async (action: ActionContext, id: string): Promise<ReadBack> => {
     const record = await purchases(action).get(action.context, action.company, id);
     const party =
@@ -827,7 +827,13 @@ function paymentCreate(kind: Payment): ActionDefinition {
         "payment_details.entries.supplier_name": "Filled by Purchases.",
         "payment_details.entries.supplier_code": "Filled by Purchases.",
         "payment_details.entries.amount": "What is paid to each supplier, from the allocations.",
+        "payment_details.entries.bank_account_id": "Each supplier uses the payment's bank account by default.",
+        "payment_details.entries.bank_account_name": "Filled by Purchases for a supplier-specific bank account.",
+        "payment_details.entries.account_number_masked": "Filled by Purchases for a supplier-specific bank account.",
+        "payment_details.entries.payment_date": "Each supplier uses the payment date by default.",
+        "payment_details.entries.wht_tax_definition_id": "Optional tax selection in Purchases; chat can enter a rate.",
         "payment_details.entries.additional_wht": "None from the chat (0.00).",
+        "payment_details.entries.additional_wht_tax_definition_id": "Optional selection when additional withholding applies.",
         "payment_details.entries.mailing_address": "Filled by Purchases from the supplier.",
       },
     },

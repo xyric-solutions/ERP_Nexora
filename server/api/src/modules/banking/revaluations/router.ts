@@ -1,3 +1,4 @@
+import { deleteFinancialDraftRequestSchema } from "@nexora/contracts";
 import { Router, type Request } from "express";
 import { z } from "zod";
 
@@ -58,6 +59,16 @@ export function createBankRevaluationRouter(
     return key;
   }
 
+  router.delete("/revaluations/:id", async (req, res) => {
+    const context = await loadBankingSessionContext(req, dependencies, true);
+    const input = deleteFinancialDraftRequestSchema.parse(req.body);
+    const key = guards(req, input.expected_version);
+    const result = await handle(async () =>
+      service.delete(context, identifier.parse(req.params.id), input, key, currentRequestContext().correlationId),
+    );
+    res.setHeader("etag", `"${result.version}"`);
+    res.json(result);
+  });
   router.get("/revaluation-policy", async (req, res) => {
     const result = await handle(async () =>
       service.getPolicy(await loadBankingSessionContext(req, dependencies), identifier.parse(req.query.company_id)),

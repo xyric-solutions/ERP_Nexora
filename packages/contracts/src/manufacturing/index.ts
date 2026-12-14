@@ -77,7 +77,7 @@ export const bomLineInputSchema = z.strictObject({
   product_id: identity,
   quantity: positiveQuantity,
   unit_id: identity.optional(),
-  warehouse_id: identity.nullable().optional(),
+  warehouse_id: identity.nullable().optional().describe("Deprecated: ignored on BOM save. Select the warehouse during production planning."),
   description: text(500).optional(),
 });
 const bomFields = z.strictObject({
@@ -85,7 +85,7 @@ const bomFields = z.strictObject({
   product_id: identity,
   output_quantity: positiveQuantity,
   template_name: text(120).optional(),
-  warehouse_id: identity.nullable().optional(),
+  warehouse_id: identity.nullable().optional().describe("Deprecated: BOMs apply to all company warehouses. Select the warehouse during production planning."),
   output_unit_id: identity.optional(),
   currency: z
     .string()
@@ -280,3 +280,17 @@ export type ManufacturingOrderEvent = z.infer<typeof manufacturingOrderEventSche
 export type ManufacturingOrderDirectory = z.infer<typeof manufacturingOrderDirectorySchema>;
 export type ManufacturingOrderMutation = z.infer<typeof manufacturingOrderMutationSchema>;
 export type ManufacturingOrderAction = z.input<typeof manufacturingOrderActionSchema>;
+
+/** Draft removal retains the document and its immutable audit evidence. */
+export const manufacturingDraftDeleteInputSchema = z.strictObject({
+  company_id: z.string().trim().min(1).max(128),
+  expected_version: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  reason: z.string().trim().min(3).max(500),
+});
+export const manufacturingDraftDeleteResultSchema = z.strictObject({
+  id: z.string().min(1),
+  deleted: z.literal(true),
+  version: z.number().int().positive(),
+});
+export type ManufacturingDraftDeleteInput = z.infer<typeof manufacturingDraftDeleteInputSchema>;
+export type ManufacturingDraftDeleteResult = z.infer<typeof manufacturingDraftDeleteResultSchema>;

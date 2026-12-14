@@ -34,6 +34,7 @@ function application() {
       detail: vi.fn(async () => detail),
       create: vi.fn(async () => detail),
       generate: vi.fn(async () => detail),
+      initialize: vi.fn(async () => detail),
     },
     periods = { change: vi.fn(async () => detail) };
   // Partial transport-boundary doubles implement only session methods exercised
@@ -72,6 +73,35 @@ function application() {
   };
 }
 describe("Fiscal calendar API boundary", () => {
+  it("guards first-year initialization with session, CSRF, origin, strict body and a request key", async () => {
+    const { app, calendars } = application();
+    const path = "/api/v1/master_data/fiscal_calendars/initial_setup";
+    const body = { company_id: "company-one", posting_date: "2026-12-01" };
+    await request(app).post(path).set("idempotency-key", "initial").send(body).expect(401);
+    for (const [origin, csrf, key, payload, status] of [
+      ["https://hostile.test", session.csrfToken, "initial", body, 403],
+      ["https://erp.example.test", "wrong", "initial", body, 403],
+      ["https://erp.example.test", session.csrfToken, "", body, 400],
+      ["https://erp.example.test", session.csrfToken, "initial", { ...body, bypass: true }, 400],
+      ["https://erp.example.test", session.csrfToken, "initial", body, 200],
+    ] as const) {
+      await request(app)
+        .post(path)
+        .set("cookie", "nexora_session=test")
+        .set("origin", origin)
+        .set("x-csrf-token", csrf)
+        .set("idempotency-key", key)
+        .send(payload)
+        .expect(status);
+    }
+    expect(calendars.initialize).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tenantId: "tenant-one" }),
+      "company-one",
+      "initial",
+      expect.any(String),
+      "2026-12-01",
+    );
+  });
   it("requires authentication and rejects a spoofed tenant", async () => {
     const { app, calendars } = application();
     expect((await request(app).get("/api/v1/master_data/fiscal_calendars/options")).status).toBe(401);

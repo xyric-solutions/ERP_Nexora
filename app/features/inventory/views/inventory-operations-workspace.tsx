@@ -3,6 +3,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { inActiveCompany } from "@/lib/session/active-company";
 import { WorkTable } from "@/shared/ui/work-table";
+import { DraftDeleteButton } from "@/shared/ui/draft-delete-button";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
@@ -29,7 +30,7 @@ export function InventoryOperationsWorkspace({
   onNavigate: (module: string, page: string, reference?: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const { api, session, loading: sessionLoading } = useSession(),
+  const { api, session, csrfToken, loading: sessionLoading } = useSession(),
     warehouse = page === "warehouses" || page === "add-warehouse",
     surface = warehouse ? "warehouses" : "transfers",
     listPage = warehouse ? "warehouses" : "stock-transfers",
@@ -52,6 +53,7 @@ export function InventoryOperationsWorkspace({
     canCreate =
       !!session?.user.permissions.includes(warehouse ? "inventory.bin.create" : "inventory.item.create") &&
       !session?.impersonation;
+  const deleteKeys = useRef(new Map<string, string>());
   const scope = JSON.stringify({ company, search, status: warehouse ? status : "", refresh, surface });
   const reportDirty = useCallback(
     (value: boolean) => {
@@ -316,7 +318,7 @@ export function InventoryOperationsWorkspace({
                   <tr>
                     {(warehouse
                       ? ["Code", "Warehouse", "Location", "Contact", "Status"]
-                      : ["Code", "Date", "From warehouse", "To warehouse", "Products", "Status"]
+                      : ["Code", "Date", "From warehouse", "To warehouse", "Products", "Status", "Actions"]
                     ).map((label) => (
                       <th key={label} scope="col" className="px-3 py-1.5 font-medium">
                         {label}
@@ -347,6 +349,35 @@ export function InventoryOperationsWorkspace({
                               {record.state.charAt(0).toUpperCase() + record.state.slice(1)}
                               {record.posted ? "" : " · Not posted"}
                             </Badge>
+                          </td>
+                          <td className="px-3 py-1.5">
+                            {record.state === "draft" &&
+                            !record.posted &&
+                            record.created_by === session?.user.id &&
+                            canCreate ? (
+                              <DraftDeleteButton
+                                label={`Delete draft ${record.code}`}
+                                description="Remove this unused transfer draft. Its lines, supporting files and audit history are retained."
+                                onDelete={async () => {
+                                  const identity = `${company}:${record.id}:${record.version}`;
+                                  if (!deleteKeys.current.has(identity))
+                                    deleteKeys.current.set(identity, crypto.randomUUID());
+                                  await api.deleteDraftStockTransfer(
+                                    record.id,
+                                    {
+                                      company_id: company,
+                                      expected_version: record.version,
+                                      reason: "Deleted draft from the Transfer register",
+                                    },
+                                    csrfToken(),
+                                    deleteKeys.current.get(identity)!,
+                                  );
+                                  deleteKeys.current.delete(identity);
+                                  setRecords((rows) => rows.filter((row) => row.id !== record.id));
+                                  setRefresh((value) => value + 1);
+                                }}
+                              />
+                            ) : null}
                           </td>
                         </>
                       ) : (

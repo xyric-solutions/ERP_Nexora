@@ -419,3 +419,17 @@ export type BudgetCommentInput = z.infer<typeof budgetCommentInputSchema>;
 export type BudgetDrill = z.infer<typeof budgetDrillSchema>;
 export type BudgetSourceControl = z.infer<typeof budgetSourceControlSchema>;
 export type BudgetSourceDirectory = z.infer<typeof budgetSourceDirectorySchema>;
+
+/** Draft removal retains the document and its immutable audit evidence. */
+export const budgetDraftDeleteInputSchema = z.strictObject({
+  company_id: z.string().trim().min(1).max(128),
+  expected_version: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  reason: z.string().trim().min(3).max(500),
+});
+export const budgetDraftDeleteResultSchema = z.strictObject({
+  id: z.string().min(1),
+  deleted: z.literal(true),
+  version: z.number().int().positive(),
+});
+export type BudgetDraftDeleteInput = z.infer<typeof budgetDraftDeleteInputSchema>;
+export type BudgetDraftDeleteResult = z.infer<typeof budgetDraftDeleteResultSchema>;

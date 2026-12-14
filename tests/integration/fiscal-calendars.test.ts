@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
-import { createDatabasePool, type DatabasePool } from "../../packages/db/src/index.js";
+import type { DatabasePool } from "../../packages/db/src/index.js";
+import { createDisposableSourceDatabase } from "../security/disposable-source-database.js";
 import { SourceFiscalCalendarRepository } from "../../server/api/src/modules/master-data/fiscal-calendars/source-repository.js";
 import { SourceFinancePeriodRepository } from "../../server/api/src/modules/finance/periods/source-repository.js";
 import type { CalendarContext } from "../../server/api/src/modules/master-data/fiscal-calendars/transaction.js";
@@ -36,10 +37,12 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
     calendars: SourceFiscalCalendarRepository,
     periods: SourceFinancePeriodRepository,
     year: FiscalCalendarDetail;
+  let disposable: Awaited<ReturnType<typeof createDisposableSourceDatabase>>;
   beforeAll(async () => {
-    if (!url || !/^\/nexora_(bank_context_e2e_isolated_|chart_template_ct01)/.test(new URL(url).pathname))
-      throw Error("An explicitly isolated test database is required.");
-    pool = createDatabasePool(url);
+    if (!url || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname))
+      throw Error("An explicit loopback test bootstrap database is required.");
+    disposable = await createDisposableSourceDatabase(url);
+    pool = disposable.pool;
     await ensureSourceSuperAdministratorFixture(pool);
     calendars = new SourceFiscalCalendarRepository(pool);
     periods = new SourceFinancePeriodRepository(pool);
@@ -67,7 +70,7 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
     year = await calendars.create(admin, { company_id: company, period_start: "2026-07-01" }, key(), key());
   }, 60_000);
   afterAll(async () => {
-    await pool?.end();
+    await disposable?.close();
   });
   const change = (
     actor: CalendarContext,
@@ -89,15 +92,34 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
       key(),
       key(),
     );
-  it("persists July–June periods, soft-closed by default, and thirteen truthful immutable events", async () => {
+  it("persists all twelve July–June periods Open by default, with thirteen truthful immutable events", async () => {
     expect(year.calendar.period_end).toBe("2027-06-30");
     expect(year.periods).toHaveLength(12);
-    expect(year.periods.every((p) => p.status === "soft_close" && p.version === 1)).toBe(true);
+    expect(year.periods.every((p) => p.status === "open" && p.version === 1)).toBe(true);
+    expect(year.history.filter((e) => e.action === "period_created").every((e) => e.after_status === "open")).toBe(
+      true,
+    );
     expect(year.history).toHaveLength(13);
     expect((await calendars.detail(admin, company, year.calendar.id)).periods).toEqual(year.periods);
     expect((await calendars.list(admin, { company_id: company, limit: 25 })).items).toHaveLength(1);
   });
   it("denies ordinary calendar creation, forged global roles, impersonation and cross-company reads", async () => {
+    const noOpeningPermission = {
+      ...admin,
+      actor: { ...admin.actor, permissions: admin.actor.permissions.filter((p) => p !== "finance.period.reopen") },
+    };
+    await expect(
+      calendars.create(noOpeningPermission, { company_id: company, period_start: "2028-01-01" }, key(), key()),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      calendars.generate(
+        noOpeningPermission,
+        year.calendar.id,
+        { company_id: company, expected_version: year.calendar.version },
+        key(),
+        key(),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
     await expect(
       calendars.create(ordinary, { company_id: company, period_start: "2028-01-01" }, key(), key()),
     ).rejects.toMatchObject({ status: 403 });
@@ -125,10 +147,9 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
     ).rejects.toMatchObject({ status: 403 });
   });
   it("supports scoped Finance close/reopen but restricts locked-period reopening to live Super Admin", async () => {
-    let result = await change(ordinary, [year.periods[0]!], "open");
-    let p = result.periods[0]!;
+    let p = year.periods[0]!;
     expect(p.status).toBe("open");
-    result = await change(ordinary, [p], "soft_close");
+    let result = await change(ordinary, [p], "soft_close");
     p = result.periods[0]!;
     result = await change(ordinary, [p], "closed");
     p = result.periods[0]!;
@@ -143,7 +164,6 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
       "opened",
       "locked",
       "soft_closed",
-      "opened",
       "period_created",
     ]);
   });
@@ -191,6 +211,7 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
     expect(result.calendar.id).toBe(id);
     expect(result.calendar.version).toBe(2);
     expect(result.periods).toHaveLength(12);
+    expect(result.periods.every((p) => p.status === "open")).toBe(true);
     expect(result.history.every((e) => e.action === "period_created")).toBe(true);
     expect(await calendars.generate(admin, id, input, request, key())).toEqual(result);
     await expect(calendars.generate(admin, id, { ...input, expected_version: 2 }, key(), key())).rejects.toMatchObject({
@@ -209,8 +230,7 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
     expect((await calendars.detail(admin, company, irregular)).periods).toHaveLength(0);
   });
   it("waits for the posting period shared lock before committing a close", async () => {
-    const opened = await change(admin, [year.periods[4]!], "open"),
-      p = opened.periods[4]!,
+    const p = year.periods[4]!,
       blocker = await pool.connect();
     let closing: ReturnType<typeof change> | undefined;
     try {
@@ -247,13 +267,12 @@ const ordinary: CalendarContext = { ...admin, actor: { ...admin.actor, userId: "
   it("rolls back every selected period and audit event if a batch has a stale version", async () => {
     const before = await calendars.detail(admin, company, year.calendar.id);
     await expect(
-      change(admin, [before.periods[2]!, { ...before.periods[3]!, version: 999 }], "open"),
+      change(admin, [before.periods[2]!, { ...before.periods[3]!, version: 999 }], "soft_close"),
     ).rejects.toMatchObject({ status: 409, code: "PERIOD_VERSION_CONFLICT" });
     expect(await calendars.detail(admin, company, year.calendar.id)).toEqual(before);
   });
   it("blocks close for incomplete journals and prevents date/history edits or overlapping/cross-company periods", async () => {
-    const result = await change(admin, [year.periods[1]!], "open"),
-      p = result.periods[1]!;
+    const p = year.periods[1]!;
     await pool.query(
       "insert into journal_entry(id,tenant_id,company_id,created_by,posting_date,source_type,source_id,status,created_at) values($1,$2,$3,'r06.maker',$4,'synthetic_calendar_test',$1,'draft',clock_timestamp())",
       [key(), tenant, company, p.period_start],

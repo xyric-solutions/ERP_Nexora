@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { PasswordChangeRequiredResponse, SessionCompany, TenantSelectionRequiredResponse } from "@nexora/contracts";
+import type {
+  PasswordChangeRequiredResponse,
+  SessionCompany,
+  TenantSelectionRequiredResponse,
+} from "@nexora/contracts";
 import { ArrowLeft, Building2, Check, ChevronRight, Eye, EyeOff, Loader2 } from "lucide-react";
 
 import { useSession } from "../lib/session/session-provider";
@@ -303,6 +307,12 @@ export default function LoginPage() {
           <Button type="submit" className={primaryButtonClass} disabled={submitting}>
             {submitting ? "Signing in…" : "Sign in"}
           </Button>
+          <Link
+            href="/forgot-password"
+            className="mt-4 text-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Forgot password?
+          </Link>
           <p className="mt-5 mb-0 text-center text-sm text-muted-foreground">
             New organisation?{" "}
             <Link href="/register" className="font-medium text-primary underline-offset-4 hover:underline">

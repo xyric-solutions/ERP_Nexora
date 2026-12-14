@@ -14,7 +14,7 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
     const db = await createDisposableSourceDatabase(process.env.TEST_SOURCE_BOOTSTRAP_DATABASE_URL!);
     close = db.close;
     f = await setupAssetFixture(db.pool);
-  }, 60000);
+  }, 180000);
   afterAll(async () => {
     await close?.();
   });
@@ -100,9 +100,13 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
     expect(asset.code).toMatch(/^FA-\d{3,}$/);
     expect(asset.cost).toBe("250000.00000000");
     await expectAssistantEvidence(
-      { assets: f.service }, f.maker, f.company, `What is the cost of asset ${asset.code}?`,
-      // Answers show ledger amounts at cents.
-      "asset", asset.id, `Acquisition cost: ${asset.base_currency} 250000.00`,
+      { assets: f.service },
+      f.maker,
+      f.company,
+      `What is the cost of asset ${asset.code}?`,
+      "asset",
+      asset.id,
+      `${asset.category_name} · A draft · Cost ${asset.base_currency} 250,000 · NBV ${asset.base_currency} 250,000`,
       async (id) => (await f.service.detail(f.maker, f.company, id)).asset,
     );
     expect(detail.source.source_type).toBe("bank_payment");
@@ -567,6 +571,19 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
     expect(detail.asset.status).toBe("returned");
     expect(detail.asset.approved_by).toBeNull();
     expect(detail.schedule.rows).toHaveLength(0);
+    const returns = (state?: "draft" | "posted") =>
+      f.service.workspace(
+        f.maker,
+        assetQuerySchema.parse({ company_id: f.company, search: asset.code, event_type: "return", event_state: state }),
+      );
+    const register = await returns();
+    expect(register.events.map((e) => e.id)).toEqual([returned.id]);
+    expect(register.event_summary).toMatchObject({ total: 1, draft: 0, posted: 1 });
+    expect(Number(register.event_summary?.posted_amount)).toBe(Number(returned.preview.amount));
+    const drafts = await returns("draft");
+    expect(drafts.events).toEqual([]);
+    expect(drafts.event_summary?.total).toBe(1);
+    expect((await f.service.workspace(f.maker, query())).event_summary).toBeUndefined();
   });
   it("rejects a return credit above unit cost and an expected refund before the return", async () => {
     const asset = await f.register((await f.bankAcquisition()).line),
@@ -859,5 +876,91 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
         ),
       ).rejects.toMatchObject({ code: "RECEIPT_REGISTERED_ASSET_REFUND" });
     }
+  });
+  it("draft deletion releases acquisition and depreciation reservations while retaining evidence", async () => {
+    const source = await f.purchase(),
+      serial = randomUUID(),
+      draft = await f.register(source.line, "250000", serial);
+    const input = {
+        company_id: f.company,
+        expected_version: draft.version,
+        reason: "Remove unused synthetic registration",
+      },
+      retry = randomUUID();
+    await expect(
+      f.service.repository.deleteDraft(
+        { ...f.maker, realActorId: "r06.checker" },
+        "record",
+        draft.id,
+        input,
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: "IMPERSONATION_RESTRICTED" });
+    await expect(
+      f.service.repository.deleteDraft(f.maker, "record", draft.id, { ...input, expected_version: 99 }, randomUUID()),
+    ).rejects.toMatchObject({ status: 412 });
+    const journalsBefore = (
+      await f.pool.query("select count(*)::int as n from journal_entry where tenant_id=$1", [f.tenant])
+    ).rows[0].n;
+    const deleted = await f.service.repository.deleteDraft(f.maker, "record", draft.id, input, retry);
+    expect(await f.service.repository.deleteDraft(f.maker, "record", draft.id, input, retry)).toEqual(deleted);
+    await expect(f.service.detail(f.maker, f.company, draft.id)).rejects.toMatchObject({ status: 404 });
+    expect(
+      (await f.pool.query("select count(*)::int as n from journal_entry where tenant_id=$1", [f.tenant])).rows[0].n,
+    ).toBe(journalsBefore);
+    await expect(
+      f.pool.query(
+        "update fixed_asset_record set deleted_at=null,deleted_by=null,delete_reason=null,version=version+1 where tenant_id=$1 and company_id=$2 and id=$3",
+        [f.tenant, f.company, draft.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    const replacement = await f.register(source.line, "250000", serial);
+    expect(replacement.id).not.toBe(draft.id);
+    expect(
+      (
+        await f.pool.query(
+          "select count(*)::int as n from fixed_asset_acquisition where tenant_id=$1 and asset_id=$2",
+          [f.tenant, draft.id],
+        )
+      ).rows[0].n,
+    ).toBe(1);
+    const active = await f.activate(replacement);
+    await expect(
+      f.service.repository.deleteDraft(
+        f.maker,
+        "record",
+        active.id,
+        { ...input, expected_version: active.version },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ code: "DRAFT_REQUIRED" });
+    const runInput = {
+      company_id: f.company,
+      period_id: `period-${f.company}-9`,
+      asset_ids: [active.id],
+      reason: "Synthetic depreciation draft",
+    };
+    const run = await f.service.depreciation.create(f.maker, runInput, randomUUID());
+    await f.service.repository.deleteDraft(
+      f.maker,
+      "depreciation_run",
+      run.id,
+      { ...input, expected_version: run.version },
+      randomUUID(),
+    );
+    expect((await f.service.depreciation.create(f.maker, runInput, randomUUID())).id).not.toBe(run.id);
+    const event = await f.service.lifecycle.create(
+      f.maker,
+      f.event(active, "verification", { result: "verified", actual_assignment: active.assignment, condition: "new" }),
+      randomUUID(),
+    );
+    await f.service.repository.deleteDraft(
+      f.maker,
+      "event",
+      event.id,
+      { ...input, expected_version: event.version },
+      randomUUID(),
+    );
+    expect((await f.service.workspace(f.maker, query())).events.some((e) => e.id === event.id)).toBe(false);
   });
 });

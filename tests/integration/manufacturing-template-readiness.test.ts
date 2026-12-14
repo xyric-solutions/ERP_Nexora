@@ -4,6 +4,7 @@ import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import { createDisposableSourceDatabase } from "../security/disposable-source-database.js";
 import { setupSubledgerFixture, subledgerActor, subledgerPermissions } from "./subledger-fixture.js";
 import { SourceInventoryRepository } from "../../server/api/src/modules/inventory/source-repository.js";
+import { recipeFromBom } from "../../server/api/src/modules/manufacturing/template-requirements.js";
 import {
   ManufacturingError,
   SourceManufacturingRepository,
@@ -347,6 +348,7 @@ run("Managed categories and frozen BOM material requirements", () => {
       surface: "plans",
       product_id: finished,
       quantity: "30",
+      warehouse_id: warehouse,
     });
     expect(preview.recipe.lines[0]).toMatchObject({ quantity: "12", standard_quantity: "12", warehouse_id: warehouse });
     expect(preview.availability[0]).toMatchObject({ on_hand: "0", shortage: "12.0000" });
@@ -359,6 +361,7 @@ run("Managed categories and frozen BOM material requirements", () => {
           product_id: finished,
           planned_quantity: "30",
           bom_version: bom.version,
+          warehouse_id: warehouse,
         }),
         key(),
         key(),
@@ -542,5 +545,115 @@ run("Managed categories and frozen BOM material requirements", () => {
     expect(preview.recipe.charges.map((line) => line.amount)).toEqual(["13.00", "4.00"]);
     expect(preview.recipe.estimated_charges).toBe("17.00");
     expect((await db.pool.query("select count(*)::int n from inventory_production_cost_allocation")).rows[0].n).toBe(0);
+  });
+  it("keeps BOMs general and uses only the warehouse selected in each production plan", async () => {
+    const current = await mfg.bomByProduct(actor(), fixture.company, finished, "boms");
+    const general = (
+      await mfg.saveBom(
+        actor(),
+        current.id,
+        bomInputSchema.parse({
+          company_id: fixture.company,
+          product_id: finished,
+          expected_version: current.version,
+          output_quantity: "10",
+          warehouse_id: warehouse,
+          lines: [{ product_id: raw, quantity: "4", warehouse_id: warehouse }],
+        }),
+        key(),
+        key(),
+      )
+    ).record;
+    expect(general.warehouse_id).toBeNull();
+    expect(general.lines[0]?.warehouse_id).toBeNull();
+    const second = (
+      await inventory.saveWarehouse(
+        actor(),
+        null,
+        warehouseInputSchema.parse({
+          company_id: fixture.company,
+          name: "Second production warehouse",
+        }),
+        key(),
+        key(),
+      )
+    ).record.id;
+    // Exercise retained legacy values without rewriting immutable audited records.
+    const legacy = {
+      ...general,
+      warehouse_id: "retired-warehouse",
+      lines: general.lines.map((line) => ({ ...line, warehouse_id: "retired-material-warehouse" })),
+    };
+    const connection = await db.pool.connect();
+    try {
+      const inherited = await recipeFromBom(connection, fixture.tenant, fixture.company, legacy, "20", second);
+      expect(inherited.lines[0]?.warehouse_id).toBe(second);
+      const withoutSelection = await recipeFromBom(connection, fixture.tenant, fixture.company, legacy, "20");
+      expect(withoutSelection.lines[0]?.warehouse_id).toBeNull();
+    } finally {
+      connection.release();
+    }
+    for (const selected of [warehouse, second]) {
+      const preview = await mfg.requirements(actor(), {
+        company_id: fixture.company,
+        surface: "plans",
+        product_id: finished,
+        quantity: "20",
+        warehouse_id: selected,
+      });
+      expect(preview.recipe).toMatchObject({
+        warehouse_id: selected,
+        lines: [{ warehouse_id: selected, quantity: "8" }],
+      });
+      const plan = (
+        await mfg.savePlan(
+          actor(),
+          null,
+          productionPlanInputSchema.parse({
+            company_id: fixture.company,
+            product_id: finished,
+            planned_quantity: "20",
+            bom_version: legacy.version,
+            warehouse_id: selected,
+          }),
+          key(),
+          key(),
+        )
+      ).record;
+      expect(plan.recipe).toEqual(preview.recipe);
+      const converted = await mfg.convertPlan(
+        actor(),
+        plan.id,
+        { company_id: fixture.company, expected_version: plan.version },
+        key(),
+        key(),
+      );
+      expect(converted.order.recipe).toEqual(plan.recipe);
+    }
+    const preview = await mfg.requirements(actor(), {
+      company_id: fixture.company,
+      surface: "plans",
+      product_id: finished,
+      quantity: "20",
+      warehouse_id: second,
+    });
+    expect(preview.recipe.lines[0]?.warehouse_id).toBe(second);
+    const unselected = await mfg.requirements(actor(), {
+      company_id: fixture.company,
+      surface: "plans",
+      product_id: finished,
+      quantity: "20",
+    });
+    expect(unselected.recipe.warehouse_id).toBeNull();
+    expect(unselected.recipe.lines[0]?.warehouse_id).toBeNull();
+    await expect(
+      mfg.requirements(actor(), {
+        company_id: fixture.company,
+        surface: "plans",
+        product_id: finished,
+        quantity: "20",
+        warehouse_id: "not-an-active-company-warehouse",
+      }),
+    ).rejects.toMatchObject({ code: "BOM_WAREHOUSE_INVALID" });
   });
 });

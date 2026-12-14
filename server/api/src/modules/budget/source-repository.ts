@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import {
+  budgetDraftDeleteInputSchema,
+  budgetDraftDeleteResultSchema,
+  type BudgetDraftDeleteInput,
   budgetPlanInputSchema,
   budgetPlanSchema,
   budgetOptionsSchema,
@@ -131,11 +134,10 @@ export class SourceBudgetRepository {
   }
   async read(c: BudgetClient, t: string, company: string, id: string): Promise<BudgetDetail> {
     const row = (
-      await c.query(`select ${versionColumns} ${versionJoin} where v.tenant_id=$1 and v.company_id=$2 and v.id=$3`, [
-        t,
-        company,
-        id,
-      ])
+      await c.query(
+        `select ${versionColumns} ${versionJoin} where v.deleted_at is null and v.tenant_id=$1 and v.company_id=$2 and v.id=$3`,
+        [t, company, id],
+      )
     ).rows[0];
     if (!row) budgetReject("Budget version was not found in this company.", "NOT_FOUND", 404);
     const lines = (
@@ -169,12 +171,52 @@ export class SourceBudgetRepository {
       approvals: (
         await c.query(
           `select a.actor_id,a.action,a.comments,a.acted_at::text from approval_action a join approval_instance i on i.tenant_id=a.tenant_id and i.id=a.approval_instance_id
-    where i.tenant_id=$1 and i.source_type='budget_version' and i.source_id=$3 and exists(select 1 from budget_version v where v.tenant_id=$1 and v.company_id=$2 and v.id=$3)
+    where i.tenant_id=$1 and i.source_type='budget_version' and i.source_id=$3 and exists(select 1 from budget_version v where v.deleted_at is null and v.tenant_id=$1 and v.company_id=$2 and v.id=$3)
     order by a.acted_at,a.sequence limit 1000`,
           [t, company, id],
         )
       ).rows,
     });
+  }
+  deleteDraft(ctx: BankingActorContext, id: string, raw: BudgetDraftDeleteInput, key: string, correlation: string) {
+    const input = budgetDraftDeleteInputSchema.parse(raw),
+      company = input.company_id;
+    return this.transactions.mutate(
+      ctx,
+      company,
+      "budget.plan.update",
+      key,
+      { op: "version.delete", id, input },
+      async (c) => {
+        const row = (
+          await c.query<{ state: string; version: number }>(
+            "select state,version from budget_version where tenant_id=$1 and company_id=$2 and id=$3 and deleted_at is null for update",
+            [ctx.tenantId, company, id],
+          )
+        ).rows[0];
+        if (!row) budgetReject("Budget draft was not found.", "NOT_FOUND", 404);
+        if (row.version !== input.expected_version)
+          budgetReject("The budget changed. Refresh before deleting.", "VERSION_CONFLICT", 412);
+        if (row.state !== "draft") budgetReject("Only a draft budget version can be deleted.", "DRAFT_REQUIRED", 409);
+        if (
+          (
+            await c.query(
+              `select 1 from budget_version where tenant_id=$1 and company_id=$2 and parent_id=$3 and deleted_at is null
+        union all select 1 from budget_policy where tenant_id=$1 and company_id=$2 and control_version_id=$3 limit 1`,
+              [ctx.tenantId, company, id],
+            )
+          ).rowCount
+        )
+          budgetReject("Another budget version or control policy still uses this version.", "DRAFT_IN_USE", 409);
+        await c.query(
+          "update budget_version set deleted_at=clock_timestamp(),deleted_by=$4,delete_reason=$5,version=version+1,updated_by=$4,updated_at=clock_timestamp() where tenant_id=$1 and company_id=$2 and id=$3",
+          [ctx.tenantId, company, id, ctx.actor.userId, input.reason],
+        );
+        await budgetAudit(c, ctx, company, "budget_version", id, "deleted", input.reason, correlation);
+        return { id, deleted: true, version: row.version + 1 };
+      },
+      (value) => budgetDraftDeleteResultSchema.parse(value),
+    );
   }
   detail(ctx: BankingActorContext, company: string, id: string) {
     return this.transactions.run(ctx, company, "budget.plan.read", false, (c) =>
@@ -391,7 +433,7 @@ export class SourceBudgetRepository {
         q.search,
         q.kind ?? null,
       ];
-      const where = `v.tenant_id=$1 and v.company_id=$2 and ($3::text is null or p.fiscal_calendar_id=$3) and ($4::text is null or p.id=$4) and ($5::text is null or v.state=$5) and ($6='' or v.name ilike '%'||$6||'%' or p.code ilike '%'||$6||'%') and ($7::text is null or v.kind=$7)`;
+      const where = `v.deleted_at is null and v.tenant_id=$1 and v.company_id=$2 and ($3::text is null or p.fiscal_calendar_id=$3) and ($4::text is null or p.id=$4) and ($5::text is null or v.state=$5) and ($6='' or v.name ilike '%'||$6||'%' or p.code ilike '%'||$6||'%') and ($7::text is null or v.kind=$7)`;
       const versions = (
         await c.query(
           `select ${versionColumns} ${versionJoin} where ${where} order by v.created_at desc,v.id limit $8 offset $9`,

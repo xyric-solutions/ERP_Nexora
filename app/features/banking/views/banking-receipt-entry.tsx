@@ -3,6 +3,8 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
 import { WorkFormLayout } from "@/shared/ui/work-form";
+import { TransactionCurrencyField } from "@/shared/ui/transaction-currency-field";
+import { receiptMethodOptions as receiptMethods } from "@/shared/constants/receipt-methods";
 
 import { BankWorkflowControls, emptyBankWorkflowSelection } from "../components/bank-workflow-controls";
 
@@ -74,15 +76,6 @@ export interface BankingReceiptEntryProps {
     options?: { replace?: boolean },
   ) => void;
 }
-
-const receiptMethods: ReadonlyArray<{ value: BankReceiptMethod; label: string }> = [
-  { value: "bank_transfer", label: "Bank transfer" },
-  { value: "cheque", label: "Cheque" },
-  { value: "cash", label: "Cash" },
-  { value: "online", label: "Online" },
-  { value: "direct_debit", label: "Direct debit" },
-  { value: "card", label: "Card" },
-];
 
 const amountPattern = /^(0|[1-9]\d{0,29})(?:\.(\d{1,8}))?$/;
 const fixedScale = 100_000_000n;
@@ -947,6 +940,7 @@ export function BankingReceiptEntry({
               onChange={(event) => edit(() => setPostingDate(event.target.value))}
             />
           </Field>
+          <TransactionCurrencyField id="bank-receipt-currency" value={selectedBank?.currency ?? ""} hint="Currency follows the selected cash or bank account." />
           <Field label="Value date">
             <Input
               aria-label="Value date"

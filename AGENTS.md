@@ -211,6 +211,14 @@ boundaries unless a requested refactor needs a clearly shared abstraction.
 - Do not use destructive Git commands such as `reset --hard` or discard user
   changes.
 
+## Commit and push preference
+
+- After each completed change, run the relevant checks, commit the intended files
+  and push the current working branch to its configured remote without asking
+  for confirmation again. Keep commits focused and report the branch and commit.
+- If verification or pushing fails, report the failure explicitly. Never force
+  push, discard user changes or include secrets to satisfy this preference.
+
 ## Required handoff
 
 When reporting a completed batch, state:
