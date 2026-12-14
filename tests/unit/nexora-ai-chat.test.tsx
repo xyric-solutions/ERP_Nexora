@@ -272,6 +272,66 @@ describe("Nexora AI Assistant chat", () => {
     expect(messages()).toContain("What can I help you with?");
   });
 
+  it("deletes a conversation from the history list after asking, keeping the open one", async () => {
+    api.listAssistantConversations.mockResolvedValue({
+      items: [conversation("c-1", "Cash"), conversation("c-2", "Bank"), conversation("c-3", "Stock")],
+    });
+    api.getAssistantConversation.mockResolvedValue({ conversation: conversation("c-3", "Stock"), messages: [] });
+    api.deleteAssistantConversation.mockResolvedValue(undefined);
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    await click("Stock");
+    const trash = (name: string) =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="Delete conversation: ${name}"]`)!;
+    const confirmation = () => host.querySelector('[role="group"][aria-label="Delete conversation: Bank"]');
+    expect(trash("Cash")).not.toBeNull();
+
+    // Asked first; cancelling changes nothing and returns to the delete button.
+    await act(async () => trash("Bank").click());
+    expect(confirmation()?.textContent).toContain("Delete “Bank” and its answers?");
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    expect(api.deleteAssistantConversation).not.toHaveBeenCalled();
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(confirmation()).toBeNull();
+    expect(document.activeElement).toBe(trash("Bank"));
+
+    await act(async () => trash("Bank").click());
+    await act(async () => confirmation()!.querySelector("button")!.click());
+    expect(api.deleteAssistantConversation).toHaveBeenCalledWith("company-a", "c-2", "csrf-token");
+    expect(hasButton("Bank")).toBe(false);
+    // The keyboard moves to the conversation now in its place; the open one stays open.
+    expect(document.activeElement?.textContent).toBe("Stock");
+    expect(button("Stock").getAttribute("aria-current")).toBe("true");
+    expect(host.querySelector("header")?.textContent).toContain("Stock");
+
+    // Deleting the open one starts a new chat.
+    await act(async () => trash("Stock").click());
+    await act(async () =>
+      host
+        .querySelector('[role="group"][aria-label="Delete conversation: Stock"] button')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    );
+    expect(hasButton("Stock")).toBe(false);
+    expect(document.activeElement?.textContent).toBe("Cash");
+    expect(messages()).toContain("What can I help you with?");
+
+    api.deleteAssistantConversation.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => trash("Cash").click());
+    await act(async () =>
+      host
+        .querySelector('[role="group"][aria-label="Delete conversation: Cash"] button')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    );
+    // A failed delete keeps the conversation, still asking, so it can be tried again or kept.
+    expect(host.textContent).toContain("The conversation couldn’t be deleted. Please try again.");
+    expect(host.querySelector('[role="group"][aria-label="Delete conversation: Cash"]')).not.toBeNull();
+    await click("Cancel");
+    expect(hasButton("Cash")).toBe(true);
+  });
+
   it("keeps history per user and company, and stores nothing while impersonating", async () => {
     expect(api.listAssistantConversations).toHaveBeenLastCalledWith("company-a");
     sessionScope.activeCompany.id = "company-b";
@@ -284,6 +344,7 @@ describe("Nexora AI Assistant chat", () => {
     api.askAssistant.mockResolvedValueOnce(record);
     await render();
     expect(hasButton("Their question")).toBe(true);
+    expect(host.querySelector('button[aria-label^="Delete conversation"]')).toBeNull();
     typeQuestion("Show SO-001");
     await click("Send");
     typeQuestion("What is its total?");
