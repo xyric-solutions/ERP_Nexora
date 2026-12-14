@@ -1,4 +1,5 @@
 "use client";
+import { PrototypeTag } from "@prototype/shared/ui/prototype-tag";
 import { WorkTable } from "@/shared/ui/work-table";
 
 /**
@@ -54,6 +55,7 @@ export function DashboardComparison({
     <section className="mb-4 overflow-hidden rounded-xl border border-border bg-card" aria-labelledby="nx-period-compare-title">
       <header className="flex flex-col items-start justify-between gap-4 px-5 py-4 sm:flex-row">
         <div>
+          <div className="mb-1.5"><PrototypeTag /></div>
           <span className="text-xs font-semibold tracking-[0.12em] text-primary uppercase">
             {mode === "year-over-year" ? "Same period last year" : `${unit} by ${unit}`}
           </span>

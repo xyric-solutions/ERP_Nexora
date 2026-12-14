@@ -52,6 +52,7 @@ function referenceDefinition(kind: "projects" | "locations"): ActionDefinition {
         },
       ),
     ],
+    form: { schema: createReferenceMasterRequestSchema, set: { company_id: "The company in use." } },
     async execute(action, values, key) {
       const input = createReferenceMasterRequestSchema.parse({
         company_id: action.company,
@@ -96,11 +97,11 @@ const useChoices = taxContextRules
   .map((value) => ({ label: uses[value]!, value }));
 
 /** A rate as typed ("18", "18%", "17.5 %"), checked by the tax module's own rule. */
-const rateField: ActionField = {
-  key: "rate",
-  label: "Rate",
-  prompt: "What is the rate, as a percentage (for example 18 or 17.5)?",
-  required: true,
+export const percentField = (key: string, label: string, prompt: string, required: boolean): ActionField => ({
+  key,
+  label,
+  prompt,
+  required,
   async parse(text) {
     const value = text.trim().replace(/\s*%$/, "");
     const parsed = taxRateSchema.safeParse(value);
@@ -108,7 +109,14 @@ const rateField: ActionField = {
       ? { value, display: `${value}%` }
       : { error: "Enter a rate from 0 to 100 with at most two decimals, such as 18 or 17.5." };
   },
-};
+});
+const rateField = percentField("rate", "Rate", "What is the rate, as a percentage (for example 18 or 17.5)?", true);
+const additionalRateField = percentField(
+  "additional_rate",
+  "Additional rate",
+  "Is there an additional rate, such as the extra rate for non-filers? Skip if none.",
+  false,
+);
 
 export const taxDefinitionCreate: ActionDefinition = {
   id: "tax-definition.create",
@@ -140,7 +148,12 @@ export const taxDefinitionCreate: ActionDefinition = {
       taxTypeSchema.options.filter((type) => type !== "Payroll Tax").map((type) => ({ label: type, value: type })),
     ),
     rateField,
-    choiceField("use", "Used for", "What is it used for?", async () => useChoices),
+    additionalRateField,
+    {
+      ...choiceField("use", "Used for", "What is it used for?", async () => useChoices),
+      sends: "module",
+      alsoSends: ["treatment", "trigger"],
+    },
     recordField(
       "account_id",
       "Posting account",
@@ -165,7 +178,32 @@ export const taxDefinitionCreate: ActionDefinition = {
     ),
     dateField("effective_date", "Effective from", "From what date does it apply?"),
     textField("description", "Description", "Any description? Skip if none.", taxInputSchema.shape.description),
+    textField(
+      "print_label",
+      "Print label",
+      "What should documents print for it, such as GST? Skip to use the name.",
+      taxInputSchema.shape.print_label,
+      { hint: "Enter up to 60 characters." },
+    ),
   ],
+  form: {
+    schema: taxInputSchema,
+    set: {
+      company_id: "The company in use.",
+      status: "Active, the screen's default.",
+      reason: 'Recorded as "Created through the Nexora assistant." for the audit trail.',
+      payroll_component_id: "Only for payroll taxes, which the chat doesn't offer: they stay on the HR screens.",
+      payroll_basis_component_id: "Only for payroll taxes, as above.",
+    },
+    later: { region_code: "Phase A: the tax region, from the tax configuration's regions." },
+  },
+  problem(values) {
+    const rate = values.rate?.value;
+    const extra = values.additional_rate?.value;
+    return rate && extra && Number(extra) > Number(rate)
+      ? "The additional rate can't be higher than the rate."
+      : undefined;
+  },
   async execute(action, values, key) {
     const [module, treatment, trigger] = valueOf(values, "use")!.split(":");
     const input = taxInputSchema.parse({
@@ -178,7 +216,9 @@ export const taxDefinitionCreate: ActionDefinition = {
       trigger,
       account_id: valueOf(values, "account_id"),
       effective_date: valueOf(values, "effective_date"),
+      ...(values.additional_rate ? { additional_rate: values.additional_rate.value } : {}),
       ...(values.description ? { description: values.description.value } : {}),
+      ...(values.print_label ? { print_label: values.print_label.value } : {}),
       reason: "Created through the Nexora assistant.",
     });
     return action.sources.tax!.save(action.context, input, key);

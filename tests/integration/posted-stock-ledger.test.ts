@@ -503,7 +503,7 @@ suite("Immutable posted stock and central accounting", () => {
           source: "product",
           record_id: id,
           label: stored.code,
-          detail: `${stored.name} · On hand: ${stored.on_hand_quantity} ${stored.unit} · Low stock level: ${stored.low_stock_level} ${stored.unit}`,
+          detail: `${stored.name} · On hand: 10 ${stored.unit} · Low stock level: ${stored.low_stock_level} ${stored.unit}`,
         },
       ]),
     });

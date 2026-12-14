@@ -17,7 +17,9 @@ export type FiscalCalendarApiRepository = Pick<
   SourceFiscalCalendarRepository,
   "companies" | "list" | "detail" | "create" | "generate" | "initialize"
 >;
-export type FinancePeriodApiRepository = Pick<SourceFinancePeriodRepository, "change">;
+export type FinancePeriodApiRepository = Pick<SourceFinancePeriodRepository, "change"> &
+  /** Assistant (Phase A, A6), read-only: what would block closing a period. */
+  Partial<Pick<SourceFinancePeriodRepository, "assistantCloseBlockers">>;
 export function createFiscalCalendarRouter(
   deps: BankingSessionContextDependencies & {
     calendars: FiscalCalendarApiRepository;

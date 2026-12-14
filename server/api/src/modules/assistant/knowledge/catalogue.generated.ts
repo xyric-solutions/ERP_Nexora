@@ -1117,6 +1117,18 @@ export const createOperations: readonly CreateOperation[] = [
     optional: ["driver_id", "supplier_id", "supplier_invoice_ref", "notes"],
   },
   {
+    entity: "fleet maintenance entry",
+    schema: "fleetMaintenanceInputSchema",
+    required: ["vehicle_id", "entry_date", "work_description"],
+    optional: ["odometer", "labour_amount", "parts_amount", "is_external", "supplier_id", "supplier_invoice_ref"],
+  },
+  {
+    entity: "vehicle tool",
+    schema: "fleetToolInputSchema",
+    required: ["name", "recorded_on"],
+    optional: ["quantity", "condition", "replaces_tool_id", "notes"],
+  },
+  {
     entity: "bill of materials",
     schema: "bomInputSchema",
     required: ["product_id", "output_quantity", "lines"],

@@ -244,6 +244,21 @@ describe("Asset Return form", () => {
     // An asset from another bill is not offered.
     expect(choices("Add asset to return")).toEqual([]);
   });
+
+  it("rejects an asset without a purchase source when opened from a Purchase Bill", async () => {
+    harness.api.getFixedAssetSources.mockResolvedValue({
+      items: [{ purchase_document_id: "bill-1", purchase_bill_reference: "BILL-001", supplier_id: "vendor-1" }],
+      next_offset: null,
+    });
+    harness.api.getFixedAssetWorkspace.mockResolvedValue(workspace([asset("a")]));
+    harness.api.getFixedAsset.mockResolvedValue({ ...detail("a"), source: null });
+
+    await render({ purchaseBillId: "bill-1" });
+    await choose("Add asset to return", /^A · /);
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("This asset was not bought on this Purchase Bill.");
+    expect(button("Save Draft").disabled).toBe(true);
+  });
 });
 
 describe("Vendor Refund form", () => {

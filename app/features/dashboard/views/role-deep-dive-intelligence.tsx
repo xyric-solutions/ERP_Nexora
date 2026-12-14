@@ -1,5 +1,6 @@
 "use client";
 
+import { PrototypeTag } from "@prototype/shared/ui/prototype-tag";
 import { ChartPanel, ComboChart, StackedBarChart, type ChartTone } from "@prototype/shared/ui/analytics-charts";
 
 type Unit = "currency" | "percent" | "number" | "days";
@@ -69,7 +70,7 @@ export function RoleDeepDiveIntelligence({ roleId, onDrill }: { roleId: string; 
 
   return <>
     <article className="nx-role-panel nx-role-panel--wide">
-      <div className="nx-role-panel__head"><div><span>Role intelligence</span><h2 className="text-section leading-tight font-semibold">{pack.title}</h2><p>{pack.subtitle}</p></div><span className="nx-role-badge">Role governed</span></div>
+      <div className="nx-role-panel__head"><div><div className="mb-1.5"><PrototypeTag /></div><span>Role intelligence</span><h2 className="text-section leading-tight font-semibold">{pack.title}</h2><p>{pack.subtitle}</p></div><span className="nx-role-badge">Role governed</span></div>
       <div className="grid gap-2.5 p-3.5 sm:grid-cols-2 xl:grid-cols-4">{pack.metrics.map((item) => <button className="relative flex min-h-29 min-w-0 flex-col items-start gap-1.5 rounded border border-border border-t-3 border-t-[var(--nx-accent)] bg-muted p-3.5 text-left transition-colors hover:border-primary/30 hover:bg-accent focus-visible:z-2 focus-visible:outline-3 focus-visible:outline-primary focus-visible:outline-offset-2" key={item.label} onClick={() => onDrill(item.label, item.moduleId)} type="button"><span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{item.label}</span><strong className="text-2xl font-bold tracking-tight text-foreground">{item.value}</strong><small className="text-xs leading-snug text-muted-foreground">{item.detail}</small><i className="absolute top-3 right-3 text-sm not-italic text-primary" aria-hidden="true">Open</i></button>)}</div>
     </article>
 
@@ -82,7 +83,7 @@ export function RoleDeepDiveIntelligence({ roleId, onDrill }: { roleId: string; 
     </ChartPanel>
 
     <article className="nx-role-panel nx-role-panel--wide">
-      <div className="nx-role-panel__head"><div><span>Decision queue</span><h2 className="text-section leading-tight font-semibold">Top contributors, bottlenecks and exceptions</h2><p>Ranked signals for this role, each linked to its operational source.</p></div><span className="nx-role-badge">Click to investigate</span></div>
+      <div className="nx-role-panel__head"><div><div className="mb-1.5"><PrototypeTag /></div><span>Decision queue</span><h2 className="text-section leading-tight font-semibold">Top contributors, bottlenecks and exceptions</h2><p>Ranked signals for this role, each linked to its operational source.</p></div><span className="nx-role-badge">Click to investigate</span></div>
       <div className="grid gap-2.5 p-3.5 sm:grid-cols-2 xl:grid-cols-4">{pack.signals.map((item) => <button className="grid min-h-27 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-between gap-3 rounded border border-border bg-muted p-3 text-left transition-colors hover:border-primary/30 hover:bg-accent focus-visible:z-2 focus-visible:outline-3 focus-visible:outline-primary focus-visible:outline-offset-2" key={item.label} onClick={() => onDrill(item.label, item.moduleId)} type="button"><span className="min-w-0"><em className="mb-1.5 block text-xs not-italic text-muted-foreground">{item.detail}</em><strong className="block overflow-wrap-anywhere text-xs leading-snug text-foreground">{item.label}</strong></span><b className="text-sm text-primary">{item.value}</b><i className="col-span-full h-1.25 w-full overflow-hidden rounded bg-border"><span className="block h-full rounded bg-[var(--nx-accent)]" style={{ width: `${item.width}%` }} /></i></button>)}</div>
     </article>
   </>;

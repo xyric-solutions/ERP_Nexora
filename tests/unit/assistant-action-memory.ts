@@ -9,9 +9,37 @@ import type {
 /** The pending-action table in memory, with the same version and state rules. */
 export class MemoryActions implements Pick<
   SourceAssistantActionRepository,
-  "open" | "get" | "create" | "update" | "claim" | "attachMessage"
+  "open" | "get" | "create" | "update" | "claim" | "attachMessage" | "onRecord" | "adopt"
 > {
   rows = new Map<string, PendingAction>();
+  /** Newest first, as the table orders by its update time. */
+  async onRecord(_owner: unknown, recordId: string) {
+    return [...this.rows.values()]
+      .filter((row) => row.target?.id === recordId || row.result?.evidence?.record_id === recordId)
+      .reverse()
+      .slice(0, 20);
+  }
+  async adopt(_owner: unknown, current: PendingAction, conversation: string, target?: PendingAction["target"]) {
+    const row = this.rows.get(current.id);
+    if (!row || row.version !== current.version || !["collecting", "awaiting_confirmation"].includes(row.state))
+      return undefined;
+    for (const other of this.rows.values())
+      if (
+        other.id !== row.id &&
+        other.conversationId === conversation &&
+        ["collecting", "awaiting_confirmation"].includes(other.state)
+      )
+        this.rows.set(other.id, { ...other, state: "cancelled", version: other.version + 1 });
+    const next: PendingAction = {
+      ...row,
+      conversationId: conversation,
+      ...((target ?? row.target) ? { target: target ?? row.target! } : {}),
+      messageSequence: null,
+      version: row.version + 1,
+    };
+    this.rows.set(row.id, next);
+    return next;
+  }
   async open(_owner: unknown, conversation: string) {
     return [...this.rows.values()].find(
       (row) =>
@@ -46,6 +74,7 @@ export class MemoryActions implements Pick<
       ...row,
       state: change.state ?? row.state,
       values: change.values ?? row.values,
+      ...(change.target ? { target: change.target } : {}),
       asking: change.asking === undefined ? row.asking : change.asking,
       result: change.result === undefined ? row.result : change.result,
       version: row.version + 1,

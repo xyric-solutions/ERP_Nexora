@@ -230,7 +230,7 @@ describe("advice answers", () => {
     const built = await buildAdvicePack(sources, context, "company-a", "cash-flow");
     expect(built?.facts).toEqual(
       expect.arrayContaining([
-        { label: "Bank balance: Operating Bank", value: "PKR 1500.00" },
+        { label: "Bank balance: Operating Bank", value: "PKR 1,500.00" },
         { label: "Receivables over 90 days overdue (PKR)", value: "PKR 100.00" },
         { label: "Share of receivables over 90 days overdue (PKR)", value: "33.3%" },
         { label: "Receivables 31–90 days overdue (PKR)", value: "PKR 50.00" },

@@ -49,8 +49,8 @@ describe("unified Currencies & Transfer FX", () => {
     expect(container.textContent).toContain("Existing currency forms");
     expect(container.querySelector('[data-testid="currency-accounting"]')).toBeNull();
   });
-  it("opens the accounting view directly for a redirected bookmark", async () => {
-    await act(async () => root.render(<Workspace initial="accounting" />));
+  it.each(["accounting", "accounting:operation-1"])("opens the accounting view for %s links", async (section) => {
+    await act(async () => root.render(<Workspace initial={section} />));
     expect(container.textContent).toContain("Existing accounting workflows");
     expect(container.querySelector('[data-testid="currency-settings"]')).toBeNull();
   });

@@ -2,6 +2,7 @@ import type { AssistantHelpLink } from "@nexora/contracts";
 import { Bm25Index } from "./bm25.js";
 import { createOperations, knowledgeModules } from "./catalogue.generated.js";
 import { guides, verifiedPages } from "./guides.js";
+import { notLiveMessage, notLiveModules } from "../not-live.js";
 
 /** One retrievable piece of Nexora guidance. */
 export interface KnowledgePassage {
@@ -54,6 +55,19 @@ const readable = (field: string) => field.replace(/_id$/, "").replace(/_/g, " ")
 function corpus(): KnowledgePassage[] {
   const passages: KnowledgePassage[] = [];
   for (const entry of knowledgeModules) {
+    // Phase N (D19): a module whose screens are previews is one passage saying so; its pages are never
+    // described as somewhere to go, and never linked.
+    const preview = notLiveModules.find((module) => module.id === entry.id);
+    if (preview) {
+      passages.push({
+        id: `module:${entry.id}`,
+        title: `${entry.label} module`,
+        keywords: entry.pages.map((page) => page.label).join(" "),
+        text: notLiveMessage(preview),
+        links: [],
+      });
+      continue;
+    }
     const groups = new Map<string, string[]>();
     for (const page of entry.pages)
       groups.set(page.group ?? entry.label, [...(groups.get(page.group ?? entry.label) ?? []), page.label]);
@@ -112,4 +126,15 @@ export function searchKnowledge(query: string, limit = 6): KnowledgePassage[] {
   // A weak best match means the corpus has nothing on this question.
   if (best < 2) return [];
   return hits.filter((hit) => hit.score >= best * 0.35).map((hit) => hit.item);
+}
+
+/**
+ * Test report 2026-12-10 (issue 13): a how-to question one written guide clearly answers is answered
+ * from that guide at once, without a model call. Only guides qualify (pages and field lists need the
+ * model to phrase an answer), and only a strong match well ahead of the next passage.
+ */
+export function confidentGuide(question: string): KnowledgePassage | undefined {
+  const [top, next] = index.search(question, 2);
+  if (!top || !top.item.id.startsWith("guide:") || top.score < 12) return undefined;
+  return !next || top.score >= next.score * 1.2 ? top.item : undefined;
 }

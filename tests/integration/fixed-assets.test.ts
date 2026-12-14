@@ -104,10 +104,9 @@ run("PostgreSQL fixed assets and single-source accounting", () => {
       f.maker,
       f.company,
       `What is the cost of asset ${asset.code}?`,
-      // Answers show ledger amounts at cents.
       "asset",
       asset.id,
-      `Acquisition cost: ${asset.base_currency} 250000.00`,
+      `${asset.category_name} · A draft · Cost ${asset.base_currency} 250,000 · NBV ${asset.base_currency} 250,000`,
       async (id) => (await f.service.detail(f.maker, f.company, id)).asset,
     );
     expect(detail.source.source_type).toBe("bank_payment");

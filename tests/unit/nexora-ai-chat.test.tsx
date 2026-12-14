@@ -97,6 +97,7 @@ const messages = () => host.querySelector('[role="log"]')?.textContent;
 
 /** The server answers each posted question with the next queued answer (unavailable by default). */
 const answers: AssistantAnswer[] = [];
+Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
 beforeEach(async () => {
   created = 0;
   answers.length = 0;

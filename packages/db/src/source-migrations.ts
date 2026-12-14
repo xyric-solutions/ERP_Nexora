@@ -56,13 +56,15 @@ async function loadSourceMigrations(moduleName: string): Promise<SourceMigration
 /**
  * Migrations renumbered after two branches shipped the same version. A ledger that
  * recorded the old number is moved to the new one once, before identities are
- * compared; the displaced migration then applies at its own number. Only
- * idempotent migrations may be listed here.
+ * compared; the migration that keeps the old number can then apply. The moved
+ * migrations must have the same schema and data effects at either number.
  */
 const renumberedSourceMigrations: Readonly<Record<string, ReadonlyArray<{ name: string; from: number; to: number }>>> =
   {
     // Storage parameters only; password_recovery_email keeps runtime 3.
     runtime: [{ name: "small_table_statistics", from: 3, to: 7 }],
+    fixed_assets: [{ name: "unpaid_draft_assets", from: 8, to: 9 }],
+    hr: [{ name: "employee_proposed_salary", from: 156, to: 158 }],
   };
 
 async function reconcileRenumberedMigrations(client: pg.PoolClient, moduleName: string): Promise<void> {

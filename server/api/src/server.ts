@@ -255,7 +255,7 @@ const app = createApp({
     },
     fixed_assets: async () => {
       const result = await pool.query<{ available: boolean }>(
-        "select to_regclass('public.fixed_asset_record') is not null and to_regclass('public.fixed_asset_attachment') is not null and to_regclass('public.fixed_asset_company_policy') is not null and to_regclass('public.fixed_asset_staged_document') is not null and to_regclass('public.fixed_asset_zero_accrual_observation') is not null and exists(select 1 from nexora_schema_migration where module_name='fixed_assets' and version=8) and exists(select 1 from nexora_schema_migration where module_name='finance' and version=39) and exists(select 1 from nexora_schema_migration where module_name='security' and version=23) as available",
+        "select to_regclass('public.fixed_asset_record') is not null and to_regclass('public.fixed_asset_attachment') is not null and to_regclass('public.fixed_asset_company_policy') is not null and to_regclass('public.fixed_asset_staged_document') is not null and to_regclass('public.fixed_asset_zero_accrual_observation') is not null and exists(select 1 from nexora_schema_migration where module_name='fixed_assets' and version=8 and name='draft_deletion') and exists(select 1 from nexora_schema_migration where module_name='fixed_assets' and version=9 and name='unpaid_draft_assets') and exists(select 1 from nexora_schema_migration where module_name='finance' and version=39) and exists(select 1 from nexora_schema_migration where module_name='security' and version=23) as available",
       );
       if (!result.rows[0]?.available) throw new Error("Fixed Assets migrations are required");
     },

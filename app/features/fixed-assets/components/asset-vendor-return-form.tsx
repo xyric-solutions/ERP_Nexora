@@ -152,7 +152,7 @@ export function AssetVendorReturnForm({
     setError("");
     try {
       const detail = await api.getFixedAsset(id, company);
-      if (purchaseBillId && detail.source.purchase_document_id !== purchaseBillId)
+      if (purchaseBillId && detail.source?.purchase_document_id !== purchaseBillId)
         throw new Error("This asset was not bought on this Purchase Bill.");
       touch();
       setBill(purchaseKey(detail.asset));

@@ -87,6 +87,7 @@ export async function setupAssetFixture(pool: DatabasePool, storage?: ObjectStor
     ["loss", "expense"],
     ["impairment", "expense"],
     ["refund", "asset"],
+    ["funding", "revenue"],
   ] as const) {
     const id = `${f.company}-${role}-fa`;
     accounts[role] = id;
@@ -436,7 +437,7 @@ export async function setupAssetFixture(pool: DatabasePool, storage?: ObjectStor
     ).rows[0]!.id;
     return { source, posted, line, postingKey };
   }
-  async function bankRefund(amount = "250000", date = "2026-11-01") {
+  async function postBankReceipt(amount: string, date: string, nominal: string, payer: string, narration: string) {
     let record = await receipts.create(
       maker,
       {
@@ -448,11 +449,11 @@ export async function setupAssetFixture(pool: DatabasePool, storage?: ObjectStor
           {
             line_order: 1,
             document_date: date,
-            external_reference: `refund-${randomUUID()}`,
+            external_reference: `receipt-${randomUUID()}`,
             receipt_method: "bank_transfer",
-            payer_name: vendor.name,
-            nominal_account_id: accounts.refund!,
-            narration: "Actual vendor refund received",
+            payer_name: payer,
+            nominal_account_id: nominal,
+            narration,
             amount,
             dimensions: {},
           },
@@ -476,6 +477,10 @@ export async function setupAssetFixture(pool: DatabasePool, storage?: ObjectStor
       randomUUID(),
       randomUUID(),
     );
+    return posted;
+  }
+  async function bankRefund(amount = "250000", date = "2026-11-01") {
+    const posted = await postBankReceipt(amount, date, accounts.refund!, vendor.name, "Actual vendor refund received");
     const line = (
       await pool.query<{ id: string }>(
         "select id from journal_line where tenant_id=$1 and journal_id=$2 and account_id=$3",
@@ -513,6 +518,7 @@ export async function setupAssetFixture(pool: DatabasePool, storage?: ObjectStor
       );
     return run;
   }
+  await postBankReceipt("100000000", "2026-09-01", accounts.funding!, "Fixture funding", "Fund isolated asset test bank");
   return {
     ...f,
     service,

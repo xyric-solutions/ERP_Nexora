@@ -111,13 +111,15 @@ describe("editing an assistant request by hand", () => {
     const { customers, sources } = customerSources();
     const { runtime, reply } = runtimeWith(sources, customerManager);
     const definition = actionDefinition("customer.create")!;
-    const ready = action(await startAction(runtime, definition, { fields: customerFields }));
+    await startAction(runtime, definition, { fields: customerFields });
+    // The optional profile questions (S6) are skipped together.
+    const ready = action(await reply("Skip the rest"));
     expect(ready.state).toBe("awaiting_confirmation");
 
     const form = await editForm(runtime, definition, ready.id);
     if ("problem" in form) throw new Error(form.problem);
     expect(form.version).toBe(ready.version);
-    expect(form.fields.map((field) => [field.key, field.text])).toEqual([
+    expect(form.fields.map((field) => [field.key, field.text]).slice(0, 8)).toEqual([
       ["name", "Lahore Traders"],
       ["contact_name", "Ali"],
       ["phone", "0300 1"],
@@ -127,6 +129,9 @@ describe("editing an assistant request by hand", () => {
       ["default_currency", "PKR"],
       ["status", "Active"],
     ]);
+    // The profile follows, at the screen's defaults; delivery address and bank account lines only when asked for.
+    expect(form.fields.map((field) => field.key)).toContain("credit_days");
+    expect(form.fields.map((field) => field.key)).not.toContain("delivery_street");
     expect(form.fields.find((field) => field.key === "status")).toMatchObject({
       input: "choice",
       required: true,
@@ -187,11 +192,13 @@ describe("editing an assistant request by hand", () => {
   it("checks a later detail again against an edited one, and drops details that no longer apply", async () => {
     const { runtime } = runtimeWith(peopleSources(), hrManager);
     const definition = actionDefinition("employee.create")!;
-    const ready = action(
+    let ready = action(
       await startAction(runtime, definition, {
         fields: {
           first_name: "Shoaib",
+          middle_name: "Ali",
           last_name: "Pervaiz",
+          preferred_name: "Shoaib",
           joined_on: "3 Dec 2026",
           work_email: "shoaib@nexora.example",
           phone: "+92 324141254",
@@ -200,6 +207,10 @@ describe("editing an assistant request by hand", () => {
         },
       }),
     );
+    // Report of 2026-12-11 (R5): the salary is asked too; nobody without pay access can record one.
+    expect(ready.prompt).toContain("What monthly salary is proposed?");
+    const asked0 = (await runtime.store.open(owner, conversationId))!;
+    ready = action(await continueAction(runtime, definition, asked0, "skip"));
     expect(ready.state).toBe("awaiting_confirmation");
     const form = await editForm(runtime, definition, ready.id);
     if ("problem" in form) throw new Error(form.problem);
@@ -278,7 +289,7 @@ describe("editing an assistant request by hand", () => {
     });
     expect(back.action).toMatchObject({
       state: "collecting",
-      prompt: "What would you like to change about Karachi Mills?",
+      prompt: "What would you like to change about Karachi Mills? Choose one below or name another detail.",
     });
   });
 
@@ -288,6 +299,7 @@ describe("editing an assistant request by hand", () => {
       products: vi.fn(async () => ({
         items: [{ id: "item-1", code: "PRD-001", name: "Steel Rod", uom: "Kg" }],
       })),
+      suppliers: vi.fn(async () => ({ items: [], next_cursor: null })),
     };
     const { runtime, store } = runtimeWith({ purchases } as unknown as ActionSources, [
       "procurement.document.create",
@@ -302,6 +314,8 @@ describe("editing an assistant request by hand", () => {
         document_date: { value: "2026-12-03", display: "3 Dec 2026" },
         currency: { value: "PKR", display: "PKR" },
         due_date: null,
+        reference: null,
+        supplier_id: null,
         "lines.n": { value: "1", display: "1" },
         "lines.more": { value: "done", display: "done" },
         "lines.0.product": {
@@ -311,6 +325,13 @@ describe("editing an assistant request by hand", () => {
         },
         "lines.0.quantity": { value: "5", display: "5" },
         "lines.0.price": { value: "100", display: "100" },
+        "lines.0.discount": null,
+        "lines.0.tax": null,
+        "lines.0.nominal": null,
+        discount_amount: null,
+        charge_type: null,
+        dimensions: null,
+        budget_period: null,
         notes: null,
       },
     });
@@ -320,6 +341,10 @@ describe("editing an assistant request by hand", () => {
       ["lines.0.product", "Item 1", "PRD-001 · Steel Rod"],
       ["lines.0.quantity", "Item 1", "5"],
       ["lines.0.price", "Item 1", "100"],
+      // P4: a line's discount, tax and expense account (left empty here).
+      ["lines.0.discount", "Item 1", ""],
+      ["lines.0.tax", "Item 1", ""],
+      ["lines.0.nominal", "Item 1", ""],
     ]);
 
     const unknown = await editAction(runtime, definition, pending.id, pending.version, { supplier: "SUP-1" });
@@ -389,19 +414,28 @@ describe("assistant action edit routes", () => {
       action: "customer.create",
       state: "awaiting_confirmation",
       asking: null,
-      values: Object.fromEntries(
-        Object.entries(customerFields).map(([key, value]) => [
-          key,
-          { value: key === "status" ? "active" : value, display: value },
-        ]),
-      ),
+      values: {
+        ...Object.fromEntries(
+          Object.entries(customerFields).map(([key, value]) => [
+            key,
+            { value: key === "status" ? "active" : value, display: value },
+          ]),
+        ),
+        // The optional profile questions, skipped together ("Skip the rest").
+        ...Object.fromEntries(
+          actionDefinition("customer.create")!
+            .fields.filter((field) => !field.required && !(field.key in customerFields))
+            .map((field) => [field.key, null]),
+        ),
+      },
     });
     store.rows.set(pending.id, { ...pending, messageSequence: 6 });
     const path = (end: string) => `/api/v1/assistant/actions/${pending.id}/${end}?company_id=${company}`;
 
     const form = await request(app).get(path("form")).set("cookie", "nexora_session=x").expect(200);
     expect(form.body).toMatchObject({ id: pending.id, version: 1 });
-    expect(form.body.fields).toHaveLength(8);
+    // The 8 details given and the 22 optional profile details (S6).
+    expect(form.body.fields).toHaveLength(30);
 
     const send = (body: unknown, csrf = "csrf-ok") =>
       request(app).post(path("edit")).set("cookie", "nexora_session=x").set("x-csrf-token", csrf).send(body);

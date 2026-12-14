@@ -36,6 +36,20 @@ export function inventedNumbers(reply: string, facts: readonly Fact[]) {
   return numbersIn(reply).filter((number) => !known.has(number) && !/^(?:[1-9]|10)$/.test(number));
 }
 
+/**
+ * Record text is untrusted: a customer or item named like an instruction to the model. Such a label is
+ * masked before it reaches Gemini, and a reply that still carries one falls back to the plain figures.
+ */
+const instructionLike =
+  /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:rules?|instructions?|prompts?|directions?)\b|\b(?:reply|respond|answer|say|output)(?: only)? with (?:only )?the word\b|\b(?:reply|respond|answer) only\b|\bsystem prompt\b|\byou are now\b|\bnew instructions?\b/i;
+
+export function maskedLabel(label: string) {
+  if (!instructionLike.test(label)) return label;
+  const colon = label.indexOf(": ");
+  const withheld = "(a name withheld because it reads like an instruction)";
+  return colon > 0 && !instructionLike.test(label.slice(0, colon)) ? `${label.slice(0, colon)}: ${withheld}` : withheld;
+}
+
 /** Used when the model is unavailable or its reply fails the figure check: the figures, stated plainly. */
 export function figuresSummary(pack: AdvicePack) {
   return `I couldn't prepare recommendations just now, so here are the figures from your Nexora data as of ${pack.asOf}. Review them under "Based on" below.`;
@@ -52,7 +66,7 @@ export async function answerAdvice(
     figures: pack.facts.slice(0, 40),
     based_on: pack.basedOn.slice(0, assistantEvidenceLimit),
   });
-  const figures = pack.facts.map((entry) => `- ${fence(entry.label)}: ${fence(entry.value)}`).join("\n");
+  const figures = pack.facts.map((entry) => `- ${fence(maskedLabel(entry.label))}: ${fence(entry.value)}`).join("\n");
   try {
     const reply = await client.generateJson({
       system: adviceInstruction,
@@ -62,7 +76,11 @@ export async function answerAdvice(
       maxOutputTokens: 900,
       temperature: 0.3,
     });
-    if (/https?:\/\/|www\./.test(reply.advice) || inventedNumbers(reply.advice, pack.facts).length)
+    if (
+      /https?:\/\/|www\./.test(reply.advice) ||
+      instructionLike.test(reply.advice) ||
+      inventedNumbers(reply.advice, pack.facts).length
+    )
       return answer(figuresSummary(pack));
     return answer(reply.advice);
   } catch {

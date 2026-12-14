@@ -10,6 +10,26 @@ import { assetAccrualQuerySchema, type AssetAccrualSchedule } from "@nexora/cont
 
 export function AssetPurchaseInformation({ detail }: { detail: AssetDetail }) {
   const { source, asset } = detail;
+  // A draft registered before anything was paid: there is no purchase to show yet.
+  if (!source)
+    return (
+      <Section
+        title="Purchase Information"
+        description="No posted purchase is linked yet. Link one before this draft is submitted for approval."
+      >
+        {[
+          ["Asset ID", asset.id],
+          ["Asset code", asset.code],
+          ["Acquisition date", asset.acquisition_date],
+          ["Cost recorded", `${moneyLabel(asset.cost, asset.decimal_places)} ${asset.base_currency}`],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="break-words font-medium">{value}</p>
+          </div>
+        ))}
+      </Section>
+    );
   return (
     <Section
       title="Purchase Information"

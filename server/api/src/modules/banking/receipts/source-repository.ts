@@ -53,6 +53,7 @@ import { ApprovalOverrideWriterError, writeApprovalOverrideEvent } from "../../s
 import { bankDecisionEvidence } from "../decision-evidence.js";
 import { readBankNominalDirectory } from "../nominal-directory.js";
 import { BankingApiError, type BankingActorContext } from "../source-repository.js";
+import { bankDocumentTotals, type BankTotals, type BankTotalsQuery } from "../assistant-totals.js";
 
 const amountScale = 8;
 const maximumAmount = 10n ** 38n - 1n;
@@ -313,6 +314,18 @@ export class SourceBankReceiptRepository {
       );
     }
     return { values, filters, add };
+  }
+
+  /**
+   * Assistant only (plan Phase F4): bank receipts grouped and totalled, in document and base
+   * currency. Read-only, behind the same permission and company checks as the directory.
+   */
+  assistantTotals(context: BankingActorContext, query: BankTotalsQuery): Promise<BankTotals> {
+    return this.read(context, async (client) => {
+      await this.requireScopedPermission(client, context, "banking.receipt.read", query.company_id);
+      await this.requireCompanyAccess(client, context, query.company_id);
+      return bankDocumentTotals(client, context.tenantId, "receipt", query);
+    });
   }
 
   /** How many receipts match the directory filter; the cursor, sort and limit are ignored. */

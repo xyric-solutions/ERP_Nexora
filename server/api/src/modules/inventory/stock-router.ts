@@ -16,7 +16,10 @@ import type { SourceStockRepository } from "./stock-repository.js";
 export type StockRepository = Pick<
   SourceStockRepository,
   "workspace" | "lookups" | "get" | "create" | "action" | "configure" | "configureValuation"
-> & Partial<Pick<SourceStockRepository, "valuationSummary">>;
+> &
+  // assistantOperationForSource: assistant-only (Phase P), the stock receipt made from a goods receipt.
+  // assistantOperations: assistant-only (Phase I, I4), movements by code, state, product or warehouse.
+  Partial<Pick<SourceStockRepository, "valuationSummary" | "assistantOperationForSource" | "assistantOperations">>;
 export function createStockRouter(
   dependencies: BankingSessionContextDependencies & {
     repository: StockRepository;

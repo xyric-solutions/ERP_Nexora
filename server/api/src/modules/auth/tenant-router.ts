@@ -208,6 +208,11 @@ function requireSessionToken(req: Request, secureCookies: boolean): string {
   return token;
 }
 
+function setSessionCookie(res: Response, token: string, session: TenantSessionView, secureCookies: boolean) {
+  // Redis enforces the sliding idle deadline. Keep the browser credential until the fixed session deadline.
+  res.setHeader("set-cookie", serializeSessionCookie(token, session.absoluteExpiresAt, new Date(), secureCookies));
+}
+
 function requireTrustedOrigin(req: Request, allowedOrigins: ReadonlySet<string>): void {
   const origin = req.get("origin");
   if (origin && !allowedOrigins.has(origin)) {
@@ -423,7 +428,7 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       await sessions.revokeToken(issued.token);
       throw error;
     }
-    res.setHeader("set-cookie", serializeSessionCookie(issued.token, issued.idleExpiresAt, new Date(), secureCookies));
+    setSessionCookie(res, issued.token, issued, secureCookies);
     const response: PasswordLoginResponse = responseForSession(issued, account);
     res.json(response);
   });
@@ -477,7 +482,7 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       await sessions.revokeToken(issued.token);
       throw error;
     }
-    res.setHeader("set-cookie", serializeSessionCookie(issued.token, issued.idleExpiresAt, new Date(), secureCookies));
+    setSessionCookie(res, issued.token, issued, secureCookies);
     res.json(responseForSession(issued, account));
   });
 
@@ -527,7 +532,7 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       await sessions.revokeToken(issued.token);
       throw error;
     }
-    res.setHeader("set-cookie", serializeSessionCookie(issued.token, issued.idleExpiresAt, new Date(), secureCookies));
+    setSessionCookie(res, issued.token, issued, secureCookies);
     res.json(responseForSession(issued, account));
   });
 
@@ -596,7 +601,7 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       const kept = await sessions.setActiveCompany(issued.token, issued.csrfToken, session.activeCompanyId);
       if (kept.status === "ok" && kept.session) current = kept.session;
     }
-    res.setHeader("set-cookie", serializeSessionCookie(issued.token, issued.idleExpiresAt, new Date(), secureCookies));
+    setSessionCookie(res, issued.token, current, secureCookies);
     res.json(responseForSession(current, result.account, result.account, await activeCompanyOf(current)));
   });
 
@@ -604,13 +609,11 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
     const token = requireSessionToken(req, secureCookies);
     const session = await sessions.get(token);
     if (!session) {
-      res.setHeader("set-cookie", clearSessionCookie(secureCookies));
       throw new HttpError(401, "INVALID_SESSION", "The session is missing or no longer valid.");
     }
     const realAccount = await authentication.loadAuthenticatedAccount(session.tenantId, session.userId);
     if (!realAccount) {
       await sessions.revokeToken(token);
-      res.setHeader("set-cookie", clearSessionCookie(secureCookies));
       throw new HttpError(401, "INVALID_SESSION", "The session is missing or no longer valid.");
     }
     const effectiveAccount = session.impersonation
@@ -618,10 +621,9 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       : realAccount;
     if (!effectiveAccount) {
       await sessions.revokeToken(token);
-      res.setHeader("set-cookie", clearSessionCookie(secureCookies));
       throw new HttpError(401, "INVALID_SESSION", "The session is missing or no longer valid.");
     }
-    res.setHeader("set-cookie", serializeSessionCookie(token, session.idleExpiresAt, new Date(), secureCookies));
+    // A lookup can overlap sign-in, sign-out, or rotation in another tab. Leave cookie changes to those operations.
     res.json(responseForSession(session, realAccount, effectiveAccount, await activeCompanyOf(session)));
   });
 
@@ -635,7 +637,7 @@ export function createTenantAuthRouter(dependencies: TenantAuthRouterDependencie
       await sessions.revokeToken(result.token);
       throw new HttpError(401, "INVALID_SESSION", "The session is missing or no longer valid.");
     }
-    res.setHeader("set-cookie", serializeSessionCookie(result.token, result.idleExpiresAt, new Date(), secureCookies));
+    setSessionCookie(res, result.token, result, secureCookies);
     res.json(responseForSession(result, account, account, await activeCompanyOf(result)));
   });
 

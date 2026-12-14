@@ -1,5 +1,37 @@
 # Remaining UI migration checklist
 
+## 2026-12-14 - PR #19 merge resolution
+
+- Fixed Assets keeps the draft deletion controls and the shared select for linking posted payment evidence. Purchasing keeps the optional preferred supplier and the dedicated asset return and vendor refund forms. Assistant currency and fiscal citations use the consolidated Finance and Configuration routes. No stylesheets were retired.
+- Chrome passed 18 fixture checks at 390, 768 and 1440 px in light and dark mode. The checks opened and cancelled both asset transaction forms, verified that empty drafts could not be saved, and selected and cleared a preferred supplier. Results and screenshots are under `tmp/pr-19-browser/`.
+- The theme audit found no direct exceptions in feature views. The Sales document and HR payslip print styles account for the shared-source candidates. Resume the AI migration with the secondary governance views.
+
+## 2026-12-14 - Responsive Chatboard layout
+
+- The Chatboard uses more of the ERP workspace, grows to 1,472 px on large desktops, and keeps messages and the composer in a shared, centered content area. The history rail, header, and composer use less space. New chat, Rename and Delete use the compact shared button size and retain 44 px touch targets on coarse pointers.
+- At 1,366 × 768, Chrome measured a 56 px header (previously 76 px), an 803 px composer (previously 640 px), and 532 px of visible transcript height (previously 463 px). The header and composer stay in place, and long conversation titles have their full names available on hover.
+- Chrome passed 18 fixture checks at nine viewport sizes from 390 to 2,560 px in light and dark mode, including short laptop and landscape layouts. The checks covered keyboard and wheel scrolling, sending and following replies, renaming, starting a fresh chat, deleting with confirmation, and leaving the route. Measurements and screenshots are under `tmp/assistant-audit/chatboard-density-*`. The web build passed with cached Geist Mono assets, and the theme audit found no Chatboard exceptions. No stylesheets were retired.
+- Resume the remaining AI migration with the secondary governance views.
+
+## 2026-12-14 - Chatboard conversation scrolling
+
+- The AI Assistant route fits the viewport. Its header and composer stay in place while messages, source records and answer tables share one vertical scroll area. A wide answer table can still scroll horizontally, and the conversation history scrolls independently when it overflows.
+- New questions bring the pending reply into view. Replies scroll smoothly into view when the reader is at the latest turn, respect reduced motion, and leave the reader in place when they have scrolled back to older messages. The transcript can receive keyboard focus for scrolling.
+- Chrome verified the route with fixture conversations at 1440 × 900, 1280 × 600, 768 × 700, 390 × 844 and 667 × 375 in light and dark mode. Evidence is in `tmp/assistant-audit/chatboard-scroll-results.json`, with desktop and mobile screenshots in the same directory. The production web build passed using cached Geist Mono assets. The theme audit found no Chatboard exceptions. No stylesheets were retired.
+- Chatboard scrolling is complete. Resume the remaining AI migration with the secondary governance views.
+
+## 2026-12-11 - Prototype tags on the role dashboards, preferred supplier on purchase requests
+
+- Every panel and KPI tile on the role dashboards (CEO included) now carries a "Prototype" tag from the new shared `app/shared/ui/prototype-tag.tsx`. The dashboards' figures are still sample data; connecting them to live figures remains to be done.
+- The purchase request form has an optional Preferred supplier field, and the asset detail panels handle a draft asset with no payment yet.
+- The assistant offers New chat on an empty chat too, and its time-out message says that confirming again never saves twice.
+- Chrome verified the CEO dashboard, the purchase request form and the chat at 1440 px, and the chat at 390 px (`tmp/assistant-audit/pdf-issues/browser3.mjs`). Dark mode was not checked for this batch. No stylesheet was added or retired. The theme audit reports no exceptions.
+
+## 2026-12-11 - Assistant chat header (test report fixes)
+
+- An open conversation's header now offers New chat. Below 580 px the header stacks, with its title above its buttons. Table headings in answers no longer wrap.
+- Chrome verified it at 1440 px and 390 px in `tmp/assistant-audit/pdf-issues/browser.mjs`. No stylesheet was added. The theme audit reports no exceptions.
+
 ## 2026-12-03 - Assistant conversations can be deleted from the history list
 
 - Each conversation in the assistant's History list now has a delete button. On a mouse it appears when the row is pointed at or has the keyboard; on touch screens (`pointer-coarse`) it is always shown. It is not offered while impersonating, or on the open conversation while an answer is pending.

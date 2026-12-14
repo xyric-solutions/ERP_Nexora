@@ -312,6 +312,7 @@ export function PrototypeShell({
   const currentModuleAllowed = isModuleVisible(current.module.id, permissionSet);
   const isAiAssistantLanding =
     current.module.id === aiAssistantRoute.moduleId && current.page.id === aiAssistantRoute.pageId;
+  const isChatWorkspace = activeWorkspace === "prototype" && isAiAssistantLanding && currentModuleAllowed;
   const isCompactHrWorkspace = current.module.id === "hr" && Object.hasOwn(compactHrWorkspaces, current.group.id);
   const currentNavigationPageId = navigationPageId(current.module.id, current.page.id);
   const {
@@ -746,7 +747,7 @@ export function PrototypeShell({
     <ModuleDesignSurface moduleId={current.module.id} pageId={current.page.id}>
       <div className="nx-prototype" data-density={density} data-role-theme={roleId}>
         <div
-          className="nx-shell"
+          className={`nx-shell${isChatWorkspace ? " h-dvh min-h-0 grid-rows-[minmax(0,1fr)] overflow-clip" : ""}`}
           data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
           data-mobile-nav={mobileOpen ? "open" : "closed"}
         >
@@ -758,7 +759,7 @@ export function PrototypeShell({
             onClick={() => setMobileOpen(false)}
           />
           <aside
-            className="nx-sidebar bg-none!"
+            className={`nx-sidebar bg-none!${isChatWorkspace ? " h-dvh" : ""}`}
             id="nexora-navigation"
             data-mobile-open={mobileOpen ? "true" : "false"}
             aria-label="Nexora navigation"
@@ -957,8 +958,8 @@ export function PrototypeShell({
               <ChevronsLeft className="h-[1em] w-[1em] text-[var(--nx-sidebar-text)]!" aria-hidden="true" />
             )}
           </button>
-          <main className="nx-main bg-[var(--nx-sidebar)]!">
-            <header className="nx-topbar">
+          <main className={`nx-main bg-[var(--nx-sidebar)]!${isChatWorkspace ? " h-full min-h-0" : ""}`}>
+            <header className={`nx-topbar${isChatWorkspace ? " shrink-0" : ""}`}>
               <button
                 className="nx-mobile-menu-button"
                 type="button"
@@ -1112,7 +1113,7 @@ export function PrototypeShell({
 
             <div
               data-bank-workspace={current.module.id === "banking" ? "" : undefined}
-              className={`nx-content mt-3 flex-1 rounded-tl-3xl bg-background${isCompactHrWorkspace ? " pt-3! sm:pt-4!" : ""}${current.module.id === "banking" ? ` ${bankWorkspaceLayout}` : ""}`}
+              className={`nx-content flex-1 rounded-tl-3xl bg-background${isChatWorkspace ? " mt-2 flex min-h-0 flex-col px-3 py-2 sm:px-4 lg:px-5 2xl:px-6" : " mt-3"}${isCompactHrWorkspace ? " pt-3! sm:pt-4!" : ""}${current.module.id === "banking" ? ` ${bankWorkspaceLayout}` : ""}`}
             >
               {activeWorkspace === "identity" && identityContent ? (
                 identityContent
@@ -1120,7 +1121,10 @@ export function PrototypeShell({
                 <>
                   {!isCompactHrWorkspace ? (
                     <>
-                      <ol className="nx-breadcrumbs" aria-label="Breadcrumb">
+                      <ol
+                        className={`nx-breadcrumbs${isChatWorkspace ? " mb-2 shrink-0" : ""}`}
+                        aria-label="Breadcrumb"
+                      >
                         <li>
                           <button type="button" onClick={() => navigate("dashboard", currentRole.dashboardPageId)}>
                             Workspace

@@ -12,6 +12,7 @@ import { isCoaSuperAdministrator, hasLiveCoaMasterAuthority } from "./coa-master
 import { CoaMasterError } from "./coa-master-change.js";
 import { changeHierarchyMaster, hierarchyAction } from "./coa-hierarchy-workflow.js";
 import { ApprovalOverrideWriterError } from "../security/approval-override-writer.js";
+import { receiptApprovers } from "./subledger/assistant-reads.js";
 const projection = (actorParameter: "$4" | "$5") => `select a.id,a.company_id,a.code,a.name,a.type,a.parent_id,a.status,
  coalesce((select w.state from finance_coa_hierarchy_workflow w where w.tenant_id=a.tenant_id and w.account_id=a.id order by w.record_version desc limit 1),a.status) as state,
  exists(select 1 from finance_coa_hierarchy_workflow w where w.tenant_id=a.tenant_id and w.account_id=a.id and w.action in ('created','submitted') and w.actor_id=${actorParameter}) as self_decision_requires_override,
@@ -193,6 +194,16 @@ export class SourceCoaHierarchyRepository {
             : null,
       };
     });
+  }
+  /**
+   * Assistant only (Phase A, A4): the company's users other than `except` who hold
+   * finance.nominal.approve there — named when the maker of a category or section can't approve
+   * it. A hint for the chat's answer; `change` still checks the approver.
+   */
+  assistantApprovers(ctx: FinanceNominalActorContext, company: string, except: string) {
+    return this.run(ctx, company, "finance.nominal.read", (c) =>
+      receiptApprovers(c, ctx.tenantId, company, except, 20, "finance.nominal.approve"),
+    );
   }
   async change(
     ctx: FinanceNominalActorContext,

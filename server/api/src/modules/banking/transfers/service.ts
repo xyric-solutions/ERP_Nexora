@@ -28,7 +28,8 @@ export type BankingTransferRepository = Pick<
   | "post"
   | "reverse"
   | "reassign"
->;
+> &
+  Partial<Pick<SourceBankTransferRepository, "assistantTotals">>;
 export class BankingTransferService {
   delete(
     context: BankingActorContext,

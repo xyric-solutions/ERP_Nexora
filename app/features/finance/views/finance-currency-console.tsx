@@ -11,7 +11,7 @@ export function FinanceCurrencyConsole({
   section?: string;
   onSectionChange: (section?: string) => void;
 }) {
-  const accounting = section === "accounting" || section === "revaluation";
+  const accounting = section === "accounting" || section === "revaluation" || section?.startsWith("accounting:");
   return (
     <section className="grid min-w-0 gap-5" aria-label="Currencies and Transfer FX">
       <header className="border-b border-border pb-4">

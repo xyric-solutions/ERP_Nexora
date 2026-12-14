@@ -38,7 +38,8 @@ export type FleetRepository = Pick<
   | "getMaintenance"
   | "createMaintenance"
   | "fuelEfficiency"
->;
+> &
+  Partial<Pick<SourceFleetRepository, "assistantFuelTotals">>;
 const identity = z.string().trim().min(1).max(128);
 
 export function createFleetRouter(

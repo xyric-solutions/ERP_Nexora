@@ -78778,6 +78778,7 @@
                                 "maxLength": 128
                               },
                               "source_line_id": {
+                                "nullable": true,
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 128
@@ -82824,6 +82825,7 @@
                             "maxLength": 128
                           },
                           "source_line_id": {
+                            "nullable": true,
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 128
@@ -83634,7 +83636,6 @@
                 "required": [
                   "company_id",
                   "category_id",
-                  "source_line_id",
                   "units",
                   "reason"
                 ],
@@ -83931,6 +83932,7 @@
                             "maxLength": 128
                           },
                           "source_line_id": {
+                            "nullable": true,
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 128
@@ -84996,6 +84998,7 @@
                           "maxLength": 128
                         },
                         "source_line_id": {
+                          "nullable": true,
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 128
@@ -85356,6 +85359,7 @@
                       "additionalProperties": false
                     },
                     "source": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "purchase_order_reference": {
@@ -87455,6 +87459,7 @@
                       "maxLength": 128
                     },
                     "source_line_id": {
+                      "nullable": true,
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128
@@ -87979,6 +87984,16 @@
                       "activate"
                     ]
                   },
+                  "source_line_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "supplier_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 3,
@@ -88279,6 +88294,7 @@
                       "maxLength": 128
                     },
                     "source_line_id": {
+                      "nullable": true,
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 128
@@ -136101,6 +136117,7 @@
                   "sales-return",
                   "sales-credit",
                   "recurring-bill",
+                  "customer-receipt",
                   "purchase-order",
                   "purchase-request",
                   "purchase-quotation",
@@ -136113,15 +136130,62 @@
                   "product",
                   "warehouse",
                   "stock-movement",
+                  "product-category",
+                  "unit",
+                  "stock-transfer",
                   "bank-account",
                   "bank-payment",
                   "bank-receipt",
                   "bank-transfer",
+                  "bank-revaluation",
+                  "bank-reconciliation",
+                  "bank-statement-import",
                   "employee",
                   "employee-draft",
+                  "user",
+                  "hr-designation",
+                  "hr-job-grade",
+                  "hr-job",
+                  "hr-cost-centre",
+                  "hr-work-location",
+                  "hr-organization-unit",
+                  "hr-requisition",
+                  "hr-job-opening",
+                  "hr-candidate",
+                  "hr-application",
+                  "hr-offer",
+                  "hr-attendance-correction",
+                  "hr-overtime",
+                  "hr-attendance-period",
+                  "hr-shift",
+                  "hr-shift-allocation",
+                  "hr-leave-request",
+                  "hr-leave-type",
+                  "hr-leave-balance",
+                  "hr-pay-component",
+                  "hr-salary-structure",
+                  "hr-payroll-adjustment",
+                  "hr-loan",
+                  "hr-payroll-run",
+                  "hr-payroll-journal",
+                  "hr-payroll-payment",
+                  "hr-payslip",
+                  "hr-onboarding",
+                  "hr-probation",
+                  "hr-resignation",
+                  "hr-termination",
+                  "hr-clearance",
                   "manufacturing-order",
                   "production-plan",
                   "bill-of-materials",
+                  "exchange-rate",
+                  "fiscal-period",
+                  "recurring-journal",
+                  "account-category",
+                  "account-section",
+                  "subledger-operation",
+                  "asset-depreciation-run",
+                  "asset-category",
                   "fleet-vehicle",
                   "fleet-driver",
                   "fleet-fuel",
@@ -136169,6 +136233,55 @@
                 "type": "string",
                 "minLength": 1
               },
+              "table": {
+                "type": "object",
+                "properties": {
+                  "caption": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "columns": {
+                    "minItems": 2,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    }
+                  },
+                  "rows": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "minItems": 2,
+                      "maxItems": 6,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    }
+                  },
+                  "total": {
+                    "minItems": 2,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "required": [
+                  "caption",
+                  "columns",
+                  "rows"
+                ],
+                "additionalProperties": false
+              },
               "evidence": {
                 "maxItems": 20,
                 "type": "array",
@@ -136185,6 +136298,7 @@
                         "sales-return",
                         "sales-credit",
                         "recurring-bill",
+                        "customer-receipt",
                         "purchase-order",
                         "purchase-request",
                         "purchase-quotation",
@@ -136197,15 +136311,62 @@
                         "product",
                         "warehouse",
                         "stock-movement",
+                        "product-category",
+                        "unit",
+                        "stock-transfer",
                         "bank-account",
                         "bank-payment",
                         "bank-receipt",
                         "bank-transfer",
+                        "bank-revaluation",
+                        "bank-reconciliation",
+                        "bank-statement-import",
                         "employee",
                         "employee-draft",
+                        "user",
+                        "hr-designation",
+                        "hr-job-grade",
+                        "hr-job",
+                        "hr-cost-centre",
+                        "hr-work-location",
+                        "hr-organization-unit",
+                        "hr-requisition",
+                        "hr-job-opening",
+                        "hr-candidate",
+                        "hr-application",
+                        "hr-offer",
+                        "hr-attendance-correction",
+                        "hr-overtime",
+                        "hr-attendance-period",
+                        "hr-shift",
+                        "hr-shift-allocation",
+                        "hr-leave-request",
+                        "hr-leave-type",
+                        "hr-leave-balance",
+                        "hr-pay-component",
+                        "hr-salary-structure",
+                        "hr-payroll-adjustment",
+                        "hr-loan",
+                        "hr-payroll-run",
+                        "hr-payroll-journal",
+                        "hr-payroll-payment",
+                        "hr-payslip",
+                        "hr-onboarding",
+                        "hr-probation",
+                        "hr-resignation",
+                        "hr-termination",
+                        "hr-clearance",
                         "manufacturing-order",
                         "production-plan",
                         "bill-of-materials",
+                        "exchange-rate",
+                        "fiscal-period",
+                        "recurring-journal",
+                        "account-category",
+                        "account-section",
+                        "subledger-operation",
+                        "asset-depreciation-run",
+                        "asset-category",
                         "fleet-vehicle",
                         "fleet-driver",
                         "fleet-fuel",
@@ -136393,8 +136554,11 @@
                   "skippable": {
                     "type": "boolean"
                   },
+                  "skip_rest": {
+                    "type": "boolean"
+                  },
                   "summary": {
-                    "maxItems": 40,
+                    "maxItems": 80,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -136411,6 +136575,11 @@
                         "before": {
                           "type": "string",
                           "maxLength": 500
+                        },
+                        "section": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
                         }
                       },
                       "required": [
@@ -136433,6 +136602,7 @@
                           "sales-return",
                           "sales-credit",
                           "recurring-bill",
+                          "customer-receipt",
                           "purchase-order",
                           "purchase-request",
                           "purchase-quotation",
@@ -136445,15 +136615,62 @@
                           "product",
                           "warehouse",
                           "stock-movement",
+                          "product-category",
+                          "unit",
+                          "stock-transfer",
                           "bank-account",
                           "bank-payment",
                           "bank-receipt",
                           "bank-transfer",
+                          "bank-revaluation",
+                          "bank-reconciliation",
+                          "bank-statement-import",
                           "employee",
                           "employee-draft",
+                          "user",
+                          "hr-designation",
+                          "hr-job-grade",
+                          "hr-job",
+                          "hr-cost-centre",
+                          "hr-work-location",
+                          "hr-organization-unit",
+                          "hr-requisition",
+                          "hr-job-opening",
+                          "hr-candidate",
+                          "hr-application",
+                          "hr-offer",
+                          "hr-attendance-correction",
+                          "hr-overtime",
+                          "hr-attendance-period",
+                          "hr-shift",
+                          "hr-shift-allocation",
+                          "hr-leave-request",
+                          "hr-leave-type",
+                          "hr-leave-balance",
+                          "hr-pay-component",
+                          "hr-salary-structure",
+                          "hr-payroll-adjustment",
+                          "hr-loan",
+                          "hr-payroll-run",
+                          "hr-payroll-journal",
+                          "hr-payroll-payment",
+                          "hr-payslip",
+                          "hr-onboarding",
+                          "hr-probation",
+                          "hr-resignation",
+                          "hr-termination",
+                          "hr-clearance",
                           "manufacturing-order",
                           "production-plan",
                           "bill-of-materials",
+                          "exchange-rate",
+                          "fiscal-period",
+                          "recurring-journal",
+                          "account-category",
+                          "account-section",
+                          "subledger-operation",
+                          "asset-depreciation-run",
+                          "asset-category",
                           "fleet-vehicle",
                           "fleet-driver",
                           "fleet-fuel",
@@ -136494,6 +136711,30 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 600
+                  },
+                  "offers": {
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
@@ -136577,6 +136818,31 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 80
+              },
+              "choices": {
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1200
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -136639,6 +136905,7 @@
                         "sales-return",
                         "sales-credit",
                         "recurring-bill",
+                        "customer-receipt",
                         "purchase-order",
                         "purchase-request",
                         "purchase-quotation",
@@ -136651,15 +136918,62 @@
                         "product",
                         "warehouse",
                         "stock-movement",
+                        "product-category",
+                        "unit",
+                        "stock-transfer",
                         "bank-account",
                         "bank-payment",
                         "bank-receipt",
                         "bank-transfer",
+                        "bank-revaluation",
+                        "bank-reconciliation",
+                        "bank-statement-import",
                         "employee",
                         "employee-draft",
+                        "user",
+                        "hr-designation",
+                        "hr-job-grade",
+                        "hr-job",
+                        "hr-cost-centre",
+                        "hr-work-location",
+                        "hr-organization-unit",
+                        "hr-requisition",
+                        "hr-job-opening",
+                        "hr-candidate",
+                        "hr-application",
+                        "hr-offer",
+                        "hr-attendance-correction",
+                        "hr-overtime",
+                        "hr-attendance-period",
+                        "hr-shift",
+                        "hr-shift-allocation",
+                        "hr-leave-request",
+                        "hr-leave-type",
+                        "hr-leave-balance",
+                        "hr-pay-component",
+                        "hr-salary-structure",
+                        "hr-payroll-adjustment",
+                        "hr-loan",
+                        "hr-payroll-run",
+                        "hr-payroll-journal",
+                        "hr-payroll-payment",
+                        "hr-payslip",
+                        "hr-onboarding",
+                        "hr-probation",
+                        "hr-resignation",
+                        "hr-termination",
+                        "hr-clearance",
                         "manufacturing-order",
                         "production-plan",
                         "bill-of-materials",
+                        "exchange-rate",
+                        "fiscal-period",
+                        "recurring-journal",
+                        "account-category",
+                        "account-section",
+                        "subledger-operation",
+                        "asset-depreciation-run",
+                        "asset-category",
                         "fleet-vehicle",
                         "fleet-driver",
                         "fleet-fuel",
@@ -136776,8 +137090,11 @@
           "skippable": {
             "type": "boolean"
           },
+          "skip_rest": {
+            "type": "boolean"
+          },
           "summary": {
-            "maxItems": 40,
+            "maxItems": 80,
             "type": "array",
             "items": {
               "type": "object",
@@ -136794,6 +137111,11 @@
                 "before": {
                   "type": "string",
                   "maxLength": 500
+                },
+                "section": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
                 }
               },
               "required": [
@@ -136816,6 +137138,7 @@
                   "sales-return",
                   "sales-credit",
                   "recurring-bill",
+                  "customer-receipt",
                   "purchase-order",
                   "purchase-request",
                   "purchase-quotation",
@@ -136828,15 +137151,62 @@
                   "product",
                   "warehouse",
                   "stock-movement",
+                  "product-category",
+                  "unit",
+                  "stock-transfer",
                   "bank-account",
                   "bank-payment",
                   "bank-receipt",
                   "bank-transfer",
+                  "bank-revaluation",
+                  "bank-reconciliation",
+                  "bank-statement-import",
                   "employee",
                   "employee-draft",
+                  "user",
+                  "hr-designation",
+                  "hr-job-grade",
+                  "hr-job",
+                  "hr-cost-centre",
+                  "hr-work-location",
+                  "hr-organization-unit",
+                  "hr-requisition",
+                  "hr-job-opening",
+                  "hr-candidate",
+                  "hr-application",
+                  "hr-offer",
+                  "hr-attendance-correction",
+                  "hr-overtime",
+                  "hr-attendance-period",
+                  "hr-shift",
+                  "hr-shift-allocation",
+                  "hr-leave-request",
+                  "hr-leave-type",
+                  "hr-leave-balance",
+                  "hr-pay-component",
+                  "hr-salary-structure",
+                  "hr-payroll-adjustment",
+                  "hr-loan",
+                  "hr-payroll-run",
+                  "hr-payroll-journal",
+                  "hr-payroll-payment",
+                  "hr-payslip",
+                  "hr-onboarding",
+                  "hr-probation",
+                  "hr-resignation",
+                  "hr-termination",
+                  "hr-clearance",
                   "manufacturing-order",
                   "production-plan",
                   "bill-of-materials",
+                  "exchange-rate",
+                  "fiscal-period",
+                  "recurring-journal",
+                  "account-category",
+                  "account-section",
+                  "subledger-operation",
+                  "asset-depreciation-run",
+                  "asset-category",
                   "fleet-vehicle",
                   "fleet-driver",
                   "fleet-fuel",
@@ -136877,6 +137247,30 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 600
+          },
+          "offers": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -136917,7 +137311,7 @@
             "maximum": 9007199254740991
           },
           "fields": {
-            "maxItems": 160,
+            "maxItems": 240,
             "type": "array",
             "items": {
               "type": "object",
@@ -137084,8 +137478,11 @@
               "skippable": {
                 "type": "boolean"
               },
+              "skip_rest": {
+                "type": "boolean"
+              },
               "summary": {
-                "maxItems": 40,
+                "maxItems": 80,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -137102,6 +137499,11 @@
                     "before": {
                       "type": "string",
                       "maxLength": 500
+                    },
+                    "section": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
                     }
                   },
                   "required": [
@@ -137124,6 +137526,7 @@
                       "sales-return",
                       "sales-credit",
                       "recurring-bill",
+                      "customer-receipt",
                       "purchase-order",
                       "purchase-request",
                       "purchase-quotation",
@@ -137136,15 +137539,62 @@
                       "product",
                       "warehouse",
                       "stock-movement",
+                      "product-category",
+                      "unit",
+                      "stock-transfer",
                       "bank-account",
                       "bank-payment",
                       "bank-receipt",
                       "bank-transfer",
+                      "bank-revaluation",
+                      "bank-reconciliation",
+                      "bank-statement-import",
                       "employee",
                       "employee-draft",
+                      "user",
+                      "hr-designation",
+                      "hr-job-grade",
+                      "hr-job",
+                      "hr-cost-centre",
+                      "hr-work-location",
+                      "hr-organization-unit",
+                      "hr-requisition",
+                      "hr-job-opening",
+                      "hr-candidate",
+                      "hr-application",
+                      "hr-offer",
+                      "hr-attendance-correction",
+                      "hr-overtime",
+                      "hr-attendance-period",
+                      "hr-shift",
+                      "hr-shift-allocation",
+                      "hr-leave-request",
+                      "hr-leave-type",
+                      "hr-leave-balance",
+                      "hr-pay-component",
+                      "hr-salary-structure",
+                      "hr-payroll-adjustment",
+                      "hr-loan",
+                      "hr-payroll-run",
+                      "hr-payroll-journal",
+                      "hr-payroll-payment",
+                      "hr-payslip",
+                      "hr-onboarding",
+                      "hr-probation",
+                      "hr-resignation",
+                      "hr-termination",
+                      "hr-clearance",
                       "manufacturing-order",
                       "production-plan",
                       "bill-of-materials",
+                      "exchange-rate",
+                      "fiscal-period",
+                      "recurring-journal",
+                      "account-category",
+                      "account-section",
+                      "subledger-operation",
+                      "asset-depreciation-run",
+                      "asset-category",
                       "fleet-vehicle",
                       "fleet-driver",
                       "fleet-fuel",
@@ -137185,6 +137635,30 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 600
+              },
+              "offers": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -137196,7 +137670,7 @@
             "additionalProperties": false
           },
           "errors": {
-            "maxItems": 160,
+            "maxItems": 240,
             "type": "array",
             "items": {
               "type": "object",
@@ -137452,6 +137926,55 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "table": {
+                              "type": "object",
+                              "properties": {
+                                "caption": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "columns": {
+                                  "minItems": 2,
+                                  "maxItems": 6,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  }
+                                },
+                                "rows": {
+                                  "minItems": 1,
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "minItems": 2,
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  }
+                                },
+                                "total": {
+                                  "minItems": 2,
+                                  "maxItems": 6,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                }
+                              },
+                              "required": [
+                                "caption",
+                                "columns",
+                                "rows"
+                              ],
+                              "additionalProperties": false
+                            },
                             "evidence": {
                               "maxItems": 20,
                               "type": "array",
@@ -137468,6 +137991,7 @@
                                       "sales-return",
                                       "sales-credit",
                                       "recurring-bill",
+                                      "customer-receipt",
                                       "purchase-order",
                                       "purchase-request",
                                       "purchase-quotation",
@@ -137480,15 +138004,62 @@
                                       "product",
                                       "warehouse",
                                       "stock-movement",
+                                      "product-category",
+                                      "unit",
+                                      "stock-transfer",
                                       "bank-account",
                                       "bank-payment",
                                       "bank-receipt",
                                       "bank-transfer",
+                                      "bank-revaluation",
+                                      "bank-reconciliation",
+                                      "bank-statement-import",
                                       "employee",
                                       "employee-draft",
+                                      "user",
+                                      "hr-designation",
+                                      "hr-job-grade",
+                                      "hr-job",
+                                      "hr-cost-centre",
+                                      "hr-work-location",
+                                      "hr-organization-unit",
+                                      "hr-requisition",
+                                      "hr-job-opening",
+                                      "hr-candidate",
+                                      "hr-application",
+                                      "hr-offer",
+                                      "hr-attendance-correction",
+                                      "hr-overtime",
+                                      "hr-attendance-period",
+                                      "hr-shift",
+                                      "hr-shift-allocation",
+                                      "hr-leave-request",
+                                      "hr-leave-type",
+                                      "hr-leave-balance",
+                                      "hr-pay-component",
+                                      "hr-salary-structure",
+                                      "hr-payroll-adjustment",
+                                      "hr-loan",
+                                      "hr-payroll-run",
+                                      "hr-payroll-journal",
+                                      "hr-payroll-payment",
+                                      "hr-payslip",
+                                      "hr-onboarding",
+                                      "hr-probation",
+                                      "hr-resignation",
+                                      "hr-termination",
+                                      "hr-clearance",
                                       "manufacturing-order",
                                       "production-plan",
                                       "bill-of-materials",
+                                      "exchange-rate",
+                                      "fiscal-period",
+                                      "recurring-journal",
+                                      "account-category",
+                                      "account-section",
+                                      "subledger-operation",
+                                      "asset-depreciation-run",
+                                      "asset-category",
                                       "fleet-vehicle",
                                       "fleet-driver",
                                       "fleet-fuel",
@@ -137676,8 +138247,11 @@
                                 "skippable": {
                                   "type": "boolean"
                                 },
+                                "skip_rest": {
+                                  "type": "boolean"
+                                },
                                 "summary": {
-                                  "maxItems": 40,
+                                  "maxItems": 80,
                                   "type": "array",
                                   "items": {
                                     "type": "object",
@@ -137694,6 +138268,11 @@
                                       "before": {
                                         "type": "string",
                                         "maxLength": 500
+                                      },
+                                      "section": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80
                                       }
                                     },
                                     "required": [
@@ -137716,6 +138295,7 @@
                                         "sales-return",
                                         "sales-credit",
                                         "recurring-bill",
+                                        "customer-receipt",
                                         "purchase-order",
                                         "purchase-request",
                                         "purchase-quotation",
@@ -137728,15 +138308,62 @@
                                         "product",
                                         "warehouse",
                                         "stock-movement",
+                                        "product-category",
+                                        "unit",
+                                        "stock-transfer",
                                         "bank-account",
                                         "bank-payment",
                                         "bank-receipt",
                                         "bank-transfer",
+                                        "bank-revaluation",
+                                        "bank-reconciliation",
+                                        "bank-statement-import",
                                         "employee",
                                         "employee-draft",
+                                        "user",
+                                        "hr-designation",
+                                        "hr-job-grade",
+                                        "hr-job",
+                                        "hr-cost-centre",
+                                        "hr-work-location",
+                                        "hr-organization-unit",
+                                        "hr-requisition",
+                                        "hr-job-opening",
+                                        "hr-candidate",
+                                        "hr-application",
+                                        "hr-offer",
+                                        "hr-attendance-correction",
+                                        "hr-overtime",
+                                        "hr-attendance-period",
+                                        "hr-shift",
+                                        "hr-shift-allocation",
+                                        "hr-leave-request",
+                                        "hr-leave-type",
+                                        "hr-leave-balance",
+                                        "hr-pay-component",
+                                        "hr-salary-structure",
+                                        "hr-payroll-adjustment",
+                                        "hr-loan",
+                                        "hr-payroll-run",
+                                        "hr-payroll-journal",
+                                        "hr-payroll-payment",
+                                        "hr-payslip",
+                                        "hr-onboarding",
+                                        "hr-probation",
+                                        "hr-resignation",
+                                        "hr-termination",
+                                        "hr-clearance",
                                         "manufacturing-order",
                                         "production-plan",
                                         "bill-of-materials",
+                                        "exchange-rate",
+                                        "fiscal-period",
+                                        "recurring-journal",
+                                        "account-category",
+                                        "account-section",
+                                        "subledger-operation",
+                                        "asset-depreciation-run",
+                                        "asset-category",
                                         "fleet-vehicle",
                                         "fleet-driver",
                                         "fleet-fuel",
@@ -137777,6 +138404,30 @@
                                   "type": "string",
                                   "minLength": 1,
                                   "maxLength": 600
+                                },
+                                "offers": {
+                                  "maxItems": 6,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "required": [
+                                      "label",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
@@ -137860,6 +138511,31 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 80
+                            },
+                            "choices": {
+                              "minItems": 1,
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80
+                                  },
+                                  "value": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 1200
+                                  }
+                                },
+                                "required": [
+                                  "label",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -137922,6 +138598,7 @@
                                       "sales-return",
                                       "sales-credit",
                                       "recurring-bill",
+                                      "customer-receipt",
                                       "purchase-order",
                                       "purchase-request",
                                       "purchase-quotation",
@@ -137934,15 +138611,62 @@
                                       "product",
                                       "warehouse",
                                       "stock-movement",
+                                      "product-category",
+                                      "unit",
+                                      "stock-transfer",
                                       "bank-account",
                                       "bank-payment",
                                       "bank-receipt",
                                       "bank-transfer",
+                                      "bank-revaluation",
+                                      "bank-reconciliation",
+                                      "bank-statement-import",
                                       "employee",
                                       "employee-draft",
+                                      "user",
+                                      "hr-designation",
+                                      "hr-job-grade",
+                                      "hr-job",
+                                      "hr-cost-centre",
+                                      "hr-work-location",
+                                      "hr-organization-unit",
+                                      "hr-requisition",
+                                      "hr-job-opening",
+                                      "hr-candidate",
+                                      "hr-application",
+                                      "hr-offer",
+                                      "hr-attendance-correction",
+                                      "hr-overtime",
+                                      "hr-attendance-period",
+                                      "hr-shift",
+                                      "hr-shift-allocation",
+                                      "hr-leave-request",
+                                      "hr-leave-type",
+                                      "hr-leave-balance",
+                                      "hr-pay-component",
+                                      "hr-salary-structure",
+                                      "hr-payroll-adjustment",
+                                      "hr-loan",
+                                      "hr-payroll-run",
+                                      "hr-payroll-journal",
+                                      "hr-payroll-payment",
+                                      "hr-payslip",
+                                      "hr-onboarding",
+                                      "hr-probation",
+                                      "hr-resignation",
+                                      "hr-termination",
+                                      "hr-clearance",
                                       "manufacturing-order",
                                       "production-plan",
                                       "bill-of-materials",
+                                      "exchange-rate",
+                                      "fiscal-period",
+                                      "recurring-journal",
+                                      "account-category",
+                                      "account-section",
+                                      "subledger-operation",
+                                      "asset-depreciation-run",
+                                      "asset-category",
                                       "fleet-vehicle",
                                       "fleet-driver",
                                       "fleet-fuel",
@@ -138129,6 +138853,55 @@
                                 "type": "string",
                                 "minLength": 1
                               },
+                              "table": {
+                                "type": "object",
+                                "properties": {
+                                  "caption": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "columns": {
+                                    "minItems": 2,
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  },
+                                  "rows": {
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "type": "array",
+                                    "items": {
+                                      "minItems": 2,
+                                      "maxItems": 6,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    }
+                                  },
+                                  "total": {
+                                    "minItems": 2,
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "caption",
+                                  "columns",
+                                  "rows"
+                                ],
+                                "additionalProperties": false
+                              },
                               "evidence": {
                                 "maxItems": 20,
                                 "type": "array",
@@ -138145,6 +138918,7 @@
                                         "sales-return",
                                         "sales-credit",
                                         "recurring-bill",
+                                        "customer-receipt",
                                         "purchase-order",
                                         "purchase-request",
                                         "purchase-quotation",
@@ -138157,15 +138931,62 @@
                                         "product",
                                         "warehouse",
                                         "stock-movement",
+                                        "product-category",
+                                        "unit",
+                                        "stock-transfer",
                                         "bank-account",
                                         "bank-payment",
                                         "bank-receipt",
                                         "bank-transfer",
+                                        "bank-revaluation",
+                                        "bank-reconciliation",
+                                        "bank-statement-import",
                                         "employee",
                                         "employee-draft",
+                                        "user",
+                                        "hr-designation",
+                                        "hr-job-grade",
+                                        "hr-job",
+                                        "hr-cost-centre",
+                                        "hr-work-location",
+                                        "hr-organization-unit",
+                                        "hr-requisition",
+                                        "hr-job-opening",
+                                        "hr-candidate",
+                                        "hr-application",
+                                        "hr-offer",
+                                        "hr-attendance-correction",
+                                        "hr-overtime",
+                                        "hr-attendance-period",
+                                        "hr-shift",
+                                        "hr-shift-allocation",
+                                        "hr-leave-request",
+                                        "hr-leave-type",
+                                        "hr-leave-balance",
+                                        "hr-pay-component",
+                                        "hr-salary-structure",
+                                        "hr-payroll-adjustment",
+                                        "hr-loan",
+                                        "hr-payroll-run",
+                                        "hr-payroll-journal",
+                                        "hr-payroll-payment",
+                                        "hr-payslip",
+                                        "hr-onboarding",
+                                        "hr-probation",
+                                        "hr-resignation",
+                                        "hr-termination",
+                                        "hr-clearance",
                                         "manufacturing-order",
                                         "production-plan",
                                         "bill-of-materials",
+                                        "exchange-rate",
+                                        "fiscal-period",
+                                        "recurring-journal",
+                                        "account-category",
+                                        "account-section",
+                                        "subledger-operation",
+                                        "asset-depreciation-run",
+                                        "asset-category",
                                         "fleet-vehicle",
                                         "fleet-driver",
                                         "fleet-fuel",
@@ -138353,8 +139174,11 @@
                                   "skippable": {
                                     "type": "boolean"
                                   },
+                                  "skip_rest": {
+                                    "type": "boolean"
+                                  },
                                   "summary": {
-                                    "maxItems": 40,
+                                    "maxItems": 80,
                                     "type": "array",
                                     "items": {
                                       "type": "object",
@@ -138371,6 +139195,11 @@
                                         "before": {
                                           "type": "string",
                                           "maxLength": 500
+                                        },
+                                        "section": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
                                         }
                                       },
                                       "required": [
@@ -138393,6 +139222,7 @@
                                           "sales-return",
                                           "sales-credit",
                                           "recurring-bill",
+                                          "customer-receipt",
                                           "purchase-order",
                                           "purchase-request",
                                           "purchase-quotation",
@@ -138405,15 +139235,62 @@
                                           "product",
                                           "warehouse",
                                           "stock-movement",
+                                          "product-category",
+                                          "unit",
+                                          "stock-transfer",
                                           "bank-account",
                                           "bank-payment",
                                           "bank-receipt",
                                           "bank-transfer",
+                                          "bank-revaluation",
+                                          "bank-reconciliation",
+                                          "bank-statement-import",
                                           "employee",
                                           "employee-draft",
+                                          "user",
+                                          "hr-designation",
+                                          "hr-job-grade",
+                                          "hr-job",
+                                          "hr-cost-centre",
+                                          "hr-work-location",
+                                          "hr-organization-unit",
+                                          "hr-requisition",
+                                          "hr-job-opening",
+                                          "hr-candidate",
+                                          "hr-application",
+                                          "hr-offer",
+                                          "hr-attendance-correction",
+                                          "hr-overtime",
+                                          "hr-attendance-period",
+                                          "hr-shift",
+                                          "hr-shift-allocation",
+                                          "hr-leave-request",
+                                          "hr-leave-type",
+                                          "hr-leave-balance",
+                                          "hr-pay-component",
+                                          "hr-salary-structure",
+                                          "hr-payroll-adjustment",
+                                          "hr-loan",
+                                          "hr-payroll-run",
+                                          "hr-payroll-journal",
+                                          "hr-payroll-payment",
+                                          "hr-payslip",
+                                          "hr-onboarding",
+                                          "hr-probation",
+                                          "hr-resignation",
+                                          "hr-termination",
+                                          "hr-clearance",
                                           "manufacturing-order",
                                           "production-plan",
                                           "bill-of-materials",
+                                          "exchange-rate",
+                                          "fiscal-period",
+                                          "recurring-journal",
+                                          "account-category",
+                                          "account-section",
+                                          "subledger-operation",
+                                          "asset-depreciation-run",
+                                          "asset-category",
                                           "fleet-vehicle",
                                           "fleet-driver",
                                           "fleet-fuel",
@@ -138454,6 +139331,30 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 600
+                                  },
+                                  "offers": {
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
@@ -138537,6 +139438,31 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 80
+                              },
+                              "choices": {
+                                "minItems": 1,
+                                "maxItems": 4,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 80
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 1200
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -138599,6 +139525,7 @@
                                         "sales-return",
                                         "sales-credit",
                                         "recurring-bill",
+                                        "customer-receipt",
                                         "purchase-order",
                                         "purchase-request",
                                         "purchase-quotation",
@@ -138611,15 +139538,62 @@
                                         "product",
                                         "warehouse",
                                         "stock-movement",
+                                        "product-category",
+                                        "unit",
+                                        "stock-transfer",
                                         "bank-account",
                                         "bank-payment",
                                         "bank-receipt",
                                         "bank-transfer",
+                                        "bank-revaluation",
+                                        "bank-reconciliation",
+                                        "bank-statement-import",
                                         "employee",
                                         "employee-draft",
+                                        "user",
+                                        "hr-designation",
+                                        "hr-job-grade",
+                                        "hr-job",
+                                        "hr-cost-centre",
+                                        "hr-work-location",
+                                        "hr-organization-unit",
+                                        "hr-requisition",
+                                        "hr-job-opening",
+                                        "hr-candidate",
+                                        "hr-application",
+                                        "hr-offer",
+                                        "hr-attendance-correction",
+                                        "hr-overtime",
+                                        "hr-attendance-period",
+                                        "hr-shift",
+                                        "hr-shift-allocation",
+                                        "hr-leave-request",
+                                        "hr-leave-type",
+                                        "hr-leave-balance",
+                                        "hr-pay-component",
+                                        "hr-salary-structure",
+                                        "hr-payroll-adjustment",
+                                        "hr-loan",
+                                        "hr-payroll-run",
+                                        "hr-payroll-journal",
+                                        "hr-payroll-payment",
+                                        "hr-payslip",
+                                        "hr-onboarding",
+                                        "hr-probation",
+                                        "hr-resignation",
+                                        "hr-termination",
+                                        "hr-clearance",
                                         "manufacturing-order",
                                         "production-plan",
                                         "bill-of-materials",
+                                        "exchange-rate",
+                                        "fiscal-period",
+                                        "recurring-journal",
+                                        "account-category",
+                                        "account-section",
+                                        "subledger-operation",
+                                        "asset-depreciation-run",
+                                        "asset-category",
                                         "fleet-vehicle",
                                         "fleet-driver",
                                         "fleet-fuel",
@@ -138742,6 +139716,55 @@
                                 "type": "string",
                                 "minLength": 1
                               },
+                              "table": {
+                                "type": "object",
+                                "properties": {
+                                  "caption": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "columns": {
+                                    "minItems": 2,
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  },
+                                  "rows": {
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "type": "array",
+                                    "items": {
+                                      "minItems": 2,
+                                      "maxItems": 6,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    }
+                                  },
+                                  "total": {
+                                    "minItems": 2,
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "caption",
+                                  "columns",
+                                  "rows"
+                                ],
+                                "additionalProperties": false
+                              },
                               "evidence": {
                                 "maxItems": 20,
                                 "type": "array",
@@ -138758,6 +139781,7 @@
                                         "sales-return",
                                         "sales-credit",
                                         "recurring-bill",
+                                        "customer-receipt",
                                         "purchase-order",
                                         "purchase-request",
                                         "purchase-quotation",
@@ -138770,15 +139794,62 @@
                                         "product",
                                         "warehouse",
                                         "stock-movement",
+                                        "product-category",
+                                        "unit",
+                                        "stock-transfer",
                                         "bank-account",
                                         "bank-payment",
                                         "bank-receipt",
                                         "bank-transfer",
+                                        "bank-revaluation",
+                                        "bank-reconciliation",
+                                        "bank-statement-import",
                                         "employee",
                                         "employee-draft",
+                                        "user",
+                                        "hr-designation",
+                                        "hr-job-grade",
+                                        "hr-job",
+                                        "hr-cost-centre",
+                                        "hr-work-location",
+                                        "hr-organization-unit",
+                                        "hr-requisition",
+                                        "hr-job-opening",
+                                        "hr-candidate",
+                                        "hr-application",
+                                        "hr-offer",
+                                        "hr-attendance-correction",
+                                        "hr-overtime",
+                                        "hr-attendance-period",
+                                        "hr-shift",
+                                        "hr-shift-allocation",
+                                        "hr-leave-request",
+                                        "hr-leave-type",
+                                        "hr-leave-balance",
+                                        "hr-pay-component",
+                                        "hr-salary-structure",
+                                        "hr-payroll-adjustment",
+                                        "hr-loan",
+                                        "hr-payroll-run",
+                                        "hr-payroll-journal",
+                                        "hr-payroll-payment",
+                                        "hr-payslip",
+                                        "hr-onboarding",
+                                        "hr-probation",
+                                        "hr-resignation",
+                                        "hr-termination",
+                                        "hr-clearance",
                                         "manufacturing-order",
                                         "production-plan",
                                         "bill-of-materials",
+                                        "exchange-rate",
+                                        "fiscal-period",
+                                        "recurring-journal",
+                                        "account-category",
+                                        "account-section",
+                                        "subledger-operation",
+                                        "asset-depreciation-run",
+                                        "asset-category",
                                         "fleet-vehicle",
                                         "fleet-driver",
                                         "fleet-fuel",
@@ -138966,8 +140037,11 @@
                                   "skippable": {
                                     "type": "boolean"
                                   },
+                                  "skip_rest": {
+                                    "type": "boolean"
+                                  },
                                   "summary": {
-                                    "maxItems": 40,
+                                    "maxItems": 80,
                                     "type": "array",
                                     "items": {
                                       "type": "object",
@@ -138984,6 +140058,11 @@
                                         "before": {
                                           "type": "string",
                                           "maxLength": 500
+                                        },
+                                        "section": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
                                         }
                                       },
                                       "required": [
@@ -139006,6 +140085,7 @@
                                           "sales-return",
                                           "sales-credit",
                                           "recurring-bill",
+                                          "customer-receipt",
                                           "purchase-order",
                                           "purchase-request",
                                           "purchase-quotation",
@@ -139018,15 +140098,62 @@
                                           "product",
                                           "warehouse",
                                           "stock-movement",
+                                          "product-category",
+                                          "unit",
+                                          "stock-transfer",
                                           "bank-account",
                                           "bank-payment",
                                           "bank-receipt",
                                           "bank-transfer",
+                                          "bank-revaluation",
+                                          "bank-reconciliation",
+                                          "bank-statement-import",
                                           "employee",
                                           "employee-draft",
+                                          "user",
+                                          "hr-designation",
+                                          "hr-job-grade",
+                                          "hr-job",
+                                          "hr-cost-centre",
+                                          "hr-work-location",
+                                          "hr-organization-unit",
+                                          "hr-requisition",
+                                          "hr-job-opening",
+                                          "hr-candidate",
+                                          "hr-application",
+                                          "hr-offer",
+                                          "hr-attendance-correction",
+                                          "hr-overtime",
+                                          "hr-attendance-period",
+                                          "hr-shift",
+                                          "hr-shift-allocation",
+                                          "hr-leave-request",
+                                          "hr-leave-type",
+                                          "hr-leave-balance",
+                                          "hr-pay-component",
+                                          "hr-salary-structure",
+                                          "hr-payroll-adjustment",
+                                          "hr-loan",
+                                          "hr-payroll-run",
+                                          "hr-payroll-journal",
+                                          "hr-payroll-payment",
+                                          "hr-payslip",
+                                          "hr-onboarding",
+                                          "hr-probation",
+                                          "hr-resignation",
+                                          "hr-termination",
+                                          "hr-clearance",
                                           "manufacturing-order",
                                           "production-plan",
                                           "bill-of-materials",
+                                          "exchange-rate",
+                                          "fiscal-period",
+                                          "recurring-journal",
+                                          "account-category",
+                                          "account-section",
+                                          "subledger-operation",
+                                          "asset-depreciation-run",
+                                          "asset-category",
                                           "fleet-vehicle",
                                           "fleet-driver",
                                           "fleet-fuel",
@@ -139067,6 +140194,30 @@
                                     "type": "string",
                                     "minLength": 1,
                                     "maxLength": 600
+                                  },
+                                  "offers": {
+                                    "maxItems": 6,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "label": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "label",
+                                        "value"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
@@ -139150,6 +140301,31 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 80
+                              },
+                              "choices": {
+                                "minItems": 1,
+                                "maxItems": 4,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 80
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 1200
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -139212,6 +140388,7 @@
                                         "sales-return",
                                         "sales-credit",
                                         "recurring-bill",
+                                        "customer-receipt",
                                         "purchase-order",
                                         "purchase-request",
                                         "purchase-quotation",
@@ -139224,15 +140401,62 @@
                                         "product",
                                         "warehouse",
                                         "stock-movement",
+                                        "product-category",
+                                        "unit",
+                                        "stock-transfer",
                                         "bank-account",
                                         "bank-payment",
                                         "bank-receipt",
                                         "bank-transfer",
+                                        "bank-revaluation",
+                                        "bank-reconciliation",
+                                        "bank-statement-import",
                                         "employee",
                                         "employee-draft",
+                                        "user",
+                                        "hr-designation",
+                                        "hr-job-grade",
+                                        "hr-job",
+                                        "hr-cost-centre",
+                                        "hr-work-location",
+                                        "hr-organization-unit",
+                                        "hr-requisition",
+                                        "hr-job-opening",
+                                        "hr-candidate",
+                                        "hr-application",
+                                        "hr-offer",
+                                        "hr-attendance-correction",
+                                        "hr-overtime",
+                                        "hr-attendance-period",
+                                        "hr-shift",
+                                        "hr-shift-allocation",
+                                        "hr-leave-request",
+                                        "hr-leave-type",
+                                        "hr-leave-balance",
+                                        "hr-pay-component",
+                                        "hr-salary-structure",
+                                        "hr-payroll-adjustment",
+                                        "hr-loan",
+                                        "hr-payroll-run",
+                                        "hr-payroll-journal",
+                                        "hr-payroll-payment",
+                                        "hr-payslip",
+                                        "hr-onboarding",
+                                        "hr-probation",
+                                        "hr-resignation",
+                                        "hr-termination",
+                                        "hr-clearance",
                                         "manufacturing-order",
                                         "production-plan",
                                         "bill-of-materials",
+                                        "exchange-rate",
+                                        "fiscal-period",
+                                        "recurring-journal",
+                                        "account-category",
+                                        "account-section",
+                                        "subledger-operation",
+                                        "asset-depreciation-run",
+                                        "asset-category",
                                         "fleet-vehicle",
                                         "fleet-driver",
                                         "fleet-fuel",
@@ -221496,6 +222720,24 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
+          },
+          "proposed_salary": {
+            "description": "The salary proposed for this employee, kept apart from the profile: it needs hr.payroll.salary.manage and is never paid from. Payroll's own salary assignment still has to be made and approved. The company's base currency when none is given.",
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "pattern": "^\\d{1,12}(\\.\\d{1,2})?$"
+              },
+              "currency_code": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "required": [
+              "amount"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

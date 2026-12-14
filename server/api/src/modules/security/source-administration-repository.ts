@@ -755,6 +755,43 @@ export class SourceSecurityAdministrationRepository {
     });
   }
 
+  /**
+   * The assistant's read of requests for new users: one by its id, or those for a name or username.
+   * A user sees the requests they raised; a full administrator sees all. Nothing is changed.
+   */
+  async assistantUserRequests(context: SecurityActorContext, wanted: { id?: string; name?: string }) {
+    return this.read(context, "security.user_account.read", async (client, fullAdmin) => {
+      const result = await client.query<{
+        id: string;
+        state: string;
+        display_name: string;
+        username: string;
+        email: string;
+        roles: string[];
+      }>(
+        `select request.request_id as id,request.request_state as state,
+                request.proposed_user#>>'{proposal,display_name}' as display_name,
+                request.proposed_user#>>'{proposal,username}' as username,
+                request.proposed_user#>>'{proposal,email}' as email,
+                array(select role.display_name from security_role_policy policy
+                        join security_tenant_role role on role.tenant_id=policy.tenant_id and role.role_id=policy.role_id
+                       where policy.tenant_id=request.tenant_id
+                         and policy.id in (select jsonb_array_elements_text(request.proposed_user#>'{proposal,initial_role_policy_ids}'))
+                       order by role.display_name)::text[] as roles
+           from security_user_change_request request
+          where request.tenant_id=$1 and request.requested_action='create'
+            and ($2::boolean or request.requested_by=$3)
+            and ($4::text is null or request.request_id=$4)
+            and ($5::text is null or lower($5) in
+                 (lower(request.proposed_user#>>'{proposal,display_name}'),lower(request.proposed_user#>>'{proposal,username}'),
+                  lower(request.proposed_user#>>'{proposal,email}')))
+          order by request.requested_at desc,request.request_id limit 5`,
+        [context.tenantId, fullAdmin, context.actor.userId, wanted.id ?? null, wanted.name ?? null],
+      );
+      return result.rows;
+    });
+  }
+
   createUserRequest(
     context: SecurityActorContext,
     request: CreateSecurityUserRequest,
