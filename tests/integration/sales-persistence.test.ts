@@ -486,6 +486,89 @@ describe("Canonical persistent commercial Sales", () => {
     );
     expect((await action(saved, "approve")).record.lines[0]!.fulfillment_source_id).toBe(invoice.record.id);
   });
+  it("generates linked invoice and delivery drafts for a customer template in one transaction", async () => {
+    const createTemplate = async (warehouseId: string | null) =>
+      action(
+        await repo.save(
+          actor(),
+          null,
+          input({
+            kind: "recurring",
+            customer_id: null,
+            warehouse_id: warehouseId,
+            recurrence: {
+              enabled: true,
+              frequency: "on_demand",
+              start_date: "2026-11-20",
+              end_date: null,
+              customer_ids: [customer],
+            },
+          }),
+          key(),
+          key(),
+        ),
+        "approve",
+      );
+    const template = await createTemplate(warehouse);
+    const generate = (source: SalesDetail, requestKey = key(), billingPeriod = "2026-11-20") =>
+      repo.action(
+        actor(),
+        source.record.id,
+        {
+          company_id: fixture.company,
+          expected_version: source.record.version,
+          action: "generate_invoice",
+          reason: "Create billing documents from the saved template.",
+          generation: { customer_id: customer, document_date: "2026-11-20", billing_period: billingPeriod },
+        },
+        requestKey,
+        key(),
+      );
+    const requestKey = key();
+    const invoice = await generate(template, requestKey);
+    expect(invoice.record).toMatchObject({
+      state: "draft",
+      customer_id: customer,
+      template_id: template.record.id,
+      posting_state: "unprepared",
+    });
+    const deliveryLink = invoice.linked.find((link) => link.kind === "delivery")!;
+    expect(deliveryLink.state).toBe("draft");
+    const delivery = await repo.get(actor(), fixture.company, deliveryLink.id);
+    expect(delivery.record).toMatchObject({
+      customer_id: customer,
+      warehouse_id: warehouse,
+      source_id: invoice.record.source_id,
+      posting_state: "unprepared",
+    });
+    expect(delivery.record.lines[0]?.fulfillment_source_line_id).toBe(
+      invoice.record.lines[0]?.fulfillment_source_line_id,
+    );
+    expect(await generate(template, requestKey)).toEqual(invoice);
+    await expect(generate(template)).rejects.toMatchObject({ code: "SALES_RECURRING_ALREADY_GENERATED" });
+
+    const before = await repo.list(actor(), {
+      company_id: fixture.company,
+      kind: "order",
+      search: "",
+      limit: 25,
+      offset: 0,
+    });
+    await expect(generate(template, key(), "2026-11-21")).rejects.toMatchObject({
+      code: "SALES_RECURRING_PERIOD_INVALID",
+    });
+    const noWarehouse = await createTemplate(null);
+    await expect(generate(noWarehouse)).rejects.toMatchObject({ code: "SALES_WAREHOUSE_REQUIRED" });
+    const after = await repo.list(actor(), {
+      company_id: fixture.company,
+      kind: "order",
+      search: "",
+      limit: 25,
+      offset: 0,
+    });
+    expect(after.total).toBe(before.total);
+  });
+
   it("keeps recurring generation explicit, period-idempotent and pausable without altering existing invoices", async () => {
     const service = (
       await new SourceInventoryRepository(db.pool).save(
@@ -537,6 +620,21 @@ describe("Canonical persistent commercial Sales", () => {
     await expect(repo.save(actor(), null, { ...draft, due_date: "2026-12-20" }, key(), key())).rejects.toMatchObject({
       code: "OPERATION_INTEGRITY_CONFLICT",
     });
+    const generated = await repo.action(
+      actor(),
+      template.record.id,
+      {
+        company_id: fixture.company,
+        expected_version: template.record.version,
+        action: "generate_invoice",
+        reason: "Generate the next service invoice.",
+        generation: { customer_id: customer, document_date: "2026-12-20", billing_period: "2026-12-01" },
+      },
+      key(),
+      key(),
+    );
+    expect(generated.record).toMatchObject({ kind: "invoice", state: "draft", source_id: template.record.id });
+    expect(generated.linked.some((link) => link.kind === "delivery" || link.kind === "order")).toBe(false);
     template = await action(template, "pause");
     await expect(
       repo.derive(actor(), template.record.id, {

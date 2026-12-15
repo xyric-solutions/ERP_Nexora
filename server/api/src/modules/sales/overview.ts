@@ -17,6 +17,7 @@ export async function salesNavigation(client: PoolClient, tenant: string, compan
         cross join lateral(select(case when schedule.frequency='weekly' then schedule.starts+7*((schedule.cutoff-schedule.starts)/7)
           else date_trunc('month',schedule.starts)::date+make_interval(months=>((extract(year from schedule.cutoff)::int-extract(year from schedule.starts)::int)*12+extract(month from schedule.cutoff)::int-extract(month from schedule.starts)::int)/frequency.step*frequency.step) end)::date period) billing
         where d.tenant_id=$1 and d.company_id=$2 and d.kind='recurring' and d.state='approved' and d.details#>>'{recurrence,enabled}'='true'
+          and schedule.frequency<>'on_demand'
           and schedule.starts<=schedule.cutoff and(schedule.ends is null or schedule.ends>=schedule.cutoff)
           and exists(select 1 from jsonb_array_elements_text(d.details#>'{recurrence,customer_ids}') customer
             where not exists(select 1 from sales_document invoice where invoice.tenant_id=d.tenant_id and invoice.company_id=d.company_id and invoice.template_id=d.id

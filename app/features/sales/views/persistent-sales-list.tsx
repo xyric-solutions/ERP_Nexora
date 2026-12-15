@@ -55,6 +55,9 @@ export function PersistentSalesList({
         ),
       },
       { id: "date", label: "Date", cell: (record) => record.document_date },
+      ...(kind === "recurring"
+        ? [{ id: "template", label: "Template name", cell: (record: SalesDocument) => record.reference || "—" }]
+        : []),
       {
         id: "customer",
         label: kind === "recurring" ? "Billing customers" : "Customer",
@@ -193,7 +196,11 @@ export function PersistentSalesList({
       <PageHead
         eyebrow="Sales"
         title={salesLabels[kind].plural}
-        description="Company records and their actual commercial and accounting status."
+        description={
+          kind === "recurring"
+            ? "Save invoice templates by customer and reuse them for each billing period."
+            : "Company records and their actual commercial and accounting status."
+        }
         actions={
           <>
             {kind === "invoice" ? (
@@ -203,7 +210,7 @@ export function PersistentSalesList({
             ) : null}
             {canCreate && ["quotation", "order", "invoice", "recurring"].includes(kind) ? (
               <Button type="button" onClick={openNew}>
-                Add New
+                {kind === "recurring" ? "New template" : "Add New"}
               </Button>
             ) : null}
             {canCreate && kind === "delivery" ? (

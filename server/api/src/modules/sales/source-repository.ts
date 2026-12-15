@@ -114,8 +114,8 @@ export class SourceSalesRepository {
     ).rows;
     const linked = (
       await client.query(
-        "select id,code,kind,state from sales_document d where tenant_id=$1 and company_id=$2 and(source_id=$3 or template_id=$3 or id=$4) and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete') order by document_date,code limit 100",
-        [tenant, company, id, record.source_id],
+        "select id,code,kind,state from sales_document d where tenant_id=$1 and company_id=$2 and(source_id=$3 or template_id=$3 or id=$4 or id=$5 or ($5::text is not null and kind='delivery' and source_id=$4)) and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete') order by document_date,code limit 100",
+        [tenant, company, id, record.source_id, record.template_id],
       )
     ).rows;
     return salesDetailSchema.parse({ record, events, linked });
@@ -153,7 +153,7 @@ export class SourceSalesRepository {
         exactIdentifier ?? null,
       ];
       const filter =
-        "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete') and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\') and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6)" +
+        "d.tenant_id=$1 and d.company_id=$2 and d.kind=$3 and not exists(select 1 from sales_document_audit deleted where(deleted.tenant_id,deleted.company_id,deleted.document_id)=(d.tenant_id,d.company_id,d.id) and deleted.action='delete') and(d.code ilike $4 escape '\\' or d.details->>'reference' ilike $4 escape '\\' or p.name ilike $4 escape '\\' or (d.kind='recurring' and exists(select 1 from finance_party_directory customer where (customer.tenant_id,customer.company_id)=(d.tenant_id,d.company_id) and (d.details#>'{recurrence,customer_ids}') ? customer.id and (customer.name ilike $4 escape '\\' or customer.code ilike $4 escape '\\')))) and($5::text is null or d.state=$5) and($6::text is null or d.customer_id=$6 or (d.kind='recurring' and (d.details#>'{recurrence,customer_ids}') ? $6))" +
         " and($7::date is null or d.document_date>=$7) and($8::date is null or d.document_date<=$8)" +
         " and($9::date is null or d.created_at>=$9::timestamp at time zone 'UTC') and($10::date is null or d.created_at<($10::date+1)::timestamp at time zone 'UTC')" +
         " and($11::text is null or lower(d.code)=$11)";
@@ -435,147 +435,235 @@ export class SourceSalesRepository {
   save(context: ReferenceMasterContext, id: string | null, raw: SalesDocumentInput, key: string, correlation: string) {
     const input = salesDocumentInputSchema.parse(raw);
     return this.transaction(context, input.company_id, "sales.document.create", true, (client) =>
-      this.idempotent(client, context, input.company_id, key, { id, input }, async () => {
-        const tenant = context.tenantId,
-          company = input.company_id;
-        if (id)
-          await client.query("select id from sales_document where(tenant_id,company_id,id)=($1,$2,$3) for update", [
-            tenant,
-            company,
-            id,
-          ]);
-        const previous = id ? await loadSalesSource(client, tenant, company, id) : undefined;
-        if (previous && (previous.maker_id !== context.actor.userId || !["draft", "rejected"].includes(previous.state)))
-          fail("Only the authorized maker can change an unapproved commercial draft.", "SALES_DRAFT_LOCKED", 403);
-        if (previous && (input.expected_version !== previous.version || input.kind !== previous.kind))
-          fail("The commercial version or kind changed. Reload before saving.", "STALE_VERSION");
-        if (!previous && input.expected_version !== undefined)
-          fail("A new document cannot claim an existing version.", "STALE_VERSION");
-        const docId = id ?? `sales-${randomUUID()}`,
-          version = (previous?.version ?? 0) + 1,
-          before = previous ? await this.snapshot(client, tenant, company, docId) : null;
-        const normalized = await canonicalSales(client, context, docId, input, previous),
-          a = normalized.authority,
-          canonical = normalized.input;
-        const details = {
-          reference: canonical.reference,
-          notes: canonical.notes,
-          no_tax_reason: canonical.no_tax_reason,
-          discount_amount: canonical.discount_amount,
-          payment_term: canonical.payment_term,
-          valid_until: canonical.valid_until,
-          recurrence: canonical.recurrence,
-          readiness: normalized.readiness,
-          source_version: normalized.sourceVersion,
-          template_version: normalized.templateVersion,
+      this.idempotent(client, context, input.company_id, key, { id, input }, () =>
+        this.saveDraft(client, context, id, input, correlation),
+      ),
+    );
+  }
+  private async saveDraft(
+    client: PoolClient,
+    context: ReferenceMasterContext,
+    id: string | null,
+    input: SalesDocumentInput,
+    correlation: string,
+    creationReason = "Created commercial source draft",
+  ) {
+    const tenant = context.tenantId,
+      company = input.company_id;
+    if (id)
+      await client.query("select id from sales_document where(tenant_id,company_id,id)=($1,$2,$3) for update", [
+        tenant,
+        company,
+        id,
+      ]);
+    const previous = id ? await loadSalesSource(client, tenant, company, id) : undefined;
+    if (previous && (previous.maker_id !== context.actor.userId || !["draft", "rejected"].includes(previous.state)))
+      fail("Only the authorized maker can change an unapproved commercial draft.", "SALES_DRAFT_LOCKED", 403);
+    if (previous && (input.expected_version !== previous.version || input.kind !== previous.kind))
+      fail("The commercial version or kind changed. Reload before saving.", "STALE_VERSION");
+    if (!previous && input.expected_version !== undefined)
+      fail("A new document cannot claim an existing version.", "STALE_VERSION");
+    const docId = id ?? `sales-${randomUUID()}`,
+      version = (previous?.version ?? 0) + 1,
+      before = previous ? await this.snapshot(client, tenant, company, docId) : null;
+    const normalized = await canonicalSales(client, context, docId, input, previous),
+      a = normalized.authority,
+      canonical = normalized.input;
+    const details = {
+      reference: canonical.reference,
+      notes: canonical.notes,
+      no_tax_reason: canonical.no_tax_reason,
+      discount_amount: canonical.discount_amount,
+      payment_term: canonical.payment_term,
+      valid_until: canonical.valid_until,
+      recurrence: canonical.recurrence,
+      readiness: normalized.readiness,
+      source_version: normalized.sourceVersion,
+      template_version: normalized.templateVersion,
+    };
+    const data = {
+      customer_id: canonical.customer_id,
+      source_id: canonical.source_id,
+      template_id: canonical.template_id,
+      billing_period: canonical.billing_period,
+      document_date: canonical.document_date,
+      due_date: canonical.due_date,
+      currency: canonical.currency,
+      base_currency: a.baseCurrency,
+      decimal_places: a.sourceDecimalPlaces,
+      project_id: canonical.project_id,
+      location_id: canonical.location_id,
+      warehouse_id: canonical.warehouse_id,
+      approver_id: canonical.approver_id,
+      net_amount: normalized.net,
+      tax_amount: normalized.tax,
+      total_amount: normalized.total,
+      exchange_rate_id: a.rateId,
+      exchange_rate: a.rateValue,
+      exchange_rate_date: a.rateEffectiveDate,
+      details: JSON.stringify(details),
+    };
+    const columns = Object.keys(data),
+      values = Object.values(data);
+    if (previous) {
+      await client.query(
+        `update sales_document set ${columns.map((name, i) => `${name}=$${i + 4}`).join(",")},state='draft',row_version=row_version+1,updated_by=$${values.length + 4},updated_at=clock_timestamp() where(tenant_id,company_id,id)=($1,$2,$3)`,
+        [tenant, company, docId, ...values, context.actor.userId],
+      );
+      await client.query(
+        "update sales_document_line set active=false where tenant_id=$1 and company_id=$2 and document_id=$3 and active and not(id=any($4::text[]))",
+        [tenant, company, docId, normalized.lines.map((line) => line.value.id)],
+      );
+    } else {
+      const prefix = {
+        quotation: "QTN",
+        order: "SO",
+        delivery: "DLV",
+        invoice: "INV",
+        return: "SR",
+        credit: "SCN",
+        recurring: "RB",
+      }[canonical.kind];
+      const next = (
+        await client.query<{ n: string }>(
+          "select(coalesce(max((split_part(code,'-',2))::numeric),0)+1)::text n from sales_document where tenant_id=$1 and company_id=$2 and kind=$3",
+          [tenant, company, canonical.kind],
+        )
+      ).rows[0]!.n;
+      const code = `${prefix}-${next.padStart(3, "0")}`;
+      const insertColumns = ["tenant_id", "company_id", "id", "kind", "code", "maker_id", "updated_by", ...columns];
+      await client.query(
+        `insert into sales_document(${insertColumns.join(",")}) values(${insertColumns.map((_, i) => `$${i + 1}`).join(",")})`,
+        [tenant, company, docId, canonical.kind, code, context.actor.userId, context.actor.userId, ...values],
+      );
+    }
+    for (const [index, entry] of normalized.lines.entries()) {
+      const line = entry.value,
+        fields = {
+          line_no: index + 1,
+          product_id: line.product_id,
+          source_document_id: line.source_line_id ? canonical.source_id : null,
+          source_line_id: line.source_line_id,
+          template_document_id: line.template_line_id ? canonical.template_id : null,
+          template_line_id: line.template_line_id,
+          fulfillment_source_id: line.fulfillment_source_id,
+          fulfillment_source_line_id: line.fulfillment_source_line_id,
+          description: line.description,
+          quantity: line.quantity,
+          base_quantity: line.base_quantity,
+          unit_id: line.unit_id!,
+          unit_snapshot: JSON.stringify(line.unit_snapshot),
+          product_snapshot: JSON.stringify(entry.product),
+          unit_price: line.unit_price,
+          discount_amount: line.discount_amount,
+          allocated_discount_amount: line.allocated_discount_amount,
+          net_amount: line.net_amount,
+          tax_amount: line.tax_amount,
+          total_amount: line.total_amount,
+          tax_definition_id: line.tax_definition_id,
+          tax_snapshot: line.tax_snapshot ? JSON.stringify(line.tax_snapshot) : null,
+          dimensions: JSON.stringify(line.dimensions),
         };
-        const data = {
-          customer_id: canonical.customer_id,
-          source_id: canonical.source_id,
-          template_id: canonical.template_id,
-          billing_period: canonical.billing_period,
-          document_date: canonical.document_date,
-          due_date: canonical.due_date,
-          currency: canonical.currency,
-          base_currency: a.baseCurrency,
-          decimal_places: a.sourceDecimalPlaces,
-          project_id: canonical.project_id,
-          location_id: canonical.location_id,
-          warehouse_id: canonical.warehouse_id,
-          approver_id: canonical.approver_id,
-          net_amount: normalized.net,
-          tax_amount: normalized.tax,
-          total_amount: normalized.total,
-          exchange_rate_id: a.rateId,
-          exchange_rate: a.rateValue,
-          exchange_rate_date: a.rateEffectiveDate,
-          details: JSON.stringify(details),
-        };
-        const columns = Object.keys(data),
-          values = Object.values(data);
-        if (previous) {
-          await client.query(
-            `update sales_document set ${columns.map((name, i) => `${name}=$${i + 4}`).join(",")},state='draft',row_version=row_version+1,updated_by=$${values.length + 4},updated_at=clock_timestamp() where(tenant_id,company_id,id)=($1,$2,$3)`,
-            [tenant, company, docId, ...values, context.actor.userId],
-          );
-          await client.query(
-            "update sales_document_line set active=false where tenant_id=$1 and company_id=$2 and document_id=$3 and active and not(id=any($4::text[]))",
-            [tenant, company, docId, normalized.lines.map((line) => line.value.id)],
-          );
-        } else {
-          const prefix = {
-            quotation: "QTN",
-            order: "SO",
-            delivery: "DLV",
-            invoice: "INV",
-            return: "SR",
-            credit: "SCN",
-            recurring: "RB",
-          }[canonical.kind];
-          const next = (
-            await client.query<{ n: string }>(
-              "select(coalesce(max((split_part(code,'-',2))::numeric),0)+1)::text n from sales_document where tenant_id=$1 and company_id=$2 and kind=$3",
-              [tenant, company, canonical.kind],
-            )
-          ).rows[0]!.n;
-          const code = `${prefix}-${next.padStart(3, "0")}`;
-          const insertColumns = ["tenant_id", "company_id", "id", "kind", "code", "maker_id", "updated_by", ...columns];
-          await client.query(
-            `insert into sales_document(${insertColumns.join(",")}) values(${insertColumns.map((_, i) => `$${i + 1}`).join(",")})`,
-            [tenant, company, docId, canonical.kind, code, context.actor.userId, context.actor.userId, ...values],
-          );
-        }
-        for (const [index, entry] of normalized.lines.entries()) {
-          const line = entry.value,
-            fields = {
-              line_no: index + 1,
-              product_id: line.product_id,
-              source_document_id: line.source_line_id ? canonical.source_id : null,
-              source_line_id: line.source_line_id,
-              template_document_id: line.template_line_id ? canonical.template_id : null,
-              template_line_id: line.template_line_id,
-              fulfillment_source_id: line.fulfillment_source_id,
-              fulfillment_source_line_id: line.fulfillment_source_line_id,
-              description: line.description,
-              quantity: line.quantity,
-              base_quantity: line.base_quantity,
-              unit_id: line.unit_id!,
-              unit_snapshot: JSON.stringify(line.unit_snapshot),
-              product_snapshot: JSON.stringify(entry.product),
-              unit_price: line.unit_price,
-              discount_amount: line.discount_amount,
-              allocated_discount_amount: line.allocated_discount_amount,
-              net_amount: line.net_amount,
-              tax_amount: line.tax_amount,
-              total_amount: line.total_amount,
-              tax_definition_id: line.tax_definition_id,
-              tax_snapshot: line.tax_snapshot ? JSON.stringify(line.tax_snapshot) : null,
-              dimensions: JSON.stringify(line.dimensions),
-            };
-          const names = ["tenant_id", "company_id", "document_id", "id", ...Object.keys(fields)],
-            parameters = [tenant, company, docId, line.id, ...Object.values(fields)];
-          await client.query(
-            `insert into sales_document_line(${names.join(",")}) values(${names.map((_, i) => `$${i + 1}`).join(",")}) on conflict(tenant_id,company_id,document_id,id) do update set ${Object.keys(
-              fields,
-            )
-              .map((name) => `${name}=excluded.${name}`)
-              .join(",")}`,
-            parameters,
-          );
-        }
-        await this.audit(
-          client,
-          context,
-          company,
-          docId,
-          version,
-          previous ? "saved" : "created",
-          previous ? "Saved reviewed commercial draft changes" : "Created commercial source draft",
-          before,
-          correlation,
-        );
-        return this.detail(client, tenant, company, docId);
-      }),
+      const names = ["tenant_id", "company_id", "document_id", "id", ...Object.keys(fields)],
+        parameters = [tenant, company, docId, line.id, ...Object.values(fields)];
+      await client.query(
+        `insert into sales_document_line(${names.join(",")}) values(${names.map((_, i) => `$${i + 1}`).join(",")}) on conflict(tenant_id,company_id,document_id,id) do update set ${Object.keys(
+          fields,
+        )
+          .map((name) => `${name}=excluded.${name}`)
+          .join(",")}`,
+        parameters,
+      );
+    }
+    await this.audit(
+      client,
+      context,
+      company,
+      docId,
+      version,
+      previous ? "saved" : "created",
+      previous ? "Saved reviewed commercial draft changes" : creationReason,
+      before,
+      correlation,
+    );
+    return this.detail(client, tenant, company, docId);
+  }
+  private async generateRecurringInvoice(
+    client: PoolClient,
+    context: ReferenceMasterContext,
+    template: Awaited<ReturnType<typeof loadSalesSource>>,
+    input: SalesDerivedDraftInput,
+    correlation: string,
+  ) {
+    const tenant = context.tenantId,
+      company = input.company_id;
+    const tracked = template.lines.some((line) => line.track_inventory);
+    const proposed = await deriveSalesDraft(client, tenant, template, input, {
+      prepareFulfillmentOrder: true,
+    });
+    const prior = (
+      await client.query<{ code: string }>(
+        `select i.code from sales_document i
+         left join sales_document parent on (parent.tenant_id,parent.company_id,parent.id)=(i.tenant_id,i.company_id,i.source_id)
+         where (i.tenant_id,i.company_id,i.template_id,i.customer_id,i.billing_period)=($1,$2,$3,$4,$5)
+           and (i.state<>'cancelled' or (parent.kind='order' and parent.state<>'cancelled'))
+         limit 1`,
+        [tenant, company, template.id, input.customer_id, input.billing_period],
+      )
+    ).rows[0];
+    if (prior)
+      fail(
+        `Resolve ${prior.code} and any associated order and delivery before generating this period again.`,
+        "SALES_RECURRING_ALREADY_GENERATED",
+      );
+    const reason = `Generated from ${template.code} for ${input.billing_period}`;
+    if (!tracked) return this.saveDraft(client, context, null, proposed, correlation, reason);
+    if (!proposed.warehouse_id)
+      fail("Select a warehouse on the recurring template before generating a delivery.", "SALES_WAREHOUSE_REQUIRED");
+
+    // A confirmed order provides the shared fulfillment identity for the two drafts.
+    const { record: order } = await this.saveDraft(
+      client,
+      context,
+      null,
+      {
+        ...proposed,
+        kind: "order",
+        source_id: null,
+        template_id: null,
+        billing_period: null,
+        lines: proposed.lines.map((line) => ({ ...line, source_line_id: null, template_line_id: null })),
+      },
+      correlation,
+      reason,
+    );
+    const before = await this.snapshot(client, tenant, company, order.id);
+    await changeSalesState(client, context, order, {
+      company_id: company,
+      expected_version: order.version,
+      action: "approve",
+      reason,
+    });
+    await this.audit(client, context, company, order.id, order.version + 1, "approve", reason, before, correlation);
+    const confirmed = await loadSalesSource(client, tenant, company, order.id);
+    const delivery = await deriveSalesDraft(client, tenant, confirmed, {
+      company_id: company,
+      expected_version: confirmed.version,
+      kind: "delivery",
+      document_date: input.document_date,
+    });
+    await this.saveDraft(client, context, null, delivery, correlation, reason);
+    return this.saveDraft(
+      client,
+      context,
+      null,
+      {
+        ...proposed,
+        source_id: confirmed.id,
+        lines: proposed.lines.map((line, index) => ({ ...line, source_line_id: confirmed.lines[index]!.id })),
+      },
+      correlation,
+      reason,
     );
   }
   action(context: ReferenceMasterContext, id: string, raw: SalesAction, key: string, correlation: string) {
@@ -583,7 +671,7 @@ export class SourceSalesRepository {
     return this.transaction(
       context,
       input.company_id,
-      input.action === "delete" ? "sales.document.create" : "sales.document.read",
+      ["delete", "generate_invoice"].includes(input.action) ? "sales.document.create" : "sales.document.read",
       true,
       (client) =>
         this.idempotent(client, context, input.company_id, key, { id, ...input }, async () => {
@@ -593,6 +681,22 @@ export class SourceSalesRepository {
             id,
           ]);
           const source = await loadSalesSource(client, context.tenantId, input.company_id, id);
+          if (input.action === "generate_invoice") {
+            if (source.kind !== "recurring" || !input.generation)
+              fail("Choose an approved recurring invoice template.", "SALES_RECURRING_INELIGIBLE");
+            return this.generateRecurringInvoice(
+              client,
+              context,
+              source,
+              {
+                ...input.generation,
+                company_id: input.company_id,
+                expected_version: input.expected_version,
+                kind: "invoice",
+              },
+              correlation,
+            );
+          }
           const before = await this.snapshot(client, context.tenantId, input.company_id, id);
           await changeSalesState(client, context, source, input);
           await this.audit(

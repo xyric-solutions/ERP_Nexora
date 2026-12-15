@@ -1,5 +1,18 @@
 # Remaining UI migration checklist
 
+## 2026-12-15 - Recurring Invoices in Sales
+
+- Renamed the Sales menu and register to Recurring Invoices. Existing
+  `recurring-bills` links and template codes still resolve.
+- Added on-demand billing and one-click generation from an active customer
+  template. Stock items create linked invoice and delivery drafts through a
+  confirmed sales order. Service templates create an invoice draft.
+- Retained commercial approval, Stock and Finance posting, and the existing
+  template review workflow. No feature stylesheet was added or retired.
+- Browser evidence for light and dark mode at 1440, 768 and 390 pixels is under
+  `tmp/recurring-invoices-evidence/`. The focused Chromium accessibility checks
+  passed at each width. The theme audit found no new exceptions.
+
 ## 2026-12-11 - Asset Return and Vendor Refund entry
 
 - Asset Return (`asset-vendor-return-form.tsx`) now mirrors Purchase Return: vendor, bill, one or more assets, dates,

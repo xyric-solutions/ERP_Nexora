@@ -1,5 +1,25 @@
 # Simplified Sales workflow (prototype)
 
+## Recurring Invoices in the standard Sales workspace
+
+Open **Sales → Recurring Invoices → New template**. Name the template, add one
+or more billing customers, and save the products, services, prices, project,
+location and currency. Choose a warehouse for templates with stock items.
+Enable and approve the template before generating invoices.
+
+Open the saved template and select **Create invoice**. A single billing
+customer is selected automatically. For a shared template, choose the customer
+before generating. Scheduled templates default to the current billing period.
+On-demand templates use the invoice date as the billing period, with one invoice
+per customer and date. Generation is manual for every frequency.
+
+Service templates create an invoice draft. Templates with stock items create a
+confirmed sales order and linked invoice and delivery drafts in one transaction.
+Open the delivery from the invoice's related documents. Use the existing
+commercial approval, Stock and Finance workflows to review and post those drafts.
+
+The remaining notes describe the historical browser-session prototype.
+
 Approved on 10 Nov 2026 from the "Nexora Simple Sales" review artifact (version 2),
 then revised by the **Sales Module Quotation and Invoice Review** of 11 Nov 2026
 and its reference screenshots (Receipts *Add New* / *Batch* menus and the

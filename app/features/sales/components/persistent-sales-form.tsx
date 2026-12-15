@@ -121,7 +121,7 @@ export function PersistentSalesForm({
   const [frequency, setFrequency] = useState<string>(draft.recurrence?.frequency ?? ""),
     [start, setStart] = useState(draft.recurrence?.start_date ?? draft.document_date),
     [end, setEnd] = useState(draft.recurrence?.end_date ?? "");
-  const [enabled, setEnabled] = useState(draft.recurrence?.enabled ?? false),
+  const [enabled, setEnabled] = useState(draft.recurrence?.enabled ?? true),
     [customers, setCustomers] = useState(draft.recurrence?.customer_ids ?? []),
     [customerNames, setCustomerNames] = useState<Record<string, string>>(() =>
       Object.fromEntries(
@@ -261,9 +261,9 @@ export function PersistentSalesForm({
                 setLines((current) => current.map((line) => ({ ...line, input: { ...line.input, unit_price: "" } })));
               }}
             />
-            <Field label="Reference">
+            <Field label={kind === "recurring" ? "Template name" : "Reference"}>
               <Input
-                aria-label="Reference"
+                aria-label={kind === "recurring" ? "Template name" : "Reference"}
                 value={draft.reference}
                 maxLength={160}
                 onChange={(event) => update({ reference: event.target.value })}
@@ -391,7 +391,7 @@ export function PersistentSalesForm({
           </div>
         </Card>
         {kind === "recurring" ? (
-          <Card title="Recurring billing" className="rounded-xl">
+          <Card title="Invoice template" className="rounded-xl">
             <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
               <Field label="Frequency" required>
                 <NativeSelect
@@ -401,6 +401,7 @@ export function PersistentSalesForm({
                   onChange={(event) => setFrequency(event.target.value)}
                 >
                   <option value="">Choose frequency</option>
+                  <option value="on_demand">On demand</option>
                   <option value="weekly">Weekly</option>
                   <option value="monthly">Monthly</option>
                   <option value="quarterly">Quarterly</option>

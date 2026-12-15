@@ -7,6 +7,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  */
 
 export const SALES_COMPANY = "sales-e2e-company";
+const company = { id: SALES_COMPANY, code: "SLS", name: "Synthetic sales company" };
 
 const master = (id: string, code: string, name: string) => ({
   id,
@@ -30,7 +31,7 @@ export interface SalesMocks {
   masterQueries: { kind: string; query: URLSearchParams }[];
 }
 
-export async function signInToSales(page: Page): Promise<SalesMocks> {
+export async function signInToSales(page: Page, permissions: string[] = []): Promise<SalesMocks> {
   const mocks: SalesMocks = { writes: [], masterQueries: [] };
   await page.route("**/api/v1/**", (route) => {
     const request = route.request();
@@ -40,6 +41,7 @@ export async function signInToSales(page: Page): Promise<SalesMocks> {
       mocks.writes.push(path);
       return route.abort();
     }
+    if (path === "/api/v1/auth/companies") return route.fulfill({ json: { items: [company] } });
     if (path === "/api/v1/auth/session")
       return route.fulfill({
         json: {
@@ -48,8 +50,8 @@ export async function signInToSales(page: Page): Promise<SalesMocks> {
           csrf_token: "c".repeat(43),
           idle_expires_at: "2099-01-01T00:00:00Z",
           absolute_expires_at: "2099-01-01T00:00:00Z",
-          user: { id: "sales", email: "sales@example.invalid", display_name: "Sales Maker", roles: ["super_admin"], permissions: [] },
-          active_company: { id: SALES_COMPANY, code: "SLS", name: "Synthetic sales company" },
+          user: { id: "sales", email: "sales@example.invalid", display_name: "Sales Maker", roles: ["super_admin"], permissions },
+          active_company: company,
         },
       });
     const kind = path.match(/^\/api\/v1\/master_data\/(projects|locations)$/)?.[1];

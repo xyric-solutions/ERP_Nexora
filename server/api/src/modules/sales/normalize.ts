@@ -181,12 +181,14 @@ export async function canonicalSales(
       .toISOString()
       .slice(0, 10);
     if (
-      (weekly
-        ? period.getTime() < start.getTime() || (period.getTime() - start.getTime()) % (7 * 86400000) !== 0
-        : period.getUTCDate() !== 1 ||
-          months < 0 ||
-          months % step !== 0 ||
-          monthEnd < template.recurrence.start_date) ||
+      (template.recurrence.frequency === "on_demand"
+        ? input.billing_period !== input.document_date
+        : weekly
+          ? period.getTime() < start.getTime() || (period.getTime() - start.getTime()) % (7 * 86400000) !== 0
+          : period.getUTCDate() !== 1 ||
+            months < 0 ||
+            months % step !== 0 ||
+            monthEnd < template.recurrence.start_date) ||
       (template.recurrence.end_date && input.billing_period > template.recurrence.end_date) ||
       input.document_date < template.recurrence.start_date ||
       input.document_date < input.billing_period ||

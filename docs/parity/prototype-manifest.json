@@ -419,7 +419,7 @@
             },
             {
               "id": "recurring-bills",
-              "label": "Recurring Bills",
+              "label": "Recurring Invoices",
               "archetype": "list",
               "status": "prototype"
             },

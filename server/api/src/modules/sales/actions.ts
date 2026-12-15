@@ -79,7 +79,7 @@ export async function changeSalesState(
     )
       fail("This commercial document cannot be revised in its current state.", "SALES_STATE_CONFLICT");
     state = "draft";
-  } else {
+  } else if (input.action === "cancel" || input.action === "delete") {
     if (input.action === "delete") {
       if (state !== "draft") fail("Only a draft commercial document can be deleted.", "SALES_STATE_CONFLICT");
       if (
@@ -99,6 +99,8 @@ export async function changeSalesState(
     }
     if (state === "cancelled") fail("This commercial record is already cancelled.", "SALES_STATE_CONFLICT");
     state = "cancelled";
+  } else {
+    fail("Choose a valid commercial state change.", "SALES_STATE_CONFLICT");
   }
   await client.query(
     "update sales_document set state=$4,details=coalesce($5::jsonb,details),row_version=row_version+1,updated_by=$6,updated_at=clock_timestamp() where(tenant_id,company_id,id)=($1,$2,$3)",

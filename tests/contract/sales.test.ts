@@ -1,12 +1,25 @@
 import { describe, it, expect } from "vitest";
 import { buildOpenApiDocument } from "../../packages/contracts/src/openapi-c4.js";
 import {
+  salesActionSchema,
   salesDocumentInputSchema,
   subledgerRecognitionSchema,
   stockMovementInputSchema,
 } from "../../packages/contracts/src/index.js";
 
 describe("Persistent commercial Sales contract", () => {
+  it("requires customer and dates for the recurring invoice action", () => {
+    const request = {
+      company_id: "company",
+      expected_version: 2,
+      action: "generate_invoice",
+      reason: "Generate from the approved template.",
+    };
+    expect(salesActionSchema.safeParse(request).success).toBe(false);
+    const generation = { customer_id: "customer", document_date: "2026-12-15", billing_period: "2026-12-01" };
+    expect(salesActionSchema.safeParse({ ...request, generation }).success).toBe(true);
+    expect(salesActionSchema.safeParse({ ...request, action: "approve", generation }).success).toBe(false);
+  });
   it("documents authenticated reads and versioned, CSRF-protected source actions", () => {
     const document = buildOpenApiDocument();
     for (const path of [

@@ -181,7 +181,7 @@ export const prototypeModules = [
           p("pick-pack-delivery", "Delivery"),
           p("invoices", "Invoices", "list", "live"),
           // Moved from the retired Revenue module (12 Nov 2026).
-          p("recurring-bills", "Recurring Bills"),
+          p("recurring-bills", "Recurring Invoices"),
           p("receipts", "Receipts", "list", "live"),
           // Moved from the retired Customers module (12 Nov 2026).
           p("customers", "Customers", "list", "live"),

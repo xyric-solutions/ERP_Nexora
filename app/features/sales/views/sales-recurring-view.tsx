@@ -4,7 +4,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table as NativeTable } from "@/components/ui/table";
 /**
- * Sales › Recurring Bills: recurring invoice templates (prototype).
+ * Sales › Recurring Invoices: recurring invoice templates (prototype).
  *
  * - New Template › Single customer: one customer billed weekly or monthly.
  * - New Template › Batch: several customers billed with the same lines.
@@ -187,8 +187,8 @@ export function RecurringBillsView({
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3.5 text-foreground">
       <PageHead
-        eyebrow="Sales · Recurring Bills"
-        title="Recurring Bills"
+        eyebrow="Sales · Recurring Invoices"
+        title="Recurring Invoices"
         status={<StatusPill status="Prototype only" />}
         description="Reusable invoice templates for single customers and customer groups."
         actions={
@@ -215,7 +215,7 @@ export function RecurringBillsView({
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[var(--nx-warning-border)] bg-[var(--nx-warning-soft)] px-3 py-2.5 text-[0.8125rem]">
         <span className="text-xs font-bold uppercase tracking-[0.06em] text-[var(--nx-warning)]">Research pending</span>
-        <p className="m-0 flex-[1_1_18rem]">How recurring bills are settled is still being researched. This shows the simplest version: a schedule that creates normal invoices.</p>
+        <p className="m-0 flex-[1_1_18rem]">How recurring invoices are settled is still being researched. This shows the simplest version: a schedule that creates normal invoices.</p>
       </div>
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3"><span className="text-xs text-muted-foreground">{rows.length} templates ? {filter === "all" ? "All templates" : filter}</span><ListViewMenu view={view} /></div>

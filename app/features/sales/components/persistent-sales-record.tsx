@@ -28,6 +28,7 @@ import {
   salesStateLabel,
   salesError,
   salesToday,
+  salesBillingPeriod,
 } from "../model/persistent-sales";
 import { printPersistentSales } from "../model/persistent-sales-print";
 
@@ -57,13 +58,21 @@ export function PersistentSalesRecord({
   const [target, setTarget] = useState<SalesKind | null>(null),
     [date, setDate] = useState(salesToday),
     [customer, setCustomer] = useState(""),
-    [period, setPeriod] = useState("");
+    [period, setPeriod] = useState<string | null>(null);
   const lock = useRef(false),
     retry = useRef<{ body: string; key: string } | null>(null),
     record = detail.record;
   const permissions = new Set(session?.user.permissions),
     maker = record.maker_id === session?.user.id && permissions.has("sales.document.create"),
     reviewer = record.approver_id === session?.user.id && permissions.has("sales.document.approve");
+  const template = record.kind === "recurring" ? record.recurrence : null;
+  const billingCustomer =
+    customer || (record.recurring_customers.length === 1 ? record.recurring_customers[0]!.id : "");
+  const billingPeriod =
+    template && (template.frequency === "on_demand" || period === null)
+      ? salesBillingPeriod(template, date)
+      : (period ?? "");
+  const needsDelivery = record.lines.some((line) => line.track_inventory);
   const money = (value: string) => salesMoney(value, record.currency, record.decimal_places);
   async function perform(action: string, work: (key: string) => Promise<void>) {
     if (lock.current) return;
@@ -123,6 +132,24 @@ export function PersistentSalesRecord({
       onNavigate("inventory", "stock-movements", result.id);
     });
   }
+  function generateInvoice() {
+    const generation = { customer_id: billingCustomer, document_date: date, billing_period: billingPeriod };
+    void perform(JSON.stringify(generation), async (key) => {
+      const created = await api.actOnSalesDocument(
+        record.id,
+        {
+          company_id: record.company_id,
+          expected_version: record.version,
+          action: "generate_invoice",
+          reason: "Create Sales documents from the approved invoice template.",
+          generation,
+        },
+        csrfToken(),
+        key,
+      );
+      onNavigate("sales", "invoices", created.record.id);
+    });
+  }
   const ready = !busy && reason.trim().length >= 3;
   const approvalReady = !busy && (!reason.trim() || reason.trim().length >= 3);
   const commercial = record.state === "approved",
@@ -151,7 +178,7 @@ export function PersistentSalesRecord({
     <div className="grid min-w-0 gap-4">
       <PageHead
         eyebrow={`Sales · ${salesLabels[record.kind].single}`}
-        title={record.code}
+        title={template && record.reference ? `${record.code} · ${record.reference}` : record.code}
         status={<StatusPill status={salesStateLabel(record.state)} />}
         description={
           record.customer_name ??
@@ -299,8 +326,12 @@ export function PersistentSalesRecord({
             Sale return
           </Button>
         ) : null}
-        {commercial && record.kind === "recurring" && permissions.has("sales.document.create") ? (
-          <Button type="button" onClick={() => setTarget("invoice")}>
+        {commercial && template?.enabled && permissions.has("sales.document.create") && !session?.impersonation ? (
+          <Button
+            type="button"
+            disabled={busy || !date || !billingCustomer || !billingPeriod}
+            onClick={generateInvoice}
+          >
             Create invoice
           </Button>
         ) : null}
@@ -309,6 +340,63 @@ export function PersistentSalesRecord({
         <p role="alert" className="m-0 rounded-lg border border-destructive p-3 text-sm text-destructive">
           {error}
         </p>
+      ) : null}
+      {commercial && template?.enabled && permissions.has("sales.document.create") && !session?.impersonation ? (
+        <Card title="Invoice generation">
+          <div className="grid gap-3 p-4 sm:grid-cols-3">
+            {record.recurring_customers.length > 1 ? (
+              <Field label="Billing customer" required>
+                <NativeSelect
+                  aria-label="Billing customer"
+                  className={selectClass}
+                  value={billingCustomer}
+                  onChange={(event) => setCustomer(event.target.value)}
+                >
+                  <option value="">Choose customer</option>
+                  {record.recurring_customers.map((party) => (
+                    <option key={party.id} value={party.id}>
+                      {party.code} · {party.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            ) : null}
+            <Field label="Invoice date" required>
+              <Input
+                aria-label="Invoice date"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
+            </Field>
+            {template.frequency !== "on_demand" ? (
+              <Field label="Billing period start" required>
+                <Input
+                  aria-label="Billing period start"
+                  type="date"
+                  value={billingPeriod}
+                  onChange={(event) => setPeriod(event.target.value)}
+                />
+              </Field>
+            ) : null}
+            <p className="m-0 text-sm text-muted-foreground sm:col-span-3">
+              {needsDelivery
+                ? "Creates linked invoice and delivery drafts for this customer."
+                : "Creates an invoice draft for this customer."}
+            </p>
+            {!needsDelivery ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-self-start sm:col-span-3"
+                disabled={busy || !date || !billingCustomer || !billingPeriod}
+                onClick={() => onDerive("invoice", detail, { date, customer: billingCustomer, period: billingPeriod })}
+              >
+                Review before creating
+              </Button>
+            ) : null}
+          </div>
+        </Card>
       ) : null}
       {target ? (
         <Card title={`Prepare ${salesLabels[target].single.toLowerCase()}`}>
@@ -321,48 +409,8 @@ export function PersistentSalesRecord({
                 onChange={(event) => setDate(event.target.value)}
               />
             </Field>
-            {record.kind === "recurring" ? (
-              <>
-                <Field label="Billing customer">
-                  <NativeSelect
-                    aria-label="Billing customer"
-                    className={selectClass}
-                    value={customer}
-                    onChange={(event) => setCustomer(event.target.value)}
-                  >
-                    <option value="">Choose customer</option>
-                    {record.recurring_customers.map((party) => (
-                      <option key={party.id} value={party.id}>
-                        {party.code} · {party.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <Field
-                  label="Billing period start"
-                  hint={
-                    record.recurrence?.frequency === "weekly"
-                      ? "Use a weekly date anchored to the template start date."
-                      : "Use the first day of the approved billing month."
-                  }
-                >
-                  <Input
-                    aria-label="Billing period start"
-                    type="date"
-                    value={period}
-                    onChange={(event) => setPeriod(event.target.value)}
-                  />
-                </Field>
-              </>
-            ) : null}
             <div className="flex gap-2 sm:col-span-2">
-              <Button
-                type="button"
-                disabled={!date || (record.kind === "recurring" && (!customer || !period))}
-                onClick={() =>
-                  onDerive(target, detail, { date, customer: customer || undefined, period: period || undefined })
-                }
-              >
+              <Button type="button" disabled={!date} onClick={() => onDerive(target, detail, { date })}>
                 Continue
               </Button>
               <Button type="button" variant="outline" onClick={() => setTarget(null)}>

@@ -51,7 +51,7 @@ export const salesLineSchema = salesLineInputSchema.extend({
 });
 export const salesRecurrenceSchema = z.strictObject({
   enabled: z.boolean(),
-  frequency: z.enum(["weekly", "monthly", "quarterly", "yearly"]),
+  frequency: z.enum(["on_demand", "weekly", "monthly", "quarterly", "yearly"]),
   start_date: date,
   end_date: date.nullable().default(null),
   customer_ids: z.array(id).min(1).max(100),
@@ -144,12 +144,28 @@ export const salesDocumentSchema = salesSourceSchema.extend({
   subledger_item_id: id.nullable(),
   outstanding: signedMoney.nullable(),
 });
-export const salesActionSchema = z.strictObject({
-  company_id: id,
-  expected_version: z.number().int().positive(),
-  action: z.enum(["submit", "approve", "reject", "revise", "cancel", "delete", "pause", "resume"]),
-  reason: z.string().trim().min(3).max(500),
-});
+export const salesActionSchema = z
+  .strictObject({
+    company_id: id,
+    expected_version: z.number().int().positive(),
+    action: z.enum([
+      "submit",
+      "approve",
+      "reject",
+      "revise",
+      "cancel",
+      "delete",
+      "pause",
+      "resume",
+      "generate_invoice",
+    ]),
+    reason: z.string().trim().min(3).max(500),
+    generation: z.strictObject({ customer_id: id, document_date: date, billing_period: date }).optional(),
+  })
+  .refine((input) => (input.action === "generate_invoice") === Boolean(input.generation), {
+    path: ["generation"],
+    message: "Invoice generation requires the billing customer, invoice date and billing period.",
+  });
 export const salesQuerySchema = z.strictObject({
   company_id: id,
   kind: salesKindSchema,

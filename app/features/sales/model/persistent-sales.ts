@@ -24,7 +24,7 @@ export const salesLabels: Record<SalesKind, { single: string; plural: string }> 
   invoice: { single: "Invoice", plural: "Invoices" },
   return: { single: "Sale return", plural: "Sale Returns" },
   credit: { single: "Credit note", plural: "Credit Notes" },
-  recurring: { single: "Recurring bill", plural: "Recurring Bills" },
+  recurring: { single: "Invoice template", plural: "Recurring Invoices" },
 };
 export function salesQuery(value: Record<string, string | number | undefined>) {
   return `?${new URLSearchParams(Object.entries(value).flatMap(([key, value]) => (value === undefined || value === "" ? [] : [[key, String(value)]])))}`;
@@ -32,6 +32,23 @@ export function salesQuery(value: Record<string, string | number | undefined>) {
 export function salesToday() {
   const date = new Date();
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+export function salesBillingPeriod(recurrence: NonNullable<SalesSource["recurrence"]>, date: string) {
+  if (!date || date < recurrence.start_date || (recurrence.end_date && date > recurrence.end_date)) return "";
+  if (recurrence.frequency === "on_demand") return date;
+  const start = new Date(recurrence.start_date);
+  const asOf = new Date(date);
+  if (recurrence.frequency === "weekly") {
+    const week = 7 * 86_400_000;
+    return new Date(start.getTime() + Math.floor((asOf.getTime() - start.getTime()) / week) * week)
+      .toISOString()
+      .slice(0, 10);
+  }
+  const step = recurrence.frequency === "quarterly" ? 3 : recurrence.frequency === "yearly" ? 12 : 1;
+  const months = (asOf.getUTCFullYear() - start.getUTCFullYear()) * 12 + asOf.getUTCMonth() - start.getUTCMonth();
+  start.setUTCDate(1);
+  start.setUTCMonth(start.getUTCMonth() + Math.floor(months / step) * step);
+  return start.toISOString().slice(0, 10);
 }
 export function salesError(error: unknown) {
   return error instanceof ApiError

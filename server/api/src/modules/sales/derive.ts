@@ -18,6 +18,7 @@ export async function deriveSalesDraft(
   tenant: string,
   source: SalesSource,
   input: SalesDerivedDraftInput,
+  options?: { prepareFulfillmentOrder: boolean },
 ) {
   if (source.version !== input.expected_version)
     fail("The source changed. Reload before preparing a related draft.", "STALE_VERSION");
@@ -38,7 +39,11 @@ export async function deriveSalesDraft(
       !input.billing_period)
   )
     fail("Choose an enabled template, its billing customer and explicit billing period.", "SALES_RECURRING_INELIGIBLE");
-  if (source.kind === "recurring" && source.lines.some((line) => line.track_inventory))
+  if (
+    source.kind === "recurring" &&
+    source.lines.some((line) => line.track_inventory) &&
+    !options?.prepareFulfillmentOrder
+  )
     fail(
       "A recurring goods invoice requires an explicit approved order and matching template lines for fulfillment.",
       "SALES_RECURRING_FULFILLMENT_REQUIRED",
