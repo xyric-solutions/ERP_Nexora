@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDecimalDisplay } from "@/shared/lib/decimal-display";
 import { SearchableSelect } from "@/shared/ui/searchable-select";
+import { bankAccountLabel as accountLabel } from "../model/bank-account-label";
 import {
   estimateFxTransferAmount,
   reciprocalFxTransferRate,
@@ -46,9 +47,6 @@ export function BankFxTransferLine({
   const inverseDisplay = inverse ? formatDecimalDisplay(inverse) : null;
   const receiving = savedAmount ? formatDecimalDisplay(savedAmount.amount) : estimate;
   const prefix = `fx-${line.id}`;
-  const accountLabel = (account: BankOption) =>
-    `${account.account_name} · ${account.currency} · ${account.account_number_masked ?? account.reference}`;
-
   return (
     <section aria-label={`FX transfer ${index + 1}`} className="min-w-0 rounded-lg border border-border bg-card">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">

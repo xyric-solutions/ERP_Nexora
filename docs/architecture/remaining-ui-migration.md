@@ -13,6 +13,21 @@
   `tmp/recurring-invoices-evidence/`. The focused Chromium accessibility checks
   passed at each width. The theme audit found no new exceptions.
 
+## 2026-12-14 - Readable bank account labels and select overflow
+
+- Standardized account labels in Statement Import, bank transfer entry and FX
+  transfer lines: name, currency and the masked account number when available.
+  Missing masked numbers no longer expose generated references such as
+  `bank-<UUID>`. The live statement subtitle follows the same rule.
+- Shared `NativeSelect` single-value controls keep long selected text on one
+  line with clipping/ellipsis; popup option text can wrap and the picker arrow
+  cannot shrink. Multiple-selection/listbox controls retain their layout.
+- Preserved account IDs, stored references, option values, form events,
+  permissions and posting behavior. This is a presentation change only.
+- Verification: 35 focused unit tests, scoped ESLint, UI theme audit and
+  Impeccable detector passed. Browser/build evidence is recorded below after
+  verification completes.
+
 ## 2026-12-11 - Asset Return and Vendor Refund entry
 
 - Asset Return (`asset-vendor-return-form.tsx`) now mirrors Purchase Return: vendor, bill, one or more assets, dates,

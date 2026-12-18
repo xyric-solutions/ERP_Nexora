@@ -34,6 +34,7 @@ import {
   type BankWorkflowSelection,
 } from "../components/bank-workflow-controls";
 import { bankTransferStateLabel } from "../model/bank-transfer-status";
+import { bankAccountLabel as accountLabel } from "../model/bank-account-label";
 import type { BankTransferEntryKind } from "../model/bank-transfer-routing";
 import {
   displayTransferTotal,
@@ -83,10 +84,6 @@ function message(error: unknown) {
     return `${error.message}${error.correlationId ? ` Reference: ${error.correlationId}` : ""}`;
   }
   return "The Bank Transfer request could not be completed. Check the API connection and try again.";
-}
-
-function accountLabel(account: BankOption) {
-  return `${account.account_name} · ${account.currency} · ${account.account_number_masked ?? account.reference}`;
 }
 
 function toEditable(detail: BankTransferDetail): EditableLine[] {
@@ -529,7 +526,17 @@ export function BankingTransferEntry({
                 }}
               />
             </label>
-            <TransactionCurrencyField id="bank-transfer-currency" value={[...new Set(lines.map((line) => accounts.find((account) => account.id === line.fromBankId)?.currency).filter(Boolean))].join(" / ")} hint="Source account currency. FX destination currency is shown on each line." />
+            <TransactionCurrencyField
+              id="bank-transfer-currency"
+              value={[
+                ...new Set(
+                  lines
+                    .map((line) => accounts.find((account) => account.id === line.fromBankId)?.currency)
+                    .filter(Boolean),
+                ),
+              ].join(" / ")}
+              hint="Source account currency. FX destination currency is shown on each line."
+            />
             <label htmlFor="transfer-value-date" className="grid min-w-0 gap-1.5 text-xs font-semibold xl:col-span-1">
               Value date
               <Input

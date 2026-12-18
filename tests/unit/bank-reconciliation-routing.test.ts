@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 import {
+  bankReconciliationCreateReference,
   isPersistedBankReconciliationId,
   isPersistedBankStatementImportId,
   resolveBankReconciliationRoute,
@@ -37,6 +38,26 @@ describe("Bank reconciliation persisted routing", () => {
       bankAccountId: "bank-account-1",
     });
     expect(resolveBankReconciliationRoute("new/import/not-an-import/bank-account-1")).toEqual({ kind: "register" });
+  });
+
+  it("uses one create reference format and rejects extra route segments", () => {
+    const statementImportId = "123e4567-e89b-42d3-a456-426614174000";
+    const reference = bankReconciliationCreateReference("bank-account-1", statementImportId);
+    expect(reference).toBe(`new/import/${statementImportId}/bank-account-1`);
+    expect(resolveBankReconciliationRoute(reference)).toEqual({
+      kind: "new",
+      statementImportId,
+      bankAccountId: "bank-account-1",
+    });
+    expect(bankReconciliationCreateReference("bank-account-1")).toBe("new/bank-account-1");
+    for (const invalid of [
+      `${reference}/extra`,
+      `${reference}/`,
+      `new/import/${statementImportId}`,
+      `new/import/${statementImportId}/bank/account`,
+    ]) {
+      expect(resolveBankReconciliationRoute(invalid)).toEqual({ kind: "register" });
+    }
   });
 
   it("resolves the statement-import work page, new form, and persisted detail", () => {

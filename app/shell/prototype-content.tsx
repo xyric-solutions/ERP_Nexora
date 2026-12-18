@@ -55,6 +55,7 @@ import {
   isPersistedBankTransferId,
 } from "@prototype/features/banking/model/bank-transfer-routing";
 import {
+  bankReconciliationCreateReference,
   resolveBankReconciliationRoute,
   resolveBankStatementImportRoute,
 } from "@prototype/features/banking/model/bank-reconciliation-routing";
@@ -3346,7 +3347,13 @@ function PrototypeContentBody(props: PrototypeContentProps) {
   }
   if (context.moduleId === "purchases") {
     if (context.pageId === "suppliers" && context.recordRef?.startsWith("view:"))
-      return <CompanyRecordDetail kind="supplier" id={context.recordRef.slice(5)} onBack={() => props.onNavigate("purchases", "suppliers")} />;
+      return (
+        <CompanyRecordDetail
+          kind="supplier"
+          id={context.recordRef.slice(5)}
+          onBack={() => props.onNavigate("purchases", "suppliers")}
+        />
+      );
     return (
       <PurchaseWorkspace
         page={context.pageId}
@@ -3678,7 +3685,7 @@ function PrototypeContentBody(props: PrototypeContentProps) {
             props.onNavigate(
               "banking",
               "bank-reconciliation",
-              statementImportId ? `new/import/${statementImportId}/${accountId}` : `new/${accountId}`,
+              bankReconciliationCreateReference(accountId, statementImportId),
             );
           }}
           onOpenTransaction={(reference) => {
@@ -3709,7 +3716,11 @@ function PrototypeContentBody(props: PrototypeContentProps) {
           onCancel={() => props.onNavigate("banking", "import-statement")}
           onOpenImport={(statementImportId) => props.onNavigate("banking", "import-statement", statementImportId)}
           onStartReconciliation={({ importId: statementImportId, bankAccountId }) =>
-            props.onNavigate("banking", "bank-reconciliation", `new/import/${statementImportId}/${bankAccountId}`)
+            props.onNavigate(
+              "banking",
+              "bank-reconciliation",
+              bankReconciliationCreateReference(bankAccountId, statementImportId),
+            )
           }
         />
       );

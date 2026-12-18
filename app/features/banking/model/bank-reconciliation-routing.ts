@@ -10,6 +10,10 @@ export type BankReconciliationRoute =
 
 export type BankStatementImportRoute = { kind: "register" } | { kind: "new" } | { kind: "detail"; importId: string };
 
+export function bankReconciliationCreateReference(bankAccountId: string, statementImportId?: string): string {
+  return statementImportId ? `new/import/${statementImportId}/${bankAccountId}` : `new/${bankAccountId}`;
+}
+
 export function isPersistedBankStatementImportId(value: string | undefined): value is string {
   return Boolean(value && persistedStatementImportIdPattern.test(value));
 }
@@ -29,8 +33,11 @@ export function resolveBankReconciliationRoute(recordRef: string | undefined): B
   if (!recordRef) return { kind: "register" };
   if (recordRef === "new") return { kind: "new" };
   if (recordRef.startsWith("new/import/")) {
-    const [statementImportId, bankAccountId] = recordRef.slice("new/import/".length).split("/");
-    return isPersistedBankStatementImportId(statementImportId) && identifierPattern.test(bankAccountId ?? "")
+    const parts = recordRef.slice("new/import/".length).split("/");
+    const [statementImportId, bankAccountId] = parts;
+    return parts.length === 2 &&
+      isPersistedBankStatementImportId(statementImportId) &&
+      identifierPattern.test(bankAccountId ?? "")
       ? { kind: "new", statementImportId, bankAccountId }
       : { kind: "register" };
   }

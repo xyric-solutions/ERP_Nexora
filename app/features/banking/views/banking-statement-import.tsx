@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/generated";
 import { useSession } from "@/lib/session/session-provider";
 import { BankingApiClient } from "../api/banking-client";
+import { bankAccountLabel } from "../model/bank-account-label";
 
 export interface BankingStatementImportProps {
   importId?: string;
@@ -120,6 +121,50 @@ export function BankingStatementImport({
   const referenceInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const idempotencyKeys = useRef(new Map<string, string>());
+
+  const immutable = detail?.state === "finalized" || detail?.state === "rejected";
+  const hasPendingRows = detail?.lines.some((line) => {
+    const resolution = rowResolutions[line.id];
+    return (
+      resolution &&
+      (resolution.included !== (line.inclusion_state === "included") ||
+        (!resolution.included && resolution.reason.trim() !== (line.exclusion_reason ?? "")) ||
+        resolution.duplicateDisposition !== line.duplicate_disposition)
+    );
+  });
+  const hasPendingMapping = Boolean(
+    detail &&
+    (JSON.stringify(mapping) !== JSON.stringify(detail.mapping_snapshot ?? emptyMapping) || profileName.trim()),
+  );
+  const includedLines = detail?.lines.filter((line) => line.inclusion_state === "included") ?? [];
+  const hasUnresolvedLines = includedLines.some(
+    (line) =>
+      line.validation_state === "error" ||
+      (line.validation_state === "duplicate" && line.duplicate_disposition !== "accepted_duplicate") ||
+      line.transaction_date === null ||
+      line.direction === null ||
+      line.amount === null,
+  );
+  const validationBlocker = hasPendingRows
+    ? "Apply your row changes before continuing."
+    : hasPendingMapping
+      ? "Save your mapping changes before continuing."
+      : includedLines.length === 0
+        ? "Include at least one valid statement row before continuing."
+        : hasUnresolvedLines
+          ? "Resolve or exclude every invalid and duplicate row before continuing."
+          : "";
+  const finalizationBlocker = session?.impersonation
+    ? "End impersonation before finalizing this statement."
+    : !canFinalize
+      ? "Permission banking.statement_import.finalize is required."
+      : immutable
+        ? `This statement is ${detail.state} and cannot be finalized again.`
+        : detail?.state !== "draft" && detail?.state !== "validated"
+          ? "Only a draft or validated statement can be finalized."
+          : detail.state === "draft" && !canUpdate
+            ? "Permission banking.statement_import.update is required to validate this draft."
+            : validationBlocker;
 
   function operationKey(action: string, fingerprint: string) {
     const lookup = `${action}:${fingerprint}`;
@@ -350,7 +395,7 @@ export function BankingStatementImport({
   }
 
   async function validateImport() {
-    if (!detail) return;
+    if (!detail || detail.state !== "draft" || !canUpdate || validationBlocker || busy !== null) return;
     setBusy("validate");
     setError("");
     setNotice("");
@@ -362,7 +407,7 @@ export function BankingStatementImport({
         operationKey("validate", `${detail.id}:${detail.version}`),
       );
       await reload(validated.id);
-      setNotice("Validation completed. Resolve any errors or duplicates before finalization.");
+      setNotice("Statement validated. Select Finalize Statement to continue.");
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -371,18 +416,30 @@ export function BankingStatementImport({
   }
 
   async function finalizeImport() {
-    if (!detail) return;
+    if (!detail || finalizationBlocker || busy !== null) return;
     setBusy("finalize");
     setError("");
     setNotice("");
     try {
+      let current = detail;
+      if (current.state === "draft") {
+        const validated = await client.validateStatementImport(
+          current.id,
+          { expected_version: current.version },
+          csrfToken(),
+          operationKey("validate", `${current.id}:${current.version}`),
+        );
+        current = { ...current, state: validated.state, version: validated.version };
+        // Keep the new version if finalization fails so a retry does not validate twice.
+        applyDetail(current);
+      }
       await client.finalizeStatementImport(
-        detail.id,
-        { expected_version: detail.version },
+        current.id,
+        { expected_version: current.version },
         csrfToken(),
-        operationKey("finalize", `${detail.id}:${detail.version}`),
+        operationKey("finalize", `${current.id}:${current.version}`),
       );
-      onStartReconciliation({ importId: detail.id, bankAccountId: detail.bank_account_id });
+      onStartReconciliation({ importId: current.id, bankAccountId: current.bank_account_id });
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -399,7 +456,6 @@ export function BankingStatementImport({
     );
   }
 
-  const immutable = detail?.state === "finalized" || detail?.state === "rejected";
   const selectedBank = options?.bank_accounts.find((account) => account.id === bankAccountId);
   const profiles = options?.mapping_profiles.filter((profile) => profile.bank_account_id === bankAccountId) ?? [];
 
@@ -469,7 +525,7 @@ export function BankingStatementImport({
               <option value="">Select Bank</option>
               {options?.bank_accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.account_name} · {account.currency} · {account.account_number_masked ?? account.reference}
+                  {bankAccountLabel(account)}
                 </option>
               ))}
             </NativeSelect>
@@ -495,7 +551,12 @@ export function BankingStatementImport({
               ))}
             </NativeSelect>
           </label>
-          <TransactionCurrencyField id="bank-statement-currency" value={selectedBank?.currency ?? ""} className="order-1 lg:col-span-3" hint="Statement currency follows the selected cash or bank account." />
+          <TransactionCurrencyField
+            id="bank-statement-currency"
+            value={selectedBank?.currency ?? ""}
+            className="order-1 lg:col-span-3"
+            hint="Statement currency follows the selected cash or bank account."
+          />
           <label className="order-1 space-y-1 text-sm lg:col-span-3">
             <span>
               Statement Ref. No.{" "}
@@ -1038,11 +1099,11 @@ export function BankingStatementImport({
           Cancel
         </Button>
         <div className="flex flex-wrap gap-2">
-          {detail && !immutable ? (
+          {detail?.state === "draft" ? (
             <Button
               type="button"
               variant="outline"
-              disabled={!canUpdate || busy !== null}
+              disabled={!canUpdate || Boolean(validationBlocker) || busy !== null}
               onClick={() => void validateImport()}
             >
               {busy === "validate" ? "Validating…" : "Validate Statement"}
@@ -1056,7 +1117,8 @@ export function BankingStatementImport({
           {detail && detail.state !== "finalized" ? (
             <Button
               type="button"
-              disabled={!canFinalize || detail.state !== "validated" || busy !== null}
+              disabled={Boolean(finalizationBlocker) || busy !== null}
+              aria-describedby="bank-statement-finalization-status"
               onClick={() => void finalizeImport()}
             >
               {busy === "finalize" ? "Finalizing…" : "Finalize Statement"}
@@ -1064,6 +1126,14 @@ export function BankingStatementImport({
           ) : null}
         </div>
       </div>
+      {detail && detail.state !== "finalized" ? (
+        <p id="bank-statement-finalization-status" role="status" className="text-sm text-muted-foreground">
+          {finalizationBlocker ||
+            (detail.state === "draft"
+              ? "Finalize Statement validates this draft and makes its rows available for reconciliation."
+              : "This statement is validated and ready to finalize for reconciliation.")}
+        </p>
+      ) : null}
     </section>
   );
 }

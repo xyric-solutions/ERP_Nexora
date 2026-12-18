@@ -232,7 +232,7 @@ export function LiveBankStatement({ accountId, onAction, onReconcile, onBack }: 
           <h1 className="mt-1 text-page leading-tight font-semibold">{account?.account_name ?? "Bank Statement"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {account
-              ? `${account.bank_name ?? "Bank"} · ${account.account_number_masked ?? account.reference} · ${account.currency}`
+              ? [account.bank_name, account.account_number_masked, account.currency].filter(Boolean).join(" · ")
               : "Select a Bank Account to view finalized statement imports."}
           </p>
         </div>
@@ -351,7 +351,11 @@ export function LiveBankStatement({ accountId, onAction, onReconcile, onBack }: 
           </section>
 
           <section className="overflow-x-auto rounded-lg border border-border bg-card">
-            <WorkTable keyboardScroll tableId="app/features/banking/views/banking-statement-live:1" className="w-full min-w-[1080px] border-collapse text-sm">
+            <WorkTable
+              keyboardScroll
+              tableId="app/features/banking/views/banking-statement-live:1"
+              className="w-full min-w-[1080px] border-collapse text-sm"
+            >
               <thead className="bg-primary text-primary-foreground">
                 <tr>
                   <th className="px-3 py-1.5 text-left font-medium">Date</th>

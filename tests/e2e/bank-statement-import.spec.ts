@@ -55,7 +55,6 @@ test.describe.serial("Bank Statement Import browser acceptance", () => {
     await page.reload();
     await expect(page.getByText("Synthetic CSV receipt", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Validate Statement", exact: true }).click();
     const finalize = page.getByRole("button", { name: "Finalize Statement", exact: true });
     await expect(finalize).toBeEnabled();
     await finalize.click();

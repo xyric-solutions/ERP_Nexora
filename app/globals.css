@@ -165,6 +165,14 @@
       transition: rotate 120ms ease, background-color 120ms ease;
     }
 
+    :root select[data-slot="native-select"]:not([multiple]):not([size])::picker-icon {
+      position: absolute;
+      inset-inline-end: 0.625rem;
+      inset-block-start: 50%;
+      translate: 0 -50%;
+      margin-inline-start: 0;
+    }
+
     :root select:not([multiple]):not([size]):open::picker-icon {
       rotate: 180deg;
       background-color: var(--nx-brand);

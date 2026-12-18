@@ -45,6 +45,7 @@ vi.mock("../../app/features/banking/api/banking-client.js", () => ({
 }));
 
 import { BankingStatementImport } from "../../app/features/banking/views/banking-statement-import.js";
+import { ApiError } from "../../app/lib/api/generated.js";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -207,6 +208,35 @@ describe("BankingStatementImport", () => {
     vi.resetAllMocks();
   });
 
+  it("keeps internal account IDs out of cash labels and preserves the selected ID", async () => {
+    const accountId = "bank-fce07795-a341-4f99-86e2-c3f840ff5df8";
+    harness.client.statementImportOptions.mockResolvedValueOnce({
+      bank_accounts: [
+        {
+          id: accountId,
+          reference: accountId,
+          account_name: "Cash on hand",
+          bank_name: null,
+          account_number_masked: null,
+          currency: "PKR",
+        },
+      ],
+      mapping_profiles: [],
+      date_formats: ["dd/MM/yyyy"],
+      max_file_bytes: 26_214_400,
+      max_rows: 1_000,
+    });
+    await act(async () =>
+      root.render(<BankingStatementImport onCancel={vi.fn()} onOpenImport={vi.fn()} onStartReconciliation={vi.fn()} />),
+    );
+    await settle();
+    const option = container.querySelector(`[aria-label="Bank"] option[value="${accountId}"]`);
+    expect(option?.textContent).toBe("Cash on hand · PKR");
+    change("Bank", accountId);
+    const select = container.querySelector<HTMLSelectElement>('[aria-label="Bank"]');
+    expect(select?.value).toBe(accountId);
+  });
+
   it("uploads an authenticated statement and renders its persisted preview", async () => {
     const onOpenImport = vi.fn();
     await act(async () =>
@@ -312,6 +342,71 @@ describe("BankingStatementImport", () => {
     expect(harness.client.uploadStatementImport).not.toHaveBeenCalled();
   });
 
+  it("validates valid draft rows before finalizing with the new version", async () => {
+    harness.client.statementImport.mockResolvedValueOnce({ ...detail, state: "draft", version: 1 });
+    const onStartReconciliation = vi.fn();
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={onStartReconciliation}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Finalize Statement",
+    );
+    expect(finalize?.disabled).toBe(false);
+    await act(async () => finalize?.click());
+    await settle();
+    expect(harness.client.validateStatementImport).toHaveBeenCalledWith(
+      detail.id,
+      { expected_version: 1 },
+      "csrf-token",
+      expect.stringMatching(/^web-bank-statement-validate-/),
+    );
+    expect(harness.client.finalizeStatementImport).toHaveBeenCalledWith(
+      detail.id,
+      { expected_version: 2 },
+      "csrf-token",
+      expect.stringMatching(/^web-bank-statement-finalize-/),
+    );
+    expect(harness.client.validateStatementImport.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.client.finalizeStatementImport.mock.invocationCallOrder[0],
+    );
+    expect(onStartReconciliation).toHaveBeenCalledWith({ importId: detail.id, bankAccountId: "bank-1" });
+  });
+
+  it("stays on the import when server validation detects a conflict", async () => {
+    harness.client.statementImport.mockResolvedValue({ ...detail, state: "draft", version: 1 });
+    harness.client.validateStatementImport.mockRejectedValue(
+      new ApiError(409, "Resolve duplicate rows before continuing.", "STATEMENT_VALIDATION_UNRESOLVED"),
+    );
+    const onStartReconciliation = vi.fn();
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={onStartReconciliation}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Finalize Statement",
+    );
+    await act(async () => finalize?.click());
+    await settle();
+    expect(container.textContent).toContain("Resolve duplicate rows before continuing.");
+    expect(harness.client.finalizeStatementImport).not.toHaveBeenCalled();
+    expect(onStartReconciliation).not.toHaveBeenCalled();
+  });
+
   it("finalizes a validated import and hands it to reconciliation without posting the ledger", async () => {
     const onStartReconciliation = vi.fn();
     await act(async () =>
@@ -342,9 +437,259 @@ describe("BankingStatementImport", () => {
       expect.stringMatching(/^web-bank-statement-finalize-/),
     );
     expect(onStartReconciliation).toHaveBeenCalledWith({ importId: detail.id, bankAccountId: "bank-1" });
+    expect(harness.client.validateStatementImport).not.toHaveBeenCalled();
+  });
+
+  it("validates an all-valid draft before finalizing with the returned version", async () => {
+    harness.client.statementImport.mockResolvedValue({ ...detail, state: "draft", version: 1 });
+    const onStartReconciliation = vi.fn();
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={onStartReconciliation}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    expect(finalize?.disabled).toBe(false);
+    await act(async () => finalize?.click());
+    await settle();
+    expect(harness.client.validateStatementImport).toHaveBeenCalledWith(
+      detail.id,
+      { expected_version: 1 },
+      "csrf-token",
+      expect.any(String),
+    );
+    expect(harness.client.finalizeStatementImport).toHaveBeenCalledWith(
+      detail.id,
+      { expected_version: 2 },
+      "csrf-token",
+      expect.any(String),
+    );
+    expect(harness.client.validateStatementImport.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.client.finalizeStatementImport.mock.invocationCallOrder[0],
+    );
+    expect(onStartReconciliation).toHaveBeenCalledWith({ importId: detail.id, bankAccountId: "bank-1" });
+    expect(harness.client.validateStatementImport).toHaveBeenCalledOnce();
+  });
+
+  it("stops when server validation fails and keeps the draft open", async () => {
+    harness.client.statementImport.mockResolvedValue({ ...detail, state: "draft", version: 1 });
+    harness.client.validateStatementImport.mockRejectedValueOnce(new Error("Validation unavailable"));
+    const onStartReconciliation = vi.fn();
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={onStartReconciliation}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    await act(async () => finalize?.click());
+    await settle();
+    expect(harness.client.validateStatementImport).toHaveBeenCalledOnce();
+    expect(harness.client.finalizeStatementImport).not.toHaveBeenCalled();
+    expect(onStartReconciliation).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Bank Statement could not be completed");
+    expect(finalize?.disabled).toBe(false);
+  });
+
+  it("retries finalization after validation succeeds without validating again", async () => {
+    harness.client.statementImport.mockResolvedValue({ ...detail, state: "draft", version: 1 });
+    harness.client.finalizeStatementImport.mockRejectedValueOnce(new Error("Connection lost"));
+    const onStartReconciliation = vi.fn();
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={onStartReconciliation}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    await act(async () => finalize?.click());
+    await settle();
+    expect(onStartReconciliation).not.toHaveBeenCalled();
+    await act(async () => finalize?.click());
+    await settle();
+    expect(harness.client.validateStatementImport).toHaveBeenCalledOnce();
+    expect(harness.client.finalizeStatementImport).toHaveBeenCalledTimes(2);
+    expect(harness.client.finalizeStatementImport.mock.calls[1]).toEqual(
+      harness.client.finalizeStatementImport.mock.calls[0],
+    );
+    expect(onStartReconciliation).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { name: "invalid included row", line: { validation_state: "error" }, message: "Resolve or exclude" },
+    {
+      name: "unresolved duplicate",
+      line: { validation_state: "duplicate", duplicate_disposition: "unresolved" },
+      message: "Resolve or exclude",
+    },
+    { name: "missing date", line: { transaction_date: null }, message: "Resolve or exclude" },
+    {
+      name: "no included rows",
+      line: { inclusion_state: "excluded", exclusion_reason: "Not ours" },
+      message: "Include at least one",
+    },
+  ])("blocks a draft with $name and explains why", async ({ line, message }) => {
+    harness.client.statementImport.mockResolvedValue({
+      ...detail,
+      state: "draft",
+      lines: [{ ...detail.lines[0], ...line }],
+    });
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    expect(finalize?.disabled).toBe(true);
+    expect(container.querySelector("#bank-statement-finalization-status")?.textContent).toContain(message);
+    await act(async () => finalize?.click());
+    expect(harness.client.validateStatementImport).not.toHaveBeenCalled();
+    expect(harness.client.finalizeStatementImport).not.toHaveBeenCalled();
+  });
+
+  it.each(["warning", "duplicate"])("allows a resolved %s row through server validation", async (validation_state) => {
+    harness.client.statementImport.mockResolvedValue({
+      ...detail,
+      state: "draft",
+      version: 1,
+      lines: [
+        {
+          ...detail.lines[0],
+          validation_state,
+          duplicate_disposition: validation_state === "duplicate" ? "accepted_duplicate" : "not_applicable",
+        },
+      ],
+    });
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    expect(finalize?.disabled).toBe(false);
+    await act(async () => finalize?.click());
+    await settle();
+    expect(harness.client.validateStatementImport).toHaveBeenCalledOnce();
+    expect(harness.client.finalizeStatementImport).toHaveBeenCalledOnce();
+  });
+
+  it("requires pending row and mapping changes to be saved before finalization", async () => {
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    const include = container.querySelector<HTMLElement>('[aria-label="Include row 2"]');
+    await act(async () => include?.click());
+    expect(finalize?.disabled).toBe(true);
+    expect(container.textContent).toContain("Apply your row changes before continuing.");
+    await act(async () => include?.click());
+    expect(finalize?.disabled).toBe(false);
+    const editMapping = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Edit mapping",
+    );
+    await act(async () => editMapping?.click());
+    change("Mapping date format", "dd-MM-yyyy");
+    expect(finalize?.disabled).toBe(true);
+    expect(container.textContent).toContain("Save your mapping changes before continuing.");
+    await act(async () => finalize?.click());
+    expect(harness.client.finalizeStatementImport).not.toHaveBeenCalled();
+  });
+
+  it("requires update permission for a draft but allows a permitted finalizer to finish a validated statement", async () => {
+    harness.session.user.permissions = harness.session.user.permissions.filter(
+      (permission) => permission !== "banking.statement_import.update",
+    );
+    harness.client.statementImport.mockResolvedValueOnce({ ...detail, state: "draft" });
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    const finalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    expect(finalize?.disabled).toBe(true);
+    expect(container.textContent).toContain(
+      "Permission banking.statement_import.update is required to validate this draft.",
+    );
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <BankingStatementImport
+          importId={detail.id}
+          onCancel={vi.fn()}
+          onOpenImport={vi.fn()}
+          onStartReconciliation={vi.fn()}
+        />,
+      ),
+    );
+    await settle();
+    const validatedFinalize = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Finalize Statement",
+    );
+    expect(validatedFinalize?.disabled).toBe(false);
+    await act(async () => validatedFinalize?.click());
+    expect(harness.client.validateStatementImport).not.toHaveBeenCalled();
+    expect(harness.client.finalizeStatementImport).toHaveBeenCalledOnce();
   });
 
   it("reloads the authoritative detail after validation returns a mutation result", async () => {
+    harness.client.statementImport.mockResolvedValueOnce({ ...detail, state: "draft", version: 1 });
     await act(async () =>
       root.render(
         <BankingStatementImport
@@ -365,12 +710,12 @@ describe("BankingStatementImport", () => {
 
     expect(harness.client.validateStatementImport).toHaveBeenCalledWith(
       detail.id,
-      { expected_version: 2 },
+      { expected_version: 1 },
       "csrf-token",
       expect.stringMatching(/^web-bank-statement-validate-/),
     );
     expect(harness.client.statementImport).toHaveBeenCalledWith(detail.id);
-    expect(container.textContent).toContain("Validation completed.");
+    expect(container.textContent).toContain("Statement validated.");
   });
 
   it("saves native-bank mapping profiles and auditable row exclusions through guarded APIs", async () => {

@@ -32,6 +32,7 @@ vi.mock("../../app/shell/workspace-company-select.js", () => ({
 }));
 
 import { PrototypeShell } from "../../app/shell/prototype-shell.js";
+import { bankReconciliationCreateReference } from "../../app/features/banking/model/bank-reconciliation-routing.js";
 
 const reconciliationId = "bank-reconciliation-9f4b74f4-b118-4ac1-a531-54a0e61f6c89";
 const importId = "9f4b74f4-b118-4ac1-a531-54a0e61f6c89";
@@ -78,6 +79,24 @@ describe("Bank reconciliation shell navigation", () => {
       moduleId: "banking",
       pageId: "import-statement",
       recordRef: importId,
+    });
+  });
+
+  it("restores the statement reconciliation destination after a browser reload", async () => {
+    const recordRef = bankReconciliationCreateReference("bank-account-1", importId);
+    act(() => harness.contentProps?.onNavigate("banking", "bank-reconciliation", recordRef));
+    await settle();
+    const hash = window.location.hash;
+    expect(decodeURIComponent(hash)).toBe(`#/banking/bank-reconciliation/${recordRef}`);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<PrototypeShell identityContent={<div>Identity workspace</div>} />));
+    await settle();
+    expect(window.location.hash).toBe(hash);
+    expect(harness.contentProps?.context).toMatchObject({
+      moduleId: "banking",
+      pageId: "bank-reconciliation",
+      recordRef,
     });
   });
 });
